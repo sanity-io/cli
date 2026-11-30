@@ -43,9 +43,12 @@ type UndeployResult =
   | {
       application: object | null
       deletes: UndeployTarget['deletes']
+      organizationId?: string
+      organizationName?: string | null
       payload: UndeployTarget['payload']
       reason: null
       undeployed: true
+      undeployedBy?: string | null
       url: string | null
     }
 
@@ -129,10 +132,9 @@ async function undeployApp(
   }
 
   const {target} = resolution
-  const summaryDetails =
-    target.organizationId && !flags.json
-      ? fetchDeploySummaryDetails(target.organizationId)
-      : undefined
+  const summaryDetails = target.organizationId
+    ? fetchDeploySummaryDetails(target.organizationId)
+    : undefined
 
   if (!flags.yes && options.isUnattended) {
     throw new CLIError('Undeploy requires confirmation. Pass --yes to continue.', {
@@ -164,10 +166,9 @@ async function undeployApp(
   }
   spin.succeed()
 
-  printUndeployed(target, output, {
-    ...(await summaryDetails),
-    durationMs: Date.now() - startedAt,
-  })
+  const details = await summaryDetails
+  printUndeployed(target, output, {...details, durationMs: Date.now() - startedAt})
+
   return {
     application: target.application ?? null,
     deletes: target.deletes,
@@ -175,6 +176,11 @@ async function undeployApp(
     reason: null,
     undeployed: true,
     url: target.url,
+    ...(target.organizationId && {
+      organizationId: target.organizationId,
+      organizationName: details?.organizationName ?? null,
+      undeployedBy: details?.userName ?? null,
+    }),
   }
 }
 
