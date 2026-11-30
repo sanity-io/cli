@@ -15,3 +15,4 @@ export {
   type UnavailableDependencyVersion,
   type UnresolvedPrerelease,
 } from '../../util/compareDependencyVersions.js'
+export {DASHBOARD_CONFIG_CONTRACT_VERSION} from '@sanity/workbench-cli/build'
