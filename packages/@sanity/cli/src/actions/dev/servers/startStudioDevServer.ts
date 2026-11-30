@@ -1,3 +1,4 @@
+import {isIPv6} from 'node:net'
 import {styleText} from 'node:util'
 
 import {
@@ -155,8 +156,9 @@ export async function startStudioDevServer(
     } else if (!quiet) {
       const startupDuration = Date.now() - startTime
       const protocol = https ? 'https' : 'http'
+      const displayHost = isIPv6(httpHost) ? `[${httpHost}]` : httpHost
       const url = withUnclaimedSignInHash(
-        `${protocol}://${httpHost || 'localhost'}:${port}${config.basePath}`,
+        `${protocol}://${displayHost}:${port}${config.basePath}`,
         projectId,
       )
       const appType = 'Sanity Studio'
