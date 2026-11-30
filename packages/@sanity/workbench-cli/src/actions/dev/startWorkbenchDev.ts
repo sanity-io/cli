@@ -1,5 +1,3 @@
-import {styleText} from 'node:util'
-
 import {type CliConfig, type Output} from '@sanity/cli-core'
 
 import {isWorkbenchApp, resolveAppTitle} from '../../defineApp.js'
@@ -7,7 +5,7 @@ import {createServerLifecycle, toDisplayHost} from '../../util/serverOrchestrati
 import {formatSummary} from '../summary.js'
 import {type AppServerResult, startAppServerSupervisor} from './appServerSupervisor.js'
 import {bindDevShortcuts} from './bindDevShortcuts.js'
-import {fetchDevSummaryDetails, waitForDevSummaryDetails} from './devSummary.js'
+import {fetchDevSummaryDetails, formatLocalVersion, waitForDevSummaryDetails} from './devSummary.js'
 import {type DevServerManifest} from './registry.js'
 import {startDevServerRegistration} from './startDevServerRegistration.js'
 import {
@@ -167,19 +165,6 @@ export async function startWorkbenchDev(
 
   if (workbench.workbenchAvailable) {
     const url = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
-    let version = ''
-
-    if (deployment) {
-      const date = new Date(deployment.createdAt).toLocaleDateString('en-US', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
-      const by = deployment.deployedBy ? ` by ${deployment.deployedBy}` : ''
-      version = `local preview ${styleText('dim', `· deployed ${date}${by}`)}`
-    } else if (deployment === null) {
-      version = `local preview ${styleText('dim', '· not deployed')}`
-    }
 
     output.log(
       formatSummary({
@@ -189,7 +174,7 @@ export async function startWorkbenchDev(
         organization: organizationName ?? organizationId,
         title: app && resolveAppTitle(app),
         url,
-        version,
+        version: formatLocalVersion('local preview', deployment),
       }),
     )
 
