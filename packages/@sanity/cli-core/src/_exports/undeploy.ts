@@ -9,6 +9,9 @@ export type UndeployTarget = UndeployApplicationTarget | UndeployConfigTarget
 export interface UndeployApplicationTarget extends UndeployTargetDetails {
   deletes: 'application'
   id: string
+
+  /** Set for Dashboard apps only; selects the Dashboard undeploy summary. */
+  organizationId?: string
 }
 
 /** An undeploy that deletes a deployed config, such as an installation's or the organization's Dashboard configuration. */

@@ -83,18 +83,26 @@ export function formatUndeploySummary(options: {
   organizationId: string
   organizationName?: string | null
   title: string
+  /** Omitted for a config, which has no app or studio of its own to name. */
+  type?: 'coreApp' | 'studio'
   url: string
+  userName?: string | null
 }): string {
   const summary = formatSummary({
     durationMs: options.durationMs,
     heading: `${options.title} undeployed`,
-    isApp: false,
+    isApp: options.type === 'coreApp',
     organization: options.organizationName ?? options.organizationId,
+    title: options.type ? options.title : undefined,
     url: options.url,
+    version: options.userName ? `removed just now by ${options.userName}` : 'removed just now',
   })
   const success = styleText('green', `  ${logSymbols.success} Deleted ${options.title}.`)
+  const appIdHint = options.type
+    ? `\n  ${styleText('dim', 'Remove')} deployment.appId ${styleText('dim', 'from sanity.cli.ts so the next deploy creates a new one')}\n`
+    : ''
 
   return `${summary}
 ${success}
-`
+${appIdHint}`
 }

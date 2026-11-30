@@ -43,9 +43,12 @@ type UndeployResult =
   | {
       application: object | null
       deletes: UndeployTarget['deletes']
+      organizationId?: string
+      organizationName?: string | null
       payload: UndeployTarget['payload']
       reason: null
       undeployed: true
+      undeployedBy?: string | null
       url: string | null
     }
 
@@ -129,10 +132,9 @@ async function undeployApp(
   }
 
   const {target} = resolution
-  const summaryDetails =
-    target.deletes === 'config' && !flags.json
-      ? fetchDeploySummaryDetails(target.organizationId)
-      : undefined
+  const summaryDetails = target.organizationId
+    ? fetchDeploySummaryDetails(target.organizationId)
+    : undefined
 
   if (!flags.yes && options.isUnattended) {
     throw new CLIError('Undeploy requires confirmation. Pass --yes to continue.', {
@@ -164,10 +166,9 @@ async function undeployApp(
   }
   spin.succeed()
 
-  printUndeployed(target, output, {
-    ...(await summaryDetails),
-    durationMs: Date.now() - startedAt,
-  })
+  const details = await summaryDetails
+  printUndeployed(target, output, {...details, durationMs: Date.now() - startedAt})
+
   return {
     application: target.application ?? null,
     deletes: target.deletes,
@@ -175,6 +176,11 @@ async function undeployApp(
     reason: null,
     undeployed: true,
     url: target.url,
+    ...(target.organizationId && {
+      organizationId: target.organizationId,
+      organizationName: details?.organizationName ?? null,
+      undeployedBy: details?.userName ?? null,
+    }),
   }
 }
 
@@ -230,7 +236,12 @@ Are you ${styleText('red', 'sure')} you want to undeploy?`
 function printUndeployed(
   target: UndeployTarget,
   output: Output,
-  summary: {durationMs: number; organizationName?: string | null},
+  summary: {
+    durationMs: number
+    hostSlug?: string | null
+    organizationName?: string | null
+    userName?: string | null
+  },
 ): void {
   if (target.deletes === 'config') {
     output.log(
@@ -239,6 +250,19 @@ function printUndeployed(
         organizationId: target.organizationId,
         title: target.title ?? 'Deployed config',
         url: target.url ?? getWorkbenchUrl(target.organizationId),
+      }),
+    )
+    return
+  }
+
+  if (target.organizationId) {
+    output.log(
+      formatUndeploySummary({
+        ...summary,
+        organizationId: target.organizationId,
+        title: target.title ?? target.id,
+        type: target.type,
+        url: getWorkbenchUrl(target.organizationId, summary.hostSlug),
       }),
     )
     return

@@ -637,6 +637,11 @@ describe('#undeploy', () => {
   })
 
   test('workbench app undeploys through the applications API', async () => {
+    // Looked up twice: once for the Dashboard URL, once for the summary.
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'})
+      .times(2)
+      .reply(200, {name: 'Acme', slug: null})
+    mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
     mockApi({
       apiVersion: 'vX',
       uri: '/applications/wb-app-1',
@@ -675,6 +680,51 @@ describe('#undeploy', () => {
     expect(payload.payload).toMatchObject({appId: 'wb-app-1'})
     expect(payload.url).toBe('https://org-1.sanity.run/applications/my-app-x1')
     expect(payload.application).toMatchObject({id: 'wb-app-1', slug: 'my-app-x1'})
+    expect(payload).toMatchObject({
+      organizationId: 'org-1',
+      organizationName: 'Acme',
+      undeployedBy: 'Sam',
+    })
+  })
+
+  test('undeploys the workbench app and prints the organization summary', async () => {
+    // Looked up twice: once for the Dashboard URL, once for the summary.
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'})
+      .times(2)
+      .reply(200, {name: 'Acme', slug: 'acme'})
+    mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
+    mockApi({apiVersion: 'vX', uri: '/applications/wb-app-1'}).reply(200, {
+      id: 'wb-app-1',
+      organizationId: 'org-1',
+      slug: 'my-app-x1',
+      title: 'My App',
+      type: 'coreApp',
+    })
+    mockApi({apiVersion: 'vX', method: 'delete', uri: '/applications/wb-app-1'}).reply(200, {
+      deleted: true,
+    })
+
+    const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
+      mocks: {
+        cliConfig: {
+          app: defineApplication({
+            entry: './src/App.tsx',
+            organizationId: 'org-1',
+            slug: 'my-app-x1',
+            title: 'My App',
+          }),
+          deployment: {appId: 'wb-app-1'},
+        },
+        token: 'test-token',
+      },
+    })
+
+    expect(stdout).toContain('My App undeployed in')
+    expect(stdout).toContain('Organization  Acme')
+    expect(stdout).toMatch(/URL\s+\S*https:\/\/acme\.sanity\.run\S*\n/)
+    expect(stdout).toContain('Version       removed just now by Sam')
+    expect(stdout).toContain('Deleted My App.')
+    expect(stdout).not.toContain('undeploy scheduled')
   })
 
   test('media library dry run reports the Media Library configuration', async () => {
@@ -852,10 +902,11 @@ describe('#undeploy', () => {
   })
 
   test("a dashboard configuration undeploy links the organization's host slug", async () => {
-    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'}).reply(200, {
-      name: 'Acme',
-      slug: 'acme',
-    })
+    // Looked up twice: once for the Dashboard URL, once for the summary.
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'})
+      .times(2)
+      .reply(200, {name: 'Acme', slug: 'acme'})
+    mockApi({uri: '/users/me'}).optionally().reply(200, {name: 'Sam'})
     mockApi({
       apiVersion: 'vX',
       query: {organizationId: 'org-1'},
@@ -875,6 +926,39 @@ describe('#undeploy', () => {
     })
 
     expect(JSON.parse(stdout)).toMatchObject({undeployed: true, url: 'https://acme.sanity.run'})
+  })
+
+  test('dashboard configuration --json reports the organization and who removed it', async () => {
+    // Looked up twice: once for the Dashboard URL, once for the summary.
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'})
+      .times(2)
+      .reply(200, {name: 'Acme', slug: null})
+    mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
+    mockApi({
+      apiVersion: 'vX',
+      query: {organizationId: 'org-1'},
+      uri: '/applications/dashboards',
+    }).reply(200, {data: [{id: 'dash-1', organizationId: 'org-1'}], nextCursor: null})
+    mockApi({
+      apiVersion: 'vX',
+      method: 'delete',
+      uri: '/applications/dashboards/dash-1',
+    }).reply(200, {deleted: true})
+
+    const {stdout} = await testCommand(UndeployCommand, ['--json', '--yes'], {
+      mocks: {
+        cliConfig: {app: defineDashboard({organizationId: 'org-1', src: './src/dashboard.ts'})},
+        token: 'test-token',
+      },
+    })
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      deletes: 'config',
+      organizationId: 'org-1',
+      organizationName: 'Acme',
+      undeployed: true,
+      undeployedBy: 'Sam',
+    })
   })
 
   test('fails when Brett refuses to delete the dashboard configuration', async () => {
