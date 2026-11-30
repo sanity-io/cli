@@ -1451,7 +1451,7 @@ snapshots:
 			"name": "@sanity/workbench-cli",
 			"dependencies": {
 				"@module-federation/runtime": "2.9.4",
-				"@module-federation/vite": "1.25.0",
+				"@module-federation/vite": "1.25.1",
 				"@sanity/cli-core": "workspace:^",
 				"@sanity/sdk": {
 					"specifier": "catalog:",
@@ -6312,6 +6312,30 @@ snapshots:
 			},
 		},
 
+		"@module-federation/dts-plugin@2.9.4": {
+			"integrity": "sha512-vh2cVdYx356nFXdLDXsW4F5Eh4NWRZp92hfeX1v3kYEikQ0VsXaxVIY6i0zdDouOcT/+YNIahP9OEOI2agOXEg==",
+			"peerDependencies": {
+				"typescript": {
+					"specifier": "^4.9.0 || ^5.0.0 || ^6.0.0 || ^7.0.0",
+					"version": "6.0.3",
+				},
+				"vue-tsc": {
+					"specifier": ">=1.0.24",
+					"optional": true,
+				},
+			},
+			"dependencies": {
+				"@module-federation/error-codes": "2.9.4",
+				"@module-federation/managers": "2.9.4",
+				"@module-federation/sdk": "2.9.4",
+				"@module-federation/third-party-dts-extractor": "2.9.4",
+				"adm-zip": "0.6.1",
+				"isomorphic-ws": "5.0.0",
+				"undici": "7.30.1",
+				"ws": "8.21.3",
+			},
+		},
+
 		"@module-federation/error-codes@2.9.3": {
 			"integrity": "sha512-sXWo6XHOFKC1Dcu9DcSA1okZjtIz2y3uM+NJrAoSpeZ9QSPXielkMWT5PtG7MqGE3OQ+/HDawiLK53IOi3NHcQ==",
 		},
@@ -6324,6 +6348,13 @@ snapshots:
 			"integrity": "sha512-C9yyp/edzCYs7+yvvQv2cBRd9A5/n9RPkGhn6KMBbchMuKWyn5qbC6pbl70TAkFh3wHRqcyUCIHrMf+Fek0u4A==",
 			"dependencies": {
 				"@module-federation/sdk": "2.9.3",
+			},
+		},
+
+		"@module-federation/managers@2.9.4": {
+			"integrity": "sha512-lUrZ0NNloZ29xqafwNah82a/1RgW+RRgpbPGnKaXUptENpGiH9Ky3wqmAGSrQCNtv2o9N+UbzLjGVyT4T+qJpA==",
+			"dependencies": {
+				"@module-federation/sdk": "2.9.4",
 			},
 		},
 
@@ -6373,6 +6404,10 @@ snapshots:
 			"integrity": "sha512-jUWFWa5l7j2jb3JU9bfGHZ5luv6XAogMsvJ/yG59AZmhpliPozkyxYRjnbtik85IipZF4Cb06PW9qv5qRRf6OQ==",
 		},
 
+		"@module-federation/third-party-dts-extractor@2.9.4": {
+			"integrity": "sha512-eD8jYf7tiF1gg9v503xL4+VKIgza6RmQSQXUlYiFlR25h9JMQY1u6mmLWxJ4zuxYsd0lK51DaCJk7MyRBF3/ww==",
+		},
+
 		"@module-federation/vite@1.24.0": {
 			"integrity": "sha512-59h1pQARXDbNAHLhxLXJ6mJlRCqEIni04ZOlHJuJGlrlaMfTPt7ahwdhejXe/rb59f4nJptcJ5MK9ZakzadP1w==",
 			"engines": {"node": "^20.19.0 || >=22.12.0"},
@@ -6393,8 +6428,8 @@ snapshots:
 			},
 		},
 
-		"@module-federation/vite@1.25.0": {
-			"integrity": "sha512-7qiCTLpBBU5jM/lkfVh8x5WJyXVwLF8JuXXil2BOw85LPztDm9JqJxfFva6E01FMqf02jZ2XXRg17MhTx8GsEQ==",
+		"@module-federation/vite@1.25.1": {
+			"integrity": "sha512-E7LwnqlGppknIrvBwUAEhpV5GMtRvbuxrMFcZDHIwHL2N+BelMo8wFEYCSmOs8LLsbgA1+fTTxxaanePmK1oqg==",
 			"engines": {"node": "^20.19.0 || >=22.12.0"},
 			"peerDependencies": {
 				"typescript": {
@@ -6407,9 +6442,9 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@module-federation/dts-plugin": "2.9.3",
-				"@module-federation/runtime": "2.9.3",
-				"@module-federation/sdk": "2.9.3",
+				"@module-federation/dts-plugin": "2.9.4",
+				"@module-federation/runtime": "2.9.4",
+				"@module-federation/sdk": "2.9.4",
 			},
 		},
 
