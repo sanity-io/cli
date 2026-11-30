@@ -130,7 +130,7 @@ async function undeployApp(
 
   const {target} = resolution
   const summaryDetails =
-    target.deletes === 'config' && !flags.json
+    target.organizationId && !flags.json
       ? fetchDeploySummaryDetails(target.organizationId)
       : undefined
 
@@ -230,7 +230,7 @@ Are you ${styleText('red', 'sure')} you want to undeploy?`
 function printUndeployed(
   target: UndeployTarget,
   output: Output,
-  summary: {durationMs: number; organizationName?: string | null},
+  summary: {durationMs: number; organizationName?: string | null; userName?: string | null},
 ): void {
   if (target.deletes === 'config') {
     output.log(
@@ -239,6 +239,19 @@ function printUndeployed(
         organizationId: target.organizationId,
         title: target.title ?? 'Deployed config',
         url: target.url ?? getWorkbenchUrl(target.organizationId),
+      }),
+    )
+    return
+  }
+
+  if (target.organizationId) {
+    output.log(
+      formatUndeploySummary({
+        ...summary,
+        organizationId: target.organizationId,
+        title: target.title ?? target.id,
+        type: target.type,
+        url: getWorkbenchUrl(target.organizationId),
       }),
     )
     return

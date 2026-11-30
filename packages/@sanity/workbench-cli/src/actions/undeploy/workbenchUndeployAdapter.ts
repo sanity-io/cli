@@ -122,6 +122,7 @@ async function resolveApplicationTarget({
       application,
       deletes: 'application',
       id: application.id,
+      organizationId: application.organizationId,
       payload: {appId: application.id, services, type, views},
       services,
       summary: lines,

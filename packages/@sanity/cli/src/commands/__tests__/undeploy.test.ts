@@ -677,6 +677,42 @@ describe('#undeploy', () => {
     expect(payload.application).toMatchObject({id: 'wb-app-1', slug: 'my-app-x1'})
   })
 
+  test('undeploys the workbench app and prints the organization summary', async () => {
+    mockApi({uri: '/organizations/org-1'}).reply(200, {name: 'Acme'})
+    mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
+    mockApi({apiVersion: 'vX', uri: '/applications/wb-app-1'}).reply(200, {
+      id: 'wb-app-1',
+      organizationId: 'org-1',
+      slug: 'my-app-x1',
+      title: 'My App',
+      type: 'coreApp',
+    })
+    mockApi({apiVersion: 'vX', method: 'delete', uri: '/applications/wb-app-1'}).reply(200, {
+      deleted: true,
+    })
+
+    const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
+      mocks: {
+        cliConfig: {
+          app: defineApplication({
+            entry: './src/App.tsx',
+            organizationId: 'org-1',
+            slug: 'my-app-x1',
+            title: 'My App',
+          }),
+          deployment: {appId: 'wb-app-1'},
+        },
+        token: 'test-token',
+      },
+    })
+
+    expect(stdout).toContain('My App undeployed in')
+    expect(stdout).toContain('Organization  Acme')
+    expect(stdout).toContain('Version       removed just now by Sam')
+    expect(stdout).toContain('Deleted My App.')
+    expect(stdout).not.toContain('undeploy scheduled')
+  })
+
   test('media library dry run reports the Media Library configuration', async () => {
     mockApi({
       apiVersion: 'vX',

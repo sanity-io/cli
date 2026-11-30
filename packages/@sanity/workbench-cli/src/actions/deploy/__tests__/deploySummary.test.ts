@@ -8,6 +8,7 @@ import {
   fetchDeploySummaryDetails,
   fetchOrganizationSummary,
   formatDeploySummary,
+  formatUndeploySummary,
 } from '../deploySummary.js'
 
 vi.mock(import('@sanity/cli-core'), async (importOriginal) => ({
@@ -165,6 +166,34 @@ describe('formatDeploySummary', () => {
       '    Version       just now',
       '',
       styleText('green', `  ${logSymbols.success} Updated Federated Studio.`),
+      '',
+    ])
+  })
+})
+
+describe('formatUndeploySummary', () => {
+  test('an app undeploy names the app, who removed it, and how to drop the deleted id', () => {
+    const summary = formatUndeploySummary({
+      durationMs: 1200,
+      organizationId: 'org-1',
+      organizationName: 'Acme',
+      title: 'Reports',
+      type: 'coreApp',
+      url,
+      userName: 'Sam',
+    })
+
+    expect(summary.split('\n').slice(1)).toEqual([
+      '  Reports undeployed in 1.2s',
+      '',
+      '    Organization  Acme',
+      '    App           Reports',
+      `    URL           ${link}`,
+      '    Version       removed just now by Sam',
+      '',
+      styleText('green', `  ${logSymbols.success} Deleted Reports.`),
+      '',
+      `  ${styleText('dim', 'Remove')} deployment.appId ${styleText('dim', 'from sanity.cli.ts so the next deploy creates a new one')}`,
       '',
     ])
   })
