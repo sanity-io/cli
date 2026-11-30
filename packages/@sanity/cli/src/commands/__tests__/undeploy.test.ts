@@ -637,7 +637,10 @@ describe('#undeploy', () => {
   })
 
   test('workbench app undeploys through the applications API', async () => {
-    mockApi({uri: '/organizations/org-1'}).reply(200, {name: 'Acme'})
+    // Looked up twice: once for the Dashboard URL, once for the summary.
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'})
+      .times(2)
+      .reply(200, {name: 'Acme', slug: null})
     mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
     mockApi({
       apiVersion: 'vX',
@@ -685,7 +688,10 @@ describe('#undeploy', () => {
   })
 
   test('undeploys the workbench app and prints the organization summary', async () => {
-    mockApi({uri: '/organizations/org-1'}).reply(200, {name: 'Acme'})
+    // Looked up twice: once for the Dashboard URL, once for the summary.
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'})
+      .times(2)
+      .reply(200, {name: 'Acme', slug: 'acme'})
     mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
     mockApi({apiVersion: 'vX', uri: '/applications/wb-app-1'}).reply(200, {
       id: 'wb-app-1',
@@ -715,6 +721,7 @@ describe('#undeploy', () => {
 
     expect(stdout).toContain('My App undeployed in')
     expect(stdout).toContain('Organization  Acme')
+    expect(stdout).toMatch(/URL\s+\S*https:\/\/acme\.sanity\.run\S*\n/)
     expect(stdout).toContain('Version       removed just now by Sam')
     expect(stdout).toContain('Deleted My App.')
     expect(stdout).not.toContain('undeploy scheduled')

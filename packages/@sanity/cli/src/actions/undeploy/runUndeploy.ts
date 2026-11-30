@@ -236,7 +236,12 @@ Are you ${styleText('red', 'sure')} you want to undeploy?`
 function printUndeployed(
   target: UndeployTarget,
   output: Output,
-  summary: {durationMs: number; organizationName?: string | null; userName?: string | null},
+  summary: {
+    durationMs: number
+    hostSlug?: string | null
+    organizationName?: string | null
+    userName?: string | null
+  },
 ): void {
   if (target.deletes === 'config') {
     output.log(
@@ -257,7 +262,7 @@ function printUndeployed(
         organizationId: target.organizationId,
         title: target.title ?? target.id,
         type: target.type,
-        url: getWorkbenchUrl(target.organizationId),
+        url: getWorkbenchUrl(target.organizationId, summary.hostSlug),
       }),
     )
     return
