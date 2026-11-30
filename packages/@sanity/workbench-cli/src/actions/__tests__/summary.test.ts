@@ -66,4 +66,17 @@ describe('formatSummary', () => {
       }),
     ).toContain('\n    Studio        Blog\n')
   })
+
+  test('omits the URL row for a build, which serves nothing', () => {
+    expect(
+      formatSummary({
+        durationMs: 800,
+        heading: 'Reports built',
+        isApp: true,
+        organization: 'Acme',
+        title: 'Reports',
+        version: 'local build',
+      }),
+    ).toContain('\n    App           Reports\n    Version       local build\n')
+  })
 })

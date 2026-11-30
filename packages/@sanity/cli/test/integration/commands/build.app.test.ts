@@ -158,11 +158,12 @@ describe('#build app', {timeout: (platform() === 'win32' ? 120 : 60) * 1000}, ()
       )
       vi.stubEnv('MFE_VITE_NO_TEST_ENV_CHECK', 'true')
 
-      const {error} = await testCommand(BuildCommand, ['--yes'], {config: {root: cwd}})
+      const {error, stdout} = await testCommand(BuildCommand, ['--yes'], {config: {root: cwd}})
 
       if (error) throw error
       const manifest = JSON.parse(await readFile(join(cwd, 'dist', 'mf-manifest.json'), 'utf8'))
       expect(manifest.exposes.map((expose: {name: string}) => expose.name)).toContain('App')
+      expect(stdout).toContain('Basic App built in')
     },
   )
 

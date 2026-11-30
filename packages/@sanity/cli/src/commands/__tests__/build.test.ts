@@ -1,0 +1,60 @@
+import {mockApi, testCommand} from '@sanity/cli-test'
+import {defineApplication} from '@sanity/workbench-cli'
+import {cleanAll} from 'nock'
+import {afterEach, describe, expect, test, vi} from 'vitest'
+
+import {buildStudio} from '../../actions/build/buildStudio.js'
+import {BuildCommand} from '../build.js'
+
+vi.mock('../../actions/build/buildStudio.js', () => ({buildStudio: vi.fn()}))
+
+const mocks = {
+  cliConfig: {
+    // Config loading settles `applicationType` from the `sanity.config.*` next to it.
+    app: Object.assign(
+      defineApplication({organizationId: 'org-1', slug: 'my-studio', title: 'My Studio'}),
+      {applicationType: 'studio' as const},
+    ),
+  },
+  projectRoot: {
+    directory: '/test/path',
+    path: '/test/path/sanity.config.ts',
+    type: 'studio' as const,
+  },
+  token: 'test-token',
+}
+
+describe('#build', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+    cleanAll()
+  })
+
+  test('prints the Dashboard summary after a studio build', async () => {
+    mockApi({apiVersion: 'v2026-11-27', uri: '/organizations/org-1'}).reply(200, {
+      name: 'Acme',
+      slug: null,
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: {id: 'my-studio'}})
+
+    const {error, stdout} = await testCommand(BuildCommand, ['--yes'], {
+      mocks,
+    })
+
+    if (error) throw error
+    expect(stdout).toContain('My Studio built in')
+    expect(stdout).toContain('Organization  Acme')
+  })
+
+  test('prints no summary when the version mismatch prompt stops the build', async () => {
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error, stdout} = await testCommand(BuildCommand, ['--yes'], {
+      mocks,
+    })
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalled()
+    expect(stdout).not.toContain('built in')
+  })
+})

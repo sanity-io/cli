@@ -1,5 +1,6 @@
 import {Args, Flags} from '@oclif/core'
 import {SanityCommand} from '@sanity/cli-core'
+import {startBuildSummary} from '@sanity/workbench-cli/build'
 
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
@@ -58,8 +59,9 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     const autoUpdatesEnabled = shouldAutoUpdate({cliConfig, flags, output})
 
+    const summarize = startBuildSummary({cliConfig, isApp})
     const buildFunc = isApp ? buildApp : buildStudio
-    await buildFunc({
+    const {mfManifest} = await buildFunc({
       autoUpdatesEnabled,
       cliConfig,
       flags,
@@ -67,5 +69,8 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       output,
       workDir,
     })
+
+    // A Dashboard build without a manifest stopped at the version mismatch prompt.
+    if (summarize && mfManifest) output.log(await summarize())
   }
 }
