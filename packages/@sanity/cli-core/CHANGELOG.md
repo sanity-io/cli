@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.18.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.17.0...cli-core-v3.18.0)
+
+_2026-11-30_
+
+### Features
+
+- **workbench-cli:** show app details on undeploy ([#2316](https://github.com/sanity-io/cli/pull/2316)) ([60bf9ee](https://github.com/sanity-io/cli/commit/60bf9ee90a5c693b8a30a968ef4985a6e709438c))
+
 ## 3.17.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.16.0...cli-core-v3.17.0)
