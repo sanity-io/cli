@@ -1,5 +1,25 @@
 # Change Log
 
+## 8.37.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.36.0...cli-v8.37.0)
+
+_2026-11-30_
+
+### Features
+
+- **workbench-cli:** show app details on undeploy ([#2316](https://github.com/sanity-io/cli/pull/2316)) ([60bf9ee](https://github.com/sanity-io/cli/commit/60bf9ee90a5c693b8a30a968ef4985a6e709438c))
+- **workbench-cli:** show app details on build ([#2318](https://github.com/sanity-io/cli/pull/2318)) ([a528a70](https://github.com/sanity-io/cli/commit/a528a70ce304b2b1d225076985379d60ea15cc72))
+- **workbench-cli:** report deploy details in json ([#2320](https://github.com/sanity-io/cli/pull/2320)) ([8e7df5d](https://github.com/sanity-io/cli/commit/8e7df5d25ab28e55953079247cb111a7f8108b18))
+- **workbench-cli:** print Dashboard links on the organization's slug host ([#2315](https://github.com/sanity-io/cli/pull/2315)) ([25508e1](https://github.com/sanity-io/cli/commit/25508e1f21914efc4eaeb85bf85c99834b7ada2f))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.18.0
+    - @sanity/workbench-cli bumped to 2.22.0
+
 ## 8.36.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.35.0...cli-v8.36.0)
