@@ -9,7 +9,6 @@ import {readBuiltManifest} from '@sanity/workbench-cli/build'
 import {
   createStudio,
   deployWorkbenchApp,
-  fetchDeploySummaryDetails,
   fetchOrganizationSummary,
   getApplication,
   listApplications,
@@ -208,6 +207,8 @@ describe('deployStudio (federated studio)', () => {
       action: 'create',
       application: {id: 'studio-1', slug: 'my-studio'},
       deployed: true,
+      deployedBy: 'Sam',
+      organizationName: 'Acme',
       payload: {appId: null, slug: 'my-studio', type: 'studio'},
       url: 'https://org-1.sanity.run/studios/my-studio',
     })
@@ -226,8 +227,6 @@ describe('deployStudio (federated studio)', () => {
     await deployStudio(options)
 
     expect(deployedPayload(options.output).url).toBe('https://acme.sanity.run/studios/my-studio')
-    // `--json` prints no summary, so the deployer is never looked up.
-    expect(fetchDeploySummaryDetails).not.toHaveBeenCalled()
   })
 
   test("a --dry-run names the existing studio on the organization's host slug", async () => {

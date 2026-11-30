@@ -32,9 +32,7 @@ export function deployDashboardConfig(
       const startedAt = Date.now()
       // The Dashboard URL is built on the org's host slug (`--json` included).
       const organization = fetchOrganizationSummary(organizationId)
-      const summaryDetails = flags.json
-        ? undefined
-        : fetchDeploySummaryDetails(organizationId, organization)
+      const summaryDetails = fetchDeploySummaryDetails(organizationId, organization)
       const version = await checkPackageVersion(reporter, {moduleName: 'sanity', workDir})
       reporter.report({message: `Organization: ${organizationId}`, status: 'pass'})
 
@@ -102,19 +100,21 @@ export function deployDashboardConfig(
       if (flags['dry-run'] || !version) return {application: null, payload}
 
       await uploadDashboardConfig({dashboard, organizationId, sourceDir})
+      const {organizationName, userName} = await summaryDetails
       output.log(
         formatDeploySummary({
-          ...(await summaryDetails),
           created: !dashboard,
           durationMs: Date.now() - startedAt,
           organizationId,
+          organizationName,
           title: 'Dashboard configuration',
           type: 'config',
           url,
+          userName,
         }),
       )
 
-      return {action, application: null, payload, url}
+      return {action, application: null, deployedBy: userName, organizationName, payload, url}
     },
     type: 'coreApp',
   })

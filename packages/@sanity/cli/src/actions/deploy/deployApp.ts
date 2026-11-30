@@ -147,11 +147,11 @@ async function runAppDeployment(
   await checkBlueprintManaged(reporter, {kind: 'coreApp', projectRootDir: workDir})
 
   // Every Dashboard URL below is built on the org's host slug (`--json` included); the
-  // deployer lookup only feeds the summary, so it overlaps the build instead.
+  // deployer lookup overlaps the build.
   const organization =
     (workbench || config) && organizationId ? fetchOrganizationSummary(organizationId) : undefined
   const summaryDetails =
-    organization && organizationId && !flags.json
+    organization && organizationId
       ? fetchDeploySummaryDetails(organizationId, organization)
       : undefined
 
@@ -387,18 +387,26 @@ async function runAppDeployment(
         await runAspectSync(aspectSyncPlan, output)
       }
       if (installationId && version && organizationId) {
+        const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
         output.log(
           formatDeploySummary({
-            ...(await summaryDetails),
             created: false,
             durationMs: Date.now() - startedAt,
             organizationId,
+            organizationName,
             title: 'Media Library configuration',
             type: 'config',
             url: getWorkbenchUrl(organizationId, (await organization)?.hostSlug),
+            userName,
           }),
         )
-        return {application: null, installationId, payload}
+        return {
+          application: null,
+          deployedBy: userName,
+          installationId,
+          organizationName,
+          payload,
+        }
       }
       return
     }
@@ -438,22 +446,26 @@ async function runAppDeployment(
           )
         : getWorkbenchUrl(organizationId, hostSlug)
       const durationMs = Date.now() - startedAt
+      const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
       output.log(
         formatDeploySummary({
-          ...(await summaryDetails),
           applicationId,
           created: applicationCreated,
           durationMs,
           organizationId,
+          organizationName,
           showAppIdHint: !appId,
           title: appTitle,
           type: 'coreApp',
           url,
+          userName,
         }),
       )
       return {
         action: applicationCreated ? 'create' : 'update',
         application: workbenchApp ?? null,
+        deployedBy: userName,
+        organizationName,
         payload,
         url,
       }

@@ -103,11 +103,11 @@ async function runStudioDeployment(
   let externalUrl: string | undefined
   let targetAppId = appId
   // Every Dashboard URL below is built on the org's host slug (`--json` included); the
-  // deployer lookup only feeds the summary, so it overlaps the build instead.
+  // deployer lookup overlaps the build.
   const organization =
     workbench && organizationId ? fetchOrganizationSummary(organizationId) : undefined
   const summaryDetails =
-    organization && organizationId && !flags.json
+    organization && organizationId
       ? fetchDeploySummaryDetails(organizationId, organization)
       : undefined
   if (workbench) {
@@ -260,17 +260,19 @@ async function runStudioDeployment(
         hostSlug,
       )
       const durationMs = Date.now() - startedAt
+      const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
       output.log(
         formatDeploySummary({
-          ...(await summaryDetails),
           applicationId,
           created: applicationCreated,
           durationMs,
           organizationId,
+          organizationName,
           showAppIdHint: !appId,
           title: appTitle,
           type: 'studio',
           url,
+          userName,
         }),
       )
       if (isExternallyHosted)
@@ -284,6 +286,8 @@ async function runStudioDeployment(
       return {
         action: applicationCreated ? 'create' : 'update',
         application: workbenchApp ?? null,
+        deployedBy: userName,
+        organizationName,
         payload,
         url,
       }
