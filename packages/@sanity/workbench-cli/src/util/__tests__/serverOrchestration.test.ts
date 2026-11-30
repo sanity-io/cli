@@ -13,6 +13,14 @@ describe('toDisplayHost', () => {
   test('passes a routable host through unchanged', () => {
     expect(toDisplayHost('mydev.local')).toBe('mydev.local')
   })
+
+  test.each([
+    ['::1', 'http://[::1]:3333/'],
+    ['[::1]', 'http://[::1]:3333/'],
+    ['localhost', 'http://localhost:3333/'],
+  ])('builds a valid URL for %s', (host, expected) => {
+    expect(new URL(`http://${toDisplayHost(host)}:3333`).href).toBe(expected)
+  })
 })
 
 describe('createServerLifecycle', () => {

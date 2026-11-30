@@ -1,3 +1,5 @@
+import {isIPv6} from 'node:net'
+
 /** How long teardown may run before we stop waiting and force the process to
  * exit — long enough for Vite servers and watchers to close, short enough not to
  * strand a backgrounded process. */
@@ -13,7 +15,7 @@ export function toDisplayHost(host: string | undefined): string {
   if (!host || host === '0.0.0.0' || host === '::' || host === '[::]') {
     return 'localhost'
   }
-  return host
+  return isIPv6(host) ? `[${host}]` : host
 }
 
 export interface ServerLifecycle {
