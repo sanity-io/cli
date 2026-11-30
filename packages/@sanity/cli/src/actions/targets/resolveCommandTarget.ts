@@ -7,6 +7,7 @@ import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getDeployedStack} from '../../services/blueprints.js'
 import {listDatasets} from '../../services/datasets.js'
+import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 
 interface TargetOptions {
@@ -16,6 +17,7 @@ interface TargetOptions {
   dataset?: string
   needsDataset?: boolean
   project?: string
+  requiredProjectPermissions?: RequiredPermission[]
 }
 
 interface CommandTarget {
@@ -35,6 +37,7 @@ export async function resolveCommandTarget({
   loadCliConfig,
   needsDataset,
   project: projectFlag,
+  requiredProjectPermissions,
   unattended,
 }: TargetOptions): Promise<CommandTarget> {
   if (projectFlag && (!needsDataset || datasetFlag)) {
@@ -85,6 +88,7 @@ export async function resolveCommandTarget({
       }
       projectId = await promptForProject({
         organizationId: checkout?.scopeType === 'organization' ? checkout.scopeId : undefined,
+        ...(requiredProjectPermissions ? {requiredPermissions: requiredProjectPermissions} : {}),
       })
     }
   }

@@ -93,6 +93,45 @@ describe('#dataset:create', () => {
     expect(stdout).toContain('Dataset created successfully')
   })
 
+  test.each([
+    {aclMode: 'public', visibility: undefined},
+    {aclMode: 'private', visibility: 'private'},
+    {aclMode: 'custom', visibility: 'custom'},
+  ])(
+    'prints a $aclMode Blueprint declaration without creating a dataset',
+    async ({aclMode, visibility}) => {
+      const args = ['my-dataset', '--with-blueprints', '--project', 'explicit']
+      if (visibility) args.push('--visibility', visibility)
+      const {error, stdout} = await testCommand(CreateDatasetCommand, args, {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      const [guidance, ...declaration] = stdout.split('\n')
+      expect(guidance).toContain('sanity blueprints plan')
+      expect(JSON.parse(declaration.join('\n'))).toEqual({
+        aclMode,
+        datasetName: 'my-dataset',
+        name: 'my-dataset',
+        project: 'explicit',
+        type: 'sanity.project.dataset',
+      })
+      expect(mockListDatasets).not.toHaveBeenCalled()
+      expect(mockCreateDataset).not.toHaveBeenCalled()
+    },
+  )
+
+  test('rejects embeddings for Blueprint dataset declarations', async () => {
+    const {error, stdout} = await testCommand(
+      CreateDatasetCommand,
+      ['my-dataset', '--with-blueprints', '--embeddings', '--project', 'explicit'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('sanity datasets embeddings enable')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(stdout).toBe('')
+    expect(mockCreateDataset).not.toHaveBeenCalled()
+  })
+
   test('prompts for dataset name when not provided', async () => {
     mockListDatasets.mockResolvedValue([])
     mockApi({

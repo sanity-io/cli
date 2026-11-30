@@ -45,6 +45,9 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
   }
 })
 
+const {getCheckoutBlueprint} = vi.hoisted(() => ({getCheckoutBlueprint: vi.fn()}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint}))
+
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
   projectRoot: {
@@ -82,6 +85,38 @@ describe('#dataset:list', () => {
 
     expect(stdout).toBe('production\ntest\ndevelopment\n')
   })
+
+  test.each([
+    {args: [], project: 'test-project', readsLink: false},
+    {args: ['--with-blueprints'], project: 'linked-project', readsLink: true},
+    {
+      args: ['--with-blueprints', '--project', 'explicit-project'],
+      project: 'explicit-project',
+      readsLink: false,
+    },
+  ])(
+    'lists datasets for $project even when a classic config and Stack link coexist',
+    async ({args, project, readsLink}) => {
+      getCheckoutBlueprint.mockReturnValue({
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-linked',
+      })
+      mockListDatasets.mockResolvedValue([{name: 'production'}])
+      mockApi({
+        apiVersion: DATASET_API_VERSION,
+        method: 'get',
+        projectId: project,
+        uri: '/aliases',
+      }).reply(200, [{datasetName: 'production', name: 'live'}])
+
+      const {error, stdout} = await testCommand(ListDatasetCommand, args, {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      expect(stdout).toBe('production\n~live -> production\n')
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+    },
+  )
 
   test('lists datasets and aliases successfully', async () => {
     mockListDatasets.mockResolvedValue([{name: 'production'} as never, {name: 'test'} as never])

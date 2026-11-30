@@ -1,18 +1,19 @@
 import {Args, Flags} from '@oclif/core'
+import {defineDataset} from '@sanity/blueprints'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {createDataset} from '../../actions/dataset/create.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
 import {listDatasets} from '../../services/datasets.js'
 import {getProjectFeatures} from '../../services/getProjectFeatures.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const createDatasetDebug = subdebug('dataset:create')
 
-const ALLOWED_ACL_MODES = ['custom', 'private', 'public']
+const ALLOWED_ACL_MODES = ['custom', 'private', 'public'] as const
 
 export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetCommand> {
   static override args = {
@@ -40,6 +41,7 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
   ]
 
   static override flags = {
+    ...getWithBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to create dataset in',
       semantics: 'override',
@@ -52,11 +54,10 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
       dependsOn: ['embeddings'],
       description: 'GROQ projection for embeddings indexing (e.g. "{ title, body }")',
     }),
-    visibility: Flags.string({
+    visibility: Flags.option({
       description: 'Set visibility for this dataset (custom/private/public)',
       options: ALLOWED_ACL_MODES,
-      required: false,
-    }),
+    })(),
   }
 
   static override hiddenAliases: string[] = ['dataset:create']
@@ -68,15 +69,10 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
     const {visibility} = flags
 
     // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'create', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(this, this.flags, [
+      {grant: 'read', permission: 'sanity.project.datasets'},
+      {grant: 'create', permission: 'sanity.project.datasets'},
+    ])
 
     // Get dataset name from args or prompt
     let {name: datasetName} = args
@@ -92,6 +88,25 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
         })
       }
       datasetName = await promptForDatasetName()
+    }
+
+    if (flags['with-blueprints']) {
+      if (flags.embeddings) {
+        this.error(
+          'Dataset declarations do not support embeddings. After deploying the dataset, run `sanity datasets embeddings enable`.',
+          {exit: exitCodes.USAGE_ERROR},
+        )
+      }
+
+      const resource = defineDataset({
+        aclMode: visibility,
+        datasetName,
+        name: datasetName,
+        project: projectId,
+      })
+      this.log('Add this resource to your Blueprint, then run `sanity blueprints plan`.')
+      this.log(JSON.stringify(resource, null, 2))
+      return
     }
 
     let datasets: string[]
