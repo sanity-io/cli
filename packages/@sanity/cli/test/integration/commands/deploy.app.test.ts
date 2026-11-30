@@ -5,6 +5,7 @@ import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {defineApplication, definePanelView} from '@sanity/workbench-cli'
+import {confirmFederatedReplacement} from '@sanity/workbench-cli/deploy'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -48,6 +49,7 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
+  confirmFederatedReplacement: vi.fn(),
   createCoreApp: mockCreateCoreApp,
   deployWorkbenchApp: mockDeployWorkbenchApp,
   listApplications: mockListApplications,
@@ -107,6 +109,45 @@ async function redeployExisting(app: ReturnType<typeof defineApplication>, args:
   return testCommand(DeployCommand, args, {
     config: {root: cwd},
     mocks: {cliConfig: {app, deployment: {appId: 'app_existing'}}},
+  })
+}
+
+/** Runs the real check against an existing app that has no `config.mfManifest`. */
+async function replaceNonFederatedApp(args: string[]) {
+  const cwd = await testFixture('basic-app')
+  process.cwd = () => cwd
+  const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
+    '@sanity/workbench-cli/deploy',
+  )
+  vi.mocked(confirmFederatedReplacement).mockImplementationOnce(actual.confirmFederatedReplacement)
+  const legacyApp = {
+    id: 'app_existing',
+    organizationId,
+    slug: 'drop-desk-old',
+    title: 'Workbench App',
+    type: 'coreApp',
+  }
+  mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, legacyApp)
+  mockApi({
+    apiVersion: 'vX',
+    query: {include: 'config.mfManifest'},
+    uri: '/applications/app_existing',
+  }).reply(200, {...legacyApp, config: {}})
+
+  return testCommand(DeployCommand, args, {
+    config: {root: cwd},
+    mocks: {
+      cliConfig: {
+        app: defineApplication({
+          entry: './src/App.tsx',
+          organizationId,
+          slug: 'drop-desk-host',
+          title: 'Workbench App',
+        }),
+        deployment: {appId: 'app_existing'},
+      },
+      isInteractive: true,
+    },
   })
 }
 
@@ -732,6 +773,31 @@ describe('#deploy app', () => {
     expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
   })
 
+  test('declining to replace an app deployed without defineApplication cancels the deploy before the build', async () => {
+    mockConfirm.mockResolvedValue(false)
+
+    const {error, stderr} = await replaceNonFederatedApp([])
+
+    expect(stderr).toContain('Warning: "Workbench App" is deployed without defineApplication')
+    expect(error?.message).toContain('Deploy cancelled. "Workbench App" is unchanged.')
+    expect(error?.oclif?.exit).toBe(3)
+    expect(mockBuildApp).not.toHaveBeenCalled()
+    expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
+  })
+
+  test('--json lists the defineApplication replacement warning and deploys without prompting', async () => {
+    const {error, stdout} = await replaceNonFederatedApp(['--json'])
+
+    if (error) throw error
+    expect(mockConfirm).not.toHaveBeenCalled()
+    expect(JSON.parse(stdout).warnings).toEqual([
+      expect.stringContaining(
+        `Check that organization ${organizationId} uses only the Dashboard beta`,
+      ),
+    ])
+    expect(mockDeployWorkbenchApp).toHaveBeenCalled()
+  })
+
   test('a redeploy skips creation and deploys to the configured appId', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
@@ -759,6 +825,12 @@ describe('#deploy app', () => {
 
     if (error) throw error
     expect(mockCreateCoreApp).not.toHaveBeenCalled()
+    expect(confirmFederatedReplacement).toHaveBeenCalledWith({
+      applicationId: 'app_existing',
+      output: expect.anything(),
+      warn: expect.any(Function),
+      yes: true,
+    })
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
       expect.objectContaining({applicationId: 'app_existing'}),
     )

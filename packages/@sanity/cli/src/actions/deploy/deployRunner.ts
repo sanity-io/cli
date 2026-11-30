@@ -92,8 +92,16 @@ export async function runDeploy(options: DeployAppOptions, spec: DeploySpec): Pr
       return
     }
 
-    const result = await spec.run(runOptions, createFailFastReporter(runOptions.output))
-    if (json && result) emitJson({deployed: true, reason: null, ...result})
+    const failFast = createFailFastReporter(runOptions.output)
+    const warnings: string[] = []
+    const result = await spec.run(runOptions, {
+      report(check) {
+        if (check.status === 'warn') warnings.push(check.message)
+        failFast.report(check)
+      },
+    })
+
+    if (json && result) emitJson({deployed: true, reason: null, warnings, ...result})
   } catch (error) {
     const failure = normalizeFailure(error, spec.type)
     // Preserve the blocked plan or the existing deployment failure envelope.

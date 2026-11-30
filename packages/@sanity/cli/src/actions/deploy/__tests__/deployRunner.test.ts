@@ -111,7 +111,7 @@ describe('runDeploy dry run', () => {
 })
 
 describe('runDeploy real deploy', () => {
-  test('emits the deploy result as JSON, marked deployed', async () => {
+  test('emits the deploy result and its warnings as JSON, marked deployed', async () => {
     const output = mockOutput()
     const result = {
       action: 'update' as const,
@@ -127,13 +127,21 @@ describe('runDeploy real deploy', () => {
     }
     const spec: DeploySpec = {
       listFiles: async () => [],
-      run: async () => result,
+      run: async (_options, reporter) => {
+        reporter.report({message: 'Auto-updates are disabled', status: 'warn'})
+        return result
+      },
       type: 'studio',
     }
 
     await runDeploy({...dryRunOptions(output), flags: {json: true}} as DeployAppOptions, spec)
 
-    expect(lastJson(output)).toEqual({deployed: true, reason: null, ...result})
+    expect(lastJson(output)).toEqual({
+      deployed: true,
+      reason: null,
+      warnings: ['Auto-updates are disabled'],
+      ...result,
+    })
   })
 
   test('a plain deploy emits no workbench-only keys', async () => {

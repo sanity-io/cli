@@ -9,6 +9,7 @@ import {spinner} from '@sanity/cli-core/ux'
 import {
   type BrettAccess,
   type BrettWorkspace,
+  confirmFederatedReplacement,
   createStudio,
   deployWorkbenchApp,
   fetchDeploySummaryDetails,
@@ -133,6 +134,15 @@ async function runStudioDeployment(
       })
     )?.application
     if (isExternal) externalUrl = checkExternalUrl(reporter, {appId: targetAppId, url: flags.url})
+
+    if (targetAppId) {
+      await confirmFederatedReplacement({
+        applicationId: targetAppId,
+        output,
+        warn: (message) => reporter.report({message, status: 'warn'}),
+        yes: flags.yes,
+      })
+    }
   } else {
     ;({application, created: studioCreated} = await resolveStudioApplication(options, {
       dryRun,

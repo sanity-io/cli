@@ -13,6 +13,7 @@ import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
+  confirmFederatedReplacement,
   createCoreApp,
   deployConfig,
   deployWorkbenchApp,
@@ -177,6 +178,15 @@ async function runAppDeployment(
         title: appTitle,
       })
     )?.application
+
+    if (targetAppId) {
+      await confirmFederatedReplacement({
+        applicationId: targetAppId,
+        output,
+        warn: (message) => reporter.report({message, status: 'warn'}),
+        yes: flags.yes,
+      })
+    }
   } else if (deployApplication) {
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
   }
