@@ -61,7 +61,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     const summarize = startBuildSummary({cliConfig, isApp})
     const buildFunc = isApp ? buildApp : buildStudio
-    await buildFunc({
+    const {mfManifest} = await buildFunc({
       autoUpdatesEnabled,
       cliConfig,
       flags,
@@ -70,6 +70,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       workDir,
     })
 
-    if (summarize) output.log(await summarize())
+    // A Dashboard build without a manifest stopped at the version mismatch prompt.
+    if (summarize && mfManifest) output.log(await summarize())
   }
 }
