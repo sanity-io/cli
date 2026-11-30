@@ -5,13 +5,19 @@ import {styleText} from 'node:util'
 import {type CliConfig, findProjectRoot, type Output} from '@sanity/cli-core'
 
 import {buildAppId, SANITY_APP_ID_FILE} from '../../appId.js'
-import {isWorkbenchApp} from '../../defineApp.js'
+import {isWorkbenchApp, resolveAppTitle} from '../../defineApp.js'
 import {deriveInterfaces} from '../../deriveInterfaces.js'
 import {readAppIcon, toUrlPath} from '../../readAppIcon.js'
 import {type ResolvedWorkbenchApp, resolveWorkbenchApp} from '../../resolveWorkbenchApp.js'
 import {resolveWorkbenchConfig} from '../../resolveWorkbenchConfig.js'
 import {createServerLifecycle, toDisplayHost} from '../../util/serverOrchestration.js'
+import {bindDevShortcuts} from '../dev/bindDevShortcuts.js'
 import {deriveConfigs} from '../dev/deriveConfigs.js'
+import {
+  fetchDevSummaryDetails,
+  formatLocalVersion,
+  waitForDevSummaryDetails,
+} from '../dev/devSummary.js'
 import {
   dashboardPath,
   type DevServerManifest,
@@ -20,6 +26,7 @@ import {
   registerDevServer,
 } from '../dev/registry.js'
 import {startWorkbenchDevServer} from '../dev/startWorkbenchDevServer.js'
+import {formatSummary} from '../summary.js'
 import {serveBuiltApplication} from './serveBuiltApplication.js'
 
 export interface StartWorkbenchPreviewOptions {
@@ -90,6 +97,11 @@ export async function startWorkbenchPreview(
     throw new Error(`${conflict}. Stop that server first.`)
   }
 
+  const startedAt = Date.now()
+  const details = fetchDevSummaryDetails({
+    idOrSlug: workbenchApp && (applicationId ?? workbenchApp.slug),
+    organizationId,
+  })
   const app = isWorkbenchApp(cliConfig.app) ? cliConfig.app : undefined
   const appIcon = isApp ? app?.icon : undefined
   const iconUrlPath = (iconPath: string) =>
@@ -174,15 +186,33 @@ export async function startWorkbenchPreview(
     throw err
   }
 
+  const durationMs = Date.now() - startedAt
+  const {deployment, organizationName} = workbench.workbenchAvailable
+    ? await waitForDevSummaryDetails(details)
+    : {}
+
+  installSignalHandlers()
+
   if (workbench.workbenchAvailable) {
-    const appUrl = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
-    output.log(`Dashboard preview server started at ${styleText(['blue', 'underline'], appUrl)}`)
+    const url = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
+    output.log(
+      formatSummary({
+        durationMs,
+        heading: 'Sanity Dashboard ready',
+        isApp,
+        organization: organizationName ?? organizationId,
+        title: app && resolveAppTitle(app),
+        url,
+        version: formatLocalVersion('local build', deployment),
+      }),
+    )
+
+    const quit = () => void close().then(() => process.exit(0))
+    closers.push(bindDevShortcuts({output, quit, url}))
   } else {
     const remoteUrl = `http://${toDisplayHost(remote.host)}:${remote.port}`
     output.log(`Serving build at ${styleText(['blue', 'underline'], remoteUrl)}`)
   }
-
-  installSignalHandlers()
 
   return {close}
 }

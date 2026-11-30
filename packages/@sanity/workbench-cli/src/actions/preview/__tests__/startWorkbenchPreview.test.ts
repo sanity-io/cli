@@ -22,6 +22,7 @@ const mockStartWorkbenchDevServer = vi.hoisted(() => vi.fn())
 const mockServeBuiltApplication = vi.hoisted(() => vi.fn())
 const mockFindProjectRoot = vi.hoisted(() => vi.fn())
 const mockReadFile = vi.hoisted(() => vi.fn())
+const mockFetchDevSummaryDetails = vi.hoisted(() => vi.fn())
 
 // A fresh in-memory `node:fs` for this file (see dev/__tests__/fsMock.ts): own
 // state per file, reset per test, so the real `registerDevServer` runs with no
@@ -53,6 +54,10 @@ vi.mock('../../dev/startWorkbenchDevServer.js', () => ({
   startWorkbenchDevServer: mockStartWorkbenchDevServer,
 }))
 vi.mock('../serveBuiltApplication.js', () => ({serveBuiltApplication: mockServeBuiltApplication}))
+vi.mock('../../dev/devSummary.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../dev/devSummary.js')>()),
+  fetchDevSummaryDetails: mockFetchDevSummaryDetails,
+}))
 
 const mockExtractManifest = vi.hoisted(() => vi.fn())
 const mockCheckForDeprecatedAppId = vi.hoisted(() => vi.fn())
@@ -62,6 +67,9 @@ const manifestPath = () => join(DATA_DIR, 'dev-servers', `${process.pid}.json`)
 
 /** The manifest the registry persisted for this process — what the workbench reads. */
 const readManifest = () => JSON.parse(fsMock.files.get(manifestPath())!)
+
+const urlRow = (url: string) =>
+  expect.stringContaining(`    URL           ${styleText(['blue', 'underline'], url)}\n`)
 
 function run(overrides: Partial<StartWorkbenchPreviewOptions> = {}) {
   return startWorkbenchPreview({
@@ -92,6 +100,10 @@ describe('startWorkbenchPreview', () => {
     })
     mockFindProjectRoot.mockResolvedValue({path: '/tmp/sanity-project/sanity.cli.ts'})
     mockExtractManifest.mockResolvedValue({title: 'Test App'})
+    mockFetchDevSummaryDetails.mockResolvedValue({
+      deployment: {createdAt: '2026-05-12T10:00:00.000Z', deployedBy: 'Jules'},
+      organizationName: 'Acme',
+    })
     // Default: no id file in the build output, so start falls back to the hash.
     mockReadFile.mockRejectedValue(Object.assign(new Error('ENOENT'), {code: 'ENOENT'}))
   })
@@ -447,13 +459,41 @@ describe('startWorkbenchPreview', () => {
   })
 
   describe('URL announcement', () => {
+    test('prints the organization, app, and local build version in the summary', async () => {
+      const output = createMockOutput()
+      await run({output})
+
+      expect(output.log).toHaveBeenCalledWith(expect.stringContaining('Sanity Dashboard ready in'))
+      expect(output.log).toHaveBeenCalledWith(expect.stringContaining('Organization  Acme'))
+      expect(output.log).toHaveBeenCalledWith(expect.stringContaining('App           Test App'))
+      expect(output.log).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `Version       local build ${styleText('dim', '· deployed May 12, 2026 by Jules')}`,
+        ),
+      )
+    })
+
+    test('looks up the deployed version by `deployment.appId`, not the id the build inlined', async () => {
+      mockReadFile.mockResolvedValue('app_build_hash\n')
+
+      await run({
+        cliConfig: workbenchCliConfig({
+          app: workbenchApp({entry: './src/App.tsx'}),
+          deployment: {appId: 'app_deployed_id'},
+        }),
+      })
+
+      expect(mockFetchDevSummaryDetails).toHaveBeenCalledWith({
+        idOrSlug: 'app_deployed_id',
+        organizationId: 'org-123',
+      })
+    })
+
     test('links straight to a studio build in the Dashboard', async () => {
       const output = createMockOutput()
       await run({isApp: false, output})
 
-      expect(output.log).toHaveBeenCalledWith(
-        `Dashboard preview server started at ${styleText(['blue', 'underline'], 'http://localhost:3333/studios/test-app')}`,
-      )
+      expect(output.log).toHaveBeenCalledWith(urlRow('http://localhost:3333/studios/test-app'))
     })
 
     test('links to an app build at its slug, not the id the build inlined', async () => {
@@ -468,9 +508,7 @@ describe('startWorkbenchPreview', () => {
         output,
       })
 
-      expect(output.log).toHaveBeenCalledWith(
-        `Dashboard preview server started at ${styleText(['blue', 'underline'], 'http://localhost:3333/applications/test-app')}`,
-      )
+      expect(output.log).toHaveBeenCalledWith(urlRow('http://localhost:3333/applications/test-app'))
     })
 
     test('links to the Dashboard root for a dashboard configuration build', async () => {
@@ -482,18 +520,14 @@ describe('startWorkbenchPreview', () => {
         output,
       })
 
-      expect(output.log).toHaveBeenCalledWith(
-        `Dashboard preview server started at ${styleText(['blue', 'underline'], 'http://localhost:3333')}`,
-      )
+      expect(output.log).toHaveBeenCalledWith(urlRow('http://localhost:3333'))
     })
 
     test('links to the Dashboard root when the app build has no app view', async () => {
       const output = createMockOutput()
       await run({output})
 
-      expect(output.log).toHaveBeenCalledWith(
-        `Dashboard preview server started at ${styleText(['blue', 'underline'], 'http://localhost:3333')}`,
-      )
+      expect(output.log).toHaveBeenCalledWith(urlRow('http://localhost:3333'))
     })
 
     test('shows the existing lock host, not the caller host', async () => {

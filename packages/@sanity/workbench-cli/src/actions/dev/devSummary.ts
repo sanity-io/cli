@@ -1,3 +1,5 @@
+import {styleText} from 'node:util'
+
 import {spinner} from '@sanity/cli-core/ux'
 
 import {getOrganizationApplication} from '../../services/applications.js'
@@ -67,4 +69,21 @@ export async function waitForDevSummaryDetails(
   spin.stop()
 
   return result
+}
+
+export function formatLocalVersion(
+  label: string,
+  deployment: DevSummaryDetails['deployment'],
+): string {
+  if (deployment === null) return `${label} ${styleText('dim', '· not deployed')}`
+  if (!deployment) return ''
+
+  const date = new Date(deployment.createdAt).toLocaleDateString('en-US', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+  const by = deployment.deployedBy ? ` by ${deployment.deployedBy}` : ''
+
+  return `${label} ${styleText('dim', `· deployed ${date}${by}`)}`
 }
