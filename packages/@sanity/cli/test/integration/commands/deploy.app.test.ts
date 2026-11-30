@@ -798,6 +798,41 @@ describe('#deploy app', () => {
     expect(mockDeployWorkbenchApp).toHaveBeenCalled()
   })
 
+  test('--dry-run with an unknown deployment.appId reports the missing app', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+    const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
+      '@sanity/workbench-cli/deploy',
+    )
+    vi.mocked(confirmFederatedReplacement).mockImplementationOnce(
+      actual.confirmFederatedReplacement,
+    )
+    mockApi({apiVersion: 'vX', uri: '/applications/app_missing'}).reply(404, {error: 'Not found'})
+    mockApi({
+      apiVersion: 'vX',
+      query: {include: 'config.mfManifest'},
+      uri: '/applications/app_missing',
+    }).reply(404, {error: 'Not found'})
+
+    const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
+      config: {root: cwd},
+      mocks: {
+        cliConfig: {
+          app: defineApplication({
+            entry: './src/App.tsx',
+            organizationId,
+            slug: 'drop-desk-host',
+            title: 'Workbench App',
+          }),
+          deployment: {appId: 'app_missing'},
+        },
+      },
+    })
+
+    expect(stdout).toContain('cannot be found in your organization')
+    expect(error?.message).toContain('Deploy blocked by failing checks.')
+  })
+
   test('a redeploy skips creation and deploys to the configured appId', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd

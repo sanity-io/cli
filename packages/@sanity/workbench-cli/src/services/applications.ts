@@ -78,10 +78,17 @@ async function getClient() {
   return getGlobalCliClient({apiVersion: APP_WORKBENCH_API_VERSION, requireUser: true})
 }
 
-export async function getApplication(applicationId: string): Promise<Application | null> {
+/** `config` is present only when `include` requests it. */
+export async function getApplication(
+  applicationId: string,
+  include?: 'config.mfManifest',
+): Promise<(Application & {config?: {mfManifest?: Record<string, unknown>}}) | null> {
   const client = await getClient()
   try {
-    return await client.request({url: `/applications/${applicationId}`})
+    return await client.request({
+      ...(include ? {query: {include}} : {}),
+      url: `/applications/${applicationId}`,
+    })
   } catch (err) {
     if ((err as {statusCode?: number})?.statusCode === 404) return null
     throw err

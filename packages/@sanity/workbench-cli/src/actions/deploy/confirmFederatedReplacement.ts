@@ -1,7 +1,7 @@
-import {exitCodes, getGlobalCliClient, type Output} from '@sanity/cli-core'
+import {exitCodes, type Output} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
-import {APP_WORKBENCH_API_VERSION} from '../../services/apiVersion.js'
+import {getApplication} from '../../services/applications.js'
 
 /**
  * Warns, and confirms unless `yes`, before a federated deploy replaces an application with no `mfManifest`.
@@ -18,17 +18,9 @@ export async function confirmFederatedReplacement({
   warn: (message: string) => void
   yes: boolean
 }): Promise<void> {
-  const client = await getGlobalCliClient({
-    apiVersion: APP_WORKBENCH_API_VERSION,
-    requireUser: true,
-  })
-  const application: {config?: {mfManifest?: unknown}; organizationId: string; title: string} =
-    await client.request({
-      query: {include: 'config.mfManifest'},
-      url: `/applications/${applicationId}`,
-    })
+  const application = await getApplication(applicationId, 'config.mfManifest')
 
-  if (application.config?.mfManifest) return
+  if (!application || application.config?.mfManifest) return
 
   warn(
     `"${application.title}" is deployed without defineApplication, and this deploy replaces it. ` +

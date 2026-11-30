@@ -75,6 +75,16 @@ describe('confirmFederatedReplacement', () => {
     expect(output.error).toHaveBeenCalledWith(expect.any(String), {exit: exitCodes.USER_ABORT})
   })
 
+  test('skips the warning and prompt when the application is not found', async () => {
+    const {run, warn} = setup({})
+    mockRequest.mockRejectedValue({statusCode: 404})
+
+    await run()
+
+    expect(warn).not.toHaveBeenCalled()
+    expect(mockConfirm).not.toHaveBeenCalled()
+  })
+
   test('--yes warns without prompting', async () => {
     const {run, warn} = setup({yes: true})
 
