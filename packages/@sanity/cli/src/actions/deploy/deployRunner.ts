@@ -22,8 +22,10 @@ export interface DeployResult {
   payload: DeployPayload
 
   action?: DeployTarget['action']
+  deployedBy?: string | null
   /** Resolved server-side, so it stays out of the local payload. */
   installationId?: string
+  organizationName?: string | null
   url?: string | null
 }
 

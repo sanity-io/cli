@@ -128,7 +128,7 @@ describe('#deploy app', () => {
     mockListApplications.mockResolvedValue([])
     // Default to empty manifest for app deployments
     mockExtractCoreAppManifest.mockResolvedValue(undefined)
-    // Optional: --json skips the deployer lookup, and deploys that fail early make neither request.
+    // Optional: plain apps and deploys that fail early make neither request.
     mockApi({apiVersion: 'v2026-11-27', uri: `/organizations/${organizationId}`})
       .optionally()
       .reply(200, {name: 'Acme'})

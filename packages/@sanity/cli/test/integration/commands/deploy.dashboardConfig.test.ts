@@ -112,6 +112,21 @@ describe.skipIf(platform() === 'win32')(
       expect(stdout).toContain('Updated Dashboard configuration.')
     })
 
+    test('--json reports the organization name and who deployed', async () => {
+      await dashboardProject()
+      mockDashboards([dashboard])
+      mockConfigUpload()
+
+      const {error, stdout} = await deploy(['--json'])
+
+      if (error) throw error
+      expect(JSON.parse(stdout)).toMatchObject({
+        deployed: true,
+        deployedBy: 'Sam',
+        organizationName: 'Acme',
+      })
+    })
+
     test('removes the Dashboard it created when the upload fails', async () => {
       await dashboardProject()
       mockDashboards([])
