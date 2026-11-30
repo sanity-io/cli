@@ -15,3 +15,4 @@ export {
   type UnavailableDependencyVersion,
   type UnresolvedPrerelease,
 } from '../../util/compareDependencyVersions.js'
+export {configContractVersion} from '@sanity/workbench-cli/build'
