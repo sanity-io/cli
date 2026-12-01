@@ -96,6 +96,7 @@ const CONFIG = unstable_defineMediaLibrary({
 })
 
 const PLAN = {
+  customRulesByField: {},
   documents: [
     {_id: 'caption', _type: 'sanity.asset.aspect', definition: {}},
     {_id: 'notes', _type: 'sanity.asset.aspect', definition: {}},
@@ -103,6 +104,7 @@ const PLAN = {
   mediaLibraryId: 'library-1',
   staleIds: [] as string[],
   strippedByField: {},
+  validationErrorsByField: {},
 }
 
 function deployOptions(flags: Partial<DeployFlags>, output: Output) {

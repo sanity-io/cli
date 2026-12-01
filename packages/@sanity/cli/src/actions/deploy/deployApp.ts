@@ -505,7 +505,8 @@ async function runAppDeployment(
 
 /**
  * Reports the planned aspect-document sync: the upserts as a pass, stripped
- * non-serializable values as information, and — prominently, as a warning —
+ * non-serializable values and custom validation as information, validation
+ * that could not be stored as a warning, and — prominently, as a warning —
  * the stored definitions the sync will delete because no config field matches
  * them. Deploy is a mirror: the config owns the library's aspect namespace.
  */
@@ -528,6 +529,26 @@ export function reportAspectSyncPlan(reporter: DeployCheckReporter, plan: Aspect
     reporter.report({
       message: `Stored definitions omit non-serializable values: ${details}`,
       status: 'pass',
+    })
+  }
+
+  // Built-in rules are stored with each definition and enforced by readers
+  // that never run config code; custom callbacks are stored as markers only.
+  const customRuleFields = Object.values(plan.customRulesByField).flat()
+  if (customRuleFields.length > 0) {
+    reporter.report({
+      message: `Custom validation is stored as not evaluated outside the Media Library app: ${customRuleFields.join(', ')}`,
+      status: 'pass',
+    })
+  }
+
+  const validationErrors = Object.entries(plan.validationErrorsByField)
+  if (validationErrors.length > 0) {
+    reporter.report({
+      message: `Validation rules could not be stored for ${validationErrors.map(([name, error]) => `${name} (${error})`).join('; ')}`,
+      solution:
+        'The definitions still sync, but their validation is only enforced in the Media Library app',
+      status: 'warn',
     })
   }
 

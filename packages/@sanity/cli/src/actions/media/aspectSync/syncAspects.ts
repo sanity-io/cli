@@ -17,6 +17,7 @@
 import path from 'node:path'
 
 import {exitCodes, importModule} from '@sanity/cli-core'
+import {getErrorMessage} from '@sanity/cli-core/errors'
 import {validateMediaLibraryAssetAspect} from '@sanity/schema/_internal'
 
 import {getStoredAspectIds, mutateAspects} from '../../../services/mediaLibraries.js'
@@ -28,9 +29,15 @@ import {
   type FieldEntry,
   serializeField,
 } from './contract.js'
+import {extractValidationManifest} from './validationManifest.js'
 
 /** The read-only sync plan `sanity deploy` reports before mutating. */
 export interface AspectSyncPlan {
+  /**
+   * Per-field dot-paths with `Rule.custom`/`Rule.media` validation, stored as
+   * markers only: enforced where the config app runs, not by stored readers.
+   */
+  customRulesByField: Record<string, string[]>
   /** The documents the sync upserts, one per config field. */
   documents: AspectDocument[]
   mediaLibraryId: string
@@ -38,6 +45,8 @@ export interface AspectSyncPlan {
   staleIds: string[]
   /** Per-field dot-paths stripped during serialization, for fields that had any. */
   strippedByField: Record<string, string[]>
+  /** Fields whose validation could not be extracted, synced without `validationManifest`. */
+  validationErrorsByField: Record<string, string>
 }
 
 interface AspectSyncFailure {
@@ -67,6 +76,8 @@ export async function planAspectSync(options: {
   // network, collecting all failures so one broken module doesn't hide the next.
   const documents: AspectDocument[] = []
   const strippedByField: Record<string, string[]> = {}
+  const customRulesByField: Record<string, string[]> = {}
+  const validationErrorsByField: Record<string, string> = {}
   const failures: string[] = []
 
   for (const entry of fields) {
@@ -81,6 +92,16 @@ export async function planAspectSync(options: {
         const messages = validationErrors.flat().map((problem) => problem.message)
         failures.push(`${entry.name}: schema validation failed: ${messages.join('; ')}`)
         continue
+      }
+
+      // Best effort: a field that cannot be compiled for extraction still
+      // syncs its definition, as it did before validation was stored.
+      try {
+        const {customRulePaths, manifest} = extractValidationManifest(definition)
+        document.validationManifest = manifest
+        if (customRulePaths.length > 0) customRulesByField[entry.name] = customRulePaths
+      } catch (error) {
+        validationErrorsByField[entry.name] = getErrorMessage(error)
       }
 
       documents.push(document)
@@ -106,7 +127,16 @@ export async function planAspectSync(options: {
   const storedIds = await getStoredAspectIds(library.mediaLibraryId)
   const {staleIds} = computeMirrorDiff(documents, storedIds)
 
-  return {plan: {documents, mediaLibraryId: library.mediaLibraryId, staleIds, strippedByField}}
+  return {
+    plan: {
+      customRulesByField,
+      documents,
+      mediaLibraryId: library.mediaLibraryId,
+      staleIds,
+      strippedByField,
+      validationErrorsByField,
+    },
+  }
 }
 
 /**

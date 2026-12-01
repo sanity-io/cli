@@ -1,4 +1,5 @@
 import {convertToSystemPath, createTestToken, mockApi} from '@sanity/cli-test'
+import {type Rule} from '@sanity/types'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
@@ -93,13 +94,21 @@ describe('planAspectSync', () => {
     if ('failure' in result) throw new Error(`unexpected failure: ${result.failure.message}`)
     expect(result.plan.mediaLibraryId).toBe('test-library-id')
     expect(result.plan.documents).toEqual([
-      {_id: 'caption', _type: 'sanity.asset.aspect', definition: captionDefinition},
+      {
+        _id: 'caption',
+        _type: 'sanity.asset.aspect',
+        definition: captionDefinition,
+        validationManifest: {field: {name: 'caption', type: 'string'}, version: 1},
+      },
       {
         _id: 'notes',
         _type: 'sanity.asset.aspect',
         definition: {name: 'notes', title: 'Notes', type: 'string'},
+        validationManifest: {field: {name: 'notes', type: 'string'}, version: 1},
       },
     ])
+    expect(result.plan.customRulesByField).toEqual({})
+    expect(result.plan.validationErrorsByField).toEqual({})
     expect(result.plan.staleIds).toEqual(['legacyAspect'])
     // Stale ids feed mirror *deletes*, so the selecting GROQ is asserted
     // exactly: dropping the type filter or the cursor must fail here.
@@ -113,6 +122,67 @@ describe('planAspectSync', () => {
       convertToSystemPath('/test/project/src/fields/caption.ts'),
       {jsx: true},
     )
+  })
+
+  test('stores built-in rules and reports custom rules per field', async () => {
+    createTestToken('test-token')
+    mockImportModule.mockImplementation((modulePath: string) =>
+      modulePath.endsWith('caption.ts')
+        ? {...captionDefinition, validation: (rule: Rule) => rule.required()}
+        : {
+            fields: [
+              {
+                name: 'text',
+                type: 'text',
+                validation: (rule: Rule) => rule.custom(() => true),
+              },
+            ],
+            name: 'notes',
+            title: 'Notes',
+            type: 'object',
+          },
+    )
+    mockLibraryList(['test-library-id'])
+    mockStoredIdPages('test-library-id', [])
+
+    const result = await planAspectSync({
+      fields: [captionEntry, notesEntry],
+      organizationId: 'test-org-id',
+      workDir: WORK_DIR,
+    })
+
+    if ('failure' in result) throw new Error(`unexpected failure: ${result.failure.message}`)
+    expect(result.plan.documents[0].validationManifest?.field).toMatchObject({
+      validation: [{level: 'error', rules: [{constraint: 'required', flag: 'presence'}]}],
+    })
+    expect(result.plan.customRulesByField).toEqual({notes: ['notes.text']})
+    expect(result.plan.validationErrorsByField).toEqual({})
+  })
+
+  test('syncs a field without validationManifest when its rules cannot be extracted', async () => {
+    createTestToken('test-token')
+    mockImportModule.mockResolvedValue({
+      ...captionDefinition,
+      validation: () => {
+        throw new Error('Rule builder exploded')
+      },
+    })
+    mockLibraryList(['test-library-id'])
+    mockStoredIdPages('test-library-id', [])
+
+    const result = await planAspectSync({
+      fields: [captionEntry],
+      organizationId: 'test-org-id',
+      workDir: WORK_DIR,
+    })
+
+    if ('failure' in result) throw new Error(`unexpected failure: ${result.failure.message}`)
+    expect(result.plan.documents).toEqual([
+      {_id: 'caption', _type: 'sanity.asset.aspect', definition: captionDefinition},
+    ])
+    expect(result.plan.validationErrorsByField).toEqual({
+      caption: expect.stringContaining('Rule builder exploded'),
+    })
   })
 
   test('collects every broken field before failing, without touching the network', async () => {
@@ -280,10 +350,12 @@ describe('applyAspectSync', () => {
     } as const
 
     await applyAspectSync({
+      customRulesByField: {},
       documents: [document],
       mediaLibraryId: 'test-library-id',
       staleIds: ['legacyAspect'],
       strippedByField: {},
+      validationErrorsByField: {},
     })
 
     expect(requestBody).toEqual({
