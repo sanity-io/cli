@@ -12,6 +12,12 @@ import {type UniqWorkspaceWorkerData} from './types.js'
 import {getDatasetsOutString} from './utils/schemaStoreOutStrings.js'
 import {SCHEMA_PERMISSION_HELP_TEXT} from './utils/schemaStoreValidation.js'
 
+interface ListedSchema {
+  dataset: string
+  projectId: string
+  schema: StoredWorkspaceSchema
+}
+
 interface ListSchemasOptions {
   configPath: string
   json: boolean
@@ -58,9 +64,9 @@ export async function listSchemas(options: ListSchemasOptions): Promise<void> {
   }
 
   if (json) {
-    output.logJson(id ? parsedSchemas[0] : parsedSchemas)
+    output.logJson(id ? parsedSchemas[0].schema : parsedSchemas.map(({schema}) => schema))
   } else {
-    printSchemas({output, schemas: parsedSchemas, workspaces: projectDatasets})
+    printSchemas({output, schemas: parsedSchemas})
   }
 }
 
@@ -68,7 +74,8 @@ async function getDatasetSchemas(projectDatasets: Workspace[], id?: string) {
   return Promise.allSettled(
     projectDatasets.map(async ({dataset, projectId}) => {
       try {
-        return await getSchemas(dataset, projectId, id)
+        const schemas = await getSchemas(dataset, projectId, id)
+        return schemas?.map((schema) => ({dataset, projectId, schema}))
       } catch (error) {
         throw new DatasetError({dataset, options: {cause: error}, projectId})
       }
@@ -77,7 +84,7 @@ async function getDatasetSchemas(projectDatasets: Workspace[], id?: string) {
 }
 
 function parseSchemas(
-  schemas: PromiseSettledResult<StoredWorkspaceSchema[]>[],
+  schemas: PromiseSettledResult<ListedSchema[] | undefined>[],
   output: Output,
   json: boolean,
 ) {
@@ -120,30 +127,16 @@ function parseSchemas(
     .flat()
 }
 
-function printSchemas({
-  output,
-  schemas,
-  workspaces,
-}: {
-  output: Output
-  schemas: StoredWorkspaceSchema[]
-  workspaces: Workspace[]
-}) {
+function printSchemas({output, schemas}: {output: Output; schemas: ListedSchema[]}) {
   const rows = schemas
-    .toSorted((a, b) => -(a._createdAt || '').localeCompare(b._createdAt || ''))
-    .map(({_createdAt: createdAt, _id: id, workspace}) => {
-      const workspaceData = workspaces.find((w) => w.name === workspace.name)
-      if (!workspaceData) return
-
-      return {
-        CreatedAt: createdAt,
-        Dataset: workspaceData.dataset,
-        Id: id,
-        ProjectId: workspaceData.projectId,
-        Workspace: workspace.name,
-      }
-    })
-    .filter((schema) => isDefined(schema))
+    .toSorted((a, b) => -(a.schema._createdAt || '').localeCompare(b.schema._createdAt || ''))
+    .map(({dataset, projectId, schema: {_createdAt: createdAt, _id: id, workspace}}) => ({
+      CreatedAt: createdAt,
+      Dataset: dataset,
+      Id: id,
+      ProjectId: projectId,
+      Workspace: workspace.name,
+    }))
 
   const table = new Table({
     columns: [
