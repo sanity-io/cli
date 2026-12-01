@@ -46,6 +46,10 @@ const TEST_ORIGINS = {
 
 const testProjectId = 'test-project'
 
+const attach = (id: number | string, projectId = testProjectId) => ({
+  lifecycle: {ownershipAction: {id, projectId, type: 'attach'}},
+})
+
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
   isInteractive: true,
@@ -134,19 +138,40 @@ describe('#cors:delete', () => {
   })
 
   test.each([
-    {declared: 'https://EXAMPLE.com:443', owned: true},
-    {declared: 'https://example.com:80', owned: false},
-    {declared: '$.values.missing', owned: false},
-  ])('compares the concrete pending origin $declared', async ({declared, owned}) => {
+    {
+      description: 'equivalent origin with a default port',
+      owned: true,
+      resource: {origin: '$.values.origin'},
+      values: {origin: 'https://EXAMPLE.com:443'},
+    },
+    {
+      description: 'origin on a different port',
+      owned: false,
+      resource: {origin: 'https://example.com:80'},
+    },
+    {
+      description: 'unresolved origin',
+      owned: false,
+      resource: {origin: '$.values.missing'},
+    },
+    {description: 'numeric attach ID', owned: true, resource: attach(1)},
+    {description: 'string attach ID', owned: true, resource: attach('1')},
+    {description: 'project-qualified attach ID', owned: true, resource: attach('test-project:1')},
+    {description: 'attach ID for a different origin', owned: false, resource: attach(2)},
+    {
+      description: 'attach ID for a different project',
+      owned: false,
+      resource: attach(1, 'different-project'),
+    },
+  ])('compares a pending declaration with $description', async ({owned, resource, values}) => {
     const directory = await mkdtemp(join(tmpdir(), 'cors-blueprint-deletion-'))
     onTestFinished(() => rm(directory, {force: true, recursive: true}))
     const manifest = join(directory, 'blueprint.json')
-    const origin = declared.startsWith('$.') ? declared : '$.values.origin'
     await writeFile(
       manifest,
       JSON.stringify({
-        resources: [{name: 'pending-origin', origin, type: resourceType}],
-        values: {origin: declared},
+        resources: [{...resource, name: 'pending-origin', type: resourceType}],
+        values,
       }),
     )
     getCheckoutBlueprint.mockReturnValue(projectLink)

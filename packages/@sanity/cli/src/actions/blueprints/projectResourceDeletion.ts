@@ -51,10 +51,11 @@ export async function assertProjectResourceDeletionAllowed({
         const action = resource.lifecycle?.ownershipAction
         if (action?.type === 'detach' || action?.type === 'reference') return false
         if (action?.type === 'attach') {
+          const attachedId = Number.isSafeInteger(action.id) ? String(action.id) : action.id
           return (
             'projectId' in action &&
             action.projectId === projectId &&
-            (action.id === id || action.id === externalId)
+            (attachedId === id || attachedId === externalId)
           )
         }
 
