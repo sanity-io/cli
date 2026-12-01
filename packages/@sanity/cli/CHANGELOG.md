@@ -1,5 +1,22 @@
 # Change Log
 
+## 8.37.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.0...cli-v8.37.1)
+
+_2026-12-01_
+
+### Bug Fixes
+
+- **create-sanity:** record blueprint setup outcomes ([#2290](https://github.com/sanity-io/cli/pull/2290)) ([5054677](https://github.com/sanity-io/cli/commit/5054677020f4f711c9c0cbf9c0e5eb7a0afcb694))
+- **doctor:** detect Sanity projects by config and Blueprint files ([#2333](https://github.com/sanity-io/cli/pull/2333)) ([e5b5e1f](https://github.com/sanity-io/cli/commit/e5b5e1f36a3becbeedc2640d27da985c05086c8a))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-setup bumped to 0.1.2
+
 ## 8.37.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.36.0...cli-v8.37.0)
