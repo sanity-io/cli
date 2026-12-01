@@ -12,6 +12,8 @@ type SummaryTypes = 'errors' | 'passed' | 'warnings'
 
 export interface DoctorContext {
   cwd: string
+
+  withBlueprints?: boolean
 }
 
 export interface CheckResult {
