@@ -11,24 +11,14 @@ import {
   type DoctorContext,
 } from '../types.js'
 
-const STUDIO_CONFIG_FILE_NAMES = [
+const SANITY_CONFIG_FILE_NAMES = [
   'sanity.config.ts',
   'sanity.config.tsx',
   'sanity.config.js',
   'sanity.config.jsx',
+  'sanity.cli.ts',
+  'sanity.cli.js',
 ]
-
-const CLI_CONFIG_FILE_NAMES = ['sanity.cli.ts', 'sanity.cli.js']
-
-/**
- * Whether the given directory (not its parents) contains a Studio config,
- * a CLI/app config, or a Blueprint file.
- */
-function hasSanityConfigFile(cwd: string): boolean {
-  return [...STUDIO_CONFIG_FILE_NAMES, ...CLI_CONFIG_FILE_NAMES, ...BLUEPRINT_FILE_NAMES].some(
-    (fileName) => existsSync(join(cwd, fileName)),
-  )
-}
 
 export const cliInstallationCheck: DoctorCheck = {
   name: 'cli',
@@ -38,17 +28,21 @@ export const cliInstallationCheck: DoctorCheck = {
     const info = await detectCliInstallation({cwd: context.cwd})
     const messages: CheckMessage[] = []
 
-    // Check if we're in a Sanity project directory: a config or Blueprint file in
-    // this directory, or the `sanity` package declared/installed. A Blueprint-only
-    // project has no `sanity` dependency, and analyzeIssues only reports
-    // sanity-specific issues when the package is present, so it gets a clean result.
+    const configFileNames = context.withBlueprints
+      ? [...SANITY_CONFIG_FILE_NAMES, ...BLUEPRINT_FILE_NAMES]
+      : SANITY_CONFIG_FILE_NAMES
     const sanityPkg = info.packages.sanity
     const isSanityProject =
-      Boolean(sanityPkg?.declared || sanityPkg?.installed) || hasSanityConfigFile(context.cwd)
+      sanityPkg?.declared ||
+      sanityPkg?.installed ||
+      configFileNames.some((fileName) => existsSync(join(context.cwd, fileName)))
 
     if (!isSanityProject) {
+      const configExamples = context.withBlueprints
+        ? 'sanity.config.ts, sanity.cli.ts, or sanity.blueprint.ts'
+        : 'sanity.config.ts or sanity.cli.ts'
       messages.push({
-        text: 'No Sanity configuration found in this directory (sanity.config.ts, sanity.cli.ts, or sanity.blueprint.ts). Run this command from your project root for full diagnostics.',
+        text: `No Sanity configuration found in this directory (${configExamples}). Run this command from your project root for full diagnostics.`,
         type: 'info',
       })
       return {messages, status: 'passed'}

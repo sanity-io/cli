@@ -21,7 +21,7 @@ vi.mock(
 const {cliInstallationCheck} = await import('../cliInstallation.js')
 
 const NO_CONFIG_MESSAGE =
-  'No Sanity configuration found in this directory (sanity.config.ts, sanity.cli.ts, or sanity.blueprint.ts). Run this command from your project root for full diagnostics.'
+  'No Sanity configuration found in this directory (sanity.config.ts or sanity.cli.ts). Run this command from your project root for full diagnostics.'
 
 describe('cliInstallationCheck.run', () => {
   let cwd: string
@@ -51,6 +51,18 @@ describe('cliInstallationCheck.run', () => {
     expect(result.messages).toEqual([{text: NO_CONFIG_MESSAGE, type: 'info'}])
   })
 
+  test('mentions Blueprint files in the hint when opted in', async () => {
+    mockDetectCliInstallation.mockResolvedValue({issues: [], packages: {}})
+    const result = await cliInstallationCheck.run({cwd, withBlueprints: true})
+
+    expect(result.messages).toEqual([
+      {
+        text: expect.stringContaining('sanity.config.ts, sanity.cli.ts, or sanity.blueprint.ts'),
+        type: 'info',
+      },
+    ])
+  })
+
   test.each([
     'sanity.config.ts',
     'sanity.config.tsx',
@@ -58,7 +70,6 @@ describe('cliInstallationCheck.run', () => {
     'sanity.config.jsx',
     'sanity.cli.ts',
     'sanity.cli.js',
-    ...BLUEPRINT_FILE_NAMES,
   ])('runs diagnostics when %s exists without a sanity package', async (fileName) => {
     mockDetectCliInstallation.mockResolvedValue({issues: [], packages: {}})
     writeFileSync(join(cwd, fileName), '')
@@ -66,6 +77,18 @@ describe('cliInstallationCheck.run', () => {
 
     expect(result.status).toBe('passed')
     expect(result.messages).toEqual([{text: 'No issues found', type: 'success'}])
+  })
+
+  test.each(BLUEPRINT_FILE_NAMES)('recognizes %s only when opted in', async (fileName) => {
+    mockDetectCliInstallation.mockResolvedValue({issues: [], packages: {}})
+    writeFileSync(join(cwd, fileName), '')
+
+    const classic = await cliInstallationCheck.run({cwd})
+    const optedIn = await cliInstallationCheck.run({cwd, withBlueprints: true})
+
+    expect(classic.messages).toEqual([{text: NO_CONFIG_MESSAGE, type: 'info'}])
+    expect(optedIn.status).toBe('passed')
+    expect(optedIn.messages).toEqual([{text: 'No issues found', type: 'success'}])
   })
 
   test('reports real issues in a Blueprint-only directory', async () => {
@@ -82,7 +105,7 @@ describe('cliInstallationCheck.run', () => {
       packages: {},
     })
     writeFileSync(join(cwd, 'sanity.blueprint.ts'), '')
-    const result = await cliInstallationCheck.run({cwd})
+    const result = await cliInstallationCheck.run({cwd, withBlueprints: true})
 
     expect(result.status).toBe('warning')
     expect(result.messages).toHaveLength(1)

@@ -62,25 +62,29 @@ describe('doctor command', () => {
 
       expect(error).toBeUndefined()
       expect(stdout).toContain(
-        'No Sanity configuration found in this directory (sanity.config.ts, sanity.cli.ts, or sanity.blueprint.ts). Run this command from your project root for full diagnostics.',
+        'No Sanity configuration found in this directory (sanity.config.ts or sanity.cli.ts). Run this command from your project root for full diagnostics.',
       )
+      expect(stdout).not.toContain('sanity.blueprint.ts')
     } finally {
       process.chdir(originalCwd)
       rmSync(cwd, {force: true, recursive: true})
     }
   })
 
-  test('runs diagnostics without errors in a Blueprint-only directory', async () => {
+  test('runs diagnostics in a Blueprint-only directory only with --with-blueprints', async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), 'sanity-doctor-blueprint-'))
     try {
       writeFileSync(path.join(cwd, 'sanity.blueprint.ts'), 'export default {}\n')
       process.chdir(cwd)
 
-      const {error, stdout} = await testCommand(DoctorCommand, [])
+      const classic = await testCommand(DoctorCommand, [])
+      const optedIn = await testCommand(DoctorCommand, ['--with-blueprints'])
 
-      expect(error).toBeUndefined()
-      expect(stdout).not.toContain('No Sanity configuration found')
-      expect(stdout).toContain('No issues found')
+      expect(classic.error).toBeUndefined()
+      expect(classic.stdout).toContain('No Sanity configuration found')
+      expect(classic.stdout).not.toContain('sanity.blueprint.ts')
+      expect(optedIn.error).toBeUndefined()
+      expect(optedIn.stdout).toContain('No issues found')
     } finally {
       process.chdir(originalCwd)
       rmSync(cwd, {force: true, recursive: true})
