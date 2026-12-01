@@ -5,6 +5,10 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {CORS_API_VERSION} from '../../../services/cors.js'
 import {List} from '../list.js'
 
+const {getCheckoutBlueprint} = vi.hoisted(() => ({getCheckoutBlueprint: vi.fn()}))
+
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -63,6 +67,34 @@ describe('#list', () => {
 
     expect(stdout).toBe('https://example.com\nhttps://app.example.com\nhttp://localhost:3000\n')
   })
+
+  test.each([
+    {args: [], projectId: 'test-project', readsLink: false},
+    {args: ['--with-blueprints'], projectId: 'linked-project', readsLink: true},
+    {
+      args: ['--with-blueprints', '--project', 'override-project'],
+      projectId: 'override-project',
+      readsLink: false,
+    },
+  ])(
+    'lists origins for $projectId when both configs are present',
+    async ({args, projectId, readsLink}) => {
+      getCheckoutBlueprint.mockReturnValue({
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-linked',
+      })
+      mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`}).reply(200, [
+        {origin: 'https://studio.example.com'},
+      ])
+
+      const {error, stdout} = await testCommand(List, args, {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      expect(stdout).toBe('https://studio.example.com\n')
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+    },
+  )
 
   test('displays single CORS origin correctly', async () => {
     mockApi({

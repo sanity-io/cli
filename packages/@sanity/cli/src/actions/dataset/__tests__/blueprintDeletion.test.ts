@@ -126,6 +126,26 @@ test('checks concrete pending declarations and their ownership actions', async (
   }
 })
 
+test('uses an organization Stack default project for a pending declaration', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'blueprint-default-delete-'))
+  onTestFinished(() => rm(root, {force: true, recursive: true}))
+  const path = join(root, 'blueprint.json')
+  await writeFile(
+    path,
+    JSON.stringify({resources: [{datasetName: 'preview', name: 'site', type: datasetType}]}),
+  )
+
+  getCheckoutBlueprint.mockReturnValue(organizationLink)
+  getCheckoutManifest.mockReturnValue(path)
+  getProjectById.mockResolvedValue({organizationId: 'org-a'})
+  getDeployedStack.mockResolvedValue({defaultProjectId: 'project-one', resources: []})
+
+  await expect(assertDatasetDeletionAllowed('project-one', 'preview')).rejects.toThrow(
+    'The local Blueprint declares dataset "preview"',
+  )
+  await expect(assertDatasetDeletionAllowed('project-two', 'preview')).resolves.toBeUndefined()
+})
+
 test('stops deletion when the linked manifest cannot be loaded', async () => {
   getCheckoutManifest.mockReturnValue(join(tmpdir(), 'missing-blueprint.json'))
 

@@ -5,10 +5,8 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {input, logSymbols} from '@sanity/cli-core/ux'
 
-import {
-  assertDatasetDeletionAllowed,
-  managedDatasetDeletionMessage,
-} from '../../actions/dataset/blueprintDeletion.js'
+import {managedResourceDeletionMessage} from '../../actions/blueprints/projectResourceDeletion.js'
+import {assertDatasetDeletionAllowed} from '../../actions/dataset/blueprintDeletion.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {isBlueprintManagedError} from '../../services/blueprints.js'
@@ -108,7 +106,9 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
     } catch (error) {
       const err = error instanceof Error ? error : new Error(`${error}`)
       if (flags['with-blueprints'] && isBlueprintManagedError(error)) {
-        this.error(managedDatasetDeletionMessage(datasetName), {exit: exitCodes.USAGE_ERROR})
+        this.error(managedResourceDeletionMessage(`dataset "${datasetName}"`), {
+          exit: exitCodes.USAGE_ERROR,
+        })
       }
       deleteDatasetDebug(`Error deleting dataset ${datasetName}`, err)
       this.error(`Dataset deletion failed: ${err.message}`, {exit: exitCodes.RUNTIME_ERROR})
