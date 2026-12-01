@@ -23,7 +23,7 @@ describe('cliInstallationCheck.run', () => {
     vi.clearAllMocks()
   })
 
-  test('returns hint to run in studio dir if detectCliInstallation returns no sanity package info', async () => {
+  test('returns hint to run in Studio directory if detectCliInstallation returns no sanity package info', async () => {
     mockDetectCliInstallation.mockResolvedValue({issues: [], packages: {}})
     const result = await cliInstallationCheck.run({cwd: 'no importa'})
 
@@ -31,7 +31,9 @@ describe('cliInstallationCheck.run', () => {
     // Should have a brief info message
     const infoMsg = result.messages.find((m) => m.type === 'info')
     expect(infoMsg).toBeDefined()
-    expect(infoMsg?.text).toContain('No Sanity studio detected')
+    expect(infoMsg?.text).toBe(
+      'No Sanity Studio detected in this directory. Run this command from a Studio directory for full diagnostics.',
+    )
   })
 
   test('returns success message with version when no issues found', async () => {

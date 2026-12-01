@@ -8,19 +8,19 @@ import {
 
 export const cliInstallationCheck: DoctorCheck = {
   name: 'cli',
-  title: 'CLI Installation',
+  title: 'CLI installation',
 
   async run(context: DoctorContext): Promise<CheckResult> {
     const info = await detectCliInstallation({cwd: context.cwd})
     const messages: CheckMessage[] = []
 
-    // Check if we're in a studio folder (sanity is declared or installed)
+    // Check if we're in a Studio directory (sanity is declared or installed)
     const sanityPkg = info.packages.sanity
     const isStudioFolder = sanityPkg?.declared || sanityPkg?.installed
 
     if (!isStudioFolder) {
       messages.push({
-        text: 'No Sanity studio detected in this directory. Run inside a studio folder for full diagnostics.',
+        text: 'No Sanity Studio detected in this directory. Run this command from a Studio directory for full diagnostics.',
         type: 'info',
       })
       return {messages, status: 'passed'}
@@ -31,7 +31,7 @@ export const cliInstallationCheck: DoctorCheck = {
       // Everything is fine — brief success
       const version = sanityPkg?.installed?.version
       messages.push({
-        text: version ? `sanity@${version} — no issues found` : 'No issues found',
+        text: version ? `sanity@${version}: no issues found` : 'No issues found',
         type: 'success',
       })
     } else {

@@ -46,7 +46,7 @@ describe('doctor command', () => {
     const {error, stdout} = await testCommand(DoctorCommand, [])
 
     expect(error).toBeUndefined()
-    expect(stdout).toContain('CLI Installation')
+    expect(stdout).toContain('CLI installation')
     // clean-npm-install is a clean install — should show success
     expect(stdout).toContain('no issues found')
   })
