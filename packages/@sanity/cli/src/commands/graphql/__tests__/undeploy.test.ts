@@ -239,6 +239,10 @@ describe('graphql undeploy', () => {
     expect(error?.message).toContain('cannot also be provided when using --api')
   })
 
+  test('documents that --tag defaults to "default"', () => {
+    expect(Undeploy.flags.tag.description).toContain('(defaults to "default")')
+  })
+
   test.each(['beta', 'default'])(
     'uses explicit --tag %s over the API tag and warns',
     async (tag) => {

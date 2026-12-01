@@ -57,7 +57,7 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
       }),
     ),
     tag: Flags.string({
-      description: 'Tag to undeploy GraphQL API from',
+      description: 'Tag to undeploy GraphQL API from (defaults to "default")',
       required: false,
     }),
   }
