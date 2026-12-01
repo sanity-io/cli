@@ -9,7 +9,8 @@ import {expect, test} from 'vitest'
 import {runCli} from '../helpers/runCli.js'
 
 test('discovers a Stack from a subdirectory and requires a choice for a lone Stack dataset', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'cli-blueprint-target-'))
+  const parent = await mkdtemp(join(tmpdir(), 'cli-blueprint-target-'))
+  const root = join(parent, 'checkout')
   const nested = join(root, 'src')
   const link = join(root, '.sanity', 'blueprint.config.json')
   let interruptStackResponse = true
@@ -60,7 +61,7 @@ test('discovers a Stack from a subdirectory and requires a choice for a lone Sta
   })
 
   try {
-    await mkdir(join(root, '.sanity'))
+    await mkdir(join(root, '.sanity'), {recursive: true})
     await mkdir(nested)
     await writeFile(link, JSON.stringify({projectId: 'test-project', stackId: 'ST-1234567890'}))
     const loopbackDns = join(root, 'loopback-dns.cjs')
@@ -69,7 +70,7 @@ test('discovers a Stack from a subdirectory and requires a choice for a lone Sta
       `const dns = require('node:dns')
 const lookup = dns.lookup
 dns.lookup = (hostname, ...args) =>
-  lookup(hostname === 'test-project.localhost' || hostname === 'localhost' ? '127.0.0.1' : hostname, ...args)
+  lookup(hostname.endsWith('.localhost') || hostname === 'localhost' ? '127.0.0.1' : hostname, ...args)
 `,
     )
     await once(server.listen(0, '127.0.0.1'), 'listening')
@@ -91,6 +92,19 @@ dns.lookup = (hostname, ...args) =>
     expect(requests).toEqual([])
 
     const blueprintArgs = [...args, '--with-blueprints']
+    const environment = await runCli({
+      args: [...blueprintArgs, '--anonymous'],
+      cwd: nested,
+      env: {...env, SANITY_CLI_DATASET: 'development', SANITY_CLI_PROJECT_ID: 'test-project'},
+    })
+    expect(environment.exitCode, environment.stderr).toBe(0)
+    expect(JSON.parse(environment.stdout)).toEqual({selected: 'development'})
+    const queryRequest = expect.objectContaining({
+      host: `test-project.localhost:${address.port}`,
+      path: expect.stringContaining('/data/query/development'),
+    })
+    expect(requests.splice(0)).toEqual([queryRequest])
+
     const unattended = await runCli({args: blueprintArgs, cwd: nested, env})
     expect(unattended.exitCode, unattended.stderr).not.toBe(0)
     const message = unattended.stderr.replaceAll(/\s+/g, ' ')
@@ -121,13 +135,22 @@ dns.lookup = (hostname, ...args) =>
         host: `test-project.localhost:${address.port}`,
         path: expect.stringContaining('/datasets'),
       }),
-      expect.objectContaining({
-        host: `test-project.localhost:${address.port}`,
-        path: expect.stringContaining('/data/query/development'),
-      }),
+      queryRequest,
     ])
 
     requests.length = 0
+    await mkdir(join(root, '.git'))
+    await writeFile(join(parent, 'sanity.config.ts'), 'export default {}')
+    await writeFile(join(parent, '.env'), 'SANITY_CLI_PROJECT_ID=parent-project')
+    const childCheckout = await runCli({
+      args: [...blueprintArgs, '--dataset', 'development'],
+      cwd: nested,
+      env,
+    })
+    expect(childCheckout.exitCode, childCheckout.stderr).toBe(0)
+    expect(JSON.parse(childCheckout.stdout)).toEqual({selected: 'development'})
+    expect(requests.splice(0)).toEqual([expected, queryRequest])
+
     await writeFile(link, JSON.stringify({projectId: 'test-project'}))
     const deletion = await runCli({
       args: [
@@ -151,6 +174,6 @@ dns.lookup = (hostname, ...args) =>
       server.close()
       await closed
     }
-    await rm(root, {force: true, recursive: true})
+    await rm(parent, {force: true, recursive: true})
   }
 })

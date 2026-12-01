@@ -112,6 +112,32 @@ describe('#documents:query', () => {
     expect(mockFetch).toHaveBeenCalledWith('*[_type == "movie"]')
   })
 
+  test('uses environment targets for an anonymous query without reading the stack link', async () => {
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', 'target-project')
+    vi.stubEnv('SANITY_CLI_DATASET', 'target-dataset')
+    mockCheckout.mockImplementation(() => {
+      throw new Error('Invalid Stack link')
+    })
+    mockFetch.mockResolvedValue([{_id: 'test-doc'}])
+
+    const {error, stdout} = await testCommand(
+      QueryDocumentCommand,
+      ['*[0...1]', '--anonymous', '--with-blueprints'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('"test-doc"')
+    expect(mockCheckout).not.toHaveBeenCalled()
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dataset: 'target-dataset',
+        projectId: 'target-project',
+        requireUser: false,
+      }),
+    )
+  })
+
   test('executes query with pretty flag for colorized output', async () => {
     const mockResults = [{_id: 'test', title: 'Test Movie'}]
 

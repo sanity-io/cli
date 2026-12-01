@@ -1,6 +1,7 @@
 import {join} from 'node:path'
 
-import {beforeEach, expect, test, vi} from 'vitest'
+import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
+import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 
 import {resolveCommandTarget} from '../resolveCommandTarget.js'
 
@@ -36,7 +37,77 @@ const orgStack = {scopeId: 'org-abc', scopeType: 'organization', stackId: 'ST-or
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', undefined)
+  vi.stubEnv('SANITY_CLI_DATASET', undefined)
   loadCliConfig.mockResolvedValue({})
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+test('lets a project flag override only the project environment value', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  vi.stubEnv('SANITY_CLI_DATASET', ' environment-dataset ')
+
+  await expect(resolveCommandTarget({...query, project: 'flag-project'})).resolves.toEqual({
+    dataset: 'environment-dataset',
+    projectId: 'flag-project',
+  })
+  expect(checkout).not.toHaveBeenCalled()
+  expect(loadCliConfig).not.toHaveBeenCalled()
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('uses a complete environment target without local discovery', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  vi.stubEnv('SANITY_CLI_DATASET', 'environment-dataset')
+
+  await expect(resolveCommandTarget(query)).resolves.toEqual({
+    dataset: 'environment-dataset',
+    projectId: 'environment-project',
+  })
+  expect(checkout).not.toHaveBeenCalled()
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('keeps a CLI dataset default with an environment project', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  loadCliConfig.mockResolvedValue({api: {dataset: 'classic', projectId: 'classicproject'}})
+
+  await expect(resolveCommandTarget(query)).resolves.toEqual({
+    dataset: 'classic',
+    projectId: 'environment-project',
+  })
+})
+
+test('rejects a blank environment dataset unless a dataset flag overrides it', async () => {
+  vi.stubEnv('SANITY_CLI_DATASET', ' ')
+
+  await expect(resolveCommandTarget(query)).rejects.toThrow('SANITY_CLI_DATASET cannot be empty.')
+  expect(checkout).not.toHaveBeenCalled()
+
+  await expect(
+    resolveCommandTarget({...query, dataset: 'flag-dataset', project: 'flag-project'}),
+  ).resolves.toEqual({dataset: 'flag-dataset', projectId: 'flag-project'})
+})
+
+test('ignores a dataset environment value for a project-only command', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  vi.stubEnv('SANITY_CLI_DATASET', ' ')
+
+  await expect(resolveCommandTarget({loadCliConfig, unattended: true, warn})).resolves.toEqual({
+    projectId: 'environment-project',
+  })
+})
+
+test('ignores the host target environment for embedded invocations', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'host-project')
+  vi.stubEnv('SANITY_CLI_DATASET', 'host-dataset')
+
+  await expect(runWithCliExecutionContext({}, () => resolveCommandTarget(query))).rejects.toThrow(
+    'Try again with `--project <project-id> --dataset <name>`.',
+  )
 })
 
 test('infers only the deployed project and asks for the dataset in a terminal', async () => {

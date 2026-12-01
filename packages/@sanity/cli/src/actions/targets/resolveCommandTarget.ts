@@ -4,6 +4,7 @@ import {setTimeout} from 'node:timers/promises'
 import {CLIError} from '@oclif/core/errors'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
@@ -44,8 +45,11 @@ export async function resolveCommandTarget({
   unattended,
   warn,
 }: TargetOptions): Promise<CommandTarget> {
-  if (projectFlag && (!needsDataset || datasetFlag)) {
-    return {dataset: datasetFlag, projectId: projectFlag}
+  const directProject = projectFlag ?? readTargetEnvironment('SANITY_CLI_PROJECT_ID')
+  const directDataset =
+    datasetFlag ?? (needsDataset ? readTargetEnvironment('SANITY_CLI_DATASET') : undefined)
+  if (directProject && (!needsDataset || directDataset)) {
+    return {dataset: directDataset, projectId: directProject}
   }
 
   let checkout: CheckoutStack | undefined
@@ -54,7 +58,7 @@ export async function resolveCommandTarget({
   } catch (cause) {
     throw targetError(
       'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
-      retryFlags(projectFlag, datasetFlag, needsDataset),
+      retryFlags(directProject, directDataset, needsDataset),
       cause,
     )
   }
@@ -63,11 +67,11 @@ export async function resolveCommandTarget({
   if (cliDefaults?.dataset && !cliDefaults.projectId) {
     throw targetError(
       'The dataset in sanity.cli.ts needs a project ID. Set api.projectId or remove api.dataset.',
-      retryFlags(projectFlag, datasetFlag, needsDataset),
+      retryFlags(directProject, directDataset, needsDataset),
     )
   }
-  let projectId = projectFlag || cliDefaults?.projectId
-  let dataset = datasetFlag || cliDefaults?.dataset
+  let projectId = directProject || cliDefaults?.projectId
+  let dataset = directDataset || cliDefaults?.dataset
   const targetStack =
     checkout?.scopeType === 'project' && projectId && checkout.scopeId !== projectId
       ? undefined
@@ -117,6 +121,18 @@ export async function resolveCommandTarget({
   }
 
   return {dataset, projectId}
+}
+
+function readTargetEnvironment(name: 'SANITY_CLI_DATASET' | 'SANITY_CLI_PROJECT_ID') {
+  if (getCliExecutionContext()) return
+
+  const value = process.env[name]?.trim()
+  if (value === '') {
+    throw new CLIError(`${name} cannot be empty. Set it to a target value or unset it.`, {
+      exit: exitCodes.USAGE_ERROR,
+    })
+  }
+  return value
 }
 
 async function readStackTargets(
