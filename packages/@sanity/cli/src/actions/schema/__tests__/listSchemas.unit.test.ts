@@ -6,7 +6,10 @@ import {beforeEach, expect, test, vi} from 'vitest'
 import {getSchemas} from '../../../services/schemas.js'
 import {listSchemas} from '../listSchemas.js'
 
-vi.mock('@sanity/cli-core', () => ({studioWorkerTask: vi.fn()}))
+vi.mock('@sanity/cli-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sanity/cli-core')>()),
+  studioWorkerTask: vi.fn(),
+}))
 vi.mock('../../../services/schemas.js', () => ({getSchemas: vi.fn()}))
 
 const storedSchema: StoredWorkspaceSchema = {
@@ -35,6 +38,26 @@ test('lists a renamed workspace schema with the project and dataset that returne
   expect(output.log).toHaveBeenCalledWith(expect.stringContaining('_.schemas.default'))
   expect(output.log).toHaveBeenCalledWith(expect.stringContaining('production'))
   expect(output.log).toHaveBeenCalledWith(expect.stringContaining('abc123'))
+})
+
+test('lists both workspace schemas when they share a project and dataset', async () => {
+  const output = createMockOutput()
+  const secondSchema: StoredWorkspaceSchema = {
+    ...storedSchema,
+    _id: '_.schemas.secondary',
+    workspace: {name: 'secondary'},
+  }
+
+  // The worker returns only the first workspace for each project and dataset.
+  vi.mocked(studioWorkerTask).mockResolvedValue([
+    {dataset: 'production', name: 'default', projectId: 'abc123'},
+  ])
+  vi.mocked(getSchemas).mockResolvedValueOnce([storedSchema, secondSchema])
+
+  await listSchemas({configPath: 'sanity.config.ts', json: false, output, workDir: '.'})
+
+  expect(output.log).toHaveBeenCalledWith(expect.stringContaining(storedSchema._id))
+  expect(output.log).toHaveBeenCalledWith(expect.stringContaining(secondSchema._id))
 })
 
 test('prints the original stored schema in JSON output', async () => {
