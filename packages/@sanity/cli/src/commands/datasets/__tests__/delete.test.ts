@@ -1,8 +1,10 @@
+import {CLIError} from '@oclif/core/errors'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {input} from '@sanity/cli-core/ux'
 import {testCommand} from '@sanity/cli-test'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {httpError} from '../../../../test/helpers/httpError.js'
 import {DeleteDatasetCommand} from '../delete.js'
 
 const mockDeleteDataset = vi.hoisted(() => vi.fn())
@@ -39,6 +41,14 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
   }
 })
 
+const {assertDatasetDeletionAllowed} = vi.hoisted(() => ({
+  assertDatasetDeletionAllowed: vi.fn(),
+}))
+vi.mock('../../../actions/dataset/blueprintDeletion.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../actions/dataset/blueprintDeletion.js')>()),
+  assertDatasetDeletionAllowed,
+}))
+
 const TEST_DATASET_NAME = 'test-dataset'
 const TEST_PROJECT_NAME = 'Test Project'
 const TEST_PROJECT_ID = 'test-project'
@@ -73,6 +83,43 @@ describe('#dataset:delete', () => {
     )
     expect(stderr).toContain(`--force' used: skipping confirmation, deleting dataset`)
     expect(stdout).toBe('Dataset deleted successfully\n')
+    expect(assertDatasetDeletionAllowed).not.toHaveBeenCalled()
+  })
+
+  test('refuses to delete a managed dataset before confirmation or a delete request', async () => {
+    assertDatasetDeletionAllowed.mockRejectedValueOnce(
+      new CLIError('Blueprint Stack "Linked Stack" manages dataset "test-dataset".', {exit: 2}),
+    )
+    const {error, stderr} = await testCommand(
+      DeleteDatasetCommand,
+      [TEST_DATASET_NAME, '--with-blueprints', '--project', 'explicit', '--force'],
+      {mocks: {...defaultMocks, isInteractive: false}},
+    )
+
+    expect(error?.message).toContain('Blueprint Stack "Linked Stack" manages dataset')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(stderr).not.toContain('skipping confirmation')
+    expect(assertDatasetDeletionAllowed).toHaveBeenCalledExactlyOnceWith(
+      'explicit',
+      TEST_DATASET_NAME,
+    )
+    expect(mockInput).not.toHaveBeenCalled()
+    expect(mockDeleteDataset).not.toHaveBeenCalled()
+  })
+
+  test('gives Blueprint guidance when the dataset service refuses a managed deletion', async () => {
+    mockDeleteDataset.mockRejectedValueOnce(
+      httpError(403, 'Managed resource', {errorCode: 'RESOURCE_MANAGED'}),
+    )
+    const {error} = await testCommand(
+      DeleteDatasetCommand,
+      [TEST_DATASET_NAME, '--with-blueprints', '--project', 'explicit', '--force'],
+      {mocks: {...defaultMocks, isInteractive: false}},
+    )
+
+    expect(error?.message).toContain('A Blueprint manages dataset "test-dataset"')
+    expect(error?.message).toContain('sanity blueprints plan')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
 
   test('deletes dataset with confirmation prompt and validates input', async () => {

@@ -213,3 +213,24 @@ test('reports an unreadable link with flags that bypass the checkout', async () 
     'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json. Try again with `--project <project-id> --dataset <name>`.',
   )
 })
+
+test('passes command permissions to the organization project picker', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({resources: []})
+  promptForProject.mockResolvedValue('selected')
+  const requiredProjectPermissions = [
+    {grant: 'delete', permission: 'sanity.project.datasets'},
+  ] as const
+
+  await expect(
+    resolveCommandTarget({
+      loadCliConfig,
+      requiredProjectPermissions: [...requiredProjectPermissions],
+      unattended: false,
+    }),
+  ).resolves.toEqual({projectId: 'selected'})
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+    organizationId: 'org-abc',
+    requiredPermissions: requiredProjectPermissions,
+  })
+})
