@@ -182,7 +182,9 @@ export function followCopyJobProgress({
         progressSource = new EventSource(url)
 
         function onError(error: ErrorEvent) {
-          if (progressSource?.readyState === EventSource.CLOSED) {
+          // eventsource fails every non-200 as CLOSED, including a transient 5xx.
+          const transientServerError = typeof error.code === 'number' && error.code >= 500
+          if (progressSource?.readyState === EventSource.CLOSED && !transientServerError) {
             const message = error.message || 'Connection to server lost.'
             observer.error(new Error(`Copy job failed: ${message}`))
             return

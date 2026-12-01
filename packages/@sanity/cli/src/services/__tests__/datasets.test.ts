@@ -384,6 +384,32 @@ describe('#followCopyJobProgress', () => {
     }
   })
 
+  test('reconnects when a closed EventSource reports HTTP 503', async () => {
+    const error = vi.fn()
+    const next = vi.fn()
+    const subscription = followCopyJobProgress({
+      jobId: 'test-job',
+      projectId: 'test-project',
+    }).subscribe({error, next})
+
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const errorHandler = mockEventSource.addEventListener.mock.calls.find(
+        ([event]) => event === 'error',
+      )?.[1]
+      const constructorCalls = mockEventSourceConstructor.mock.calls.length
+
+      mockEventSource.readyState = MockEventSource.CLOSED
+      errorHandler({code: 503, message: 'Non-200 status code (503)'})
+
+      expect(error).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledExactlyOnceWith({type: 'reconnect'})
+      expect(mockEventSourceConstructor).toHaveBeenCalledTimes(constructorCalls + 1)
+    } finally {
+      subscription.unsubscribe()
+    }
+  })
+
   test('handles channel_error event', (context) => {
     return new Promise<void>((resolve) => {
       const observable = followCopyJobProgress({jobId: 'test-job', projectId: 'test-project'})
