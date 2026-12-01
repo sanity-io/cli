@@ -1,10 +1,14 @@
 import {select} from '@sanity/cli-core/ux'
 import {type DatasetsResponse} from '@sanity/client'
 
+import {groupStackChoices, type StackPriority} from './stackChoices.js'
+
 interface PromptForDatasetOptions {
   datasets: DatasetsResponse
 
   allowCreation?: boolean
+  projectId?: string
+  stack?: StackPriority
 }
 
 export const NEW_DATASET_VALUE = '-NEW-'
@@ -19,19 +23,24 @@ export const NEW_DATASET_VALUE = '-NEW-'
  * @internal
  */
 export async function promptForDataset(options: PromptForDatasetOptions): Promise<string> {
-  const {allowCreation, datasets} = options
+  const {allowCreation, datasets, projectId, stack} = options
 
-  let choices = datasets.map((dataset) => ({
+  const datasetChoices = datasets.map((dataset) => ({
     name: dataset.name,
     value: dataset.name,
   }))
+  const choices = groupStackChoices(
+    projectId ? datasetChoices.toSorted((a, b) => a.name.localeCompare(b.name)) : datasetChoices,
+    stack,
+    'Other datasets',
+  )
 
   if (allowCreation) {
-    choices = [{name: 'Create new dataset', value: NEW_DATASET_VALUE}, ...choices]
+    choices.unshift({name: 'Create new dataset', value: NEW_DATASET_VALUE})
   }
 
   return select({
     choices,
-    message: 'Select the dataset name:',
+    message: projectId ? `Select a dataset in project ${projectId}` : 'Select the dataset name:',
   })
 }

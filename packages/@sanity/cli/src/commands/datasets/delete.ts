@@ -70,6 +70,7 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
     }
 
     if (flags['with-blueprints']) {
+      // Explicit targets skip default selection. Deletion still needs an ownership check.
       await assertDatasetDeletionAllowed(projectId, datasetName)
     }
 

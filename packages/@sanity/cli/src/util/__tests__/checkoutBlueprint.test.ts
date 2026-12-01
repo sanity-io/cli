@@ -1,4 +1,4 @@
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
@@ -39,7 +39,7 @@ test('uses the nearest link from a nested working directory without evaluating t
   }
 })
 
-test.each(['.git', 'sanity.blueprint.ts', '.sanity/blueprint.config.json'])(
+test.each(['.git', 'sanity.blueprint.ts'])(
   'does not inherit a parent Stack across a %s boundary',
   (boundary) => {
     const root = checkoutFixture()
@@ -47,7 +47,6 @@ test.each(['.git', 'sanity.blueprint.ts', '.sanity/blueprint.config.json'])(
       const sub = join(root, 'sub')
       mkdirSync(sub)
       writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
-      if (boundary.startsWith('.sanity/')) mkdirSync(join(sub, '.sanity'))
       writeFileSync(join(sub, boundary), '{}')
 
       expect(getCheckoutBlueprint(sub)).toBeUndefined()
@@ -56,6 +55,19 @@ test.each(['.git', 'sanity.blueprint.ts', '.sanity/blueprint.config.json'])(
     }
   },
 )
+
+test('rejects an incomplete link instead of skipping it or inheriting a parent Stack', () => {
+  const root = checkoutFixture()
+  try {
+    const sub = join(root, 'sub')
+    writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+    writeStackLink(sub, {projectId: 'inner-project'})
+
+    expect(() => getCheckoutBlueprint(sub)).toThrow('is incomplete. Set `stackId`')
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
 
 test('ignores the host filesystem in an embedded invocation', () => {
   const root = checkoutFixture()
@@ -72,3 +84,24 @@ test('ignores the host filesystem in an embedded invocation', () => {
     rmSync(root, {force: true, recursive: true})
   }
 })
+
+test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'reports an inaccessible inner link instead of inheriting a parent Stack',
+  () => {
+    const root = checkoutFixture()
+    const sub = join(root, 'child')
+    const configDirectory = join(sub, '.sanity')
+    try {
+      writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+      writeStackLink(sub, {projectId: 'inner-project', stackId: 'ST-inner'})
+      chmodSync(configDirectory, 0o600)
+
+      expect(() => getCheckoutBlueprint(sub)).toThrow(
+        `Cannot read the Blueprint Stack link at \`${join(configDirectory, 'blueprint.config.json')}\``,
+      )
+    } finally {
+      chmodSync(configDirectory, 0o700)
+      rmSync(root, {force: true, recursive: true})
+    }
+  },
+)

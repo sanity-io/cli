@@ -4,7 +4,10 @@ import {promptForProject} from '../../prompts/promptForProject.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {resolveCommandTarget} from './resolveCommandTarget.js'
 
-type ProjectCommand = Pick<SanityCommandInterface, 'getCliConfig' | 'getProjectId' | 'isUnattended'>
+type ProjectCommand = Pick<
+  SanityCommandInterface,
+  'getCliConfig' | 'getProjectId' | 'isUnattended' | 'output'
+>
 
 export async function resolveProjectForCommand(
   command: ProjectCommand,
@@ -27,6 +30,7 @@ export async function resolveProjectForCommand(
     project: flags.project,
     requiredProjectPermissions: requiredPermissions,
     unattended: command.isUnattended(),
+    warn: command.output.logDiagnostic,
   })
   return projectId
 }

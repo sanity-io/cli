@@ -48,11 +48,16 @@ describe('#documents:query', () => {
   })
 
   test.each([
-    {dataset: 'deployed', flags: ['--with-blueprints'], projectId: 'blueprint-project'},
-    {dataset: testDataset, flags: [], projectId: testProjectId},
+    {
+      dataset: 'chosen',
+      flags: ['--with-blueprints', '--dataset', 'chosen'],
+      projectId: 'blueprint-project',
+      readsStack: true,
+    },
+    {dataset: testDataset, flags: [], projectId: testProjectId, readsStack: false},
   ])(
     'uses project $projectId and dataset $dataset in a linked checkout with $flags',
-    async ({dataset, flags, projectId}) => {
+    async ({dataset, flags, projectId, readsStack}) => {
       mockCheckout.mockReturnValue({
         scopeId: 'blueprint-project',
         scopeType: 'project',
@@ -73,8 +78,8 @@ describe('#documents:query', () => {
         mocks: defaultMocks,
       })
 
-      expect(mockCheckout).toHaveBeenCalledTimes(flags.length)
-      expect(mockGetDeployedStack).toHaveBeenCalledTimes(flags.length)
+      expect(mockCheckout).toHaveBeenCalledTimes(Number(readsStack))
+      expect(mockGetDeployedStack).toHaveBeenCalledTimes(Number(readsStack))
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
         expect.objectContaining({dataset, projectId}),
       )

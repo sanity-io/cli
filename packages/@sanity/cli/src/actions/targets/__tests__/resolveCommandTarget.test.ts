@@ -1,27 +1,37 @@
+import {join} from 'node:path'
+
 import {beforeEach, expect, test, vi} from 'vitest'
 
 import {resolveCommandTarget} from '../resolveCommandTarget.js'
 
-const {checkout, getDeployedStack, listDatasets, promptForDataset, promptForProject, select} =
-  vi.hoisted(() => ({
+const {checkout, getDeployedStack, listDatasets, promptForDataset, promptForProject} = vi.hoisted(
+  () => ({
     checkout: vi.fn(),
     getDeployedStack: vi.fn(),
     listDatasets: vi.fn(),
     promptForDataset: vi.fn(),
     promptForProject: vi.fn(),
-    select: vi.fn(),
-  }))
+  }),
+)
 
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: checkout}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 vi.mock('../../../services/datasets.js', () => ({listDatasets}))
 vi.mock('../../../prompts/promptForDataset.js', () => ({promptForDataset}))
 vi.mock('../../../prompts/promptForProject.js', () => ({promptForProject}))
-vi.mock('@sanity/cli-core/ux', () => ({select}))
+
+const delay = vi.hoisted(() => vi.fn())
+vi.mock('node:timers/promises', () => ({setTimeout: delay}))
 
 const loadCliConfig = vi.fn()
-const query = {loadCliConfig, needsDataset: true, unattended: true} as const
-const projectStack = {scopeId: 'linkedproject', scopeType: 'project', stackId: 'ST-checkout'}
+const warn = vi.fn()
+const query = {loadCliConfig, needsDataset: true, unattended: true, warn} as const
+const projectStack = {
+  directory: 'checkout',
+  scopeId: 'linkedproject',
+  scopeType: 'project',
+  stackId: 'ST-checkout',
+}
 const orgStack = {scopeId: 'org-abc', scopeType: 'organization', stackId: 'ST-organization'}
 
 beforeEach(() => {
@@ -29,9 +39,10 @@ beforeEach(() => {
   loadCliConfig.mockResolvedValue({})
 })
 
-test('resolves the real deployed dataset name from a project Stack', async () => {
+test('infers only the deployed project and asks for the dataset in a terminal', async () => {
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockResolvedValue({
+    name: 'Preview Stack',
     resources: [
       {
         externalId: 'linkedproject:actual-dataset',
@@ -42,29 +53,84 @@ test('resolves the real deployed dataset name from a project Stack', async () =>
       {externalId: null, name: 'future-dataset', type: 'sanity.project.dataset'},
     ],
   })
+  const datasets = [{name: 'actual-dataset'}, {name: 'ordinary'}]
+  listDatasets.mockResolvedValue(datasets)
+  promptForDataset.mockResolvedValue('ordinary')
 
-  await expect(resolveCommandTarget(query)).resolves.toEqual({
-    dataset: 'actual-dataset',
+  await expect(resolveCommandTarget(query)).rejects.toThrow(
+    'Dataset is required. Try again with `--dataset <name>`.',
+  )
+  expect(listDatasets).not.toHaveBeenCalled()
+  await expect(resolveCommandTarget({...query, unattended: false})).resolves.toEqual({
+    dataset: 'ordinary',
     projectId: 'linkedproject',
   })
+  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({
+    datasets,
+    projectId: 'linkedproject',
+    stack: {label: 'Preview Stack', values: new Set(['actual-dataset'])},
+  })
   expect(loadCliConfig).not.toHaveBeenCalled()
-  expect(getDeployedStack).toHaveBeenCalledWith(projectStack)
 })
 
-test('uses Studio CLI config when no checkout is linked', async () => {
+test('retains the CLI dataset when changing the project', async () => {
   loadCliConfig.mockResolvedValue({api: {dataset: 'classic', projectId: 'classicproject'}})
 
   await expect(resolveCommandTarget(query)).resolves.toEqual({
     dataset: 'classic',
     projectId: 'classicproject',
   })
-  await expect(resolveCommandTarget({...query, project: 'otherproject'})).rejects.toThrow(
-    'Dataset is required. Try again with `--dataset <name>`.',
-  )
+  await expect(resolveCommandTarget({...query, project: 'otherproject'})).resolves.toEqual({
+    dataset: 'classic',
+    projectId: 'otherproject',
+  })
   expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
-test('uses the organization Stack default project and can narrow by explicit dataset', async () => {
+test('rejects a CLI dataset default without a CLI project even with a project flag', async () => {
+  loadCliConfig.mockResolvedValue({api: {dataset: 'classic'}})
+
+  await expect(resolveCommandTarget({...query, project: 'otherproject'})).rejects.toThrow(
+    'The dataset in sanity.cli.ts needs a project ID.',
+  )
+})
+
+test('offers all accessible projects when the supplied dataset maps to several stack projects', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    defaultProjectId: 'alpha',
+    resources: [
+      {externalId: 'alpha:shared', type: 'sanity.project.dataset'},
+      {externalId: 'beta:shared', type: 'sanity.project.dataset'},
+    ],
+  })
+  const requiredProjectPermissions = [
+    {grant: 'read', permission: 'sanity.project.datasets'},
+  ] as const
+
+  await expect(resolveCommandTarget(query)).rejects.toThrow(
+    'Try again with `--project <project-id> --dataset <name>`.',
+  )
+  expect(promptForProject).not.toHaveBeenCalled()
+  promptForProject.mockResolvedValue('outside-org')
+
+  await expect(
+    resolveCommandTarget({
+      ...query,
+      dataset: 'shared',
+      requiredProjectPermissions: [...requiredProjectPermissions],
+      unattended: false,
+    }),
+  ).resolves.toEqual({dataset: 'shared', projectId: 'outside-org'})
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+    includeImplicitMemberships: true,
+    requiredPermissions: requiredProjectPermissions,
+    stack: {label: 'ST-organization', values: new Set(['alpha', 'beta'])},
+  })
+  expect(listDatasets).not.toHaveBeenCalled()
+})
+
+test('uses the sole stack project matching the supplied dataset', async () => {
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockResolvedValue({
     defaultProjectId: 'alpha',
@@ -74,74 +140,34 @@ test('uses the organization Stack default project and can narrow by explicit dat
     ],
   })
 
-  await expect(resolveCommandTarget(query)).resolves.toEqual({
-    dataset: 'production',
-    projectId: 'alpha',
-  })
   await expect(resolveCommandTarget({...query, dataset: 'staging'})).resolves.toEqual({
     dataset: 'staging',
     projectId: 'beta',
   })
+  expect(promptForProject).not.toHaveBeenCalled()
 })
 
-test('asks for a choice among deployed candidates and requires flags unattended', async () => {
-  checkout.mockReturnValue(orgStack)
-  getDeployedStack.mockResolvedValue({
-    resources: [
-      {externalId: 'alpha:production', type: 'sanity.project.dataset'},
-      {externalId: 'alpha:preview', type: 'sanity.project.dataset'},
-      {externalId: 'beta:staging', type: 'sanity.project.dataset'},
-    ],
-  })
-
-  await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'Try again with `--project <project-id>`.',
-  )
-  await expect(resolveCommandTarget({...query, project: 'alpha'})).rejects.toThrow(
-    'Try again with `--dataset <name>`.',
-  )
-  expect(select).not.toHaveBeenCalled()
-
-  select.mockResolvedValueOnce('alpha').mockResolvedValueOnce('preview')
-  await expect(resolveCommandTarget({...query, unattended: false})).resolves.toEqual({
-    dataset: 'preview',
-    projectId: 'alpha',
-  })
-  expect(select).toHaveBeenNthCalledWith(1, {
-    choices: [
-      {name: 'alpha', value: 'alpha'},
-      {name: 'beta', value: 'beta'},
-    ],
-    message: 'Select a project from this Stack',
-  })
-  expect(select).toHaveBeenNthCalledWith(2, {
-    choices: [
-      {name: 'preview', value: 'preview'},
-      {name: 'production', value: 'production'},
-    ],
-    message: 'Select a dataset from this Stack',
-  })
-})
-
-test('offers live datasets when the Stack has only an undeployed declaration', async () => {
+test('requires a project when the only content resource in a project Stack is undeployed', async () => {
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockResolvedValue({
     resources: [{externalId: null, name: 'declared', type: 'sanity.project.dataset'}],
   })
-  const datasets = [{name: 'live-dataset'}]
-  listDatasets.mockResolvedValue(datasets)
-  promptForDataset.mockResolvedValue('live-dataset')
 
-  await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'No deployed dataset found in the linked Stack for this project. Try again with `--dataset <name>`.',
+  await expect(resolveCommandTarget({loadCliConfig, unattended: true, warn})).rejects.toThrow(
+    'Try again with `--project <project-id>`.',
   )
-  await expect(resolveCommandTarget({...query, unattended: false})).resolves.toEqual({
-    dataset: 'live-dataset',
-    projectId: 'linkedproject',
+})
+
+test('uses a unique deployed project for a project-only command', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'managed-project', type: 'sanity.project'}],
   })
-  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('linkedproject')
-  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
-  expect(select).not.toHaveBeenCalled()
+
+  await expect(resolveCommandTarget({loadCliConfig, unattended: true, warn})).resolves.toEqual({
+    projectId: 'managed-project',
+  })
+  expect(promptForProject).not.toHaveBeenCalled()
 })
 
 test('uses both explicit flags without consulting either local config or the Stack', async () => {
@@ -184,9 +210,17 @@ test.each([undefined, orgStack])(
       dataset: 'staging',
       projectId: 'chosenproject',
     })
-    expect(promptForProject).toHaveBeenCalledExactlyOnceWith({organizationId: stack?.scopeId})
+    expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+      includeImplicitMemberships: true,
+      requiredPermissions: undefined,
+      stack: stack && {label: stack.stackId, values: new Set()},
+    })
     expect(listDatasets).toHaveBeenCalledExactlyOnceWith('chosenproject')
-    expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
+    expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({
+      datasets,
+      projectId: 'chosenproject',
+      stack: undefined,
+    })
   },
 )
 
@@ -195,9 +229,11 @@ test('reports broken Stack access with a flag that skips the lookup', async () =
   getDeployedStack.mockRejectedValue(new Error('Forbidden'))
 
   await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'Could not read Stack ST-checkout. Check your Stack access. Try again with `--dataset <name>`.',
+    'Could not read Stack ST-checkout. Check your Stack access. Try again with `--project <project-id> --dataset <name>`.',
   )
-  await expect(resolveCommandTarget({...query, dataset: 'requested'})).resolves.toEqual({
+  await expect(
+    resolveCommandTarget({...query, dataset: 'requested', project: 'linkedproject'}),
+  ).resolves.toEqual({
     dataset: 'requested',
     projectId: 'linkedproject',
   })
@@ -214,23 +250,88 @@ test('reports an unreadable link with flags that bypass the checkout', async () 
   )
 })
 
-test('passes command permissions to the organization project picker', async () => {
-  checkout.mockReturnValue(orgStack)
-  getDeployedStack.mockResolvedValue({resources: []})
-  promptForProject.mockResolvedValue('selected')
-  const requiredProjectPermissions = [
-    {grant: 'delete', permission: 'sanity.project.datasets'},
-  ] as const
+test('warns on denied access and offers datasets only in the supplied project', async () => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack.mockRejectedValue(Object.assign(new Error('Forbidden'), {statusCode: 403}))
+  const datasets = [{name: 'chosen'}]
+  listDatasets.mockResolvedValue(datasets)
+  promptForDataset.mockResolvedValue('chosen')
+  const options = {...query, project: 'linkedproject'}
 
-  await expect(
-    resolveCommandTarget({
-      loadCliConfig,
-      requiredProjectPermissions: [...requiredProjectPermissions],
-      unattended: false,
-    }),
-  ).resolves.toEqual({projectId: 'selected'})
-  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
-    organizationId: 'org-abc',
-    requiredPermissions: requiredProjectPermissions,
+  await expect(resolveCommandTarget(options)).rejects.toThrow('Dataset is required.')
+  expect(promptForDataset).not.toHaveBeenCalled()
+  await expect(resolveCommandTarget({...options, unattended: false})).resolves.toEqual({
+    dataset: 'chosen',
+    projectId: 'linkedproject',
   })
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('ST-checkout'))
+  expect(promptForProject).not.toHaveBeenCalled()
+  expect(loadCliConfig).not.toHaveBeenCalled()
+  expect(delay).not.toHaveBeenCalled()
+  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({
+    datasets,
+    projectId: 'linkedproject',
+    stack: undefined,
+  })
+})
+
+test('offers all accessible projects with no priority group after denied stack access', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(Object.assign(new Error('Forbidden'), {statusCode: 403}))
+  promptForProject.mockResolvedValue('organization-member-project')
+
+  await expect(resolveCommandTarget({loadCliConfig, unattended: false, warn})).resolves.toEqual({
+    projectId: 'organization-member-project',
+  })
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+    includeImplicitMemberships: true,
+    requiredPermissions: undefined,
+    stack: undefined,
+  })
+})
+
+test.each([undefined, 'linkedproject'])(
+  'reports a missing required stack when the project flag is %s',
+  async (project) => {
+    checkout.mockReturnValue(projectStack)
+    getDeployedStack.mockRejectedValue(Object.assign(new Error('Not found'), {statusCode: 404}))
+
+    await expect(resolveCommandTarget({...query, project})).rejects.toThrow(
+      `Stack ST-checkout was not found. Update the link in \`${join('checkout', '.sanity', 'blueprint.config.json')}\`.`,
+    )
+    expect(getDeployedStack).toHaveBeenCalledTimes(1)
+    expect(delay).not.toHaveBeenCalled()
+  },
+)
+
+test.each([
+  Object.assign(new Error('Unavailable'), {statusCode: 503}),
+  new TypeError('terminated', {
+    cause: Object.assign(new Error('other side closed'), {code: 'UND_ERR_SOCKET'}),
+  }),
+])('retries a transient stack lookup once after 500 ms (%s)', async (error) => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack
+    .mockRejectedValueOnce(error)
+    .mockResolvedValue({resources: [{externalId: 'linkedproject', type: 'sanity.project'}]})
+
+  await expect(resolveCommandTarget({...query, dataset: 'chosen'})).resolves.toEqual({
+    dataset: 'chosen',
+    projectId: 'linkedproject',
+  })
+  expect(delay).toHaveBeenCalledExactlyOnceWith(500)
+  expect(getDeployedStack).toHaveBeenCalledTimes(2)
+})
+
+test('fails without prompting when the stack lookup is still unavailable after retrying', async () => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack.mockRejectedValue(Object.assign(new Error('Timed out'), {code: 'ETIMEDOUT'}))
+
+  await expect(resolveCommandTarget({...query, unattended: false})).rejects.toThrow(
+    'Could not read Stack ST-checkout after retrying.',
+  )
+  expect(delay).toHaveBeenCalledExactlyOnceWith(500)
+  expect(getDeployedStack).toHaveBeenCalledTimes(2)
+  expect(promptForProject).not.toHaveBeenCalled()
+  expect(warn).not.toHaveBeenCalled()
 })

@@ -46,7 +46,9 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
 })
 
 const {getCheckoutBlueprint} = vi.hoisted(() => ({getCheckoutBlueprint: vi.fn()}))
+const {getDeployedStack} = vi.hoisted(() => ({getDeployedStack: vi.fn()}))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
@@ -88,7 +90,7 @@ describe('#dataset:list', () => {
 
   test.each([
     {args: [], project: 'test-project', readsLink: false},
-    {args: ['--with-blueprints'], project: 'linked-project', readsLink: true},
+    {args: ['--with-blueprints'], project: 'deployed-project', readsLink: true},
     {
       args: ['--with-blueprints', '--project', 'explicit-project'],
       project: 'explicit-project',
@@ -98,9 +100,12 @@ describe('#dataset:list', () => {
     'lists datasets for $project even when a classic config and Stack link coexist',
     async ({args, project, readsLink}) => {
       getCheckoutBlueprint.mockReturnValue({
-        scopeId: 'linked-project',
-        scopeType: 'project',
+        scopeId: 'owning-organization',
+        scopeType: 'organization',
         stackId: 'ST-linked',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [{externalId: 'deployed-project', type: 'sanity.project'}],
       })
       mockListDatasets.mockResolvedValue([{name: 'production'}])
       mockApi({
@@ -115,6 +120,7 @@ describe('#dataset:list', () => {
       expect(error).toBeUndefined()
       expect(stdout).toBe('production\n~live -> production\n')
       expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+      expect(getDeployedStack).toHaveBeenCalledTimes(Number(readsLink))
     },
   )
 

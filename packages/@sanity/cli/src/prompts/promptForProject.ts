@@ -5,12 +5,15 @@ import {getUserGrants} from '../services/grants.js'
 import {listProjects} from '../services/projects.js'
 import {type RequiredPermission} from '../types/grants.js'
 import {getProjectsWithPermissions} from '../util/checkProjectPermissions.js'
+import {groupStackChoices, type StackPriority} from './stackChoices.js'
 
 const debug = subdebug('prompt:project')
 
 interface PromptForProjectOptions {
+  includeImplicitMemberships?: boolean
   organizationId?: string
   requiredPermissions?: RequiredPermission[]
+  stack?: StackPriority
 }
 
 /**
@@ -25,13 +28,15 @@ export async function promptForProject(options: PromptForProjectOptions = {}): P
     throw new NonInteractiveError('select')
   }
 
-  const {organizationId, requiredPermissions} = options
+  const {includeImplicitMemberships, organizationId, requiredPermissions, stack} = options
 
   debug('Fetching projects and grants')
   const spin = spinner('Fetching available projects').start()
 
   const [availableProjects, grants] = await Promise.all([
-    organizationId ? listProjects({onlyExplicitMembership: false}) : listProjects(),
+    includeImplicitMemberships || organizationId || stack
+      ? listProjects({onlyExplicitMembership: false})
+      : listProjects(),
     requiredPermissions ? getUserGrants() : undefined,
   ]).catch((error) => {
     spin.fail(
@@ -60,9 +65,11 @@ export async function promptForProject(options: PromptForProjectOptions = {}): P
       ? getProjectsWithPermissions(grants, requiredPermissions)
       : undefined
 
-  const sorted = projects.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const sorted = projects.toSorted(
+    (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+  )
 
-  const choices: Array<Separator | {disabled?: string; name: string; value: string}> = []
+  const permitted: Array<{name: string; value: string}> = []
   let insufficientCount = 0
 
   for (const project of sorted) {
@@ -70,12 +77,14 @@ export async function promptForProject(options: PromptForProjectOptions = {}): P
     if (permittedIds && !permittedIds.has(project.id)) {
       insufficientCount++
     } else {
-      choices.push({name: label, value: project.id})
+      permitted.push({name: label, value: project.id})
     }
   }
 
+  const choices: Array<Separator | {disabled?: string; name: string; value: string}> =
+    groupStackChoices(permitted, stack, 'Other projects')
   if (insufficientCount > 0) {
-    if (choices.length === 0) {
+    if (permitted.length === 0) {
       throw new Error('None of your projects have sufficient permissions for this operation')
     }
 

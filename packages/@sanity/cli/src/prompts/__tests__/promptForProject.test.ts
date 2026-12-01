@@ -83,6 +83,28 @@ describe('promptForProject', () => {
     })
   })
 
+  test('puts accessible stack projects first and keeps other projects available', async () => {
+    const other = makeProject('other', 'Other Project', '2024-06-01')
+    const linked = makeProject('stack', 'Stack Project', '2024-01-01')
+    mockProjectsList.mockResolvedValue([other, linked, linked])
+    mockSelect.mockResolvedValue('other')
+
+    await expect(
+      promptForProject({stack: {label: 'Preview', values: new Set(['inaccessible', 'stack'])}}),
+    ).resolves.toBe('other')
+
+    expect(mockProjectsList).toHaveBeenCalledWith({onlyExplicitMembership: false})
+    expect(mockSelect).toHaveBeenCalledWith({
+      choices: [
+        new Separator('In Stack Preview'),
+        {name: 'Stack Project (stack)', value: 'stack'},
+        new Separator('Other projects'),
+        {name: 'Other Project (other)', value: 'other'},
+      ],
+      message: 'Select project',
+    })
+  })
+
   test('returns the selected project id', async () => {
     mockProjectsList.mockResolvedValue([makeProject('proj-1', 'My Project', '2024-01-01')])
     mockSelect.mockResolvedValue('proj-1')
@@ -90,6 +112,14 @@ describe('promptForProject', () => {
     const result = await promptForProject()
 
     expect(result).toBe('proj-1')
+  })
+
+  test('includes implicit memberships when requested without a stack priority group', async () => {
+    mockProjectsList.mockResolvedValue([makeProject('proj-1', 'My Project', '2024-01-01')])
+    mockSelect.mockResolvedValue('proj-1')
+
+    await expect(promptForProject({includeImplicitMemberships: true})).resolves.toBe('proj-1')
+    expect(mockProjectsList).toHaveBeenCalledWith({onlyExplicitMembership: false})
   })
 
   test('does not fetch grants when no requiredPermissions provided', async () => {

@@ -122,6 +122,30 @@ describe('#dataset:delete', () => {
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
 
+  test('stops a fully specified deletion when Blueprint ownership cannot be verified', async () => {
+    assertDatasetDeletionAllowed.mockRejectedValueOnce(
+      new CLIError('Could not check Blueprint ownership of dataset "test-dataset".', {
+        exit: exitCodes.RUNTIME_ERROR,
+      }),
+    )
+
+    const {error, stderr} = await testCommand(
+      DeleteDatasetCommand,
+      [TEST_DATASET_NAME, '--with-blueprints', '--project', 'explicit', '--force'],
+      {mocks: {...defaultMocks, isInteractive: false}},
+    )
+
+    expect(error?.message).toContain('Could not check Blueprint ownership')
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+    expect(stderr).not.toContain('skipping confirmation')
+    expect(assertDatasetDeletionAllowed).toHaveBeenCalledExactlyOnceWith(
+      'explicit',
+      TEST_DATASET_NAME,
+    )
+    expect(mockInput).not.toHaveBeenCalled()
+    expect(mockDeleteDataset).not.toHaveBeenCalled()
+  })
+
   test('deletes dataset with confirmation prompt and validates input', async () => {
     mockInput.mockResolvedValue(TEST_DATASET_NAME)
     mockGetProjectById.mockResolvedValue({

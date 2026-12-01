@@ -78,6 +78,7 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
           needsDataset: true,
           project: flags.project,
           unattended: this.isUnattended(),
+          warn: this.output.logDiagnostic,
         })
       : await this.resolveClassicTarget(dataset)
 
