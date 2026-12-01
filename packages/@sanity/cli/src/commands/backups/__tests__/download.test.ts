@@ -407,6 +407,23 @@ describe('#backup:download', () => {
       expect(mockInput).not.toHaveBeenCalled()
     })
 
+    test('should save a backup inside an existing output directory with a dot', async () => {
+      setupTempDir()
+      mockListDatasets.mockResolvedValue([{name: 'production'}])
+      mockBackupAPI({files: []})
+
+      const out = `tmp/${Date.now()}-backup/exports.v2`
+      await mkdir(out, {recursive: true})
+      const {error} = await testCommand(
+        DownloadBackupCommand,
+        ['production', '--backup-id', 'backup-123', '--out', out],
+        {mocks: {...defaultMocks, isInteractive: false}},
+      )
+
+      if (error) throw error
+      expect(existsSync(path.join(out, 'production-backup-backup-123.tar.gz'))).toBe(true)
+    })
+
     test('should download backup with all flags specified', async () => {
       setupTempDir()
       mockListDatasets.mockResolvedValue([{name: 'production'}, {name: 'staging'}])
