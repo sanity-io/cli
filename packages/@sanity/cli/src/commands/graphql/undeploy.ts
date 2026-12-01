@@ -57,7 +57,6 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
       }),
     ),
     tag: Flags.string({
-      default: 'default',
       description: 'Tag to undeploy GraphQL API from',
       required: false,
     }),
@@ -69,7 +68,7 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
 
     let projectId: string | undefined
     let dataset = datasetFlag
-    let tag = tagFlag
+    let tag = tagFlag ?? 'default'
 
     // If specifying --api, use it for the flags not provided
     if (apiFlag) {
@@ -89,11 +88,11 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
         dataset = apiDef.dataset
       }
 
-      if (tag && tag !== 'default' && apiDef.tag && tag !== apiDef.tag) {
-        this.warn(`Both --api and --tag specified, using --tag ${tag}`)
-      } else {
-        tag = apiDef.tag || 'default'
+      if (tagFlag && apiDef.tag && tagFlag !== apiDef.tag) {
+        this.warn(`Both --api and --tag specified, using --tag ${tagFlag}`)
       }
+
+      tag = tagFlag || apiDef.tag || 'default'
     }
 
     // Get projectId from config if not specified
