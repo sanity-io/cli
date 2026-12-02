@@ -8,15 +8,27 @@
  * The stored `definition` stays the stripped, JSON-only mirror produced by
  * `serializeField`; the manifest is written next to it as
  * `validationManifest`. Built-in rules (`required`, `min`, `max`, `regex`, …)
- * serialize as data. `Rule.custom` and `Rule.media` callbacks cannot, so they
- * are stored as bare `custom`/`media` markers that readers must treat as "not
- * evaluated", and their paths are reported at deploy time.
+ * serialize as data. What cannot is stored as a bare `custom` marker that
+ * readers must treat as "not evaluated", and its path is reported at deploy
+ * time:
+ *
+ * - `Rule.custom` and `Rule.media` callbacks.
+ * - Validation callbacks that take a `context` argument, which can only run
+ *   during validation.
+ * - `Rule.either`/`Rule.all` groups with a member that does not serialize
+ *   (a regex, or a custom rule), which readers would otherwise rebuild as a
+ *   group that accepts everything.
  */
 
 import {Schema} from '@sanity/schema'
 import {builtinTypes, extractManifestSchemaTypes} from '@sanity/schema/_internal'
-import {type Schema as CompiledSchema} from '@sanity/types'
-import {inferFromSchema} from '@sanity/validation/_internal'
+import {
+  type Schema as CompiledSchema,
+  type CustomValidatorResult,
+  type Rule,
+  type SchemaValidationValue,
+} from '@sanity/types'
+import {hasValidationContext, inferFromSchema} from '@sanity/validation/_internal'
 
 /** Bumped when the stored shape changes in a way readers must branch on. */
 const VALIDATION_MANIFEST_VERSION = 1
@@ -29,14 +41,19 @@ export interface AspectValidationManifest {
 }
 
 export interface ExtractedValidationManifest {
-  /** Dot-paths (relative to the aspect) of fields with rules that were not serialized. */
-  customRulePaths: string[]
   manifest: AspectValidationManifest
+  /** Dot-paths (relative to the aspect) of fields with rules stored as "not evaluated". */
+  notEvaluatedRulePaths: string[]
 }
 
 const WRAPPER_TYPE_NAME = 'mediaLibraryAspectValidationWrapper'
 
 const UNSERIALIZABLE_FLAGS = new Set(['custom', 'media'])
+
+/** Flags that serialize without a constraint; any other member flag without one lost it. */
+const CONSTRAINT_FREE_FLAGS = new Set(['email', 'integer', 'reference', 'unique'])
+
+const NOT_EVALUATED_MARKER = {flag: 'custom'}
 
 let builtinSchema: CompiledSchema | undefined
 
@@ -59,7 +76,7 @@ export function extractValidationManifest(definition: unknown): ExtractedValidat
   const compiled = Schema.compile({
     name: 'mediaLibraryAspect',
     parent: getBuiltinSchema(),
-    types: [{fields: [definition], name: WRAPPER_TYPE_NAME, type: 'object'}],
+    types: [{fields: [deferContextCallbacks(definition)], name: WRAPPER_TYPE_NAME, type: 'object'}],
   }) as CompiledSchema
   inferFromSchema(compiled)
 
@@ -71,33 +88,128 @@ export function extractValidationManifest(definition: unknown): ExtractedValidat
     throw new Error('The field produced no schema manifest entry')
   }
 
-  const customRulePaths = collectCustomRulePaths(
-    field,
-    typeof field.name === 'string' ? field.name : '',
-  )
+  markLossyGroups(field)
+  const name = typeof field.name === 'string' ? field.name : ''
   return {
-    customRulePaths: [...new Set(customRulePaths)],
     manifest: {field, version: VALIDATION_MANIFEST_VERSION},
+    notEvaluatedRulePaths: [...new Set(collectFieldPaths(field, name, hasUnserializableRule))],
   }
 }
 
-function collectCustomRulePaths(field: Record<string, unknown>, atPath: string): string[] {
-  const paths = hasUnserializableRule(field.validation) ? [atPath] : []
+/**
+ * Dot-paths (relative to the aspect) of fields carrying at least one rule in
+ * a stored `validationManifest`. Empty for a missing or unknown manifest.
+ */
+export function storedValidationRulePaths(validationManifest: unknown): string[] {
+  if (!isRecord(validationManifest) || validationManifest.version !== VALIDATION_MANIFEST_VERSION) {
+    return []
+  }
+  const {field} = validationManifest
+  if (!isRecord(field)) return []
+  const name = typeof field.name === 'string' ? field.name : ''
+  return [...new Set(collectFieldPaths(field, name, hasRules))]
+}
+
+/**
+ * `inferFromSchema` leaves a field's whole validation uncompiled when any of
+ * its callbacks takes a `context` argument, and the manifest then drops it
+ * without a trace. Replace those callbacks with a custom rule, so the other
+ * rules still compile and the field reports its validation as not evaluated.
+ */
+function deferContextCallbacks(definition: unknown): unknown {
+  if (!isRecord(definition)) return definition
+  const copy = {...definition}
+  if (definition.validation !== undefined) {
+    copy.validation = deferValidation(definition.validation)
+  }
+  if (Array.isArray(definition.fields))
+    copy.fields = definition.fields.map((child) => deferContextCallbacks(child))
+  if (Array.isArray(definition.of))
+    copy.of = definition.of.map((member) => deferContextCallbacks(member))
+  return copy
+}
+
+function deferValidation(validation: unknown): unknown {
+  if (Array.isArray(validation)) return validation.map((entry) => deferValidation(entry))
+  if (
+    typeof validation === 'function' &&
+    hasValidationContext(validation as SchemaValidationValue)
+  ) {
+    return (rule: Rule) => rule.custom(notEvaluated)
+  }
+  return validation
+}
+
+function notEvaluated(): CustomValidatorResult {
+  return true
+}
+
+/** Store `either`/`all` groups whose members did not serialize as "not evaluated" markers. */
+function markLossyGroups(field: Record<string, unknown>): void {
+  if (Array.isArray(field.validation)) {
+    for (const group of field.validation) {
+      if (!isRecord(group) || !Array.isArray(group.rules)) continue
+      group.rules = group.rules.map((spec) =>
+        isLossyGroupSpec(spec) ? NOT_EVALUATED_MARKER : spec,
+      )
+    }
+  }
+  for (const child of childFields(field)) markLossyGroups(child)
+}
+
+function isLossyGroupSpec(spec: unknown): boolean {
+  if (!isRecord(spec) || (spec.flag !== 'either' && spec.flag !== 'all')) return false
+  if (!Array.isArray(spec.constraint)) return true
+  return spec.constraint.some(
+    (member) =>
+      !isRecord(member) || !Array.isArray(member._rules) || member._rules.some(isLossyMemberSpec),
+  )
+}
+
+function isLossyMemberSpec(spec: unknown): boolean {
+  if (!isRecord(spec) || typeof spec.flag !== 'string') return true
+  if (UNSERIALIZABLE_FLAGS.has(spec.flag)) return true
+  if (spec.flag === 'either' || spec.flag === 'all') return isLossyGroupSpec(spec)
+  return spec.constraint === undefined && !CONSTRAINT_FREE_FLAGS.has(spec.flag)
+}
+
+function collectFieldPaths(
+  field: Record<string, unknown>,
+  atPath: string,
+  matches: (validation: unknown) => boolean,
+): string[] {
+  const paths = matches(field.validation) ? [atPath] : []
 
   if (Array.isArray(field.fields)) {
     for (const child of field.fields) {
       if (isRecord(child) && typeof child.name === 'string') {
-        paths.push(...collectCustomRulePaths(child, `${atPath}.${child.name}`))
+        paths.push(...collectFieldPaths(child, `${atPath}.${child.name}`, matches))
       }
     }
   }
   if (Array.isArray(field.of)) {
     for (const member of field.of) {
-      if (isRecord(member)) paths.push(...collectCustomRulePaths(member, `${atPath}[]`))
+      if (isRecord(member)) paths.push(...collectFieldPaths(member, `${atPath}[]`, matches))
     }
   }
 
   return paths
+}
+
+function childFields(field: Record<string, unknown>): Record<string, unknown>[] {
+  return [
+    ...(Array.isArray(field.fields) ? field.fields : []),
+    ...(Array.isArray(field.of) ? field.of : []),
+  ].filter((child) => isRecord(child))
+}
+
+function hasRules(validation: unknown): boolean {
+  return (
+    Array.isArray(validation) &&
+    validation.some(
+      (group) => isRecord(group) && Array.isArray(group.rules) && group.rules.length > 0,
+    )
+  )
 }
 
 function hasUnserializableRule(validation: unknown): boolean {

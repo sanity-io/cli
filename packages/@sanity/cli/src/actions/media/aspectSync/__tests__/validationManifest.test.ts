@@ -1,7 +1,7 @@
 import {type CustomValidator, type Rule} from '@sanity/types'
 import {describe, expect, test, vi} from 'vitest'
 
-import {extractValidationManifest} from '../validationManifest.js'
+import {extractValidationManifest, storedValidationRulePaths} from '../validationManifest.js'
 
 // Shapes from the reference media-library config app's field modules.
 const description = {
@@ -64,7 +64,6 @@ describe('extractValidationManifest', () => {
   test('stores a top-level required rule', () => {
     // Manifests omit titles that match the start-cased name.
     expect(extractValidationManifest(description)).toEqual({
-      customRulePaths: [],
       manifest: {
         field: {
           name: 'description',
@@ -73,13 +72,14 @@ describe('extractValidationManifest', () => {
         },
         version: 1,
       },
+      notEvaluatedRulePaths: [],
     })
   })
 
   test('stores nested rules and keeps fields without rules', () => {
-    const {customRulePaths, manifest} = extractValidationManifest(seo)
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest(seo)
 
-    expect(customRulePaths).toEqual([])
+    expect(notEvaluatedRulePaths).toEqual([])
     expect(manifest.field).toMatchObject({
       fields: [
         {
@@ -102,14 +102,14 @@ describe('extractValidationManifest', () => {
     {definition: copyright, path: 'copyright.holder'},
     {definition: notes, path: 'notes.text'},
   ])('stores $path custom validation as a marker and reports it', ({definition, path}) => {
-    const {customRulePaths, manifest} = extractValidationManifest(definition)
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest(definition)
 
-    expect(customRulePaths).toEqual([path])
+    expect(notEvaluatedRulePaths).toEqual([path])
     expect(JSON.stringify(manifest)).toContain('{"flag":"custom"}')
   })
 
   test('reports custom rules on array members once', () => {
-    const {customRulePaths} = extractValidationManifest({
+    const {notEvaluatedRulePaths} = extractValidationManifest({
       name: 'tags',
       of: [
         {type: 'string', validation: (rule: Rule) => rule.custom(() => true)},
@@ -118,7 +118,7 @@ describe('extractValidationManifest', () => {
       type: 'array',
     })
 
-    expect(customRulePaths).toEqual(['tags[]'])
+    expect(notEvaluatedRulePaths).toEqual(['tags[]'])
   })
 
   test('never runs custom validators, and stores only JSON', () => {
@@ -134,6 +134,72 @@ describe('extractValidationManifest', () => {
     expect(JSON.stringify(manifest)).not.toContain('components')
   })
 
+  test('keeps rules next to a callback that takes context, and marks that callback', () => {
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest({
+      ...description,
+      validation: [
+        (rule: Rule) => rule.max(10),
+        (rule: Rule, context: unknown) => (context ? rule.required() : rule),
+      ],
+    })
+
+    expect(manifest.field.validation).toEqual([
+      {level: 'error', rules: [{constraint: 10, flag: 'max'}]},
+      {level: 'error', rules: [{flag: 'custom'}]},
+    ])
+    expect(notEvaluatedRulePaths).toEqual(['description'])
+  })
+
+  test('marks a lone callback that takes context on a nested field', () => {
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest({
+      ...seo,
+      fields: [
+        {
+          name: 'metaTitle',
+          type: 'string',
+          validation: (rule: Rule, _context: unknown) => rule.required(),
+        },
+      ],
+    })
+
+    expect(manifest.field.fields).toEqual([
+      {
+        name: 'metaTitle',
+        type: 'string',
+        validation: [{level: 'error', rules: [{flag: 'custom'}]}],
+      },
+    ])
+    expect(notEvaluatedRulePaths).toEqual(['seo.metaTitle'])
+  })
+
+  test.each([
+    {label: 'a regex', member: (rule: Rule) => rule.regex(/^x$/i)},
+    {label: 'a custom rule', member: (rule: Rule) => rule.custom(() => true)},
+  ])('marks an either() group with $label member as not evaluated', ({member}) => {
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest({
+      ...description,
+      validation: (rule: Rule) => rule.required().either([member(rule), rule.email()]),
+    })
+
+    expect(manifest.field.validation).toEqual([
+      {
+        level: 'error',
+        rules: [{constraint: 'required', flag: 'presence'}, {flag: 'custom'}],
+      },
+    ])
+    expect(notEvaluatedRulePaths).toEqual(['description'])
+  })
+
+  test('keeps an either() group whose members all serialize', () => {
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest({
+      ...description,
+      validation: (rule: Rule) => rule.either([rule.max(5), rule.email()]),
+    })
+
+    expect(JSON.stringify(manifest.field.validation)).toContain('"flag":"either"')
+    expect(notEvaluatedRulePaths).toEqual([])
+  })
+
   test('throws when a validation callback throws', () => {
     expect(() =>
       extractValidationManifest({
@@ -144,4 +210,22 @@ describe('extractValidationManifest', () => {
       }),
     ).toThrow('Rule builder exploded')
   })
+})
+
+describe('storedValidationRulePaths', () => {
+  test('lists the paths with stored rules, including not evaluated markers', () => {
+    const {manifest} = extractValidationManifest({
+      ...seo,
+      fields: [...seo.fields, ...copyright.fields],
+    })
+
+    expect(storedValidationRulePaths(manifest)).toEqual(['seo.metaTitle', 'seo.holder'])
+  })
+
+  test.each([undefined, {}, {field: {name: 'caption'}, version: 2}])(
+    'is empty for %j',
+    (validationManifest) => {
+      expect(storedValidationRulePaths(validationManifest)).toEqual([])
+    },
+  )
 })

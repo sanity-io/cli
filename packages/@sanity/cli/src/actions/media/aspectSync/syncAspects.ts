@@ -20,7 +20,7 @@ import {exitCodes, importModule} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {validateMediaLibraryAssetAspect} from '@sanity/schema/_internal'
 
-import {getStoredAspectIds, mutateAspects} from '../../../services/mediaLibraries.js'
+import {getStoredAspectValidation, mutateAspects} from '../../../services/mediaLibraries.js'
 import {resolveMediaLibrary} from '../resolveMediaLibraryId.js'
 import {
   type AspectDocument,
@@ -29,18 +29,21 @@ import {
   type FieldEntry,
   serializeField,
 } from './contract.js'
-import {extractValidationManifest} from './validationManifest.js'
+import {extractValidationManifest, storedValidationRulePaths} from './validationManifest.js'
 
 /** The read-only sync plan `sanity deploy` reports before mutating. */
 export interface AspectSyncPlan {
-  /**
-   * Per-field dot-paths with `Rule.custom`/`Rule.media` validation, stored as
-   * markers only: enforced where the config app runs, not by stored readers.
-   */
-  customRulesByField: Record<string, string[]>
   /** The documents the sync upserts, one per config field. */
   documents: AspectDocument[]
   mediaLibraryId: string
+  /**
+   * Per-field dot-paths with validation stored as markers only (custom
+   * callbacks, callbacks taking `context`): enforced where the config app
+   * runs, not by stored readers.
+   */
+  notEvaluatedRulesByField: Record<string, string[]>
+  /** Per-field dot-paths with stored validation rules that the sync replaces with none. */
+  removedRulesByField: Record<string, string[]>
   /** Stored aspect ids with no matching config field — deleted by the sync. */
   staleIds: string[]
   /** Per-field dot-paths stripped during serialization, for fields that had any. */
@@ -76,7 +79,7 @@ export async function planAspectSync(options: {
   // network, collecting all failures so one broken module doesn't hide the next.
   const documents: AspectDocument[] = []
   const strippedByField: Record<string, string[]> = {}
-  const customRulesByField: Record<string, string[]> = {}
+  const notEvaluatedRulesByField: Record<string, string[]> = {}
   const validationErrorsByField: Record<string, string> = {}
   const failures: string[] = []
 
@@ -97,9 +100,11 @@ export async function planAspectSync(options: {
       // Best effort: a field that cannot be compiled for extraction still
       // syncs its definition, as it did before validation was stored.
       try {
-        const {customRulePaths, manifest} = extractValidationManifest(definition)
+        const {manifest, notEvaluatedRulePaths} = extractValidationManifest(definition)
         document.validationManifest = manifest
-        if (customRulePaths.length > 0) customRulesByField[entry.name] = customRulePaths
+        if (notEvaluatedRulePaths.length > 0) {
+          notEvaluatedRulesByField[entry.name] = notEvaluatedRulePaths
+        }
       } catch (error) {
         validationErrorsByField[entry.name] = getErrorMessage(error)
       }
@@ -124,14 +129,18 @@ export async function planAspectSync(options: {
   const library = await resolveTargetMediaLibrary(organizationId, explicitMediaLibraryId)
   if ('failure' in library) return library
 
-  const storedIds = await getStoredAspectIds(library.mediaLibraryId)
-  const {staleIds} = computeMirrorDiff(documents, storedIds)
+  const stored = await getStoredAspectValidation(library.mediaLibraryId)
+  const {staleIds} = computeMirrorDiff(
+    documents,
+    stored.map((doc) => doc._id),
+  )
 
   return {
     plan: {
-      customRulesByField,
       documents,
       mediaLibraryId: library.mediaLibraryId,
+      notEvaluatedRulesByField,
+      removedRulesByField: findRemovedRules(documents, stored),
       staleIds,
       strippedByField,
       validationErrorsByField,
@@ -149,6 +158,27 @@ export async function applyAspectSync(plan: AspectSyncPlan): Promise<void> {
     mediaLibraryId: plan.mediaLibraryId,
     mutations: buildSyncMutations(plan.documents, plan.staleIds),
   })
+}
+
+/**
+ * Stored rules a redeploy would drop, e.g. after `sanity media pull-aspects`
+ * generated a module without them. Paths whose rules the config still
+ * declares, even as "not evaluated" markers, are not reported.
+ */
+function findRemovedRules(
+  documents: AspectDocument[],
+  stored: Array<{_id: string; validationManifest?: unknown}>,
+): Record<string, string[]> {
+  const storedById = new Map(stored.map((doc) => [doc._id, doc.validationManifest]))
+  const removed: Record<string, string[]> = {}
+  for (const document of documents) {
+    const kept = new Set(storedValidationRulePaths(document.validationManifest))
+    const paths = storedValidationRulePaths(storedById.get(document._id)).filter(
+      (rulePath) => !kept.has(rulePath),
+    )
+    if (paths.length > 0) removed[document._id] = paths
+  }
+  return removed
 }
 
 /**

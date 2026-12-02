@@ -109,12 +109,13 @@ function collectReports() {
 
 describe('reportAspectSyncPlan', () => {
   const basePlan: AspectSyncPlan = {
-    customRulesByField: {},
     documents: [
       {_id: 'caption', _type: 'sanity.asset.aspect', definition: {}},
       {_id: 'notes', _type: 'sanity.asset.aspect', definition: {}},
     ],
     mediaLibraryId: 'library-1',
+    notEvaluatedRulesByField: {},
+    removedRulesByField: {},
     staleIds: [],
     strippedByField: {},
     validationErrorsByField: {},
@@ -159,17 +160,32 @@ describe('reportAspectSyncPlan', () => {
     expect(stripped?.message).toContain('notes (definition.components, definition.validation)')
   })
 
-  test('reports custom validation paths without warning', () => {
+  test('reports not evaluated validation paths without warning', () => {
     const {reporter, reports} = collectReports()
 
     reportAspectSyncPlan(reporter, {
       ...basePlan,
-      customRulesByField: {copyright: ['copyright.holder'], notes: ['notes.text']},
+      notEvaluatedRulesByField: {copyright: ['copyright.holder'], notes: ['notes.text']},
     })
 
-    const custom = reports.find((check) => check.message.includes('Custom validation'))
+    const custom = reports.find((check) => check.message.includes('not evaluated'))
     expect(custom?.status).toBe('pass')
     expect(custom?.message).toContain('copyright.holder, notes.text')
+  })
+
+  test('warns about stored validation rules the deploy removes', () => {
+    const {reporter, reports} = collectReports()
+
+    reportAspectSyncPlan(reporter, {
+      ...basePlan,
+      removedRulesByField: {caption: ['caption'], notes: ['notes.text']},
+    })
+
+    const warning = reports.find((check) => check.status === 'warn')
+    expect(warning?.message).toBe(
+      'Will remove stored validation rules that the config no longer declares: caption, notes.text',
+    )
+    expect(warning?.solution).toContain('sanity media pull-aspects')
   })
 
   test('warns about fields whose validation could not be stored', () => {

@@ -506,7 +506,8 @@ async function runAppDeployment(
 /**
  * Reports the planned aspect-document sync: the upserts as a pass, stripped
  * non-serializable values and custom validation as information, validation
- * that could not be stored as a warning, and — prominently, as a warning —
+ * that could not be stored or would be removed as a warning, and —
+ * prominently, as a warning —
  * the stored definitions the sync will delete because no config field matches
  * them. Deploy is a mirror: the config owns the library's aspect namespace.
  */
@@ -534,11 +535,22 @@ export function reportAspectSyncPlan(reporter: DeployCheckReporter, plan: Aspect
 
   // Built-in rules are stored with each definition and enforced by readers
   // that never run config code; custom callbacks are stored as markers only.
-  const customRuleFields = Object.values(plan.customRulesByField).flat()
-  if (customRuleFields.length > 0) {
+  const notEvaluatedFields = Object.values(plan.notEvaluatedRulesByField).flat()
+  if (notEvaluatedFields.length > 0) {
     reporter.report({
-      message: `Custom validation is stored as not evaluated outside the Media Library app: ${customRuleFields.join(', ')}`,
+      message: `Custom or context-dependent validation is stored as not evaluated outside the Media Library app: ${notEvaluatedFields.join(', ')}`,
       status: 'pass',
+    })
+  }
+
+  const removedRuleFields = Object.values(plan.removedRulesByField).flat()
+  if (removedRuleFields.length > 0) {
+    reporter.report({
+      message: `Will remove stored validation rules that the config no longer declares: ${removedRuleFields.join(', ')}`,
+      solution:
+        'If the rules should still apply, add them back to the field validation before deploying. ' +
+        '`sanity media pull-aspects` does not generate validation',
+      status: 'warn',
     })
   }
 

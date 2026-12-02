@@ -45,7 +45,11 @@ function mockLibraryList(libraries: string[]) {
  * The production loop only stops on an empty page, so the last page is `[]`.
  * Pass `capture` to collect the request bodies for flip-check assertions.
  */
-function mockStoredIdPages(libraryId: string, pages: string[][], capture?: unknown[]) {
+function mockStoredIdPages(
+  libraryId: string,
+  pages: Array<Array<string | {_id: string; validationManifest?: unknown}>>,
+  capture?: unknown[],
+) {
   for (const page of [...pages, []]) {
     mockApi({
       apiVersion: MEDIA_LIBRARY_API_VERSION,
@@ -54,7 +58,7 @@ function mockStoredIdPages(libraryId: string, pages: string[][], capture?: unkno
       uri: `/media-libraries/${libraryId}/query`,
     }).reply(200, (_uri, body) => {
       capture?.push(body)
-      return {result: page.map((_id) => ({_id}))}
+      return {result: page.map((doc) => (typeof doc === 'string' ? {_id: doc} : doc))}
     })
   }
 }
@@ -63,7 +67,7 @@ function mockStoredIdPages(libraryId: string, pages: string[][], capture?: unkno
 function storedIdQueryBody(lastId: string) {
   return {
     params: {lastId, type: 'sanity.asset.aspect'},
-    query: '*[_type == $type && _id > $lastId] | order(_id) [0...1000]{_id}',
+    query: '*[_type == $type && _id > $lastId] | order(_id) [0...1000]{_id, validationManifest}',
   }
 }
 
@@ -107,7 +111,8 @@ describe('planAspectSync', () => {
         validationManifest: {field: {name: 'notes', type: 'string'}, version: 1},
       },
     ])
-    expect(result.plan.customRulesByField).toEqual({})
+    expect(result.plan.notEvaluatedRulesByField).toEqual({})
+    expect(result.plan.removedRulesByField).toEqual({})
     expect(result.plan.validationErrorsByField).toEqual({})
     expect(result.plan.staleIds).toEqual(['legacyAspect'])
     // Stale ids feed mirror *deletes*, so the selecting GROQ is asserted
@@ -155,8 +160,44 @@ describe('planAspectSync', () => {
     expect(result.plan.documents[0].validationManifest?.field).toMatchObject({
       validation: [{level: 'error', rules: [{constraint: 'required', flag: 'presence'}]}],
     })
-    expect(result.plan.customRulesByField).toEqual({notes: ['notes.text']})
+    expect(result.plan.notEvaluatedRulesByField).toEqual({notes: ['notes.text']})
     expect(result.plan.validationErrorsByField).toEqual({})
+  })
+
+  test('reports stored rules that the config no longer declares', async () => {
+    createTestToken('test-token')
+    mockImportModule.mockImplementation((modulePath: string) =>
+      modulePath.endsWith('caption.ts')
+        ? captionDefinition
+        : {...captionDefinition, name: 'notes', validation: (rule: Rule) => rule.required()},
+    )
+    mockLibraryList(['test-library-id'])
+    const storedRequired = {
+      field: {
+        name: 'caption',
+        type: 'string',
+        validation: [{level: 'error', rules: [{constraint: 'required', flag: 'presence'}]}],
+      },
+      version: 1,
+    }
+    mockStoredIdPages('test-library-id', [
+      [
+        {_id: 'caption', validationManifest: storedRequired},
+        {
+          _id: 'notes',
+          validationManifest: {...storedRequired, field: {...storedRequired.field, name: 'notes'}},
+        },
+      ],
+    ])
+
+    const result = await planAspectSync({
+      fields: [captionEntry, notesEntry],
+      organizationId: 'test-org-id',
+      workDir: WORK_DIR,
+    })
+
+    if ('failure' in result) throw new Error(`unexpected failure: ${result.failure.message}`)
+    expect(result.plan.removedRulesByField).toEqual({caption: ['caption']})
   })
 
   test('syncs a field without validationManifest when its rules cannot be extracted', async () => {
@@ -350,9 +391,10 @@ describe('applyAspectSync', () => {
     } as const
 
     await applyAspectSync({
-      customRulesByField: {},
       documents: [document],
       mediaLibraryId: 'test-library-id',
+      notEvaluatedRulesByField: {},
+      removedRulesByField: {},
       staleIds: ['legacyAspect'],
       strippedByField: {},
       validationErrorsByField: {},
