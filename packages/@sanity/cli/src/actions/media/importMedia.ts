@@ -219,7 +219,11 @@ function untarMaybe(outputPath: string) {
  */
 function createExtractStream(cwd: string): Writable {
   const input = new PassThrough()
-  const extraction = extractTar({cwd, input})
+  // tar stops reading at the end-of-archive marker. Keep `input` open and
+  // drain any record padding after it, or upstream writes stall.
+  const extraction = extractTar({cwd, input: input.iterator({destroyOnReturn: false})}).finally(
+    () => input.resume(),
+  )
   const writable = new Writable({
     destroy(error, callback) {
       input.destroy(error ?? undefined)
