@@ -1,11 +1,8 @@
-import {basename, dirname} from 'node:path'
-import {createGzip} from 'node:zlib'
-
 import {subdebug} from '@sanity/cli-core'
-import {c as createTar} from 'tar'
 
 import {type WorkbenchConfigValue} from '../../contract.js'
 import {createConfig, resolveSingletonInstallationId} from '../../services/installations.js'
+import {createGzippedTarball} from './createGzippedTarball.js'
 import {summarizeGroup} from './summarizeInterfaces.js'
 
 const debug = subdebug('deploy')
@@ -64,7 +61,7 @@ export async function deployConfig(options: {
   version: string
 }): Promise<void> {
   const {appType, installationId, sourceDir, version} = options
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = createGzippedTarball(sourceDir)
   await createConfig(installationId, {tarball, version})
 
   debug('Deployed config for app type: %s', appType)

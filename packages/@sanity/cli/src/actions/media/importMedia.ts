@@ -3,6 +3,7 @@ import {createReadStream} from 'node:fs'
 import fs, {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
+import {PassThrough, Writable} from 'node:stream'
 import {text} from 'node:stream/consumers'
 import {pipeline} from 'node:stream/promises'
 import {styleText} from 'node:util'
@@ -27,7 +28,7 @@ import {
   tap,
   zip,
 } from 'rxjs'
-import {x as extractTar} from 'tar'
+import {extract} from 'tar'
 import {glob} from 'tinyglobby'
 
 import {type MediaLibraryAsset} from '../../services/mediaLibraries.js'
@@ -205,7 +206,7 @@ function untarMaybe(outputPath: string) {
   // @ts-expect-error `peek-stream` module currently untyped
   return peek({maxBuffer: 300, newline: false}, (data, swap) => {
     if (isTar(data)) {
-      return swap(null, extractTar({cwd: outputPath}))
+      return swap(null, createExtractStream(outputPath))
     }
 
     return swap(null)
@@ -387,4 +388,34 @@ function uploadAsset({
         })),
       )
   }, DEFAULT_CONCURRENCY)
+}
+
+/**
+ * Extracts the tarball written to it into `cwd`, finishing only once every entry is on disk.
+ *
+ * @internal
+ */
+function createExtractStream(cwd: string): Writable {
+  const input = new PassThrough()
+  const extraction = extract({cwd, input})
+
+  const writable = new Writable({
+    destroy(error, callback) {
+      input.destroy(error ?? undefined)
+      callback(error)
+    },
+    final(callback) {
+      input.end()
+      extraction.then(() => callback(), callback)
+    },
+    write(chunk, encoding, callback) {
+      input.write(chunk, encoding, callback)
+    },
+  })
+
+  extraction.catch((error: unknown) => {
+    writable.destroy(error instanceof Error ? error : new Error(String(error)))
+  })
+
+  return writable
 }

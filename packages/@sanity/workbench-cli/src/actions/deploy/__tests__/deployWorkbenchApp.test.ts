@@ -1,7 +1,6 @@
 import {mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {Readable} from 'node:stream'
 
 import {getGlobalCliClient} from '@sanity/cli-core'
 import FormData from 'form-data'
@@ -21,7 +20,7 @@ vi.mock('@sanity/cli-core/ux', () => ({
   spinner: () => ({start: () => ({clear: vi.fn(), fail: vi.fn(), succeed: vi.fn()})}),
 }))
 
-vi.mock('tar', () => ({c: () => ({pipe: () => Readable.from(['tar'])})}))
+vi.mock('tar', () => ({c: () => new Blob(['tar']).stream()}))
 
 const mockClient = {request: vi.fn()}
 const app = defineApplication({

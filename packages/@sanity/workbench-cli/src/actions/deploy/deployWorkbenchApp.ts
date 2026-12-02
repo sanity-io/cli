@@ -1,11 +1,7 @@
-import {basename, dirname} from 'node:path'
-import {createGzip} from 'node:zlib'
-
 import {type AppVisibility, type CliConfig} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {type ImageFile} from '@sanity/cli-core/images'
 import {spinner} from '@sanity/cli-core/ux'
-import {c as createTar} from 'tar'
 
 import {type DerivedInterface, deriveInterfaces} from '../../deriveInterfaces.js'
 import {readAppIcon} from '../../readAppIcon.js'
@@ -22,6 +18,7 @@ import {
   setInterfaceIcon,
   updateApplication,
 } from '../../services/applications.js'
+import {createGzippedTarball} from './createGzippedTarball.js'
 
 /**
  * `rollback` undoes the creation, so a later failure leaves no record stranded at the slug.
@@ -161,9 +158,7 @@ export async function deployWorkbenchApp(options: {
     workDir,
     workspaces,
   } = options
-  const tarball = isExternal
-    ? undefined
-    : createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = isExternal ? undefined : createGzippedTarball(sourceDir)
 
   // Read before deploying, so a bad icon path fails while nothing is live.
   const interfaces = await Promise.all(

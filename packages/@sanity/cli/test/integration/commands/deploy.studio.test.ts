@@ -57,13 +57,7 @@ vi.mock('../../../src/util/dirIsEmptyOrNonExistent.js', () => ({
   dirIsEmptyOrNonExistent: vi.fn(() => true),
 }))
 
-vi.mock('tar', () => ({
-  c: vi.fn(() => {
-    return {
-      pipe: vi.fn(),
-    }
-  }),
-}))
+vi.mock('tar', () => ({c: vi.fn(() => new Blob(['tar']).stream())}))
 
 const mockStudioWorkerTask = vi.mocked(studioWorkerTask)
 const mockGetCliTelemetry = vi.mocked(getCliTelemetry)

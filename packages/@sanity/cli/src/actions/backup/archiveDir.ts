@@ -1,6 +1,7 @@
 import {createWriteStream} from 'node:fs'
 import {createGzip} from 'node:zlib'
 
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {c as createTar} from 'tar'
 
 import {backupDownloadDebug} from './backupDownloadDebug.js'
@@ -40,7 +41,7 @@ export function archiveDir(
       reject(err)
     })
 
-    const tarStream = createTar({cwd: tmpOutDir}, ['.'])
+    const tarStream = nodeReadableFromWeb(createTar({cwd: tmpOutDir}, ['.']))
 
     tarStream.on('error', (err) => {
       backupDownloadDebug('Tar stream error: %s', err instanceof Error ? err.message : String(err))

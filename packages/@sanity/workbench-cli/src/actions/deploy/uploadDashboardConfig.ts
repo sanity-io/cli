@@ -1,8 +1,4 @@
-import {basename, dirname} from 'node:path'
-import {createGzip} from 'node:zlib'
-
 import {subdebug} from '@sanity/cli-core'
-import {c as createTar} from 'tar'
 
 import {configContractVersion} from '../../contract.js'
 import {
@@ -11,6 +7,7 @@ import {
   type Dashboard,
   deleteDashboard,
 } from '../../services/dashboard-configs.js'
+import {createGzippedTarball} from './createGzippedTarball.js'
 
 const debug = subdebug('deploy')
 
@@ -21,7 +18,7 @@ export async function uploadDashboardConfig(options: {
 }): Promise<void> {
   const {dashboard, organizationId, sourceDir} = options
   const version = configContractVersion('dashboard')
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = createGzippedTarball(sourceDir)
 
   if (dashboard) {
     return createDashboardConfig(dashboard.id, {tarball, version})

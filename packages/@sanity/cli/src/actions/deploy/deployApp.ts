@@ -1,6 +1,4 @@
-import {basename, dirname} from 'node:path'
 import {styleText} from 'node:util'
-import {createGzip} from 'node:zlib'
 
 import {
   type CoreAppManifest,
@@ -29,7 +27,6 @@ import {
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
-import {c as createTar} from 'tar'
 
 import {
   createDeployment,
@@ -48,6 +45,7 @@ import {
   planAspectSync,
 } from '../media/aspectSync/syncAspects.js'
 import {checkBlueprintManaged} from './blueprintManaged.js'
+import {createGzippedTarball} from './createGzippedTarball.js'
 import {createUserApplication} from './createUserApplication.js'
 import {
   checkAppId,
@@ -681,7 +679,7 @@ async function shipAppDeployment({
   sourceDir: string
   version: string
 }): Promise<void> {
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = createGzippedTarball(sourceDir)
 
   const spin = spinner('Deploying...').start()
   try {
