@@ -209,7 +209,21 @@ describe('planAspectSync', () => {
       },
     })
     mockLibraryList(['test-library-id'])
-    mockStoredIdPages('test-library-id', [])
+    mockStoredIdPages('test-library-id', [
+      [
+        {
+          _id: 'caption',
+          validationManifest: {
+            field: {
+              name: 'caption',
+              type: 'string',
+              validation: [{level: 'error', rules: [{constraint: 'required', flag: 'presence'}]}],
+            },
+            version: 1,
+          },
+        },
+      ],
+    ])
 
     const result = await planAspectSync({
       fields: [captionEntry],
@@ -224,6 +238,8 @@ describe('planAspectSync', () => {
     expect(result.plan.validationErrorsByField).toEqual({
       caption: expect.stringContaining('Rule builder exploded'),
     })
+    // The rules are still in the config; the extraction failure is the report.
+    expect(result.plan.removedRulesByField).toEqual({})
   })
 
   test('collects every broken field before failing, without touching the network', async () => {

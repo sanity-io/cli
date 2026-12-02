@@ -163,7 +163,9 @@ export async function applyAspectSync(plan: AspectSyncPlan): Promise<void> {
 /**
  * Stored rules a redeploy would drop, e.g. after `sanity media pull-aspects`
  * generated a module without them. Paths whose rules the config still
- * declares, even as "not evaluated" markers, are not reported.
+ * declares, even as "not evaluated" markers, are not reported, nor are fields
+ * whose extraction failed: their rules are still in the config, and
+ * `validationErrorsByField` reports them.
  */
 function findRemovedRules(
   documents: AspectDocument[],
@@ -172,6 +174,7 @@ function findRemovedRules(
   const storedById = new Map(stored.map((doc) => [doc._id, doc.validationManifest]))
   const removed: Record<string, string[]> = {}
   for (const document of documents) {
+    if (!document.validationManifest) continue
     const kept = new Set(storedValidationRulePaths(document.validationManifest))
     const paths = storedValidationRulePaths(storedById.get(document._id)).filter(
       (rulePath) => !kept.has(rulePath),

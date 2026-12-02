@@ -559,7 +559,8 @@ export function reportAspectSyncPlan(reporter: DeployCheckReporter, plan: Aspect
     reporter.report({
       message: `Validation rules could not be stored for ${validationErrors.map(([name, error]) => `${name} (${error})`).join('; ')}`,
       solution:
-        'The definitions still sync, but their validation is only enforced in the Media Library app',
+        'The definitions still sync without stored validation, replacing any rules stored before, ' +
+        'so their validation is only enforced in the Media Library app',
       status: 'warn',
     })
   }
