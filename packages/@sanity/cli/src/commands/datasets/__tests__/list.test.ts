@@ -45,9 +45,9 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
   }
 })
 
-const {getCheckoutBlueprint} = vi.hoisted(() => ({getCheckoutBlueprint: vi.fn()}))
+const {findLocalTargetSource} = vi.hoisted(() => ({findLocalTargetSource: vi.fn()}))
 const {getDeployedStack} = vi.hoisted(() => ({getDeployedStack: vi.fn()}))
-vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint}))
+vi.mock('../../../actions/targets/findLocalTargetSource.js', () => ({findLocalTargetSource}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 const defaultMocks = {
@@ -97,12 +97,15 @@ describe('#dataset:list', () => {
       readsLink: false,
     },
   ])(
-    'lists datasets for $project even when a classic config and Stack link coexist',
+    'lists datasets for $project using the requested targeting mode',
     async ({args, project, readsLink}) => {
-      getCheckoutBlueprint.mockReturnValue({
-        scopeId: 'owning-organization',
-        scopeType: 'organization',
-        stackId: 'ST-linked',
+      findLocalTargetSource.mockResolvedValue({
+        checkout: {
+          directory: 'checkout',
+          scopeId: 'owning-organization',
+          scopeType: 'organization',
+          stackId: 'ST-linked',
+        },
       })
       getDeployedStack.mockResolvedValue({
         resources: [{externalId: 'deployed-project', type: 'sanity.project'}],
@@ -119,7 +122,7 @@ describe('#dataset:list', () => {
 
       expect(error).toBeUndefined()
       expect(stdout).toBe('production\n~live -> production\n')
-      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+      expect(findLocalTargetSource).toHaveBeenCalledTimes(Number(readsLink))
       expect(getDeployedStack).toHaveBeenCalledTimes(Number(readsLink))
     },
   )

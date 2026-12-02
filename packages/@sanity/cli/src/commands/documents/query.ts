@@ -74,7 +74,6 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
     const {dataset: targetDataset, projectId} = flags['with-blueprints']
       ? await resolveCommandTarget({
           dataset,
-          loadCliConfig: () => this.tryGetCliConfig(),
           needsDataset: true,
           project: flags.project,
           unattended: this.isUnattended(),

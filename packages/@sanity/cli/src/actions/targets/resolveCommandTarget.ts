@@ -1,9 +1,7 @@
-import {join} from 'node:path'
 import {setTimeout} from 'node:timers/promises'
 
 import {CLIError} from '@oclif/core/errors'
 import {exitCodes} from '@sanity/cli-core'
-import {type CliConfig} from '@sanity/cli-core/config'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
@@ -11,10 +9,10 @@ import {promptForProject} from '../../prompts/promptForProject.js'
 import {getDeployedStack} from '../../services/blueprints.js'
 import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
-import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {type CheckoutStack, getStackLinkPath} from '../../util/checkoutBlueprint.js'
+import {findLocalTargetSource} from './findLocalTargetSource.js'
 
 interface TargetOptions {
-  loadCliConfig: () => Promise<CliConfig>
   unattended: boolean
   warn: (message: string) => void
 
@@ -38,7 +36,6 @@ export function resolveCommandTarget(
 export function resolveCommandTarget(options: TargetOptions): Promise<CommandTarget>
 export async function resolveCommandTarget({
   dataset: datasetFlag,
-  loadCliConfig,
   needsDataset,
   project: projectFlag,
   requiredProjectPermissions,
@@ -52,53 +49,52 @@ export async function resolveCommandTarget({
     return {dataset: directDataset, projectId: directProject}
   }
 
-  let checkout: CheckoutStack | undefined
+  const flags = retryFlags(directProject, directDataset, needsDataset)
+  let local: Awaited<ReturnType<typeof findLocalTargetSource>>
   try {
-    checkout = getCheckoutBlueprint()
+    local = await findLocalTargetSource()
   } catch (cause) {
-    throw targetError(
-      'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
-      retryFlags(directProject, directDataset, needsDataset),
-      cause,
-    )
+    const message = cause instanceof Error ? cause.message : 'Could not read local target defaults.'
+    throw targetError(message, flags, cause)
   }
 
-  const cliDefaults = checkout ? undefined : (await loadCliConfig()).api
-  if (cliDefaults?.dataset && !cliDefaults.projectId) {
-    throw targetError(
-      'The dataset in sanity.cli.ts needs a project ID. Set api.projectId or remove api.dataset.',
-      retryFlags(directProject, directDataset, needsDataset),
-    )
-  }
+  const {blueprint, checkout, cli: cliDefaults} = local ?? {}
   let projectId = directProject || cliDefaults?.projectId
   let dataset = directDataset || cliDefaults?.dataset
   const targetStack =
     checkout?.scopeType === 'project' && projectId && checkout.scopeId !== projectId
       ? undefined
       : checkout
-
   const stack =
     targetStack && (!projectId || (needsDataset && !dataset))
       ? await readStackTargets(targetStack, retryFlags(projectId, dataset, needsDataset), warn)
       : undefined
 
+  if (!projectId && stack?.projects.size === 1) {
+    projectId = stack.projects.values().next().value
+  }
+  if (!projectId && dataset && stack) {
+    const name = dataset
+    const matches = [...stack.datasets].filter(([, datasets]) => datasets.has(name))
+    if (matches.length === 1) projectId = matches[0][0]
+  }
+  if (projectId && (!needsDataset || dataset)) return {dataset, projectId}
+
+  if (blueprint && !checkout && !cliDefaults) {
+    const issue = `The Blueprint in \`${blueprint.path}\` has no linked Stack. Run \`sanity blueprints config --edit\` from its directory to link a Stack.`
+    if (unattended) throw targetError(issue, flags)
+    warn(`${issue} Choose a target you can access to continue.`)
+  }
+
   if (!projectId) {
-    if (stack?.projects.size === 1) projectId = stack.projects.values().next().value
-    if (!projectId && dataset && stack) {
-      const name = dataset
-      const matches = [...stack.datasets].filter(([, datasets]) => datasets.has(name))
-      if (matches.length === 1) projectId = matches[0][0]
+    if (unattended) {
+      throw targetError('Project is required.', retryFlags(projectId, dataset, needsDataset))
     }
-    if (!projectId) {
-      if (unattended) {
-        throw targetError('Project is required.', retryFlags(projectId, dataset, needsDataset))
-      }
-      projectId = await promptForProject({
-        includeImplicitMemberships: true,
-        requiredPermissions: requiredProjectPermissions,
-        stack: stack && {label: stack.label, values: stack.projects},
-      })
-    }
+    projectId = await promptForProject({
+      includeImplicitMemberships: true,
+      requiredPermissions: requiredProjectPermissions,
+      stack: stack && {label: stack.label, values: stack.projects},
+    })
   }
 
   if (needsDataset && !dataset) {
@@ -169,7 +165,7 @@ async function readStackTargets(
       return
     }
     if (statusCode === 404) {
-      const linkPath = join(checkout.directory, '.sanity', 'blueprint.config.json')
+      const linkPath = getStackLinkPath(checkout.directory)
       throw targetError(
         `Stack ${stackId} was not found. Update the link in \`${linkPath}\`.`,
         flags,

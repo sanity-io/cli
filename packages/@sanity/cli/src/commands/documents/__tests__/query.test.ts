@@ -20,7 +20,7 @@ const defaultMocks = {
 }
 
 const mockFetch = vi.hoisted(() => vi.fn())
-const mockCheckout = vi.hoisted(() => vi.fn())
+const mockFindLocalTargetSource = vi.hoisted(() => vi.fn())
 const mockGetDeployedStack = vi.hoisted(() => vi.fn())
 const mockGetProjectCliClient = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
@@ -28,7 +28,9 @@ const mockGetProjectCliClient = vi.hoisted(() =>
   }),
 )
 
-vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: mockCheckout}))
+vi.mock('../../../actions/targets/findLocalTargetSource.js', () => ({
+  findLocalTargetSource: mockFindLocalTargetSource,
+}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack: mockGetDeployedStack}))
 
 vi.mock('@sanity/cli-core', async () => {
@@ -41,7 +43,7 @@ vi.mock('@sanity/cli-core', async () => {
 
 describe('#documents:query', () => {
   afterEach(() => {
-    mockCheckout.mockReset()
+    mockFindLocalTargetSource.mockReset()
     mockGetDeployedStack.mockReset()
     vi.clearAllMocks()
     vi.unstubAllEnvs()
@@ -58,10 +60,13 @@ describe('#documents:query', () => {
   ])(
     'uses project $projectId and dataset $dataset in a linked checkout with $flags',
     async ({dataset, flags, projectId, readsStack}) => {
-      mockCheckout.mockReturnValue({
-        scopeId: 'blueprint-project',
-        scopeType: 'project',
-        stackId: 'ST-checkout',
+      mockFindLocalTargetSource.mockResolvedValue({
+        checkout: {
+          directory: 'checkout',
+          scopeId: 'blueprint-project',
+          scopeType: 'project',
+          stackId: 'ST-checkout',
+        },
       })
       mockGetDeployedStack.mockResolvedValue({
         resources: [
@@ -78,7 +83,7 @@ describe('#documents:query', () => {
         mocks: defaultMocks,
       })
 
-      expect(mockCheckout).toHaveBeenCalledTimes(Number(readsStack))
+      expect(mockFindLocalTargetSource).toHaveBeenCalledTimes(Number(readsStack))
       expect(mockGetDeployedStack).toHaveBeenCalledTimes(Number(readsStack))
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
         expect.objectContaining({dataset, projectId}),
@@ -115,7 +120,7 @@ describe('#documents:query', () => {
   test('uses environment targets for an anonymous query without reading the stack link', async () => {
     vi.stubEnv('SANITY_CLI_PROJECT_ID', 'target-project')
     vi.stubEnv('SANITY_CLI_DATASET', 'target-dataset')
-    mockCheckout.mockImplementation(() => {
+    mockFindLocalTargetSource.mockImplementation(() => {
       throw new Error('Invalid Stack link')
     })
     mockFetch.mockResolvedValue([{_id: 'test-doc'}])
@@ -128,7 +133,7 @@ describe('#documents:query', () => {
 
     expect(error).toBeUndefined()
     expect(stdout).toContain('"test-doc"')
-    expect(mockCheckout).not.toHaveBeenCalled()
+    expect(mockFindLocalTargetSource).not.toHaveBeenCalled()
     expect(mockGetProjectCliClient).toHaveBeenCalledWith(
       expect.objectContaining({
         dataset: 'target-dataset',

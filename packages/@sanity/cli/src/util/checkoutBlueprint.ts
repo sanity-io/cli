@@ -37,15 +37,17 @@ export function getCheckoutBlueprint(cwd = process.cwd()): CheckoutStack | undef
   }
 }
 
-export function getCheckoutManifest({directory}: CheckoutStack): string | undefined {
+export function getCheckoutManifest({
+  directory,
+}: Pick<CheckoutStack, 'directory'>): string | undefined {
   return BLUEPRINT_FILE_NAMES.map((name) => join(directory, name)).find((path) => existsSync(path))
 }
 
-function getStackLinkPath(directory: string): string {
+export function getStackLinkPath(directory: string): string {
   return join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE)
 }
 
-function readCheckoutStackLink(directory: string): CheckoutStack | undefined {
+export function readCheckoutStackLink(directory: string): CheckoutStack | undefined {
   const path = getStackLinkPath(directory)
   let link: unknown
   try {
