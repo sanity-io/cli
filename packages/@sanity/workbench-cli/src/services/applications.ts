@@ -1,5 +1,4 @@
-import {PassThrough} from 'node:stream'
-import {type Gzip} from 'node:zlib'
+import {PassThrough, type Readable} from 'node:stream'
 
 import {type AppVisibility, getGlobalCliClient} from '@sanity/cli-core'
 import {type ImageFile} from '@sanity/cli-core/images'
@@ -223,7 +222,7 @@ export async function createDeployment(options: {
   interfaces: readonly BrettInterface[]
   isAutoUpdating: boolean
   mfManifest: Record<string, unknown>
-  tarball?: Gzip
+  tarball?: Readable
   version: string
   workspaces?: readonly BrettWorkspace[]
 }): Promise<{id: string; interfaces: {id: string; name: string; type: BrettInterface['type']}[]}> {
@@ -266,7 +265,7 @@ function appendDeploymentParts(
     access?: readonly BrettAccess[]
     interfaces: readonly BrettInterface[]
     mfManifest: Record<string, unknown>
-    tarball?: Gzip
+    tarball?: Readable
     version: string
     workspaces?: readonly BrettWorkspace[]
   },

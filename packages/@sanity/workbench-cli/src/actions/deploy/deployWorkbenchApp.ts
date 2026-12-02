@@ -1,9 +1,9 @@
 import {basename, dirname} from 'node:path'
-import {createGzip} from 'node:zlib'
 
 import {type AppVisibility, type CliConfig} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {type ImageFile} from '@sanity/cli-core/images'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {spinner} from '@sanity/cli-core/ux'
 import {c as createTar} from 'tar'
 
@@ -163,7 +163,7 @@ export async function deployWorkbenchApp(options: {
   } = options
   const tarball = isExternal
     ? undefined
-    : createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+    : nodeReadableFromWeb(createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]))
 
   // Read before deploying, so a bad icon path fails while nothing is live.
   const interfaces = await Promise.all(

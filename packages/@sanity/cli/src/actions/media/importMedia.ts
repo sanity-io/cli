@@ -3,6 +3,7 @@ import {createReadStream} from 'node:fs'
 import fs, {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
+import {PassThrough, Writable} from 'node:stream'
 import {text} from 'node:stream/consumers'
 import {pipeline} from 'node:stream/promises'
 import {styleText} from 'node:util'
@@ -205,11 +206,35 @@ function untarMaybe(outputPath: string) {
   // @ts-expect-error `peek-stream` module currently untyped
   return peek({maxBuffer: 300, newline: false}, (data, swap) => {
     if (isTar(data)) {
-      return swap(null, extractTar({cwd: outputPath}))
+      return swap(null, createExtractStream(outputPath))
     }
 
     return swap(null)
   })
+}
+
+/**
+ * A writable that extracts the tar data written to it into `cwd`. It finishes
+ * once every entry is on disk.
+ */
+function createExtractStream(cwd: string): Writable {
+  const input = new PassThrough()
+  const extraction = extractTar({cwd, input})
+  const writable = new Writable({
+    destroy(error, callback) {
+      input.destroy(error ?? undefined)
+      callback(error)
+    },
+    final(callback) {
+      input.end()
+      extraction.then(() => callback(), callback)
+    },
+    write(chunk, encoding, callback) {
+      input.write(chunk, encoding, callback)
+    },
+  })
+  extraction.catch((error: Error) => writable.destroy(error))
+  return writable
 }
 
 /**

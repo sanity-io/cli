@@ -1,5 +1,4 @@
-import {PassThrough} from 'node:stream'
-import {type Gzip} from 'node:zlib'
+import {PassThrough, type Readable} from 'node:stream'
 
 import {type CoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type AppVisibility, debug, getGlobalCliClient} from '@sanity/cli-core'
@@ -266,7 +265,7 @@ interface CreateDeploymentOptions {
 
   projectId?: string
 
-  tarball?: Gzip
+  tarball?: Readable
 }
 
 export async function createDeployment({
