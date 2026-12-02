@@ -5,18 +5,26 @@ import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 
 import {resolveCommandTarget} from '../resolveCommandTarget.js'
 
-const {findLocalTargetSource, getDeployedStack, listDatasets, promptForDataset, promptForProject} =
-  vi.hoisted(() => ({
-    findLocalTargetSource: vi.fn(),
-    getDeployedStack: vi.fn(),
-    listDatasets: vi.fn(),
-    promptForDataset: vi.fn(),
-    promptForProject: vi.fn(),
-  }))
+const {
+  findLocalTargetSource,
+  getDeployedStack,
+  listDatasets,
+  promptForDataset,
+  promptForProject,
+  readBlueprintContentTargets,
+} = vi.hoisted(() => ({
+  findLocalTargetSource: vi.fn(),
+  getDeployedStack: vi.fn(),
+  listDatasets: vi.fn(),
+  promptForDataset: vi.fn(),
+  promptForProject: vi.fn(),
+  readBlueprintContentTargets: vi.fn(),
+}))
 
 vi.mock(import('../findLocalTargetSource.js'), async (importOriginal) => ({
   ...(await importOriginal()),
   findLocalTargetSource,
+  readBlueprintContentTargets,
 }))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 vi.mock('../../../services/datasets.js', () => ({listDatasets}))
@@ -44,6 +52,7 @@ const cli = {dataset: 'classic', path: 'checkout/sanity.cli.ts', projectId: 'cla
 
 beforeEach(() => {
   vi.resetAllMocks()
+  readBlueprintContentTargets.mockResolvedValue([])
   vi.stubEnv('SANITY_CLI_PROJECT_ID', undefined)
   vi.stubEnv('SANITY_CLI_DATASET', undefined)
 })
@@ -116,7 +125,10 @@ test('ignores the host target environment for embedded invocations', async () =>
 })
 
 test('infers only the deployed project and asks for the dataset in a terminal', async () => {
-  findLocalTargetSource.mockResolvedValue({checkout: projectStack})
+  findLocalTargetSource.mockResolvedValue({
+    blueprint: {path: 'checkout/sanity.blueprint.ts'},
+    checkout: projectStack,
+  })
   getDeployedStack.mockResolvedValue({
     name: 'Preview Stack',
     resources: [
@@ -129,6 +141,10 @@ test('infers only the deployed project and asks for the dataset in a terminal', 
       {externalId: null, name: 'future-dataset', type: 'sanity.project.dataset'},
     ],
   })
+  readBlueprintContentTargets.mockResolvedValue([
+    {name: 'logical-name', type: 'sanity.project.dataset'},
+    {name: 'launch', type: 'sanity.project.dataset'},
+  ])
   const datasets = [{name: 'actual-dataset'}, {name: 'ordinary'}]
   listDatasets.mockResolvedValue(datasets)
   promptForDataset.mockResolvedValue('ordinary')
@@ -146,6 +162,10 @@ test('infers only the deployed project and asks for the dataset in a terminal', 
     projectId: 'linkedproject',
     stack: {label: 'Preview Stack', values: new Set(['actual-dataset'])},
   })
+  expect(readBlueprintContentTargets).toHaveBeenCalledWith('checkout/sanity.blueprint.ts')
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('Dataset resources `launch`, `future-dataset` in Stack Preview Stack'),
+  )
 })
 
 test('retains the CLI dataset when changing the project', async () => {
@@ -240,6 +260,42 @@ test('reports an unlinked Blueprint in unattended runs and offers accessible tar
     stack: undefined,
   })
   expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('reports undeployed content declarations for an accessible Stack without deployed content', async () => {
+  const path = 'checkout/sanity.blueprint.ts'
+  findLocalTargetSource.mockResolvedValue({blueprint: {path}, checkout: projectStack})
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: null, type: 'sanity.project.dataset'}],
+  })
+  readBlueprintContentTargets.mockResolvedValue([{name: 'chosen', type: 'sanity.project.dataset'}])
+  promptForProject.mockResolvedValue('chosen-project')
+
+  await expect(resolveCommandTarget({...query, dataset: 'chosen'})).rejects.toThrow(
+    'Stack ST-checkout has no deployed project or dataset targets.',
+  )
+  expect(readBlueprintContentTargets).toHaveBeenCalledExactlyOnceWith(path)
+  expect(warn).not.toHaveBeenCalled()
+  expect(promptForProject).not.toHaveBeenCalled()
+  await expect(
+    resolveCommandTarget({...query, dataset: 'chosen', unattended: false}),
+  ).resolves.toEqual({dataset: 'chosen', projectId: 'chosen-project'})
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('sanity blueprints plan'))
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+    includeImplicitMemberships: true,
+    requiredPermissions: undefined,
+    stack: {label: 'ST-checkout', values: new Set<string>()},
+  })
+})
+
+test('retains ordinary target selection if optional Blueprint inspection fails', async () => {
+  const path = 'checkout/sanity.blueprint.ts'
+  findLocalTargetSource.mockResolvedValue({blueprint: {path}, checkout: projectStack})
+  getDeployedStack.mockResolvedValue({resources: []})
+  readBlueprintContentTargets.mockRejectedValue(new Error('Cannot load the Blueprint.'))
+
+  await expect(resolveCommandTarget(query)).rejects.toThrow('Project is required.')
+  expect(warn).toHaveBeenCalledWith('Cannot load the Blueprint.')
 })
 
 test('offers all accessible projects when the supplied dataset maps to several stack projects', async () => {
@@ -415,6 +471,7 @@ test('warns on denied access and offers datasets only in the supplied project', 
   })
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('ST-checkout'))
   expect(promptForProject).not.toHaveBeenCalled()
+  expect(readBlueprintContentTargets).not.toHaveBeenCalled()
   expect(delay).not.toHaveBeenCalled()
   expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({
     datasets,
@@ -482,4 +539,69 @@ test('fails without prompting when the stack lookup is still unavailable after r
   expect(getDeployedStack).toHaveBeenCalledTimes(2)
   expect(promptForProject).not.toHaveBeenCalled()
   expect(warn).not.toHaveBeenCalled()
+})
+
+test('reports pending projects while selecting from deployed projects', async () => {
+  findLocalTargetSource.mockResolvedValue({checkout: orgStack})
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'live', type: 'sanity.project'},
+      {externalId: 'other', type: 'sanity.project'},
+      {externalId: null, name: 'future-project', type: 'sanity.project'},
+      {externalId: null, name: 'future-dataset', type: 'sanity.project.dataset'},
+    ],
+  })
+  promptForProject.mockResolvedValue('live')
+
+  await expect(resolveCommandTarget({unattended: false, warn})).resolves.toEqual({
+    projectId: 'live',
+  })
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining(
+      'Project resources `future-project` in Stack ST-organization are pending deployment.',
+    ),
+  )
+})
+
+test('skips Blueprint inspection when a supplied dataset and the Stack complete the target', async () => {
+  findLocalTargetSource.mockResolvedValue({
+    blueprint: {path: 'checkout/sanity.blueprint.ts'},
+    checkout: projectStack,
+  })
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'linkedproject', type: 'sanity.project'}],
+  })
+
+  await expect(resolveCommandTarget({...query, dataset: 'preview'})).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'linkedproject',
+  })
+  expect(readBlueprintContentTargets).not.toHaveBeenCalled()
+})
+
+test('only reports pending datasets with a matching or unknown parent project', async () => {
+  findLocalTargetSource.mockResolvedValue({
+    blueprint: {path: 'checkout/sanity.blueprint.ts'},
+    checkout: orgStack,
+  })
+  readBlueprintContentTargets.mockResolvedValue([
+    {name: 'local-other', project: '$.resources.bravo-project.id', type: 'sanity.project.dataset'},
+    {name: 'unassigned', type: 'sanity.project.dataset'},
+    {name: 'shared-name', type: 'sanity.project.dataset'},
+  ])
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'alpha', type: 'sanity.project'},
+      {externalId: 'bravo', name: 'bravo-project', type: 'sanity.project'},
+      {name: 'shared-name', resolvedParameters: {project: 'bravo'}, type: 'sanity.project.dataset'},
+      {name: 'planned-alpha', parameters: {project: 'alpha'}, type: 'sanity.project.dataset'},
+    ],
+  })
+
+  await expect(resolveCommandTarget({...query, project: 'alpha'})).rejects.toThrow(
+    'Dataset is required.',
+  )
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining('Dataset resources `unassigned`, `planned-alpha` in Stack'),
+  )
 })

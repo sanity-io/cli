@@ -16,8 +16,17 @@ const {blueprint} = await loadBlueprintFile(path, {
   loader: (file) =>
     createJiti(file, {moduleCache: false}).import(pathToFileURL(file).href, {default: true}),
 })
+const valuePrefix = '$.values.'
 const targets: BlueprintContentTarget[] = []
-for (const {name, type} of blueprint.resources ?? []) {
-  if (type === 'sanity.project' || type === 'sanity.project.dataset') targets.push({name, type})
+for (const resource of blueprint.resources ?? []) {
+  const {name, type} = resource
+  if (type === 'sanity.project') targets.push({name, type})
+  if (type === 'sanity.project.dataset') {
+    let project = 'project' in resource ? resource.project : undefined
+    if (typeof project === 'string' && project.startsWith(valuePrefix)) {
+      project = blueprint.values?.[project.slice(valuePrefix.length)]
+    }
+    targets.push({name, project: typeof project === 'string' ? project : undefined, type})
+  }
 }
 parentPort.postMessage(targets)

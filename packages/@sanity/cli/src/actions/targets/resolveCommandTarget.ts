@@ -1,6 +1,7 @@
 import {setTimeout} from 'node:timers/promises'
 
 import {CLIError} from '@oclif/core/errors'
+import {type DeployedResource} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
@@ -10,7 +11,11 @@ import {getDeployedStack} from '../../services/blueprints.js'
 import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getStackLinkPath} from '../../util/checkoutBlueprint.js'
-import {findLocalTargetSource} from './findLocalTargetSource.js'
+import {
+  type BlueprintContentTarget,
+  findLocalTargetSource,
+  readBlueprintContentTargets,
+} from './findLocalTargetSource.js'
 
 interface TargetOptions {
   unattended: boolean
@@ -91,10 +96,31 @@ export async function resolveCommandTarget({
   }
   if (projectId && (!needsDataset || dataset)) return {dataset, projectId}
 
+  let declaredTargets: BlueprintContentTarget[] = []
+  let blueprintIssue: string | undefined
   if (blueprint && !checkout && !cliDefaults) {
-    const issue = `The Blueprint in \`${blueprint.path}\` has no linked Stack. Run \`sanity blueprints config --edit\` from its directory to link a Stack.`
-    if (unattended) throw targetError(issue, flags)
-    warn(`${issue} Choose a target you can access to continue.`)
+    blueprintIssue = `The Blueprint in \`${blueprint.path}\` has no linked Stack. Run \`sanity blueprints config --edit\` from its directory to link a Stack.`
+  }
+  if (blueprint && checkout && stack && !cliDefaults) {
+    try {
+      declaredTargets = await readBlueprintContentTargets(blueprint.path)
+      if (stack.projects.size === 0 && declaredTargets.length > 0) {
+        blueprintIssue = `The Blueprint in \`${blueprint.path}\` declares projects or datasets, but Stack ${checkout.stackId} has no deployed project or dataset targets. Run \`sanity blueprints plan\` from the Blueprint directory to review the changes.`
+      }
+    } catch (error) {
+      warn(
+        error instanceof Error
+          ? error.message
+          : `Cannot load the Blueprint at \`${blueprint.path}\`.`,
+      )
+    }
+  }
+  if (stack && !projectId) {
+    warnAboutPendingTargets(stack, 'sanity.project', declaredTargets, warn)
+  }
+  if (blueprintIssue) {
+    if (unattended) throw targetError(blueprintIssue, flags)
+    warn(`${blueprintIssue} Choose a target you can access to continue.`)
   }
 
   if (!projectId) {
@@ -109,6 +135,8 @@ export async function resolveCommandTarget({
   }
 
   if (needsDataset && !dataset) {
+    if (stack)
+      warnAboutPendingTargets(stack, 'sanity.project.dataset', declaredTargets, warn, projectId)
     if (unattended) {
       throw targetError('Dataset is required.', '--dataset <name>')
     }
@@ -168,7 +196,7 @@ async function readStackTargets(
       datasets.set(projectId, names)
       projects.add(projectId)
     }
-    return {datasets, label: stack.name || stackId, projects}
+    return {datasets, label: stack.name || stackId, projects, resources: stack.resources}
   } catch (cause) {
     const {statusCode} = (cause ?? {}) as {statusCode?: number}
     if (statusCode === 403) {
@@ -192,6 +220,64 @@ async function readStackTargets(
     }
     throw targetError(`Could not read Stack ${stackId}. Check your Stack access.`, flags, cause)
   }
+}
+
+function warnAboutPendingTargets(
+  stack: {label: string; resources: DeployedResource[]},
+  targetType: BlueprintContentTarget['type'],
+  declared: BlueprintContentTarget[],
+  warn: TargetOptions['warn'],
+  projectId?: string,
+): void {
+  const pending = new Map<string, string | undefined>()
+  for (const {name, project, type} of declared) {
+    if (type === targetType && name) {
+      pending.set(name, resolveDatasetProject(project, stack.resources))
+    }
+  }
+  const deployed = new Set<string>()
+  for (const {externalId, name, parameters, resolvedParameters, type} of stack.resources) {
+    if (type !== targetType || !name) continue
+    if (externalId) {
+      deployed.add(name)
+      continue
+    }
+    const project = resolveDatasetProject(
+      resolvedParameters?.project ??
+        resolvedParameters?.projectId ??
+        parameters?.project ??
+        parameters?.projectId,
+      stack.resources,
+    )
+    pending.set(name, project ?? pending.get(name))
+  }
+  const names = [...pending]
+    .filter(
+      ([name, project]) => !deployed.has(name) && (!projectId || !project || project === projectId),
+    )
+    .map(([name]) => name)
+  if (names.length === 0) return
+
+  const kind = targetType === 'sanity.project' ? 'Project' : 'Dataset'
+  const resources = names.map((name) => `\`${name}\``).join(', ')
+  warn(
+    `${kind} resources ${resources} in Stack ${stack.label} are pending deployment. Run \`sanity blueprints plan\` to review the changes.`,
+  )
+}
+
+function resolveDatasetProject(
+  project: unknown,
+  resources: DeployedResource[],
+): string | undefined {
+  if (typeof project !== 'string' || !project) return
+  if (!project.startsWith('$.')) return project
+
+  const reference = /^\$\.resources\.(.+)\.id$/.exec(project)
+  if (!reference) return
+  return (
+    resources.find(({name, type}) => type === 'sanity.project' && name === reference[1])
+      ?.externalId ?? undefined
+  )
 }
 
 async function getStackWithRetry(scope: Parameters<typeof getDeployedStack>[0]) {

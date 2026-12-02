@@ -13,6 +13,8 @@ const CLI_CONFIG_FILES = ['sanity.cli.ts', 'sanity.cli.js']
 export interface BlueprintContentTarget {
   name: string
   type: 'sanity.project' | 'sanity.project.dataset'
+
+  project?: string
 }
 
 export async function findLocalTargetSource(cwd?: string) {

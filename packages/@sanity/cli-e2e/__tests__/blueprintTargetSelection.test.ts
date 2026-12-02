@@ -53,7 +53,11 @@ test('discovers a Stack from a subdirectory and requires a choice for a lone Sta
     response.end(
       JSON.stringify({
         resources: [
-          {externalId: 'test-project:preview', type: 'sanity.project.dataset'},
+          {
+            externalId: 'test-project:preview',
+            name: 'preview-resource',
+            type: 'sanity.project.dataset',
+          },
           {externalId: null, name: 'future-dataset', type: 'sanity.project.dataset'},
         ],
       }),
@@ -64,6 +68,27 @@ test('discovers a Stack from a subdirectory and requires a choice for a lone Sta
     await mkdir(join(root, '.sanity'), {recursive: true})
     await mkdir(nested)
     await writeFile(link, JSON.stringify({projectId: 'test-project', stackId: 'ST-1234567890'}))
+    await writeFile(
+      join(root, 'sanity.blueprint.json'),
+      JSON.stringify({
+        resources: [
+          {datasetName: 'preview', name: 'preview-resource', type: 'sanity.project.dataset'},
+          {
+            datasetName: 'launch',
+            name: 'launch',
+            project: '$.values.home',
+            type: 'sanity.project.dataset',
+          },
+          {
+            datasetName: 'elsewhere',
+            name: 'elsewhere',
+            project: '$.values.other',
+            type: 'sanity.project.dataset',
+          },
+        ],
+        values: {home: 'test-project', other: 'other-project'},
+      }),
+    )
     const loopbackDns = join(root, 'loopback-dns.cjs')
     await writeFile(
       loopbackDns,
@@ -108,7 +133,11 @@ dns.lookup = (hostname, ...args) =>
     const unattended = await runCli({args: blueprintArgs, cwd: nested, env})
     expect(unattended.exitCode, unattended.stderr).not.toBe(0)
     const message = unattended.stderr.replaceAll(/\s+/g, ' ')
+    expect(message).toContain(
+      'Dataset resources `launch`, `future-dataset` in Stack ST-1234567890 are pending deployment.',
+    )
     expect(message).toContain('Dataset is required.')
+    expect(message).not.toContain('elsewhere')
     expect(message).toContain('`--dataset <name>`.')
 
     const terminal = await runCli({args: blueprintArgs, cwd: nested, env, interactive: true})
@@ -116,7 +145,15 @@ dns.lookup = (hostname, ...args) =>
     await terminal.waitForText(
       /In Stack ST-1234567890[\s\S]+preview[\s\S]+Other datasets[\s\S]+development/,
     )
-    expect(terminal.getOutput()).not.toContain('future-dataset')
+    const [diagnostics, picker] = terminal
+      .getOutput()
+      .split('Select a dataset in project test-project')
+    expect(diagnostics).toContain('future-dataset')
+    expect(diagnostics).toContain('launch')
+    expect(diagnostics).not.toContain('elsewhere')
+    expect(diagnostics).not.toContain('preview-resource')
+    expect(picker).not.toContain('future-dataset')
+    expect(picker).not.toContain('launch')
     await terminal.selectOption('development')
     await terminal.waitForExit(0)
     expect(terminal.getOutput()).toContain('"selected": "development"')
