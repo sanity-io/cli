@@ -3,9 +3,13 @@ import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
+import {captureOutput} from '@sanity/cli-test/test/oclif'
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 
-import {findLocalTargetSource} from '../../../../src/actions/targets/findLocalTargetSource.js'
+import {
+  findLocalTargetSource,
+  readBlueprintContentTargets,
+} from '../../../../src/actions/targets/findLocalTargetSource.js'
 
 let root: string
 let app: string
@@ -89,11 +93,36 @@ test('a nearer unlinked Blueprint stops discovery before an outer Stack', async 
   )
 
   await expect(findLocalTargetSource(app)).resolves.toEqual({
-    blueprint: {path},
+    blueprint: {hasContentTargets: undefined, path},
     checkout: undefined,
     cli: undefined,
   })
 })
+
+test.each([
+  {hasContentTargets: false, type: 'sanity.function.document'},
+  {hasContentTargets: true, type: 'sanity.project.dataset'},
+  {hasContentTargets: true, type: 'sanity.project'},
+])(
+  'classifies $type by resource type, ignoring incidental project IDs',
+  async ({hasContentTargets, type}) => {
+    const path = await writeFixture(
+      app,
+      'sanity.blueprint.json',
+      JSON.stringify({resources: [{name: 'resource', project: 'inner', type}]}),
+    )
+    const cli = await writeFixture(
+      app,
+      'sanity.cli.js',
+      'export default {api: {projectId: "inner"}}',
+    )
+
+    await expect(findLocalTargetSource(app)).resolves.toMatchObject({
+      blueprint: {hasContentTargets, path},
+      cli: {path: cli, projectId: 'inner'},
+    })
+  },
+)
 
 test('uses a valid link without evaluating a local Blueprint when there are no CLI defaults', async () => {
   const path = await writeFixture(app, 'sanity.blueprint.ts', 'throw new Error("do not evaluate")')
@@ -104,9 +133,79 @@ test('uses a valid link without evaluating a local Blueprint when there are no C
   )
 
   await expect(findLocalTargetSource(app)).resolves.toMatchObject({
-    blueprint: {path},
+    blueprint: {hasContentTargets: undefined, path},
     checkout: {scopeId: 'inner', stackId: 'ST-inner'},
   })
+})
+
+test('keeps Blueprint output and environment changes inside the inspection worker', async () => {
+  vi.stubEnv('SANITY_BLUEPRINT_INSPECTION_TEST', 'original-value')
+  await writeFixture(app, 'sanity.cli.js', 'export default {api: {projectId: "inner"}}')
+  const path = await writeFixture(
+    app,
+    'sanity.blueprint.mjs',
+    [
+      'process.env.SANITY_BLUEPRINT_INSPECTION_TEST = "changed-value"',
+      'console.log("Blueprint stdout marker")',
+      'console.error("Blueprint stderr marker")',
+      'export default () => ({resources: [{type: "sanity.project"}]})',
+    ].join('\n'),
+  )
+
+  const {error, result, stderr, stdout} = await captureOutput(() => findLocalTargetSource(app))
+
+  expect(error).toBeUndefined()
+  expect(result).toMatchObject({blueprint: {hasContentTargets: true, path}})
+  expect(process.env.SANITY_BLUEPRINT_INSPECTION_TEST).toBe('original-value')
+  expect(stdout).not.toContain('Blueprint stdout marker')
+  expect(stderr).not.toContain('Blueprint stderr marker')
+})
+
+test('accepts a CommonJS Blueprint in an ES module checkout when resolving CLI defaults', async () => {
+  await writeFixture(app, 'package.json', '{"type":"module"}')
+  await writeFixture(app, 'sanity.cli.js', 'export default {api: {projectId: "inner"}}')
+  const path = await writeFixture(
+    app,
+    'sanity.blueprint.js',
+    'module.exports = () => ({resources: [{name: "updates", type: "sanity.project.webhook"}]})',
+  )
+
+  await expect(findLocalTargetSource(app)).resolves.toMatchObject({
+    blueprint: {hasContentTargets: false, path},
+    cli: {projectId: 'inner'},
+  })
+})
+
+test('uses CLI defaults after a slow webhook-only Blueprint loads', {timeout: 15_000}, async () => {
+  await writeFixture(app, 'sanity.cli.js', 'export default {api: {projectId: "inner"}}')
+  const path = await writeFixture(
+    app,
+    'sanity.blueprint.mjs',
+    'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4200); export default () => ({resources: [{name: "updates", type: "sanity.project.webhook"}]})',
+  )
+
+  await expect(findLocalTargetSource(app)).resolves.toMatchObject({
+    blueprint: {hasContentTargets: false, path},
+    cli: {projectId: 'inner'},
+  })
+})
+
+test('reports the timeout when Blueprint inspection stalls', async () => {
+  const path = await writeFixture(
+    app,
+    'sanity.blueprint.mjs',
+    'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12000); export default () => ({resources: []})',
+  )
+  vi.useFakeTimers()
+  try {
+    const assertion = expect(readBlueprintContentTargets(path)).rejects.toThrow(
+      `Timed out after 10 seconds while inspecting the Blueprint at \`${path}\`.`,
+    )
+    vi.advanceTimersByTime(10_000)
+    await assertion
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('validates a broken Stack link before loading a failing CLI config in the same directory', async () => {

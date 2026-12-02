@@ -162,9 +162,67 @@ test('retains the CLI dataset when changing the project', async () => {
   expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
+test('reports a conflict between a declared content target and identical CLI defaults', async () => {
+  findLocalTargetSource.mockResolvedValue({
+    blueprint: {hasContentTargets: true, path: 'checkout/sanity.blueprint.ts'},
+    checkout: projectStack,
+    cli: {...cli, projectId: projectStack.scopeId},
+  })
+
+  await expect(resolveCommandTarget(query)).rejects.toThrow(
+    'and the Blueprint in `checkout/sanity.blueprint.ts` both supply project or dataset defaults.',
+  )
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('reports a conflict when a dataset removed from the Blueprint is still deployed', async () => {
+  findLocalTargetSource.mockResolvedValue({
+    blueprint: {hasContentTargets: false, path: 'checkout/sanity.blueprint.ts'},
+    checkout: projectStack,
+    cli: {...cli, projectId: projectStack.scopeId},
+  })
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'linkedproject:classic', type: 'sanity.project.dataset'}],
+  })
+
+  await expect(resolveCommandTarget(query)).rejects.toThrow(
+    'both supply project or dataset defaults. Remove the target defaults from the CLI config.',
+  )
+  expect(promptForProject).not.toHaveBeenCalled()
+})
+
+test('uses CLI defaults when neither an unlinked Blueprint nor a linked stack declares content targets', async () => {
+  const blueprint = {hasContentTargets: false, path: 'checkout/sanity.blueprint.ts'}
+  findLocalTargetSource
+    .mockResolvedValueOnce({blueprint, cli})
+    .mockResolvedValueOnce({blueprint, checkout: projectStack, cli})
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'linkedproject:classic', type: 'sanity.function.document'}],
+  })
+
+  await expect(resolveCommandTarget(query)).resolves.toEqual({
+    dataset: 'classic',
+    projectId: 'classicproject',
+  })
+  expect(getDeployedStack).not.toHaveBeenCalled()
+  await expect(resolveCommandTarget(query)).resolves.toEqual({
+    dataset: 'classic',
+    projectId: 'classicproject',
+  })
+  expect(getDeployedStack).toHaveBeenCalledTimes(1)
+})
+
+test('does not reinstate CLI defaults when the Stack resources cannot be read', async () => {
+  findLocalTargetSource.mockResolvedValue({checkout: projectStack, cli})
+  getDeployedStack.mockRejectedValue(Object.assign(new Error('Forbidden'), {statusCode: 403}))
+
+  await expect(resolveCommandTarget(query)).rejects.toThrow('Project is required.')
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('ST-checkout'))
+})
+
 test('reports an unlinked Blueprint in unattended runs and offers accessible targets in a terminal', async () => {
   findLocalTargetSource.mockResolvedValue({
-    blueprint: {path: 'checkout/sanity.blueprint.ts'},
+    blueprint: {hasContentTargets: true, path: 'checkout/sanity.blueprint.ts'},
   })
   promptForProject.mockResolvedValue('chosen-project')
 

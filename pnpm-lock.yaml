@@ -1142,6 +1142,10 @@ snapshots:
 					"specifier": "^1.0.1",
 					"version": "1.0.1",
 				},
+				"jiti": {
+					"specifier": "^2.7.0",
+					"version": "2.7.0",
+				},
 				"json5": {
 					"specifier": "^2.2.3",
 					"version": "2.2.3",

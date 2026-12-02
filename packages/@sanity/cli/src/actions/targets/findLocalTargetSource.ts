@@ -2,6 +2,7 @@ import {existsSync} from 'node:fs'
 import {realpath, stat} from 'node:fs/promises'
 import {dirname, join} from 'node:path'
 
+import {promisifyWorker} from '@sanity/cli-core'
 import {findPathForFiles, getCliConfig} from '@sanity/cli-core/config'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
@@ -9,15 +10,25 @@ import {getCheckoutManifest, readCheckoutStackLink} from '../../util/checkoutBlu
 
 const CLI_CONFIG_FILES = ['sanity.cli.ts', 'sanity.cli.js']
 
+export interface BlueprintContentTarget {
+  name: string
+  type: 'sanity.project' | 'sanity.project.dataset'
+}
+
 export async function findLocalTargetSource(cwd?: string) {
   if (getCliExecutionContext()) return
 
   let directory = await resolveDirectory(cwd)
   while (true) {
     const checkout = readCheckoutStackLink(directory)
-    const cli = checkout ? undefined : await readCliDefaults(directory)
+    const cli = await readCliDefaults(directory)
     const path = getCheckoutManifest({directory})
-    if (cli || checkout || path) return {blueprint: path ? {path} : undefined, checkout, cli}
+    if (cli || checkout || path) {
+      const hasContentTargets =
+        path && cli ? (await readBlueprintContentTargets(path)).length > 0 : undefined
+      const blueprint = path ? {hasContentTargets, path} : undefined
+      return {blueprint, checkout, cli}
+    }
 
     const parent = dirname(directory)
     // A Git worktree or submodule can have a .git file instead of a directory.
@@ -58,5 +69,23 @@ async function readCliDefaults(directory: string) {
     throw new Error(
       `The dataset in \`${path}\` needs a project ID. Set \`api.projectId\` or remove \`api.dataset\`.`,
     )
+  }
+}
+
+export async function readBlueprintContentTargets(path: string): Promise<BlueprintContentTarget[]> {
+  const timeout = 10_000
+  try {
+    return await promisifyWorker<BlueprintContentTarget[]>(
+      new URL('inspectBlueprint.worker.js', import.meta.url),
+      {stderr: true, stdout: true, terminateOnSettle: false, timeout, workerData: path},
+    )
+  } catch (cause) {
+    if (cause instanceof Error && cause.message === `Worker timed out after ${timeout}ms`) {
+      throw new Error(
+        `Timed out after ${timeout / 1000} seconds while inspecting the Blueprint at \`${path}\`.`,
+        {cause},
+      )
+    }
+    throw new Error(`Cannot load the Blueprint at \`${path}\`. Check the Blueprint file.`, {cause})
   }
 }

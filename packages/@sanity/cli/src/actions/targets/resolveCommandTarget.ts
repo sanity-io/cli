@@ -58,17 +58,28 @@ export async function resolveCommandTarget({
     throw targetError(message, flags, cause)
   }
 
-  const {blueprint, checkout, cli: cliDefaults} = local ?? {}
+  const {blueprint, checkout, cli} = local ?? {}
+  if (cli && blueprint?.hasContentTargets) {
+    throw targetSourceConflict(cli.path, `the Blueprint in \`${blueprint.path}\``, flags)
+  }
+  const projectMatchesStack =
+    checkout?.scopeType !== 'project' || !directProject || checkout.scopeId === directProject
+  // A same-directory CLI config can only supply defaults once the Stack's resources are known.
+  const linkedTargets =
+    checkout && (cli || projectMatchesStack)
+      ? await readStackTargets(checkout, flags, warn)
+      : undefined
+  if (cli && checkout && linkedTargets?.projects.size) {
+    throw targetSourceConflict(
+      cli.path,
+      `Stack ${checkout.stackId} linked in \`${getStackLinkPath(checkout.directory)}\``,
+      flags,
+    )
+  }
+  const cliDefaults = !checkout || linkedTargets ? cli : undefined
   let projectId = directProject || cliDefaults?.projectId
   let dataset = directDataset || cliDefaults?.dataset
-  const targetStack =
-    checkout?.scopeType === 'project' && projectId && checkout.scopeId !== projectId
-      ? undefined
-      : checkout
-  const stack =
-    targetStack && (!projectId || (needsDataset && !dataset))
-      ? await readStackTargets(targetStack, retryFlags(projectId, dataset, needsDataset), warn)
-      : undefined
+  const stack = projectMatchesStack ? linkedTargets : undefined
 
   if (!projectId && stack?.projects.size === 1) {
     projectId = stack.projects.values().next().value
@@ -232,4 +243,11 @@ function targetError(reason: string, flags: string, cause?: unknown): CLIError {
   return new CLIError(new Error(`${reason} Try again with \`${flags}\`.`, {cause}), {
     exit: exitCodes.USAGE_ERROR,
   })
+}
+
+function targetSourceConflict(cliPath: string, blueprint: string, flags: string): CLIError {
+  return targetError(
+    `The CLI config in \`${cliPath}\` and ${blueprint} both supply project or dataset defaults. Remove the target defaults from the CLI config.`,
+    flags,
+  )
 }

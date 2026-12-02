@@ -122,6 +122,7 @@
     "gunzip-maybe": "^1.4.2",
     "import-meta-resolve": "catalog:",
     "is-installed-globally": "^1.0.1",
+    "jiti": "^2.7.0",
     "json5": "^2.2.3",
     "jsonc-parser": "^3.3.1",
     "lodash-es": "catalog:",
