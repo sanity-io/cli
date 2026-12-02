@@ -17,6 +17,10 @@ const baseConfig = {
   // oxlint JS plugins are dependencies of `@repo/oxc-config`, but knip attributes them to each consuming config
   ignoreDependencies: [/^eslint-plugin-/, 'oxlint-plugin-eslint'],
   workspaces: {
+    '.': {
+      // Loaded by the Bundle Stats GitHub Action.
+      entry: ['bundle-stats.config.mjs'],
+    },
     'fixtures/*': {
       project: ['schemaTypes/**/*.{js,jsx,ts,tsx}'],
     },

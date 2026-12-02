@@ -27,14 +27,12 @@ jobs:
         with:
           node-version: 24
 
-      - uses: rexxars/bundle-stats@da18d66289d0c5ce34eb0140755d96f5b689f69b # v1.11.4
+      - uses: rexxars/bundle-stats@c8bb783559da734cbb251f66731ee5227ba41059 # v2.0.1
         with:
-          packages: packages/@sanity/cli, packages/@sanity/cli-core, packages/@sanity/cli-build, packages/create-sanity
+          config: bundle-stats.config.mjs
+          comment-id: '@sanity/cli, @sanity/cli-core, @sanity/cli-build, create-sanity'
           # Reset state per checked-out ref: node_modules otherwise stays at the
           # head ref's dependency tree (dependency bumps measure as zero delta),
           # and turbo restores cached outputs without pruning files the other
           # ref's build left in dist.
           build-command: pnpm clean && pnpm install --frozen-lockfile && pnpm build:cli
-          # _internal/** covers cli-build, which has no root export; with a
-          # bare '.' the action fails with "No exports or bin entries matched"
-          only: '., _internal/**'
