@@ -22,18 +22,18 @@ catalog:
   publint: ^0.3.25
 
   # GROQ
-  groq-js: ^2.0.3
+  groq-js: ^2.0.4
 
   # Sanity
-  sanity: ^6.25.0
-  '@sanity/vision': ^6.25.0
-  '@sanity/types': ^6.25.0
-  '@sanity/schema': ^6.25.0
-  '@sanity/util': ^6.25.0
-  '@sanity/validation': ^6.25.0
+  sanity: ^6.26.0
+  '@sanity/vision': ^6.26.0
+  '@sanity/types': ^6.26.0
+  '@sanity/schema': ^6.26.0
+  '@sanity/util': ^6.26.0
+  '@sanity/validation': ^6.26.0
   '@sanity/client': ^8.17.0
   '@sanity/codegen': ^8.3.4
-  '@sanity/sdk': ^3.17.0
+  '@sanity/sdk': ^3.18.0
   '@sanity/telemetry': ^1.1.0
 
   # React
