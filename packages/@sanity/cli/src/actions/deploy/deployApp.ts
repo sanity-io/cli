@@ -1,4 +1,6 @@
+import {basename, dirname} from 'node:path'
 import {styleText} from 'node:util'
+import {createGzip} from 'node:zlib'
 
 import {
   type CoreAppManifest,
@@ -7,6 +9,7 @@ import {
 } from '@sanity/cli-build/_internal/manifest'
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
@@ -27,6 +30,7 @@ import {
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
+import {c as createTar} from 'tar'
 
 import {
   createDeployment,
@@ -45,7 +49,6 @@ import {
   planAspectSync,
 } from '../media/aspectSync/syncAspects.js'
 import {checkBlueprintManaged} from './blueprintManaged.js'
-import {createGzippedTarball} from './createGzippedTarball.js'
 import {createUserApplication} from './createUserApplication.js'
 import {
   checkAppId,
@@ -679,7 +682,9 @@ async function shipAppDeployment({
   sourceDir: string
   version: string
 }): Promise<void> {
-  const tarball = createGzippedTarball(sourceDir)
+  const tarball = nodeReadableFromWeb(
+    createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]),
+  ).pipe(createGzip())
 
   const spin = spinner('Deploying...').start()
   try {

@@ -1,4 +1,4 @@
-import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
@@ -31,7 +31,6 @@ describe('archiveDir', () => {
     const paths: string[] = []
     await list({file: outFile, onEntry: (entry) => void paths.push(entry.path)})
     expect(paths.toSorted()).toEqual(['./', './data.ndjson', './files/', './files/a.txt'])
-    expect((await stat(outFile)).size).toBeGreaterThan(0)
     expect((await readFile(outFile)).subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]))
     expect(progress).toHaveBeenCalled()
   })

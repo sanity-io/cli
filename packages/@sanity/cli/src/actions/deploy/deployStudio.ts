@@ -1,9 +1,10 @@
-import {relative} from 'node:path'
+import {basename, dirname, relative} from 'node:path'
 import {styleText} from 'node:util'
-import {type Gzip} from 'node:zlib'
+import {createGzip, type Gzip} from 'node:zlib'
 
 import {formatSchemaValidation, SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
 import {exitCodes} from '@sanity/cli-core'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {spinner} from '@sanity/cli-core/ux'
 import {
   type BrettAccess,
@@ -21,13 +22,13 @@ import {
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
 import {type StudioManifest} from 'sanity'
+import {c as createTar} from 'tar'
 
 import {createDeployment, type UserApplication} from '../../services/userApplications.js'
 import {getAppId} from '../../util/appId.js'
 import {NO_ORGANIZATION_ID, NO_PROJECT_ID} from '../../util/errorMessages.js'
 import {buildStudio} from '../build/buildStudio.js'
 import {checkBlueprintManaged} from './blueprintManaged.js'
-import {createGzippedTarball} from './createGzippedTarball.js'
 import {createStudioUserApplication} from './createUserApplication.js'
 import {
   checkAutoUpdates,
@@ -436,7 +437,9 @@ async function shipStudioDeployment({
 
   let tarball: Gzip | undefined
   if (!isExternal) {
-    tarball = createGzippedTarball(sourceDir)
+    tarball = nodeReadableFromWeb(createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)])).pipe(
+      createGzip(),
+    )
   }
 
   const spin = spinner(isExternal ? 'Registering studio' : 'Deploying to sanity.studio').start()

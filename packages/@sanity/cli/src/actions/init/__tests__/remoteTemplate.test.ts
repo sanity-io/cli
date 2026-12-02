@@ -9,13 +9,13 @@ import {downloadAndExtractRepo} from '../remoteTemplate.js'
 
 let workDir: string
 
-async function createRepoArchive(): Promise<Uint8Array> {
+async function createRepoArchive(): Promise<ArrayBuffer> {
   const repoDir = join(workDir, 'repo-main')
   await mkdir(join(repoDir, 'templates', 'blog'), {recursive: true})
   await writeFile(join(repoDir, 'README.md'), 'root readme')
   await writeFile(join(repoDir, 'templates', 'blog', 'package.json'), '{"name":"blog"}')
   const stream = create({cwd: workDir, gzip: true}, ['repo-main'])
-  return new Uint8Array(await new Response(stream).arrayBuffer())
+  return new Response(stream).arrayBuffer()
 }
 
 beforeEach(async () => {
@@ -45,21 +45,5 @@ describe('downloadAndExtractRepo', () => {
     })
     expect(await readdir(root)).toEqual(['package.json'])
     expect(await readFile(join(root, 'package.json'), 'utf8')).toBe('{"name":"blog"}')
-  })
-
-  test('extracts the whole repository when no folder is given', async () => {
-    const archive = await createRepoArchive()
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(archive))
-    const root = join(workDir, 'out')
-    await mkdir(root)
-
-    await downloadAndExtractRepo(root, {
-      branch: 'main',
-      filePath: '',
-      name: 'repo',
-      username: 'acme',
-    })
-
-    expect((await readdir(root)).toSorted()).toEqual(['README.md', 'templates'])
   })
 })

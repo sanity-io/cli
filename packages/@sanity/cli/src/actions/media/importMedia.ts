@@ -398,12 +398,7 @@ function uploadAsset({
 function createExtractStream(cwd: string): Writable {
   const input = new PassThrough()
   const extraction = extract({cwd, input})
-
-  const writable = new Writable({
-    destroy(error, callback) {
-      input.destroy(error ?? undefined)
-      callback(error)
-    },
+  return new Writable({
     final(callback) {
       input.end()
       extraction.then(() => callback(), callback)
@@ -412,10 +407,4 @@ function createExtractStream(cwd: string): Writable {
       input.write(chunk, encoding, callback)
     },
   })
-
-  extraction.catch((error: unknown) => {
-    writable.destroy(error instanceof Error ? error : new Error(String(error)))
-  })
-
-  return writable
 }
