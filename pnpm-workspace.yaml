@@ -47,7 +47,7 @@ catalog:
   oxc-transform-react: ^0.158.0
   typescript: ^6.0.3
   vite: ^8.4.1
-  '@vitejs/plugin-react': ^6.3.0
+  '@vitejs/plugin-react': ^6.3.1
   tsx: ^4.23.15
 
   # Testing
