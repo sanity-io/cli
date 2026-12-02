@@ -15,6 +15,7 @@ const mockClient = {
   projects: {
     getById: vi.fn(),
   },
+  request: vi.fn(),
 }
 
 const mockGetProjectCliClient = vi.mocked(getProjectCliClient)
@@ -45,32 +46,52 @@ describe('#getProjectById', () => {
 })
 
 describe('#getProjectClaimStatus', () => {
-  test('reports an unclaimed project from its holding organization', async () => {
-    mockClient.projects.getById.mockResolvedValue({organizationId: 'oSystemUnclaimed'})
+  test.each([
+    ['project-scoped role', [{name: 'anonymous-robot'}]],
+    ['global role matching project', [{name: 'anonymous-robot', resourceId: 'test-project'}]],
+  ])('reports unclaimed from %s', async (_, roles) => {
+    mockClient.request.mockResolvedValue({roles})
 
     await expect(getProjectClaimStatus('test-project', 'robot-token')).resolves.toBe('unclaimed')
     expect(mockGetProjectCliClient).toHaveBeenCalledWith({
-      apiVersion: PROJECTS_API_VERSION,
+      apiVersion: 'v2026-11-24',
       projectId: 'test-project',
       requireUser: true,
       token: 'robot-token',
     })
+    expect(mockClient.request).toHaveBeenCalledWith({
+      query: {includeRoles: 'true'},
+      url: '/users/me',
+    })
   })
 
-  test('reports a project in another organization as claimed', async () => {
-    mockClient.projects.getById.mockResolvedValue({organizationId: 'organization-id'})
+  test.each([
+    ['another role', [{name: 'editor'}]],
+    [
+      'anonymous-robot for another project',
+      [{name: 'anonymous-robot', resourceId: 'other-project'}],
+    ],
+  ])('reports claimed for %s', async (_, roles) => {
+    mockClient.request.mockResolvedValue({roles})
 
     await expect(getProjectClaimStatus('test-project', 'robot-token')).resolves.toBe('claimed')
   })
 
-  test('reports an absent organization as unknown', async () => {
-    mockClient.projects.getById.mockResolvedValue({})
+  test.each([
+    ['missing roles', {}],
+    ['null roles', {roles: null}],
+    ['empty roles', {roles: []}],
+  ])('reports unknown for %s', async (_, response) => {
+    mockClient.request.mockResolvedValue(response)
 
     await expect(getProjectClaimStatus('test-project', 'robot-token')).resolves.toBe('unknown')
   })
 
-  test('reports lookup failures as unknown', async () => {
-    mockClient.projects.getById.mockRejectedValue(new Error('offline'))
+  test.each([
+    ['401 error', Object.assign(new Error('Unauthorized'), {statusCode: 401})],
+    ['network error', new Error('offline')],
+  ])('reports %s as unknown', async (_, error) => {
+    mockClient.request.mockRejectedValue(error)
 
     await expect(getProjectClaimStatus('test-project', 'robot-token')).resolves.toBe('unknown')
   })
