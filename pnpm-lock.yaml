@@ -1298,8 +1298,8 @@ snapshots:
 			"dependencies": {
 				"@oclif/core": "catalog:",
 				"@rolldown/plugin-babel": {
-					"specifier": "^0.3.1",
-					"version": "0.3.1",
+					"specifier": "^0.3.2",
+					"version": "0.3.2",
 				},
 				"@sanity/cli-core": "workspace:^",
 				"@sanity/generate-help-url": {
@@ -9664,8 +9664,8 @@ snapshots:
 			},
 		},
 
-		"@rolldown/plugin-babel@0.3.1": {
-			"integrity": "sha512-NVChbrs6m9iEEOqOdreNHRgmwq6KPNCrbzzQw+Eqtp3pPQgXSpiWrQwB8lUObZX+lXqmWAbpo9Q/Mp6yFgy8yg==",
+		"@rolldown/plugin-babel@0.3.2": {
+			"integrity": "sha512-nIv2+a7docQQnftHn6WD5cYXQrYBt7ZrbBXq46eGwX4xndGMgvQ00Keb9DUo/g9dUZjZIpkgsi578XdkqJd9gg==",
 			"engines": {"node": ">=22.12.0 || ^24.0.0"},
 			"peerDependencies": {
 				"@babel/core": {
@@ -10088,7 +10088,7 @@ snapshots:
 			},
 			"dependencies": {
 				"@oclif/core": "4.14.0",
-				"@rolldown/plugin-babel": "0.3.1",
+				"@rolldown/plugin-babel": "0.3.2",
 				"@sanity/cli-core": "3.16.0",
 				"@sanity/generate-help-url": "4.0.0",
 				"@sanity/schema": "6.25.0",
@@ -13131,7 +13131,7 @@ snapshots:
 					"below": true,
 				},
 				"@rolldown/plugin-babel": {
-					"version": "0.3.1",
+					"version": "0.3.2",
 					"below": true,
 				},
 				"@types/node": {
@@ -14983,7 +14983,7 @@ snapshots:
 				{
 					"peerDependencies": {
 						"@rolldown/plugin-babel": {
-							"version": "0.3.1",
+							"version": "0.3.2",
 						},
 						"oxc-transform-react": {
 							"version": "0.158.0",
