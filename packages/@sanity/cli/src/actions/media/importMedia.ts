@@ -3,7 +3,6 @@ import {createReadStream} from 'node:fs'
 import fs, {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
-import {PassThrough, Writable} from 'node:stream'
 import {text} from 'node:stream/consumers'
 import {pipeline} from 'node:stream/promises'
 import {styleText} from 'node:util'
@@ -28,12 +27,12 @@ import {
   tap,
   zip,
 } from 'rxjs'
-import {x as extractTar} from 'tar'
 import {glob} from 'tinyglobby'
 
 import {type MediaLibraryAsset} from '../../services/mediaLibraries.js'
 import {isTar} from '../../util/isTar.js'
 import {buildNdjsonIndex} from './buildNdjsonIndex.js'
+import {createExtractStream} from './createExtractStream.js'
 import {importMediaDebug} from './importMediaDebug.js'
 
 const DEFAULT_CONCURRENCY = 6
@@ -211,34 +210,6 @@ function untarMaybe(outputPath: string) {
 
     return swap(null)
   })
-}
-
-/**
- * A writable that extracts the tar data written to it into `cwd`. It finishes
- * once every entry is on disk.
- */
-function createExtractStream(cwd: string): Writable {
-  const input = new PassThrough()
-  // tar stops reading at the end-of-archive marker. Keep `input` open and
-  // drain any record padding after it, or upstream writes stall.
-  const extraction = extractTar({cwd, input: input.iterator({destroyOnReturn: false})}).finally(
-    () => input.resume(),
-  )
-  const writable = new Writable({
-    destroy(error, callback) {
-      input.destroy(error ?? undefined)
-      callback(error)
-    },
-    final(callback) {
-      input.end()
-      extraction.then(() => callback(), callback)
-    },
-    write(chunk, encoding, callback) {
-      input.write(chunk, encoding, callback)
-    },
-  })
-  extraction.catch((error: Error) => writable.destroy(error))
-  return writable
 }
 
 /**

@@ -1,0 +1,98 @@
+import {Readable} from 'node:stream'
+import {finished, pipeline} from 'node:stream/promises'
+
+import {afterEach, describe, expect, test, vi} from 'vitest'
+
+import {createExtractStream} from '../createExtractStream.js'
+
+const mockExtract = vi.hoisted(() => vi.fn())
+
+vi.mock('tar', () => ({x: mockExtract}))
+
+interface ExtractOptions {
+  input: AsyncIterable<Buffer>
+}
+
+describe('createExtractStream', () => {
+  afterEach(() => {
+    vi.resetAllMocks()
+  })
+
+  test('finishes only after extraction completes', async () => {
+    const extraction = Promise.withResolvers<void>()
+    const chunks: Buffer[] = []
+    mockExtract.mockImplementation(async ({input}: ExtractOptions) => {
+      for await (const chunk of input) chunks.push(chunk)
+      await extraction.promise
+    })
+    const writable = createExtractStream('/output')
+    const completion = finished(writable)
+    const data = Buffer.from('archive data')
+
+    try {
+      writable.end(data)
+      await new Promise((resolve) => setImmediate(resolve))
+
+      expect(Buffer.concat(chunks)).toEqual(data)
+      expect(writable.writableFinished).toBe(false)
+    } finally {
+      extraction.resolve()
+      await completion
+    }
+  })
+
+  test('drains remaining input after extraction stops reading', async () => {
+    const header = Buffer.from('archive header')
+    mockExtract.mockImplementation(async ({input}: ExtractOptions) => {
+      for await (const chunk of input) {
+        expect(chunk).toEqual(header)
+        break
+      }
+    })
+    const source = Readable.from([header, Buffer.alloc(256 * 1024)])
+
+    await pipeline(source, createExtractStream('/output'))
+
+    expect(source.readableEnded).toBe(true)
+  })
+
+  test('rejects with the extraction error after tar returns its input iterator', async () => {
+    const error = new Error('ENOTDIR: cannot extract into the destination')
+    const data = Buffer.from('archive data')
+    mockExtract.mockImplementation(async ({input}: ExtractOptions) => {
+      for await (const chunk of input) {
+        expect(chunk).toEqual(data)
+        break
+      }
+      throw error
+    })
+
+    await expect(
+      pipeline(Readable.from([data, Buffer.alloc(256 * 1024)]), createExtractStream('/output')),
+    ).rejects.toBe(error)
+  })
+
+  test('rejects when extraction fails before reading any input', async () => {
+    const error = new Error('cannot start extraction')
+    mockExtract.mockRejectedValue(error)
+
+    await expect(
+      pipeline(Readable.from([Buffer.from('archive data')]), createExtractStream('/output')),
+    ).rejects.toBe(error)
+  })
+
+  test('propagates upstream errors while extraction is reading', async () => {
+    const error = new Error('source read failed')
+    mockExtract.mockImplementation(async ({input}: ExtractOptions) => {
+      for await (const chunk of input) expect(chunk).toBeInstanceOf(Buffer)
+    })
+    const source = Readable.from(
+      (async function* () {
+        yield Buffer.from('archive data')
+        throw error
+      })(),
+    )
+
+    await expect(pipeline(source, createExtractStream('/output'))).rejects.toBe(error)
+  })
+})
