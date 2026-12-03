@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.7.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.1...cli-build-v7.7.0)
+
+_2026-12-03_
+
+### Features
+
+- **build:** target the browsers that sanity v7 declares for studio v7 builds ([#2361](https://github.com/sanity-io/cli/pull/2361)) ([ca78733](https://github.com/sanity-io/cli/commit/ca787335dfdbb13f7471fab15510304375fa6c91))
+
 ## 7.6.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.0...cli-build-v7.6.1)
