@@ -1311,6 +1311,10 @@ snapshots:
 				"@sanity/types": "catalog:",
 				"@sanity/workbench-cli": "workspace:^",
 				"@vitejs/plugin-react": "catalog:",
+				"browserslist": {
+					"specifier": "^4.29.6",
+					"version": "4.29.6",
+				},
 				"chokidar": {
 					"specifier": "^5.0.0",
 					"version": "5.0.0",
@@ -2335,7 +2339,7 @@ snapshots:
 			"dependencies": {
 				"@babel/compat-data": "7.29.7",
 				"@babel/helper-validator-option": "7.29.7",
-				"browserslist": "4.28.8",
+				"browserslist": "4.29.6",
 				"lru-cache": "5.1.1",
 				"semver": "6.3.1",
 			},
@@ -11004,7 +11008,7 @@ snapshots:
 				"@sanity/parse-package-json": "2.3.3",
 				"@sanity/tsdown-config": "0.27.1",
 				"@typescript/typescript6": "6.0.2",
-				"browserslist": "4.28.8",
+				"browserslist": "4.29.6",
 				"browserslist-to-esbuild": "2.1.1",
 				"cac": "7.0.0",
 				"chalk": "6.0.0",
@@ -12103,7 +12107,7 @@ snapshots:
 				"@sanity/vanilla-extract-tsdown-plugin": "0.3.6",
 				"@typescript/typescript6": "6.0.2",
 				"@vitejs/plugin-react": "6.3.1",
-				"browserslist": "4.28.8",
+				"browserslist": "4.29.6",
 				"jsonc-parser": "3.3.1",
 				"lightningcss": "1.33.0",
 				"package-manager-detector": "1.8.0",
@@ -15643,6 +15647,12 @@ snapshots:
 			"hasBin": true,
 		},
 
+		"baseline-browser-mapping@2.11.41": {
+			"integrity": "sha512-yjL/sZCpbpL0ocwmrUe1YFUelyMcifcByF4UYCBDyubFXQRs3lUjo9VoPKdjoFFhmzLAAGNJb1GBBCQJ6B4eyg==",
+			"engines": {"node": ">=6.0.0"},
+			"hasBin": true,
+		},
+
 		"bcp-47-match@2.0.3": {
 			"integrity": "sha512-JtTezzbAibu8G0R9op9zb3vcWZd9JF6M0xOYGPn0fNCd7wOpRB1mU2mH9T8gaBGbAAyIIVgB2G7xG0GP98zMAQ==",
 		},
@@ -15755,7 +15765,7 @@ snapshots:
 			"peerDependencies": {
 				"browserslist": {
 					"specifier": "*",
-					"version": "4.28.8",
+					"version": "4.29.6",
 				},
 			},
 			"dependencies": {
@@ -15763,16 +15773,16 @@ snapshots:
 			},
 		},
 
-		"browserslist@4.28.8": {
-			"integrity": "sha512-V2NpofLblG64mfOtSgDhOJESZEGogzDMBv/q+W6oc4LXWP/q75eOXoOaaOu1EOadB9U4Bwx/e0yzbvwKH8zalA==",
+		"browserslist@4.29.6": {
+			"integrity": "sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==",
 			"engines": {"node": "^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7"},
 			"hasBin": true,
 			"dependencies": {
-				"baseline-browser-mapping": "2.11.20",
-				"caniuse-lite": "1.0.30001810",
-				"electron-to-chromium": "1.5.416",
-				"node-releases": "2.0.54",
-				"update-browserslist-db": "1.3.2",
+				"baseline-browser-mapping": "2.11.41",
+				"caniuse-lite": "1.0.30001829",
+				"electron-to-chromium": "1.5.495",
+				"node-releases": "2.0.66",
+				"update-browserslist-db": "1.4.0",
 			},
 		},
 
@@ -15897,6 +15907,10 @@ snapshots:
 
 		"caniuse-lite@1.0.30001810": {
 			"integrity": "sha512-TITQPUkaz+aVk5GL6NhOdwk1aEaNTSDPsGFWrTuhKGtjTF70jL/Oht2W4c6rXUe5fu7Ie19VIahAXHIIiWWNeg==",
+		},
+
+		"caniuse-lite@1.0.30001829": {
+			"integrity": "sha512-FeVvlaVr3r+cdHIYXyZhtVkqroSYjYaoNxItxQNjusurUE+IqODawDsbzk02HJgi2RdKiaGGFm+EKbXku+yITg==",
 		},
 
 		"capital-case@1.0.4": {
@@ -16301,7 +16315,7 @@ snapshots:
 			"integrity": "sha512-XGpFGbMLHwSt74YLTKho7Ib242qi6O8MSX+sRokV4oz7iKXvQWGYZthjIhjRGMxjzVkAubBO512dKGYcefmX3Q==",
 			"engines": {"node": ">=6.4.0"},
 			"dependencies": {
-				"browserslist": "4.28.8",
+				"browserslist": "4.29.6",
 			},
 		},
 
@@ -16755,8 +16769,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"electron-to-chromium@1.5.416": {
-			"integrity": "sha512-K6bvB2BjnNrugtIih6ewlbBI9DXa976jIdiIlRLHhBoEI9a4JaQjjHyF+A1IQI543aQYR4LnmOrT/K5fZj0aPA==",
+		"electron-to-chromium@1.5.495": {
+			"integrity": "sha512-dZcmtNbDI5oeT9uP9Z+D7h/H5C1mvBewDTLgZgo9WgyPmqOXSt2cmoCK99evPygUOn9lyXZ4w0Eb8APrkBjqBA==",
 		},
 
 		"emoji-regex@10.6.0": {
@@ -19934,8 +19948,8 @@ snapshots:
 			},
 		},
 
-		"node-releases@2.0.54": {
-			"integrity": "sha512-YHs7BmmcsdAI5Ozuf8JZo6PT0mv2GIWC9vMfvUC3dp65M8hn7Ux8CPL+2oBI7juNuj9d0ndhTcznq2ODBps9cQ==",
+		"node-releases@2.0.66": {
+			"integrity": "sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==",
 			"engines": {"node": ">=18"},
 		},
 
@@ -23506,13 +23520,13 @@ snapshots:
 			},
 		},
 
-		"update-browserslist-db@1.3.2": {
-			"integrity": "sha512-UQ+MSxlhRm1bzjhU+DcuXfjFO1FzNtqhK5+9Yvlp90ItDLk5vT932A0rFu619nf7RVS+Y/VeaUW1jaRDqZ8VJw==",
+		"update-browserslist-db@1.4.0": {
+			"integrity": "sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w==",
 			"hasBin": true,
 			"peerDependencies": {
 				"browserslist": {
 					"specifier": ">= 4.21.0",
-					"version": "4.28.8",
+					"version": "4.29.6",
 				},
 			},
 			"dependencies": {
