@@ -1,5 +1,15 @@
 # @sanity/workbench-cli
 
+## 2.22.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.1...workbench-cli-v2.22.2)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** upgrade tar to v8 ([#2367](https://github.com/sanity-io/cli/pull/2367)) ([8db3b3f](https://github.com/sanity-io/cli/commit/8db3b3fb33983d0ddfb2ea842f26607205214746))
+
 ## 2.22.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.0...workbench-cli-v2.22.1)
