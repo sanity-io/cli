@@ -1,9 +1,10 @@
 import {basename, dirname, relative} from 'node:path'
+import {type Readable} from 'node:stream'
 import {styleText} from 'node:util'
-import {createGzip, type Gzip} from 'node:zlib'
 
 import {formatSchemaValidation, SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
 import {exitCodes} from '@sanity/cli-core'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {spinner} from '@sanity/cli-core/ux'
 import {
   type BrettAccess,
@@ -434,9 +435,11 @@ async function shipStudioDeployment({
 }): Promise<string> {
   const {cliConfig, output, sourceDir} = options
 
-  let tarball: Gzip | undefined
+  let tarball: Readable | undefined
   if (!isExternal) {
-    tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+    tarball = nodeReadableFromWeb(
+      createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+    )
   }
 
   const spin = spinner(isExternal ? 'Registering studio' : 'Deploying to sanity.studio').start()

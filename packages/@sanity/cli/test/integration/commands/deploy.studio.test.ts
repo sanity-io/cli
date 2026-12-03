@@ -58,11 +58,7 @@ vi.mock('../../../src/util/dirIsEmptyOrNonExistent.js', () => ({
 }))
 
 vi.mock('tar', () => ({
-  c: vi.fn(() => {
-    return {
-      pipe: vi.fn(),
-    }
-  }),
+  c: vi.fn(() => new Response('').body),
 }))
 
 const mockStudioWorkerTask = vi.mocked(studioWorkerTask)

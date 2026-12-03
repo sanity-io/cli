@@ -48,7 +48,7 @@ vi.mock(import('../resolveDeployTarget.js'), async (importOriginal) => ({
   resolveAppDeployTarget: vi.fn(),
 }))
 vi.mock('@sanity/cli-core/ux', async () => import('@sanity/cli-test/mocks/cli-core/ux'))
-vi.mock('tar', () => ({c: vi.fn(() => ({pipe: vi.fn()}))}))
+vi.mock('tar', () => ({c: vi.fn(() => new Response('').body)}))
 
 const mockOutput = () => ({log: vi.fn(), warn: vi.fn()}) as unknown as Output
 
