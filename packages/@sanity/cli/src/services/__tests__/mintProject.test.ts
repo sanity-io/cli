@@ -251,6 +251,35 @@ describe('mintUnclaimedProject', () => {
     )
   })
 
+  test('surfaces the trimmed server message on HTTP 410', async () => {
+    mockRequest.mockResolvedValue(
+      jsonResponse({message: '  Minting on this API version is retired.  '}, 410),
+    )
+
+    await expect(mintUnclaimedProject({displayName: 'My Project'})).rejects.toMatchObject({
+      message: 'Minting on this API version is retired.',
+    })
+  })
+
+  test.each([
+    ['whitespace message', JSON.stringify({message: '   '})],
+    ['empty message', JSON.stringify({message: ''})],
+    ['missing message', JSON.stringify({})],
+    ['non-string message', JSON.stringify({message: 123})],
+    ['array body', JSON.stringify(['retired'])],
+    ['non-JSON body', 'gone'],
+  ])('falls back to the generic message on HTTP 410 with %s', async (_, body) => {
+    mockRequest.mockResolvedValue({
+      headers: {},
+      status: 410,
+      text: () => body,
+    })
+
+    await expect(mintUnclaimedProject({displayName: 'My Project'})).rejects.toMatchObject({
+      message: 'Project creation failed (HTTP 410). Try again later.',
+    })
+  })
+
   test('reports other service failures without including the response body', async () => {
     mockRequest.mockResolvedValue({
       headers: {},
