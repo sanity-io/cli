@@ -62,11 +62,9 @@ export async function offerAspectPull({
   })
   if (!shouldPull) return false
 
-  if (skipped.length > 0) {
-    for (const aspect of skipped) {
-      const errors = aspect.validationErrors.flatMap((group) => group.map(({message}) => message))
-      output.warn(`Skipped aspect ${aspect.id}: ${[...aspect.reasons, ...errors].join('; ')}`)
-    }
+  for (const aspect of skipped) {
+    const errors = aspect.validationErrors.flatMap((group) => group.map(({message}) => message))
+    output.warn(`Skipped aspect ${aspect.id}: ${[...aspect.reasons, ...errors].join('; ')}`)
   }
 
   // The config edit is resolved before anything touches the disk: bailing
