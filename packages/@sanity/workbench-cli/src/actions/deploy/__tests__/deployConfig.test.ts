@@ -1,6 +1,9 @@
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {type WorkbenchConfigValue} from '../../../contract.js'
+import {
+  MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION,
+  type WorkbenchConfigValue,
+} from '../../../contract.js'
 import {deployConfig, resolveInstallationId, summarizeConfig} from '../deployConfig.js'
 import {anInstallation} from './fixtures/installations.js'
 
@@ -78,7 +81,6 @@ describe('deployConfig', () => {
       appType: 'media-library',
       installationId: 'inst_ml',
       sourceDir: '/tmp/build/app',
-      version: '3.99.0',
     })
 
     expect(mockGetGlobalCliClient).toHaveBeenCalledWith(
@@ -87,6 +89,24 @@ describe('deployConfig', () => {
     const post = mockRequest.mock.calls.find(([arg]) => arg.method === 'POST')?.[0]
     expect(post.url).toBe('/installations/inst_ml/configs')
     expect(post.headers['content-type']).toMatch(/multipart\/form-data/)
+  })
+
+  test('sends the config contract version, not a package version', async () => {
+    stubBrett([])
+
+    await deployConfig({
+      appType: 'media-library',
+      installationId: 'inst_ml',
+      sourceDir: '/tmp/build/app',
+    })
+
+    const post = mockRequest.mock.calls.find(([arg]) => arg.method === 'POST')?.[0]
+    const chunks: Buffer[] = []
+    for await (const chunk of post.body) chunks.push(Buffer.from(chunk))
+
+    expect(Buffer.concat(chunks).toString()).toMatch(
+      new RegExp(`name="version"\\r\\n\\r\\n${MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION}\\r\\n`),
+    )
   })
 })
 

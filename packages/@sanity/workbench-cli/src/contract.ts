@@ -13,7 +13,6 @@ export const WEB_WORKER_CONTRACT_VERSION = 1
 /** @internal */
 export const WINDOW_CONTRACT_VERSION = 1
 
-/** @internal */
 export const MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION = 1
 
 export const DASHBOARD_CONFIG_CONTRACT_VERSION = 1

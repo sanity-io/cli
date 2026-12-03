@@ -123,8 +123,7 @@ async function runAppDeployment(
 
   const isAutoUpdating = checkAutoUpdates(reporter, {cliConfig, flags})
 
-  // An application ships the SDK runtime; a media-library config stamps its
-  // `sanity` version instead.
+  // An application ships the SDK runtime; a media-library config needs `sanity`.
   let version: string | null = null
   if (deployApplication) {
     version = await checkPackageVersion(reporter, {moduleName: APP_PACKAGE, workDir})
@@ -329,13 +328,8 @@ async function runAppDeployment(
     // Applied after the app is live (see below) so a failed deploy never leaves
     // the org's installation config without its application.
     const deployApplicationConfig = async (): Promise<void> => {
-      if (installationId && version && configAppType && organizationId) {
-        await deployConfig({
-          appType: configAppType,
-          installationId,
-          sourceDir,
-          version,
-        })
+      if (installationId && configAppType && organizationId) {
+        await deployConfig({appType: configAppType, installationId, sourceDir})
       }
     }
 
