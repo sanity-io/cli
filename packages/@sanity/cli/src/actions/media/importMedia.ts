@@ -3,7 +3,6 @@ import {createReadStream} from 'node:fs'
 import fs, {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
-import {PassThrough, Writable} from 'node:stream'
 import {text} from 'node:stream/consumers'
 import {pipeline} from 'node:stream/promises'
 import {styleText} from 'node:util'
@@ -28,12 +27,12 @@ import {
   tap,
   zip,
 } from 'rxjs'
-import {extract} from 'tar'
 import {glob} from 'tinyglobby'
 
 import {type MediaLibraryAsset} from '../../services/mediaLibraries.js'
 import {isTar} from '../../util/isTar.js'
 import {buildNdjsonIndex} from './buildNdjsonIndex.js'
+import {createExtractStream} from './createExtractStream.js'
 import {importMediaDebug} from './importMediaDebug.js'
 
 const DEFAULT_CONCURRENCY = 6
@@ -388,23 +387,4 @@ function uploadAsset({
         })),
       )
   }, DEFAULT_CONCURRENCY)
-}
-
-/**
- * Extracts the tarball written to it into `cwd`, finishing only once every entry is on disk.
- *
- * @internal
- */
-function createExtractStream(cwd: string): Writable {
-  const input = new PassThrough()
-  const extraction = extract({cwd, input})
-  return new Writable({
-    final(callback) {
-      input.end()
-      extraction.then(() => callback(), callback)
-    },
-    write(chunk, encoding, callback) {
-      input.write(chunk, encoding, callback)
-    },
-  })
 }
