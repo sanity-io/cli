@@ -1,6 +1,6 @@
 {
   "name": "@sanity/cli-build",
-  "version": "7.6.1",
+  "version": "7.7.0",
   "description": "Internal Sanity package for building studios and apps",
   "keywords": [
     "cli",
