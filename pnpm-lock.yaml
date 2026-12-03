@@ -1022,8 +1022,8 @@ snapshots:
 				"@oclif/plugin-help": "catalog:",
 				"@oclif/plugin-not-found": "catalog:",
 				"@sanity/blueprints": {
-					"specifier": "^0.35.0",
-					"version": "0.35.0",
+					"specifier": "^0.38.0",
+					"version": "0.38.0",
 				},
 				"@sanity/cli-build": "workspace:^",
 				"@sanity/cli-core": "workspace:^",
@@ -9763,6 +9763,31 @@ snapshots:
 
 		"@sanity/blueprints@0.35.0": {
 			"integrity": "sha512-ODoVbdvAAyYt6E+nrsvCCbDEStYCAgrozAqj1wmi4x0pKtzysAbQIXV70o40z8y9MAZkC2dhtPrkLYYoureJBg==",
+			"engines": {"node": ">=22"},
+			"peerDependencies": {
+				"@sanity/cli-build": {
+					"specifier": ">= 6",
+					"version": "link:packages/@sanity/cli-build",
+					"optional": true,
+				},
+				"jiti": {
+					"specifier": "^2",
+					"version": "2.7.0",
+					"optional": true,
+				},
+				"vite": {
+					"specifier": ">= 8",
+					"version": "8.4.1",
+					"optional": true,
+				},
+			},
+			"dependencies": {
+				"parse-duration": "2.1.9",
+			},
+		},
+
+		"@sanity/blueprints@0.38.0": {
+			"integrity": "sha512-yb+h5YEhAuBZU/Jyjx33zAboIa+Gl4nev9dkXedtDM51BYRUabdC3Udkks/ZrPHwM2F6Y883L772WQkenqyRvw==",
 			"engines": {"node": ">=22"},
 			"peerDependencies": {
 				"@sanity/cli-build": {
