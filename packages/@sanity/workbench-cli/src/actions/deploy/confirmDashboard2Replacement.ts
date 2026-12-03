@@ -7,7 +7,7 @@ import {getApplication} from '../../services/applications.js'
  * Warns, and confirms unless `yes`, before a federated deploy replaces an application with no `mfManifest`.
  * @internal
  */
-export async function confirmFederatedReplacement({
+export async function confirmDashboard2Replacement({
   applicationId,
   output,
   warn,
@@ -23,17 +23,17 @@ export async function confirmFederatedReplacement({
   if (!application || application.config?.mfManifest) return
 
   warn(
-    `"${application.title}" is deployed without defineApplication, and this deploy replaces it. ` +
-      `Check that organization ${application.organizationId} uses only the Dashboard beta. ` +
-      `To undo, deploy the previous version of "${application.title}" again. ` +
-      'In CI, pass --yes to deploy without this confirmation.',
+    `"${application.title}" was deployed for the previous Dashboard. ` +
+      'This deploy replaces it with a version that only opens in the new Dashboard. ' +
+      `Members of organization ${application.organizationId} who use the previous Dashboard can no longer open it. ` +
+      'Pass --yes to skip this confirmation.',
   )
 
   if (yes) return
 
   const proceed = await confirm({
     default: false,
-    message: `Replace "${application.title}" with this defineApplication app?`,
+    message: `Replace "${application.title}" with a version for the new Dashboard?`,
   })
 
   if (!proceed) {

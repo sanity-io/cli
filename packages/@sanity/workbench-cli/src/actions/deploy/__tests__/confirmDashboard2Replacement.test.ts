@@ -2,7 +2,7 @@ import {exitCodes, type Output} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {confirmFederatedReplacement} from '../confirmFederatedReplacement.js'
+import {confirmDashboard2Replacement} from '../confirmDashboard2Replacement.js'
 
 const mockRequest = vi.hoisted(() => vi.fn())
 
@@ -32,7 +32,7 @@ function setup({mfManifest, yes = false}: {mfManifest?: unknown; yes?: boolean})
     }),
   } as unknown as Output
   const warn = vi.fn()
-  const run = () => confirmFederatedReplacement({applicationId: 'app_k3x9', output, warn, yes})
+  const run = () => confirmDashboard2Replacement({applicationId: 'app_k3x9', output, warn, yes})
 
   return {output, run, warn}
 }
@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-describe('confirmFederatedReplacement', () => {
+describe('confirmDashboard2Replacement', () => {
   test('skips the warning and prompt when the application has an mfManifest', async () => {
     const {run, warn} = setup({mfManifest: {id: 'drop-desk'}})
 
@@ -51,18 +51,20 @@ describe('confirmFederatedReplacement', () => {
     expect(mockConfirm).not.toHaveBeenCalled()
   })
 
-  test('warns that the organization must use only the Dashboard beta and asks to replace the application', async () => {
+  test('warns that members on the previous Dashboard can no longer open the application and asks to replace the application', async () => {
     mockConfirm.mockResolvedValue(true)
     const {output, run, warn} = setup({})
 
     await run()
 
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('Check that organization oF5P8QpKU uses only the Dashboard beta'),
+      expect.stringContaining(
+        'Members of organization oF5P8QpKU who use the previous Dashboard can no longer open it',
+      ),
     )
     expect(mockConfirm).toHaveBeenCalledWith({
       default: false,
-      message: 'Replace "Drop Desk" with this defineApplication app?',
+      message: 'Replace "Drop Desk" with a version for the new Dashboard?',
     })
     expect(output.error).not.toHaveBeenCalled()
   })
@@ -90,7 +92,9 @@ describe('confirmFederatedReplacement', () => {
 
     await run()
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('In CI, pass --yes'))
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Pass --yes to skip this confirmation'),
+    )
     expect(mockConfirm).not.toHaveBeenCalled()
   })
 })

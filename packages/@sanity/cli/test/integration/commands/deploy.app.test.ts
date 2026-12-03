@@ -5,7 +5,7 @@ import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {defineApplication, definePanelView} from '@sanity/workbench-cli'
-import {confirmFederatedReplacement} from '@sanity/workbench-cli/deploy'
+import {confirmDashboard2Replacement} from '@sanity/workbench-cli/deploy'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -49,7 +49,7 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
-  confirmFederatedReplacement: vi.fn(),
+  confirmDashboard2Replacement: vi.fn(),
   createCoreApp: mockCreateCoreApp,
   deployWorkbenchApp: mockDeployWorkbenchApp,
   listApplications: mockListApplications,
@@ -119,7 +119,9 @@ async function replaceNonFederatedApp(args: string[]) {
   const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
     '@sanity/workbench-cli/deploy',
   )
-  vi.mocked(confirmFederatedReplacement).mockImplementationOnce(actual.confirmFederatedReplacement)
+  vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
+    actual.confirmDashboard2Replacement,
+  )
   const legacyApp = {
     id: 'app_existing',
     organizationId,
@@ -778,7 +780,7 @@ describe('#deploy app', () => {
 
     const {error, stderr} = await replaceNonFederatedApp([])
 
-    expect(stderr).toContain('Warning: "Workbench App" is deployed without defineApplication')
+    expect(stderr).toContain('Warning: "Workbench App" was deployed for the previous Dashboard')
     expect(error?.message).toContain('Deploy cancelled. "Workbench App" is unchanged.')
     expect(error?.oclif?.exit).toBe(3)
     expect(mockBuildApp).not.toHaveBeenCalled()
@@ -792,7 +794,7 @@ describe('#deploy app', () => {
     expect(mockConfirm).not.toHaveBeenCalled()
     expect(JSON.parse(stdout).warnings).toEqual([
       expect.stringContaining(
-        `Check that organization ${organizationId} uses only the Dashboard beta`,
+        `Members of organization ${organizationId} who use the previous Dashboard can no longer open it`,
       ),
     ])
     expect(mockDeployWorkbenchApp).toHaveBeenCalled()
@@ -804,8 +806,8 @@ describe('#deploy app', () => {
     const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
       '@sanity/workbench-cli/deploy',
     )
-    vi.mocked(confirmFederatedReplacement).mockImplementationOnce(
-      actual.confirmFederatedReplacement,
+    vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
+      actual.confirmDashboard2Replacement,
     )
     mockApi({apiVersion: 'vX', uri: '/applications/app_missing'}).reply(404, {error: 'Not found'})
     mockApi({
@@ -860,7 +862,7 @@ describe('#deploy app', () => {
 
     if (error) throw error
     expect(mockCreateCoreApp).not.toHaveBeenCalled()
-    expect(confirmFederatedReplacement).toHaveBeenCalledWith({
+    expect(confirmDashboard2Replacement).toHaveBeenCalledWith({
       applicationId: 'app_existing',
       output: expect.anything(),
       warn: expect.any(Function),

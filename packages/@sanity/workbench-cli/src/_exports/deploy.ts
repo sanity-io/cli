@@ -1,4 +1,4 @@
-export {confirmFederatedReplacement} from '../actions/deploy/confirmFederatedReplacement.js'
+export {confirmDashboard2Replacement} from '../actions/deploy/confirmDashboard2Replacement.js'
 export {
   deployConfig,
   resolveInstallationId,

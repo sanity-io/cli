@@ -13,7 +13,7 @@ import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
-  confirmFederatedReplacement,
+  confirmDashboard2Replacement,
   createCoreApp,
   deployConfig,
   deployWorkbenchApp,
@@ -180,7 +180,7 @@ async function runAppDeployment(
     )?.application
 
     if (targetAppId) {
-      await confirmFederatedReplacement({
+      await confirmDashboard2Replacement({
         applicationId: targetAppId,
         output,
         warn: (message) => reporter.report({message, status: 'warn'}),

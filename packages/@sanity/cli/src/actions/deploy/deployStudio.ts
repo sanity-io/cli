@@ -9,7 +9,7 @@ import {spinner} from '@sanity/cli-core/ux'
 import {
   type BrettAccess,
   type BrettWorkspace,
-  confirmFederatedReplacement,
+  confirmDashboard2Replacement,
   createStudio,
   deployWorkbenchApp,
   fetchDeploySummaryDetails,
@@ -136,7 +136,7 @@ async function runStudioDeployment(
     if (isExternal) externalUrl = checkExternalUrl(reporter, {appId: targetAppId, url: flags.url})
 
     if (targetAppId) {
-      await confirmFederatedReplacement({
+      await confirmDashboard2Replacement({
         applicationId: targetAppId,
         output,
         warn: (message) => reporter.report({message, status: 'warn'}),

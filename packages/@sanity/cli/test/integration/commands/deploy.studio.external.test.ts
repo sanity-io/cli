@@ -22,7 +22,7 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
-  confirmFederatedReplacement: vi.fn(),
+  confirmDashboard2Replacement: vi.fn(),
   createStudio: mockCreateStudio,
   deployWorkbenchApp: mockDeployWorkbenchApp,
   listApplications: vi.fn(async () => []),
