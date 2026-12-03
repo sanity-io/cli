@@ -7,6 +7,11 @@ import {createExtractStream} from '../createExtractStream.js'
 
 const mockExtract = vi.hoisted(() => vi.fn())
 
+// Readable iterators can coalesce buffered writes, so assert on the prefix
+// rather than exact chunk boundaries. Several padding chunks keep input
+// queued behind backpressure after tar stops reading.
+const padding = () => Array.from({length: 8}, () => Buffer.alloc(32 * 1024))
+
 vi.mock('tar', () => ({x: mockExtract}))
 
 interface ExtractOptions {
@@ -44,12 +49,14 @@ describe('createExtractStream', () => {
   test('drains remaining input after extraction stops reading', async () => {
     const header = Buffer.from('archive header')
     mockExtract.mockImplementation(async ({input}: ExtractOptions) => {
+      // Let upstream fill the buffer before reading, as a slow consumer would.
+      await new Promise((resolve) => setImmediate(resolve))
       for await (const chunk of input) {
-        expect(chunk).toEqual(header)
+        expect(chunk.subarray(0, header.length)).toEqual(header)
         break
       }
     })
-    const source = Readable.from([header, Buffer.alloc(256 * 1024)])
+    const source = Readable.from([header, ...padding()])
 
     await pipeline(source, createExtractStream('/output'))
 
@@ -60,15 +67,16 @@ describe('createExtractStream', () => {
     const error = new Error('ENOTDIR: cannot extract into the destination')
     const data = Buffer.from('archive data')
     mockExtract.mockImplementation(async ({input}: ExtractOptions) => {
+      await new Promise((resolve) => setImmediate(resolve))
       for await (const chunk of input) {
-        expect(chunk).toEqual(data)
+        expect(chunk.subarray(0, data.length)).toEqual(data)
         break
       }
       throw error
     })
 
     await expect(
-      pipeline(Readable.from([data, Buffer.alloc(256 * 1024)]), createExtractStream('/output')),
+      pipeline(Readable.from([data, ...padding()]), createExtractStream('/output')),
     ).rejects.toBe(error)
   })
 
