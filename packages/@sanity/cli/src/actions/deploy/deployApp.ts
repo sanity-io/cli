@@ -1,6 +1,5 @@
 import {basename, dirname} from 'node:path'
 import {styleText} from 'node:util'
-import {createGzip} from 'node:zlib'
 
 import {
   type CoreAppManifest,
@@ -9,6 +8,7 @@ import {
 } from '@sanity/cli-build/_internal/manifest'
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
@@ -675,7 +675,9 @@ async function shipAppDeployment({
   sourceDir: string
   version: string
 }): Promise<void> {
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = nodeReadableFromWeb(
+    createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+  )
 
   const spin = spinner('Deploying...').start()
   try {

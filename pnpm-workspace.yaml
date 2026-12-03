@@ -1,6 +1,4 @@
 linkWorkspacePackages: true
-lockfile:
-  format: v13
 overrides:
   '@sanity/cli': 'workspace:*'
   '@types/node': 'catalog:'
@@ -81,7 +79,7 @@ catalog:
   '@types/semver': ^7.8.0
   yaml: ^2.9.1
   form-data: ^4.0.6
-  tar: ^7.5.23
+  tar: ^8.0.2
 
   # Build Tools
   '@swc/core': ^1.16.22

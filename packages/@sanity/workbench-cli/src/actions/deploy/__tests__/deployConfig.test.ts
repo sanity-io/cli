@@ -1,5 +1,3 @@
-import {Readable} from 'node:stream'
-
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -19,7 +17,7 @@ vi.mock('@sanity/cli-core', async (importOriginal) => ({
 
 // The tarball content is irrelevant here — stub a readable so no build output
 // has to exist on disk.
-vi.mock('tar', () => ({c: () => Readable.from(['remote'])}))
+vi.mock('tar', () => ({c: () => new Response('remote').body}))
 
 /** Answer the installations list with `data`, and the config POST with a record. */
 function stubBrett(data: unknown[]) {

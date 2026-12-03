@@ -1,5 +1,22 @@
 # Change Log
 
+## 8.38.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.0...cli-v8.38.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **cli:** use robot role for unclaimed status and show 410 message ([#2368](https://github.com/sanity-io/cli/pull/2368)) ([026345a](https://github.com/sanity-io/cli/commit/026345ae4222589cbbba57aef42789f1cd412e5b))
+- **deps:** upgrade tar to v8 ([#2367](https://github.com/sanity-io/cli/pull/2367)) ([8db3b3f](https://github.com/sanity-io/cli/commit/8db3b3fb33983d0ddfb2ea842f26607205214746))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.22.2
+
 ## 8.38.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.2...cli-v8.38.0)

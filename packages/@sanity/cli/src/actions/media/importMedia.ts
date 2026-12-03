@@ -27,12 +27,12 @@ import {
   tap,
   zip,
 } from 'rxjs'
-import {x as extractTar} from 'tar'
 import {glob} from 'tinyglobby'
 
 import {type MediaLibraryAsset} from '../../services/mediaLibraries.js'
 import {isTar} from '../../util/isTar.js'
 import {buildNdjsonIndex} from './buildNdjsonIndex.js'
+import {createExtractStream} from './createExtractStream.js'
 import {importMediaDebug} from './importMediaDebug.js'
 
 const DEFAULT_CONCURRENCY = 6
@@ -205,7 +205,7 @@ function untarMaybe(outputPath: string) {
   // @ts-expect-error `peek-stream` module currently untyped
   return peek({maxBuffer: 300, newline: false}, (data, swap) => {
     if (isTar(data)) {
-      return swap(null, extractTar({cwd: outputPath}))
+      return swap(null, createExtractStream(outputPath))
     }
 
     return swap(null)
