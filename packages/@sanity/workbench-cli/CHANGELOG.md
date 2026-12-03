@@ -1,5 +1,15 @@
 # @sanity/workbench-cli
 
+## 2.22.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.0...workbench-cli-v2.22.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2349](https://github.com/sanity-io/cli/pull/2349)) ([e56b023](https://github.com/sanity-io/cli/commit/e56b0234233147154412cd6de7beb285e8c2a76d))
+
 ## 2.22.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.21.0...workbench-cli-v2.22.0)
