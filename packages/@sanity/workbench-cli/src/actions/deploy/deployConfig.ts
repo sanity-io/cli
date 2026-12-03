@@ -4,7 +4,7 @@ import {createGzip} from 'node:zlib'
 import {subdebug} from '@sanity/cli-core'
 import {c as createTar} from 'tar'
 
-import {type WorkbenchConfigValue} from '../../contract.js'
+import {configContractVersion, type WorkbenchConfigValue} from '../../contract.js'
 import {createConfig, resolveSingletonInstallationId} from '../../services/installations.js'
 import {summarizeGroup} from './summarizeInterfaces.js'
 
@@ -58,14 +58,13 @@ export function summarizeConfig(config: WorkbenchConfigValue): string {
  * @internal
  */
 export async function deployConfig(options: {
-  appType: string
+  appType: WorkbenchConfigValue['appType']
   installationId: string
   sourceDir: string
-  version: string
 }): Promise<void> {
-  const {appType, installationId, sourceDir, version} = options
+  const {appType, installationId, sourceDir} = options
   const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
-  await createConfig(installationId, {tarball, version})
+  await createConfig(installationId, {tarball, version: configContractVersion(appType)})
 
   debug('Deployed config for app type: %s', appType)
 }
