@@ -1,5 +1,32 @@
 # Changelog
 
+## 7.7.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.1...cli-build-v7.7.0)
+
+_2026-12-03_
+
+### Features
+
+- **build:** target the browsers that sanity v7 declares for studio v7 builds ([#2361](https://github.com/sanity-io/cli/pull/2361)) ([ca78733](https://github.com/sanity-io/cli/commit/ca787335dfdbb13f7471fab15510304375fa6c91))
+
+## 7.6.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.0...cli-build-v7.6.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **cli-build:** accept sanity v7 prereleases in peer dependency range ([#2370](https://github.com/sanity-io/cli/pull/2370)) ([17b4c71](https://github.com/sanity-io/cli/commit/17b4c71e8bc87daa404659a342413f392727b371))
+- **deps:** update dependency @rolldown/plugin-babel to ^0.3.2 ([#2350](https://github.com/sanity-io/cli/pull/2350)) ([98fbc4b](https://github.com/sanity-io/cli/commit/98fbc4b8c0dd8d0ee595108608071e87454716b3))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.22.1
+
 ## 7.6.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.5.1...cli-build-v7.6.0)

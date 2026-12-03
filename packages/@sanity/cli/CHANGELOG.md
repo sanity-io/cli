@@ -1,5 +1,40 @@
 # Change Log
 
+## 8.38.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.2...cli-v8.38.0)
+
+_2026-12-03_
+
+### Features
+
+- **build:** target the browsers that sanity v7 declares for studio v7 builds ([#2361](https://github.com/sanity-io/cli/pull/2361)) ([ca78733](https://github.com/sanity-io/cli/commit/ca787335dfdbb13f7471fab15510304375fa6c91))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.7.0
+
+## 8.37.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.1...cli-v8.37.2)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2349](https://github.com/sanity-io/cli/pull/2349)) ([e56b023](https://github.com/sanity-io/cli/commit/e56b0234233147154412cd6de7beb285e8c2a76d))
+- **deps:** update dependency skills to ^1.9.1 ([#2351](https://github.com/sanity-io/cli/pull/2351)) ([851d4e6](https://github.com/sanity-io/cli/commit/851d4e61b985e6e1741058b7b5eb0cc6c4772a90))
+- **deps:** update dependency @sanity/id-utils to v2 ([#2354](https://github.com/sanity-io/cli/pull/2354)) ([074fe68](https://github.com/sanity-io/cli/commit/074fe6885a0e468820fcdc45b8c8d4acf61c36e9))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.6.1
+    - @sanity/workbench-cli bumped to 2.22.1
+
 ## 8.37.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.0...cli-v8.37.1)
