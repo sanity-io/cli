@@ -31,12 +31,12 @@ export class LoginCommand extends SanityCommand<typeof LoginCommand> {
       description: 'Log in using a specific SSO provider within an organization',
     },
   ]
+  /* eslint-disable perfectionist/sort-objects -- Keep token login first in generated usage. */
   static override flags = {
     'with-token': Flags.boolean({
       description: 'Read token from standard input',
       exclusive: ['provider', 'sso'],
     }),
-    // eslint-disable-next-line perfectionist/sort-objects -- Keep token login first in generated usage.
     experimental: Flags.boolean({
       default: false,
       hidden: true,
@@ -62,6 +62,7 @@ export class LoginCommand extends SanityCommand<typeof LoginCommand> {
       helpValue: '<name>',
     }),
   } satisfies FlagInput
+  /* eslint-enable perfectionist/sort-objects */
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(LoginCommand)
