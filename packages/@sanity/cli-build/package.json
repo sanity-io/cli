@@ -118,7 +118,7 @@
   "peerDependencies": {
     "babel-plugin-react-compiler": "*",
     "oxc-transform-react": "*",
-    "sanity": "catalog:"
+    "sanity": "^6.25.0 || ^7.0.0-0"
   },
   "peerDependenciesMeta": {
     "babel-plugin-react-compiler": {
