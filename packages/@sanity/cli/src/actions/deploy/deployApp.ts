@@ -1,6 +1,5 @@
 import {basename, dirname} from 'node:path'
 import {styleText} from 'node:util'
-import {createGzip} from 'node:zlib'
 
 import {
   type CoreAppManifest,
@@ -9,6 +8,7 @@ import {
 } from '@sanity/cli-build/_internal/manifest'
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
@@ -123,8 +123,7 @@ async function runAppDeployment(
 
   const isAutoUpdating = checkAutoUpdates(reporter, {cliConfig, flags})
 
-  // An application ships the SDK runtime; a media-library config stamps its
-  // `sanity` version instead.
+  // An application ships the SDK runtime; a media-library config needs `sanity`.
   let version: string | null = null
   if (deployApplication) {
     version = await checkPackageVersion(reporter, {moduleName: APP_PACKAGE, workDir})
@@ -329,13 +328,8 @@ async function runAppDeployment(
     // Applied after the app is live (see below) so a failed deploy never leaves
     // the org's installation config without its application.
     const deployApplicationConfig = async (): Promise<void> => {
-      if (installationId && version && configAppType && organizationId) {
-        await deployConfig({
-          appType: configAppType,
-          installationId,
-          sourceDir,
-          version,
-        })
+      if (installationId && configAppType && organizationId) {
+        await deployConfig({appType: configAppType, installationId, sourceDir})
       }
     }
 
@@ -681,7 +675,9 @@ async function shipAppDeployment({
   sourceDir: string
   version: string
 }): Promise<void> {
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = nodeReadableFromWeb(
+    createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+  )
 
   const spin = spinner('Deploying...').start()
   try {

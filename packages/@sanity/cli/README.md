@@ -477,7 +477,7 @@ FLAGS
       --fn-installer=<option>  Which package manager to use when installing the @sanity/functions helpers
                                <options: skip|npm|pnpm|yarn>
       --fn-type=<option>...    Document change event(s) that should trigger the function; you can specify multiple
-                               events by specifying this flag multiple times
+                               events by specifying this flag multiple times.
                                <options: document-publish|document-create|document-delete|document-update|media-library-
                                asset-create|media-library-asset-delete|media-library-asset-update|pub-sub|scheduled-func
                                tion|sync-tag-invalidate|durable-function>
@@ -3783,35 +3783,36 @@ Add a Function to your Blueprint
 
 ```
 USAGE
-  $ sanity functions add [--json] [--example <value> | -n <value> | --type
-    document-publish|document-create|document-delete|document-update|media-library-asset-create|media-library-asset-dele
-    te|media-library-asset-update|pub-sub|scheduled-function|sync-tag-invalidate|durable-function... | --language ts|js
-    | --javascript | --helpers | --installer skip|npm|pnpm|yarn | -i]
+  $ sanity functions add [--json] [--example <value> | -n <value> | --trigger
+    pub-sub|document-create|document-publish|document-update|document-delete|media-library-asset-create|media-library-as
+    set-update|media-library-asset-delete|sync-tag-invalidate|scheduled-function... | --durable | --language ts|js |
+    --javascript | --helpers | --installer skip|npm|pnpm|yarn | -i]
 
 FLAGS
-  -i, --install             Shortcut for --installer npm
-  -n, --name=<value>        Name of the Function to add
-      --example=<value>     Example to use for the Function
-      --[no-]helpers        Add helpers to the new Function
-      --installer=<option>  How to install the @sanity/functions helpers
-                            <options: skip|npm|pnpm|yarn>
-      --javascript          Use JavaScript instead of TypeScript
-      --json                Format output as json
-      --language=<option>   [default: ts] Language of the new Function
-                            <options: ts|js>
-      --type=<option>...    Document change event(s) that should trigger the function; you can specify multiple events
-                            by specifying this flag multiple times
-                            <options: document-publish|document-create|document-delete|document-update|media-library-ass
-                            et-create|media-library-asset-delete|media-library-asset-update|pub-sub|scheduled-function|s
-                            ync-tag-invalidate|durable-function>
+  -i, --install              Shortcut for --installer npm
+  -n, --name=<value>         Name of the Function to add
+      --durable              Creates a durable function. See why you might want to use a durable function at
+                             https://www.sanity.io/docs/functions/durable-functions
+      --example=<value>      Example to use for the Function
+      --[no-]helpers         Add helpers to the new Function
+      --installer=<option>   How to install the @sanity/functions helpers
+                             <options: skip|npm|pnpm|yarn>
+      --javascript           Use JavaScript instead of TypeScript
+      --json                 Format output as json
+      --language=<option>    [default: ts] Language of the new Function
+                             <options: ts|js>
+      --trigger=<option>...  Event that can trigger a Function
+                             <options: pub-sub|document-create|document-publish|document-update|document-delete|media-li
+                             brary-asset-create|media-library-asset-update|media-library-asset-delete|sync-tag-invalidat
+                             e|scheduled-function>
 
 DESCRIPTION
   Add a Function to your Blueprint
 
   Scaffolds a new Function in the functions/ folder and templates a resource for your Blueprint manifest.
 
-  Functions are serverless handlers triggered by document, live content or media-library events (create, update, delete,
-  publish).
+  Functions are serverless handlers triggered by document, live content, schedules or media-library events (create,
+  update, delete, publish) or by invoking them directly.
 
   After adding, use 'functions dev' to test locally, then 'blueprints deploy' to publish.
 
@@ -3822,9 +3823,9 @@ EXAMPLES
 
   $ sanity functions add --name my-function
 
-  $ sanity functions add --name my-function --type document-create
+  $ sanity functions add --name my-function --trigger document-create
 
-  $ sanity functions add --name my-function --type document-create --type document-update --lang js
+  $ sanity functions add --name my-function --trigger document-create --durable --lang js
 ```
 
 ## `sanity functions dev`

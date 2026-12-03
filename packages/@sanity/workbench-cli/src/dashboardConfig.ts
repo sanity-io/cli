@@ -1,23 +1,21 @@
 import {type CurrentUser} from '@sanity/sdk'
-import {type View, type ViewApplication} from '@sanity/sdk/dashboard'
+import {type DashboardApplication, type View} from '@sanity/sdk/dashboard'
 
 interface ApplicationsContext {
-  applications: readonly (ViewApplication & {
-    views: readonly View<{includeApplication: false}>[]
-  })[]
+  applications: readonly DashboardApplication[]
   currentUser: CurrentUser
 }
 
 interface DefineDashboardConfigInput {
   applications?: {
     hidden?: (
-      references: readonly ViewApplication['reference'][],
+      references: readonly DashboardApplication['reference'][],
       context: ApplicationsContext,
-    ) => readonly ViewApplication['reference'][]
+    ) => readonly DashboardApplication['reference'][]
     visible?: (
-      references: readonly ViewApplication['reference'][],
+      references: readonly DashboardApplication['reference'][],
       context: ApplicationsContext,
-    ) => readonly ViewApplication['reference'][]
+    ) => readonly DashboardApplication['reference'][]
   }
   views?: (views: readonly View[], context: {currentUser: CurrentUser}) => readonly View[]
 }

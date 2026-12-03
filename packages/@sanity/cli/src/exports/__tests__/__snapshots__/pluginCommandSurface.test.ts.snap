@@ -152,6 +152,7 @@ exports[`plugin-contributed command surface > matches the recorded surface 1`] =
       "verbose",
     ],
     "functions:add": [
+      "durable",
       "example",
       "helpers",
       "install",
@@ -165,7 +166,7 @@ exports[`plugin-contributed command surface > matches the recorded surface 1`] =
       "project-id",
       "stack",
       "trace",
-      "type",
+      "trigger",
       "validate-resources",
       "verbose",
     ],

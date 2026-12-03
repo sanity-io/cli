@@ -1,3 +1,8 @@
+import {existsSync} from 'node:fs'
+import {join} from 'node:path'
+
+import {BLUEPRINT_FILE_NAMES} from '@sanity/blueprints/resolve'
+
 import {detectCliInstallation} from '../../../util/packageManager/installationInfo/detectCliInstallation.js'
 import {
   type CheckMessage,
@@ -6,21 +11,38 @@ import {
   type DoctorContext,
 } from '../types.js'
 
+const SANITY_CONFIG_FILE_NAMES = [
+  'sanity.config.ts',
+  'sanity.config.tsx',
+  'sanity.config.js',
+  'sanity.config.jsx',
+  'sanity.cli.ts',
+  'sanity.cli.js',
+]
+
 export const cliInstallationCheck: DoctorCheck = {
   name: 'cli',
-  title: 'CLI Installation',
+  title: 'CLI installation',
 
   async run(context: DoctorContext): Promise<CheckResult> {
     const info = await detectCliInstallation({cwd: context.cwd})
     const messages: CheckMessage[] = []
 
-    // Check if we're in a studio folder (sanity is declared or installed)
+    const configFileNames = context.withBlueprints
+      ? [...SANITY_CONFIG_FILE_NAMES, ...BLUEPRINT_FILE_NAMES]
+      : SANITY_CONFIG_FILE_NAMES
     const sanityPkg = info.packages.sanity
-    const isStudioFolder = sanityPkg?.declared || sanityPkg?.installed
+    const isSanityProject =
+      sanityPkg?.declared ||
+      sanityPkg?.installed ||
+      configFileNames.some((fileName) => existsSync(join(context.cwd, fileName)))
 
-    if (!isStudioFolder) {
+    if (!isSanityProject) {
+      const configExamples = context.withBlueprints
+        ? 'sanity.config.ts, sanity.cli.ts, or sanity.blueprint.ts'
+        : 'sanity.config.ts or sanity.cli.ts'
       messages.push({
-        text: 'No Sanity studio detected in this directory. Run inside a studio folder for full diagnostics.',
+        text: `No Sanity configuration found in this directory (${configExamples}). Run this command from your project root for full diagnostics.`,
         type: 'info',
       })
       return {messages, status: 'passed'}
@@ -31,7 +53,7 @@ export const cliInstallationCheck: DoctorCheck = {
       // Everything is fine — brief success
       const version = sanityPkg?.installed?.version
       messages.push({
-        text: version ? `sanity@${version} — no issues found` : 'No issues found',
+        text: version ? `sanity@${version}: no issues found` : 'No issues found',
         type: 'success',
       })
     } else {

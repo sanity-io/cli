@@ -79,6 +79,15 @@ function getString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
+function getTrimmedMessage(body: unknown): string | undefined {
+  const data = parseJsonBody(body)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
+  const message = (data as Record<string, unknown>).message
+  if (typeof message !== 'string') return undefined
+  const trimmed = message.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
 function parseProvisionResponse(body: unknown): MintedProject {
   const data = parseJsonBody(body)
   const response =
@@ -164,6 +173,11 @@ export async function mintUnclaimedProject(options: {displayName: string}): Prom
   }
   if (response.status === 429) {
     throw new Error('Project creation rate limit reached for this machine. Try again later.')
+  }
+  if (response.status === 410) {
+    throw new Error(
+      getTrimmedMessage(response.text()) ?? 'Project creation failed (HTTP 410). Try again later.',
+    )
   }
   if (response.status < 200 || response.status >= 300) {
     throw new Error(`Project creation failed (HTTP ${response.status}). Try again later.`)

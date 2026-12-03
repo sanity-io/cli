@@ -1,6 +1,6 @@
 {
   "name": "@sanity/cli-test",
-  "version": "27.0.0",
+  "version": "28.0.0",
   "description": "Sanity CLI test helpers and utilities",
   "keywords": [
     "cli",
@@ -144,6 +144,7 @@
     "@sanity/pkg-utils": "catalog:",
     "@swc/cli": "catalog:",
     "@types/node": "catalog:",
+    "jsdom": "catalog:",
     "oxlint": "catalog:",
     "publint": "catalog:",
     "rimraf": "catalog:",

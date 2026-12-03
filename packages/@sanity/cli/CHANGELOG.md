@@ -1,5 +1,94 @@
 # Change Log
 
+## 8.38.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.0...cli-v8.38.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **cli:** use robot role for unclaimed status and show 410 message ([#2368](https://github.com/sanity-io/cli/pull/2368)) ([026345a](https://github.com/sanity-io/cli/commit/026345ae4222589cbbba57aef42789f1cd412e5b))
+- **deps:** upgrade tar to v8 ([#2367](https://github.com/sanity-io/cli/pull/2367)) ([8db3b3f](https://github.com/sanity-io/cli/commit/8db3b3fb33983d0ddfb2ea842f26607205214746))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.22.2
+
+## 8.38.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.2...cli-v8.38.0)
+
+_2026-12-03_
+
+### Features
+
+- **build:** target the browsers that sanity v7 declares for studio v7 builds ([#2361](https://github.com/sanity-io/cli/pull/2361)) ([ca78733](https://github.com/sanity-io/cli/commit/ca787335dfdbb13f7471fab15510304375fa6c91))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.7.0
+
+## 8.37.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.1...cli-v8.37.2)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2349](https://github.com/sanity-io/cli/pull/2349)) ([e56b023](https://github.com/sanity-io/cli/commit/e56b0234233147154412cd6de7beb285e8c2a76d))
+- **deps:** update dependency skills to ^1.9.1 ([#2351](https://github.com/sanity-io/cli/pull/2351)) ([851d4e6](https://github.com/sanity-io/cli/commit/851d4e61b985e6e1741058b7b5eb0cc6c4772a90))
+- **deps:** update dependency @sanity/id-utils to v2 ([#2354](https://github.com/sanity-io/cli/pull/2354)) ([074fe68](https://github.com/sanity-io/cli/commit/074fe6885a0e468820fcdc45b8c8d4acf61c36e9))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.6.1
+    - @sanity/workbench-cli bumped to 2.22.1
+
+## 8.37.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.37.0...cli-v8.37.1)
+
+_2026-12-01_
+
+### Bug Fixes
+
+- **create-sanity:** record blueprint setup outcomes ([#2290](https://github.com/sanity-io/cli/pull/2290)) ([5054677](https://github.com/sanity-io/cli/commit/5054677020f4f711c9c0cbf9c0e5eb7a0afcb694))
+- **doctor:** detect Sanity projects by config and Blueprint files ([#2333](https://github.com/sanity-io/cli/pull/2333)) ([e5b5e1f](https://github.com/sanity-io/cli/commit/e5b5e1f36a3becbeedc2640d27da985c05086c8a))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-setup bumped to 0.1.2
+
+## 8.37.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.36.0...cli-v8.37.0)
+
+_2026-11-30_
+
+### Features
+
+- **workbench-cli:** show app details on undeploy ([#2316](https://github.com/sanity-io/cli/pull/2316)) ([60bf9ee](https://github.com/sanity-io/cli/commit/60bf9ee90a5c693b8a30a968ef4985a6e709438c))
+- **workbench-cli:** show app details on build ([#2318](https://github.com/sanity-io/cli/pull/2318)) ([a528a70](https://github.com/sanity-io/cli/commit/a528a70ce304b2b1d225076985379d60ea15cc72))
+- **workbench-cli:** report deploy details in json ([#2320](https://github.com/sanity-io/cli/pull/2320)) ([8e7df5d](https://github.com/sanity-io/cli/commit/8e7df5d25ab28e55953079247cb111a7f8108b18))
+- **workbench-cli:** print Dashboard links on the organization's slug host ([#2315](https://github.com/sanity-io/cli/pull/2315)) ([25508e1](https://github.com/sanity-io/cli/commit/25508e1f21914efc4eaeb85bf85c99834b7ada2f))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.18.0
+    - @sanity/workbench-cli bumped to 2.22.0
+
 ## 8.36.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.35.0...cli-v8.36.0)

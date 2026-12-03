@@ -26,6 +26,7 @@ import {
 import {SANITY_CACHE_DIR} from '../../constants.js'
 import {sanitySchemaExtractionPlugin} from '../schema/vite/plugin-schema-extraction.js'
 import {type AutoUpdatesBuildConfig} from './autoUpdates.js'
+import {getStudioBrowserTarget} from './browserTargets.js'
 import {buildDebug} from './buildDebug.js'
 import {normalizeBasePath} from './normalizeBasePath.js'
 import {sanityBuildEntries} from './vite/plugin-sanity-build-entries.js'
@@ -176,7 +177,24 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
 
   const envVars = options.getEnvironmentVariables()
 
+  // Apps get `sanity` as a dev dependency for the CLI, so its browsers only bind studios
+  const browserTarget = isApp ? undefined : await getStudioBrowserTarget(cwd)
+
   const sharedPlugins: PluginOption = [
+    ...(browserTarget
+      ? [
+          {
+            // Runs after the `vite` option and other plugins, so a target they set wins.
+            // `cssTarget` follows `target` unless set
+            config: {
+              handler: ({build}) =>
+                build?.target === undefined ? {build: {target: browserTarget}} : null,
+              order: 'post',
+            },
+            name: 'sanity/browser-targets',
+          } satisfies Plugin,
+        ]
+      : []),
     ...getReactPlugins(reactCompiler),
     ...(schemaExtraction?.enabled
       ? [

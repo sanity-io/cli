@@ -67,6 +67,7 @@
     "@vitest/coverage-istanbul": "catalog:",
     "execa": "catalog:",
     "husky": "^9.1.7",
+    "jsdom": "catalog:",
     "knip": "^6.27.0",
     "lint-staged": "^16.4.0",
     "oxfmt": "catalog:",
@@ -79,5 +80,5 @@
   "engines": {
     "node": "^22.18.0 || >=24.11.0"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.24.0"
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## 6.0.81
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.80...create-sanity-v6.0.81)
+
+_2026-12-01_
+
+### Bug Fixes
+
+- **create-sanity:** record blueprint setup outcomes ([#2290](https://github.com/sanity-io/cli/pull/2290)) ([5054677](https://github.com/sanity-io/cli/commit/5054677020f4f711c9c0cbf9c0e5eb7a0afcb694))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-setup bumped to 0.1.2
+
 ## 6.0.80
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.79...create-sanity-v6.0.80)

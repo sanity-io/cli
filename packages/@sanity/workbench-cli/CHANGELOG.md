@@ -1,5 +1,48 @@
 # @sanity/workbench-cli
 
+## 2.22.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.1...workbench-cli-v2.22.2)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** upgrade tar to v8 ([#2367](https://github.com/sanity-io/cli/pull/2367)) ([8db3b3f](https://github.com/sanity-io/cli/commit/8db3b3fb33983d0ddfb2ea842f26607205214746))
+
+## 2.22.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.0...workbench-cli-v2.22.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2349](https://github.com/sanity-io/cli/pull/2349)) ([e56b023](https://github.com/sanity-io/cli/commit/e56b0234233147154412cd6de7beb285e8c2a76d))
+
+## 2.22.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.21.0...workbench-cli-v2.22.0)
+
+_2026-11-30_
+
+### Features
+
+- **workbench-cli:** show app details on undeploy ([#2316](https://github.com/sanity-io/cli/pull/2316)) ([60bf9ee](https://github.com/sanity-io/cli/commit/60bf9ee90a5c693b8a30a968ef4985a6e709438c))
+- **workbench-cli:** show app details on preview ([#2317](https://github.com/sanity-io/cli/pull/2317)) ([6e13bc5](https://github.com/sanity-io/cli/commit/6e13bc5f37efcd541a2879c217afb5894d584ff2))
+- **workbench-cli:** show app details on build ([#2318](https://github.com/sanity-io/cli/pull/2318)) ([a528a70](https://github.com/sanity-io/cli/commit/a528a70ce304b2b1d225076985379d60ea15cc72))
+- **workbench-cli:** print Dashboard links on the organization's slug host ([#2315](https://github.com/sanity-io/cli/pull/2315)) ([25508e1](https://github.com/sanity-io/cli/commit/25508e1f21914efc4eaeb85bf85c99834b7ada2f))
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.25.1 ([#2322](https://github.com/sanity-io/cli/pull/2322)) ([88ed594](https://github.com/sanity-io/cli/commit/88ed594031529bc8488314c03230cc0a6a779a41))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.18.0
+
 ## 2.21.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.20.0...workbench-cli-v2.21.0)

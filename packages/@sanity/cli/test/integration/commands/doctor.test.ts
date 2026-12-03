@@ -1,3 +1,5 @@
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
@@ -46,9 +48,47 @@ describe('doctor command', () => {
     const {error, stdout} = await testCommand(DoctorCommand, [])
 
     expect(error).toBeUndefined()
-    expect(stdout).toContain('CLI Installation')
+    expect(stdout).toContain('CLI installation')
     // clean-npm-install is a clean install — should show success
     expect(stdout).toContain('no issues found')
+  })
+
+  test('shows a hint when the directory has no Sanity configuration', async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), 'sanity-doctor-empty-'))
+    try {
+      process.chdir(cwd)
+
+      const {error, stdout} = await testCommand(DoctorCommand, [])
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain(
+        'No Sanity configuration found in this directory (sanity.config.ts or sanity.cli.ts). Run this command from your project root for full diagnostics.',
+      )
+      expect(stdout).not.toContain('sanity.blueprint.ts')
+    } finally {
+      process.chdir(originalCwd)
+      rmSync(cwd, {force: true, recursive: true})
+    }
+  })
+
+  test('runs diagnostics in a Blueprint-only directory only with --with-blueprints', async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), 'sanity-doctor-blueprint-'))
+    try {
+      writeFileSync(path.join(cwd, 'sanity.blueprint.ts'), 'export default {}\n')
+      process.chdir(cwd)
+
+      const classic = await testCommand(DoctorCommand, [])
+      const optedIn = await testCommand(DoctorCommand, ['--with-blueprints'])
+
+      expect(classic.error).toBeUndefined()
+      expect(classic.stdout).toContain('No Sanity configuration found')
+      expect(classic.stdout).not.toContain('sanity.blueprint.ts')
+      expect(optedIn.error).toBeUndefined()
+      expect(optedIn.stdout).toContain('No issues found')
+    } finally {
+      process.chdir(originalCwd)
+      rmSync(cwd, {force: true, recursive: true})
+    }
   })
 
   test('shows summary at the end', async () => {
