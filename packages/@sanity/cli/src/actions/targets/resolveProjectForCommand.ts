@@ -9,11 +9,11 @@ type ProjectCommand = Pick<SanityCommandInterface, 'getCliConfig' | 'getProjectI
 
 export async function resolveProjectForCommand(
   command: ProjectCommand,
-  flags: {project?: string; 'with-blueprints'?: boolean},
+  flags: {blueprints?: boolean; project?: string},
   requiredPermissions: RequiredPermission[],
   mode?: BlueprintMode,
 ): Promise<string> {
-  if (mode === 'classic' || (mode === undefined && !flags['with-blueprints'])) {
+  if (mode === 'classic' || (mode === undefined && !flags.blueprints)) {
     return command.getProjectId({fallback: () => promptForProject({requiredPermissions})})
   }
 

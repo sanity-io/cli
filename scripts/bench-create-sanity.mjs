@@ -85,7 +85,7 @@ require('node:module').syncBuiltinESMExports()
         '--yes',
         'sanity@latest',
         '--',
-        '--with-blueprints',
+        '--blueprints',
         '--yes',
         '--project',
         projectId,

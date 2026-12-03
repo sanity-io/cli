@@ -2,7 +2,7 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {listDatasetAliases, listDatasets} from '../../services/datasets.js'
-import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const listDatasetDebug = subdebug('dataset:list')
 
@@ -21,7 +21,7 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
   ]
 
   static override flags = {
-    ...getWithBlueprintsFlag(),
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list datasets for',
       semantics: 'override',

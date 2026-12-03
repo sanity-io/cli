@@ -73,6 +73,7 @@ interface InitCommandFlags {
   'no-git': boolean
   skills: boolean
 
+  blueprints?: boolean
   coupon?: string
   'create-project'?: string
   dashboard?: boolean
@@ -96,7 +97,6 @@ interface InitCommandFlags {
   'template-token'?: string
   typescript?: boolean
   visibility?: string
-  'with-blueprints'?: boolean
 }
 
 interface InitCommandArgs {
@@ -156,6 +156,6 @@ export function flagsToInitOptions(
     typescript: flags.typescript,
     unattended: isUnattended,
     visibility: narrowVisibility(flags.visibility),
-    withBlueprints: flags['with-blueprints'],
+    withBlueprints: flags.blueprints,
   }
 }

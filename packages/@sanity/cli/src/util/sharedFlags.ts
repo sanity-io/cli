@@ -1,4 +1,4 @@
-import {Flags} from '@oclif/core'
+import {Flags, type Interfaces} from '@oclif/core'
 
 /**
  * Controls how the flag relates to CLI configuration:
@@ -125,11 +125,17 @@ export function getDatasetFlag(options: SharedFlagOptions) {
 /**
  * Opt in to Blueprint-aware behavior for this invocation.
  */
-export function getWithBlueprintsFlag() {
+export function getBlueprintsFlag(
+  options: Pick<Interfaces.BooleanFlag<boolean>, 'description' | 'relationships'> = {},
+) {
   return {
-    'with-blueprints': Flags.boolean({
-      description: 'Use Blueprint-aware behavior',
+    blueprints: Flags.boolean({
+      aliases: ['with-blueprints'],
+      allowNo: true,
+      deprecateAliases: true,
+      description: 'Use Blueprints mode',
       hidden: true,
+      ...options,
     }),
   }
 }

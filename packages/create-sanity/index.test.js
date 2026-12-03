@@ -13,7 +13,7 @@ vi.mock('./bootstrapBlueprint.js', () => ({bootstrapBlueprint}))
 vi.mock('./reportBlueprintSetup.js', () => ({reportBlueprintSetup}))
 vi.mock('./runInit.js', () => ({runInit}))
 
-const blueprintArgs = ['--with-blueprints', '--yes', '--project', 'private-id', '--dataset', 'prod']
+const blueprintArgs = ['--blueprints', '--yes', '--project', 'private-id', '--dataset', 'prod']
 const standaloneDigest = createHash('sha256').update('private-token').digest('hex')
 const delegatedDigest = createHash('sha256').update('delegated-token').digest('hex')
 const originalArgs = process.argv
@@ -48,22 +48,46 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-test('reports standalone setup once after completion', async () => {
+test.each([
+  {flags: ['--blueprints'], warnings: []},
+  {
+    flags: ['--with-blueprints'],
+    warnings: ['Warning: The --with-blueprints flag is deprecated. Use --blueprints instead.\n'],
+  },
+  {flags: ['--no-blueprints', '--blueprints'], warnings: []},
+])('reports standalone setup with $flags', async ({flags, warnings}) => {
   vi.stubEnv('SANITY_AUTH_TOKEN', 'private-token')
+  const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   bootstrapBlueprint.mockImplementationOnce(() => {
     expect(reportBlueprintSetup).not.toHaveBeenCalled()
   })
 
-  await run(blueprintArgs)
+  await run([...flags, ...blueprintArgs.slice(1)])
 
   expect(bootstrapBlueprint).toHaveBeenCalledOnce()
   expect(runInit).not.toHaveBeenCalled()
+  expect(stderr.mock.calls).toEqual(warnings.map((warning) => [warning]))
   expect(reportBlueprintSetup).toHaveBeenCalledExactlyOnceWith(
     'standalone',
     'success',
     expect.any(Number),
     standaloneDigest,
   )
+})
+
+test.each([
+  {args: [], invocation: 'without flags'},
+  {args: [...blueprintArgs, '--no-blueprints'], invocation: 'with --no-blueprints'},
+])('delegates to Studio init $invocation', async ({args}) => {
+  vi.stubEnv('SANITY_AUTH_TOKEN', 'private-token')
+
+  expect(await run(args)).toBe(0)
+
+  expect(bootstrapBlueprint).not.toHaveBeenCalled()
+  expect(runInit).toHaveBeenCalledOnce()
+  expect(runInit.mock.calls[0][0]).toEqual(args)
+  expect(runInit.mock.calls[0][1]).toBeUndefined()
+  expect(reportBlueprintSetup).not.toHaveBeenCalled()
 })
 
 test('reports a standalone failure while preserving its error and exit code', async () => {
@@ -107,15 +131,13 @@ test.each([
   )
 })
 
-test.each([
-  ['--yes'],
-  ['--with-blueprints', '--help'],
-  ['--with-blueprints', '-h'],
-  ['--', '--with-blueprints'],
-])('skips setup telemetry for %j', async (...args) => {
-  await run(args)
-  expect(reportBlueprintSetup).not.toHaveBeenCalled()
-})
+test.each([['--yes'], ['--blueprints', '--help'], ['--blueprints', '-h'], ['--', '--blueprints']])(
+  'skips setup telemetry for %j',
+  async (...args) => {
+    await run(args)
+    expect(reportBlueprintSetup).not.toHaveBeenCalled()
+  },
+)
 
 test.each(['darwin', 'win32'])(
   'records Ctrl+C once and preserves the interrupt on %s',
