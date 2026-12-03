@@ -21,6 +21,7 @@ vi.mock('@sanity/cli-core/ux', () => ({select}))
 
 const loadCliConfig = vi.fn()
 const query = {loadCliConfig, needsDataset: true, unattended: true} as const
+const blueprintQuery = {mode: 'blueprints', needsDataset: true, unattended: true} as const
 const projectStack = {scopeId: 'linkedproject', scopeType: 'project', stackId: 'ST-checkout'}
 const orgStack = {scopeId: 'org-abc', scopeType: 'organization', stackId: 'ST-organization'}
 
@@ -62,6 +63,63 @@ test('uses Studio CLI config when no checkout is linked', async () => {
     'Dataset is required. Try again with `--dataset <name>`.',
   )
   expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('uses classic defaults after opt-out without reading the Blueprint link', async () => {
+  loadCliConfig.mockResolvedValue({api: {dataset: 'classic', projectId: 'classicproject'}})
+  checkout.mockImplementation(() => {
+    throw new Error('Invalid JSON')
+  })
+
+  await expect(resolveCommandTarget({...query, mode: 'classic'})).resolves.toEqual({
+    dataset: 'classic',
+    projectId: 'classicproject',
+  })
+  expect(checkout).not.toHaveBeenCalled()
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('requires a Stack link for missing Blueprint targets before opening a picker', async () => {
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
+    'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets. Try again with `--project <project-id> --dataset <name>`.',
+  )
+  expect(promptForProject).not.toHaveBeenCalled()
+  expect(listDatasets).not.toHaveBeenCalled()
+})
+
+test('uses deployed Blueprint targets for a query with missing inputs', async () => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'linkedproject:preview', type: 'sanity.project.dataset'}],
+  })
+
+  await expect(resolveCommandTarget(blueprintQuery)).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'linkedproject',
+  })
+  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStack)
+})
+
+test('stops Blueprint targeting when the required Stack cannot be read', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new Error('Forbidden'))
+
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
+    'Could not read Stack ST-organization. Check your Stack access.',
+  )
+  expect(promptForProject).not.toHaveBeenCalled()
+  expect(listDatasets).not.toHaveBeenCalled()
+})
+
+test('bypasses the Blueprint link for a complete explicit query target', async () => {
+  checkout.mockImplementation(() => {
+    throw new Error('Invalid JSON')
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'explicit'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'explicit'})
+  expect(checkout).not.toHaveBeenCalled()
 })
 
 test('uses the organization Stack default project and can narrow by explicit dataset', async () => {
