@@ -1,8 +1,111 @@
 {
   "exports": {
+    "sanity/_singletons:SourceContext": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity/_singletons",
+        "kind": "runtime",
+        "name": "WorkspaceContext"
+      }
+    },
+    "sanity/_unstable-embedded:Source": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "Workspace"
+      }
+    },
+    "sanity:AuthStoreOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "AuthConfig"
+      }
+    },
+    "sanity:CreateAuthStoreOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "AuthConfig"
+      }
+    },
+    "sanity:CrossDatasetReferenceFilterResolver": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "ReferenceFilterResolver"
+      }
+    },
+    "sanity:CrossDatasetReferenceFilterSearchOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "ReferenceFilterSearchOptions"
+      }
+    },
+    "sanity:ScheduleAction": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "runtime",
+        "name": "ScheduleAction"
+      }
+    },
+    "sanity:ScheduledBadge": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "runtime",
+        "name": "ScheduledBadge"
+      }
+    },
+    "sanity:ScheduledPublishingPluginOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "type",
+        "name": "ScheduledPublishingPluginOptions"
+      }
+    },
+    "sanity:Source": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "Workspace"
+      }
+    },
+    "sanity:SourceOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "WorkspaceOptions"
+      }
+    },
+    "sanity:ToastParams": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/ui/toast",
+        "kind": "type",
+        "name": "ToastParams"
+      }
+    },
+    "sanity:WeakCrossDatasetReferenceValue": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "CrossDatasetReferenceValue"
+      }
+    },
     "sanity:createConfig": {
       "approved": true,
-      "note": "Removed in v7. Use `defineConfig` instead: `export default defineConfig({…})`.",
       "pr": 16633,
       "replacement": {
         "from": "sanity",
@@ -12,12 +115,27 @@
     },
     "sanity:createPlugin": {
       "approved": true,
-      "note": "Removed in v7. Use `definePlugin` instead: `export const myPlugin = definePlugin((options) => ({…}))`.",
       "pr": 16633,
       "replacement": {
         "from": "sanity",
         "kind": "runtime",
         "name": "definePlugin"
+      }
+    },
+    "sanity:createSourceFromConfig": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy",
+        "kind": "runtime",
+        "name": "createWorkspaceFromConfig"
+      }
+    },
+    "sanity:useSource": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "runtime",
+        "name": "useWorkspace"
       }
     }
   },
@@ -1471,9 +1589,9 @@
       "title": "fix(ci): repair checks still failing on next-major after the SAPP-5073 sync"
     },
     "16595": {
-      "classification": "manual",
+      "classification": "no-user-impact",
       "notesHash": "05430d1eae43f5441edfc466f5fcdde0ae7bd7cbbd045f76aa5587fb6f119e02",
-      "summary": "`buildLegacyTheme` is removed. Rebuild your theme with `buildTheme` from `@sanity/themer` (map `--brand-primary`/`--focus-color` to `accent`, `--black` to `text`, `--white` to `background`, and choose dark-scheme colors) and pass it to the workspace `theme` key.",
+      "summary": "Superseded by sanity#17152: `buildLegacyTheme` stays in v7, deprecated for removal in v8. Rebuilding the theme with `buildTheme` from `@sanity/themer` is optional until then.",
       "title": "feat(sanity)!: remove buildLegacyTheme"
     },
     "16599": {
@@ -2746,11 +2864,233 @@
       "summary": "`document.comments` and `DocumentCommentsEnabledContext` are now stable public API. No action needed.",
       "title": "feat(core): promote the document comments option to public"
     },
+    "17130": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
     "17139": {
       "classification": "no-user-impact",
       "notesHash": "f4947c7cfb94be006547cf3662fe9c2d41f1bca0bddebc59e9287f286d51fdb1",
       "summary": "No action needed.",
       "title": "feat(core): explain every removed v7 export and link the pull request that removed it"
+    },
+    "17146": {
+      "classification": "covered-by-manifest",
+      "notesHash": "f4947c7cfb94be006547cf3662fe9c2d41f1bca0bddebc59e9287f286d51fdb1",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "fix(core): say what studio does in v7 removal notices, keep moved names out of removals and export FieldCommentsProps again"
+    },
+    "17149": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "feat(test-dts-exports): record the first v6 release of each moved export's shared path"
+    },
+    "17150": {
+      "classification": "covered-by-manifest",
+      "notesHash": "2e9461f3fd4f512fe5ed4905f4e24c2020168beb5043817fcb0069ca0fdf4eb5",
+      "summary": "Rewords every removal notice to open with what to do; the manifest carries it.",
+      "title": "docs(core): open every v7 export removal note with what to do"
+    },
+    "17151": {
+      "classification": "covered-by-manifest",
+      "notesHash": "f4947c7cfb94be006547cf3662fe9c2d41f1bca0bddebc59e9287f286d51fdb1",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "feat(core): make useWorkspace public"
+    },
+    "17152": {
+      "classification": "covered-by-manifest",
+      "notesHash": "79cb2ab2f8718f2391bfbe59bbdfd73fcf14b994e57a2ddd6b9a321025e5f674",
+      "summary": "`buildLegacyTheme` stays in v7, deprecated for removal in v8.",
+      "title": "feat(core): keep buildLegacyTheme as on v6, deprecated for removal in v8"
+    },
+    "17155": {
+      "classification": "no-user-impact",
+      "notesHash": "79cb2ab2f8718f2391bfbe59bbdfd73fcf14b994e57a2ddd6b9a321025e5f674",
+      "summary": "No action needed.",
+      "title": "test(core): render the studio theme provider with buildLegacyTheme in light and dark"
+    },
+    "17158": {
+      "classification": "covered-by-manifest",
+      "notesHash": "f4947c7cfb94be006547cf3662fe9c2d41f1bca0bddebc59e9287f286d51fdb1",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "fix(core): name the public replacement in the AvailabilityReason removal notice"
+    },
+    "17159": {
+      "classification": "covered-by-manifest",
+      "notesHash": "79cb2ab2f8718f2391bfbe59bbdfd73fcf14b994e57a2ddd6b9a321025e5f674",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "feat(core): export the config context helpers by their workspace names and name the replacement in the Source notices"
+    },
+    "17160": {
+      "classification": "no-user-impact",
+      "notesHash": "79cb2ab2f8718f2391bfbe59bbdfd73fcf14b994e57a2ddd6b9a321025e5f674",
+      "summary": "No action needed.",
+      "title": "docs(core): update the export tombstone rules to say that internals lazy is a valid migration target"
+    },
+    "17162": {
+      "classification": "no-user-impact",
+      "notesHash": "79cb2ab2f8718f2391bfbe59bbdfd73fcf14b994e57a2ddd6b9a321025e5f674",
+      "summary": "No action needed.",
+      "title": "chore(core): add the two config context helpers to the internals contract copy"
+    },
+    "17163": {
+      "classification": "no-user-impact",
+      "notesHash": "5e84e0c32ab99d9454ac3aef95ee4bb8813f826d557cc37858196adcf8906757",
+      "summary": "No action needed.",
+      "title": "fix(e2e): report the version compare JS size from every load of the least throttled profile"
+    },
+    "17164": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17171": {
+      "classification": "no-user-impact",
+      "notesHash": "55ecd54e3b791c3e0894e83b33518279b1ad0efb8d39223a36c2bc43673ca910",
+      "summary": "No action needed.",
+      "title": "fix(vision): reject impossible dates in the api version"
+    },
+    "17172": {
+      "classification": "no-user-impact",
+      "notesHash": "6d0a2e37ff7e18215398945b302a565c3352ad59139c5a4f695fe040cb743400",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the active query tab in view as it widens"
+    },
+    "17173": {
+      "classification": "no-user-impact",
+      "notesHash": "925e4b32cccc72dd3a4c73655066ef6ec92c7d596862bd958ac8c1b6776059f7",
+      "summary": "No action needed.",
+      "title": "fix(vision): report a 200 response that is not JSON as an error"
+    },
+    "17174": {
+      "classification": "no-user-impact",
+      "notesHash": "5e9f5115289e1dc2c177c55119f3d57a75e83162c3ac842c7c9608b39b4598cf",
+      "summary": "No action needed.",
+      "title": "fix(vision): tell what to fix in the explain panel when params or options are invalid"
+    },
+    "17175": {
+      "classification": "no-user-impact",
+      "notesHash": "94e0c1a7a153e78688ca791b6aeac0077a0eb72abff30559f281213617f63bcd",
+      "summary": "No action needed.",
+      "title": "fix(vision): label the delta drawer document id input"
+    },
+    "17176": {
+      "classification": "no-user-impact",
+      "notesHash": "aa438bfabdcbfe62bad388ed57fa332b38b89bfb80bdd771ac72d1205e335cf6",
+      "summary": "No action needed.",
+      "title": "fix(vision): name the request details divider after its own panel"
+    },
+    "17177": {
+      "classification": "no-user-impact",
+      "notesHash": "925e4b32cccc72dd3a4c73655066ef6ec92c7d596862bd958ac8c1b6776059f7",
+      "summary": "No action needed.",
+      "title": "fix(vision): explain why a malformed shared link could not be opened"
+    },
+    "17178": {
+      "classification": "no-user-impact",
+      "notesHash": "425f0ee22d9124e5e663da17994d14dd51a37bc0fd7032ba4ab2dd5427d06b4a",
+      "summary": "No action needed.",
+      "title": "fix(vision): give the query tablist only tabs to own"
+    },
+    "17179": {
+      "classification": "no-user-impact",
+      "notesHash": "232aa2fd13ac7a193c65e33a508894b8a9d6707f4a0f5a61b0f9c48d492d0ece",
+      "summary": "No action needed.",
+      "title": "fix(vision): leave the perspective off requests an api version cannot take"
+    },
+    "17180": {
+      "classification": "no-user-impact",
+      "notesHash": "bcff6f648373ef06a46ceeed637e10997720fcac57075a3f6f262bf7a69cf0e4",
+      "summary": "No action needed.",
+      "title": "fix(vision): underline the AI usage link in the AI credits note"
+    },
+    "17181": {
+      "classification": "no-user-impact",
+      "notesHash": "cc2d48a36ebae84bf8e4158340bd6079f24b19ae3cd76f8b586dd768d9844b7e",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep fetch, live and view buttons as wide as their widest label"
+    },
+    "17182": {
+      "classification": "no-user-impact",
+      "notesHash": "0bd259b215f490e862b1c3280345ba3dc1264ff6e04c19f6ae6bdf89da248cbb",
+      "summary": "No action needed.",
+      "title": "fix(vision): give the code editors accessible names"
+    },
+    "17183": {
+      "classification": "no-user-impact",
+      "notesHash": "88a7196d1eeef9d1ce234472e33a1b0741149aab01d3c60efe04f379cac1e6f3",
+      "summary": "No action needed.",
+      "title": "fix(vision): sync and merge tabs across open browser windows"
+    },
+    "17184": {
+      "classification": "no-user-impact",
+      "notesHash": "5f238080e5cf5a692b50f690fdd376c8f971a06fe5f58a2d16a1e8b21c719988",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep panel tabs in place when a count arrives"
+    },
+    "17185": {
+      "classification": "no-user-impact",
+      "notesHash": "2bb90a313fdd76bfba71ee12711fc4ec74d549292bf9a8e4dab3acd4bb8a1451",
+      "summary": "No action needed.",
+      "title": "fix(vision): return focus to the opener when a dialog closes"
+    },
+    "17186": {
+      "classification": "no-user-impact",
+      "notesHash": "63ea8c5a1e12fb63bfc0fe1e17367a0589ca65fd824bce5668217fc52a20e938",
+      "summary": "No action needed.",
+      "title": "fix(vision): list result documents without nesting interactive controls in options"
+    },
+    "17187": {
+      "classification": "no-user-impact",
+      "notesHash": "0815aabcd76a6afabd595f4f467b71c35add51490b4fcfdf0cc8d4270003bf58",
+      "summary": "No action needed.",
+      "title": "fix(vision): give the execution and end-to-end times a row each"
+    },
+    "17188": {
+      "classification": "no-user-impact",
+      "notesHash": "36c82835a3baee13097722ab2fec42c81eebe899a815b6aeaa6ee5cc406789de",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep room for three line number digits in the editors"
+    },
+    "17189": {
+      "classification": "no-user-impact",
+      "notesHash": "2ab1821a693595fd43dd91e2d6df8fdbd2c05ce573482eb366eff846e7a38e3a",
+      "summary": "No action needed.",
+      "title": "fix(vision): open saved queries after the open tabs"
+    },
+    "17203": {
+      "classification": "no-user-impact",
+      "notesHash": "2b57bbed55439685ad7e8463d76491a315fac5edb0844d914dbdeab48256d37f",
+      "summary": "No action needed.",
+      "title": "feat(vision): draw request arcs in and unroll far routes on the network globe"
+    },
+    "17204": {
+      "classification": "no-user-impact",
+      "notesHash": "68608455c5f6359b29dc9e88a57dad4e7dd06e0744ae77dccc562f164bd398e4",
+      "summary": "No action needed.",
+      "title": "fix(vision): upgrade ui5 to 5.0.0-alpha.30 and adapt menus and popovers"
+    },
+    "17207": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17222": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "fix(deps): record pnpm 12.25.1 in the next-major lockfile"
+    },
+    "17232": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
     }
   },
   "range": "origin/main..origin/next-major"
