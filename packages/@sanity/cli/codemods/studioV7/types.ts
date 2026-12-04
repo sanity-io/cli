@@ -53,6 +53,8 @@ export interface MovedFinding {
   to: string
   type: 'moved'
 
+  /** The new name is taken in the file, so the import keeps the old one as an alias. */
+  keptName?: true
   toName?: string
 }
 
@@ -75,5 +77,37 @@ export interface RemovedInUseFinding {
   pr?: number
 }
 
+export interface ReplacedFinding {
+  file: string
+  from: string
+  line: number
+  name: string
+  note: string
+  /** The import path of the replacement. */
+  to: string
+  /** The name of the replacement. */
+  toName: string
+  type: 'replaced'
+
+  /** The new name is taken in the file, so the import keeps the old one as an alias. */
+  keptName?: true
+}
+
+/** A use of a changed module the codemod can't rewrite safely. */
+export interface UnsupportedFinding {
+  file: string
+  from: string
+  line: number
+  /** A changed export the code reaches, or `*` when it can't tell which ones. */
+  name: string
+  reason: 'dynamic-import' | 'export-all' | 'namespace' | 'require'
+  type: 'unsupported'
+}
+
 /** One line of the JSONL report the transform writes and `finalize` reads. */
-export type Finding = MovedFinding | RemovedInUseFinding | RemovedUnusedFinding
+export type Finding =
+  | MovedFinding
+  | RemovedInUseFinding
+  | RemovedUnusedFinding
+  | ReplacedFinding
+  | UnsupportedFinding

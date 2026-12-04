@@ -24,7 +24,11 @@ export function migrate(
   const findings = rewriteImports(j, root, file.path, exportIndex)
   writeFindings(options.reportPath, findings)
 
-  if (!findings.some((finding) => finding.type !== 'removed-in-use')) return undefined
+  const changed = findings.some(
+    (finding) =>
+      finding.type === 'moved' || finding.type === 'removed-unused' || finding.type === 'replaced',
+  )
+  if (!changed) return undefined
 
   const quote =
     /\bfrom\s+"/.test(file.source) && !/\bfrom\s+'/.test(file.source) ? 'double' : 'single'

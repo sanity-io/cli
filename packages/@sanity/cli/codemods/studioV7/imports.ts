@@ -8,7 +8,13 @@ import {
   type JSCodeshift,
 } from 'jscodeshift'
 
-import {type Finding, type MovedExport, type RemovedExport, type StudioV7Data} from './types'
+import {
+  type Finding,
+  type MovedExport,
+  type RemovedExport,
+  type StudioV7Data,
+  type UnsupportedFinding,
+} from './types'
 
 export interface ExportIndex {
   moved: Map<string, MovedExport>
@@ -42,6 +48,16 @@ function nameOf(node: unknown): string | undefined {
   if ('name' in node && typeof node.name === 'string') return node.name
   if ('value' in node && typeof node.value === 'string') return node.value
   return undefined
+}
+
+function lineOf(node: unknown): number {
+  if (!node || typeof node !== 'object' || !('loc' in node)) return 0
+  const {loc} = node as {loc?: {start: {line: number}} | null}
+  return loc?.start.line ?? 0
+}
+
+function isShorthandProperty(node: unknown): boolean {
+  return Boolean(node && typeof node === 'object' && 'shorthand' in node && node.shorthand)
 }
 
 /**
@@ -79,10 +95,7 @@ function isReference(j: JSCodeshift, path: ASTPath): boolean {
   }
   if ('key' in parent && parent.key === node) {
     // `{name}` is both the key and a read of `name`
-    return (
-      Boolean('computed' in parent && parent.computed) ||
-      Boolean('shorthand' in parent && parent.shorthand)
-    )
+    return Boolean('computed' in parent && parent.computed) || isShorthandProperty(parent)
   }
   if (j.TSEnumMember.check(parent)) return parent.id !== node
 
@@ -105,6 +118,49 @@ function inlineImportKind(specifier: object): unknown {
 
 export function isReferenced(j: JSCodeshift, root: Collection, name: string): boolean {
   return root.find(j.Identifier, {name}).some((path) => isReference(j, path))
+}
+
+/** Whether `name` already exists in the file as anything but an import of `inner` from `to`. */
+function isNameTaken(j: JSCodeshift, root: Collection, name: string, to: string): boolean {
+  const importedAlready = root
+    .find(j.ImportSpecifier, {local: {name}})
+    .some((path) => nameOf(path.node.imported) === name && nameOf(path.parent?.node.source) === to)
+  return !importedAlready && root.find(j.Identifier, {name}).size() > 0
+}
+
+/**
+ * Renames every read of the import bound to `from` to `to`. Reads that a nested scope shadows
+ * keep their name, and shorthand properties and bare re-exports keep the name they expose.
+ */
+function renameReferences(
+  j: JSCodeshift,
+  root: Collection,
+  importPath: ASTPath,
+  from: string,
+  to: string,
+) {
+  const programScope = importPath.scope
+  for (const path of root.find(j.Identifier, {name: from}).paths()) {
+    if (path.node.name !== from || !isReference(j, path)) continue
+    const declaring = path.scope?.lookup(from)
+    if (declaring && declaring !== programScope) continue
+
+    const parent = path.parent?.node
+    if (isShorthandProperty(parent) && 'key' in parent && 'value' in parent) {
+      parent.shorthand = false
+      parent.key = j.identifier(from)
+      parent.value = j.identifier(to)
+      continue
+    }
+    if (j.ExportSpecifier.check(parent) && nameOf(parent.exported) === from) {
+      // A new node: recast would otherwise patch the one name `{from}` spans for both
+      path.parent.replace(
+        j.exportSpecifier.from({exported: j.identifier(from), local: j.identifier(to)}),
+      )
+      continue
+    }
+    path.node.name = to
+  }
 }
 
 function removeStatement(
@@ -134,13 +190,14 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
       .paths()[0]
     const specifiers = existing?.node.specifiers ?? []
     const missing = names.filter(
-      ({inner, outer}) =>
-        !specifiers.some(
-          (specifier) =>
-            j.ImportSpecifier.check(specifier) &&
-            nameOf(specifier.imported) === inner &&
-            (nameOf(specifier.local) ?? inner) === outer,
-        ),
+      ({inner, outer}, position) =>
+        names.findIndex((other) => other.inner === inner && other.outer === outer) === position &&
+        !root
+          .find(j.ImportSpecifier, {local: {name: outer}})
+          .some(
+            (path) =>
+              nameOf(path.node.imported) === inner && nameOf(path.parent?.node.source) === to,
+          ),
     )
     const created = missing.map(({inner, outer}) =>
       j.importSpecifier(j.identifier(inner), inner === outer ? null : j.identifier(outer)),
@@ -179,8 +236,90 @@ function collect(
 }
 
 /**
- * Rewrites the imports and re-exports of exports v7 moves, and drops the imports of exports v7
- * removes that the file doesn't use. Returns what it did and what it left for the user.
+ * Finds the uses of the data's modules that the codemod can't rewrite safely: members of a
+ * namespace import, `export * from`, `require()` and dynamic `import()`.
+ */
+function findUnsupported(
+  j: JSCodeshift,
+  root: Collection,
+  file: string,
+  index: ExportIndex,
+): UnsupportedFinding[] {
+  const findings: UnsupportedFinding[] = []
+  const affects = (from: string, name: string) =>
+    index.moved.has(key(from, name)) || index.removed.has(key(from, name))
+  const add = (from: string, name: string, reason: UnsupportedFinding['reason'], path: ASTPath) => {
+    if (findings.some((finding) => finding.name === name && finding.from === from)) return
+    findings.push({
+      file,
+      from,
+      line: lineOf(path.node),
+      name,
+      reason,
+      type: 'unsupported',
+    })
+  }
+
+  for (const path of root.find(j.ImportNamespaceSpecifier).paths()) {
+    const from = nameOf(path.parent?.node.source)
+    const namespace = nameOf(path.node.local)
+    if (!from || !namespace || !index.sources.has(from)) continue
+
+    for (const reference of root.find(j.Identifier, {name: namespace}).paths()) {
+      if (!isReference(j, reference)) continue
+      const parent = reference.parent?.node
+      const member =
+        (j.MemberExpression.check(parent) && !parent.computed && parent.object === reference.node
+          ? nameOf(parent.property)
+          : undefined) ??
+        (j.TSQualifiedName.check(parent) && parent.left === reference.node
+          ? nameOf(parent.right)
+          : undefined) ??
+        (j.JSXMemberExpression.check(parent) && (parent.object as unknown) === reference.node
+          ? nameOf(parent.property)
+          : undefined)
+      if (member === undefined) add(from, '*', 'namespace', reference)
+      else if (affects(from, member)) add(from, member, 'namespace', reference)
+    }
+  }
+
+  for (const path of root.find(j.ExportAllDeclaration).paths()) {
+    const from = nameOf(path.node.source)
+    if (from && index.sources.has(from)) add(from, '*', 'export-all', path)
+  }
+
+  for (const path of root.find(j.CallExpression).paths()) {
+    const {arguments: args, callee} = path.node
+    const from = nameOf(args[0])
+    if (!from || !index.sources.has(from) || !j.StringLiteral.check(args[0])) continue
+    const reason =
+      j.Identifier.check(callee) && callee.name === 'require'
+        ? 'require'
+        : callee.type === 'Import'
+          ? 'dynamic-import'
+          : undefined
+    if (!reason) continue
+
+    const awaited = j.AwaitExpression.check(path.parent?.node) ? path.parent : path
+    const declarator = awaited.parent?.node
+    if (!j.VariableDeclarator.check(declarator) || !j.ObjectPattern.check(declarator.id)) {
+      add(from, '*', reason, path)
+      continue
+    }
+    for (const property of declarator.id.properties) {
+      const name = 'key' in property ? nameOf(property.key) : undefined
+      if (name === undefined) add(from, '*', reason, path)
+      else if (affects(from, name)) add(from, name, reason, path)
+    }
+  }
+
+  return findings
+}
+
+/**
+ * Rewrites the imports and re-exports of exports v7 moves or replaces, renames their references
+ * where v7 renames them, and drops the imports of removed exports that the file doesn't use.
+ * Returns what it did and what it left for the user.
  */
 export function rewriteImports(
   j: JSCodeshift,
@@ -193,6 +332,20 @@ export function rewriteImports(
   const reexportAdditions = new Map<string, Addition>()
   const emptied: ASTPath<ExportNamedDeclaration | ImportDeclaration>[] = []
 
+  /** The local name to import `target` under, renaming the file's references when it can. */
+  const localNameFor = (
+    path: ASTPath,
+    local: string,
+    target: string,
+    to: string,
+    aliased: boolean,
+  ) => {
+    if (aliased || local === target) return local
+    if (isNameTaken(j, root, target, to)) return local
+    renameReferences(j, root, path, local, target)
+    return target
+  }
+
   for (const path of root.find(j.ImportDeclaration).paths()) {
     const declaration = path.node
     const from = nameOf(declaration.source)
@@ -204,16 +357,15 @@ export function rewriteImports(
       const name = nameOf(specifier.imported)
       if (!name) return true
       const local = nameOf(specifier.local) ?? name
+      const aliased = local !== name
       const line = specifier.loc?.start.line ?? declaration.loc?.start.line ?? 0
+      const typeOnly = declaration.importKind === 'type' || inlineImportKind(specifier) === 'type'
 
       const moved = index.moved.get(key(from, name))
       if (moved) {
-        const typeOnly = declaration.importKind === 'type' || inlineImportKind(specifier) === 'type'
-        collect(
-          importAdditions,
-          {anchor: path, to: moved.to, typeOnly},
-          {inner: moved.toName ?? name, outer: local},
-        )
+        const target = moved.toName ?? name
+        const outer = localNameFor(path, local, target, moved.to, aliased)
+        collect(importAdditions, {anchor: path, to: moved.to, typeOnly}, {inner: target, outer})
         findings.push({
           file,
           from,
@@ -224,6 +376,7 @@ export function rewriteImports(
           to: moved.to,
           type: 'moved',
           ...(moved.toName ? {toName: moved.toName} : {}),
+          ...(moved.toName && !aliased && outer !== target ? {keptName: true as const} : {}),
         })
         return false
       }
@@ -232,6 +385,27 @@ export function rewriteImports(
       if (!removed) return true
       if (!isReferenced(j, root, local)) {
         findings.push({file, from, line, name, type: 'removed-unused'})
+        return false
+      }
+      const {replacement} = removed
+      if (replacement) {
+        const outer = localNameFor(path, local, replacement.name, replacement.from, aliased)
+        collect(
+          importAdditions,
+          {anchor: path, to: replacement.from, typeOnly},
+          {inner: replacement.name, outer},
+        )
+        findings.push({
+          file,
+          from,
+          line,
+          name,
+          note: removed.note,
+          to: replacement.from,
+          toName: replacement.name,
+          type: 'replaced',
+          ...(!aliased && outer !== replacement.name ? {keptName: true as const} : {}),
+        })
         return false
       }
       findings.push({
@@ -256,7 +430,9 @@ export function rewriteImports(
     const from = nameOf(declaration.source)
     const specifiers = declaration.specifiers ?? []
     if (!from || !index.sources.has(from) || specifiers.length === 0) continue
+    const typeOnly = declaration.exportKind === 'type'
 
+    // A re-export keeps the name it exposes, so whoever imports it from this file is unaffected
     const kept = specifiers.filter((specifier) => {
       if (!j.ExportSpecifier.check(specifier)) return true
       const name = nameOf(specifier.local)
@@ -268,7 +444,7 @@ export function rewriteImports(
       if (moved) {
         collect(
           reexportAdditions,
-          {anchor: path, to: moved.to, typeOnly: declaration.exportKind === 'type'},
+          {anchor: path, to: moved.to, typeOnly},
           {inner: moved.toName ?? name, outer: exported},
         )
         findings.push({
@@ -285,19 +461,36 @@ export function rewriteImports(
         return false
       }
 
-      // A re-export is a use: whoever imports it from this file needs a replacement
       const removed = index.removed.get(key(from, name))
-      if (removed) {
+      if (!removed) return true
+      const {replacement} = removed
+      if (replacement) {
+        collect(
+          reexportAdditions,
+          {anchor: path, to: replacement.from, typeOnly},
+          {inner: replacement.name, outer: exported},
+        )
         findings.push({
           file,
           from,
           line,
           name,
           note: removed.note,
-          type: 'removed-in-use',
-          ...(removed.pr ? {pr: removed.pr} : {}),
+          to: replacement.from,
+          toName: replacement.name,
+          type: 'replaced',
         })
+        return false
       }
+      findings.push({
+        file,
+        from,
+        line,
+        name,
+        note: removed.note,
+        type: 'removed-in-use',
+        ...(removed.pr ? {pr: removed.pr} : {}),
+      })
       return true
     })
 
@@ -308,7 +501,8 @@ export function rewriteImports(
 
   addImports(j, root, [...importAdditions.values()])
   addReexports(j, [...reexportAdditions.values()])
-  for (const path of emptied) removeStatement(j, root, path)
+  // An emptied import may have taken a replacement from the same module back
+  for (const path of emptied) if (!path.node.specifiers?.length) removeStatement(j, root, path)
 
-  return findings
+  return [...findings, ...findUnsupported(j, root, file, index)]
 }
