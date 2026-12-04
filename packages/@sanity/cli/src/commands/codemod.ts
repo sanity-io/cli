@@ -1,5 +1,5 @@
 import {execSync, spawn} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 import path from 'node:path'
 
 import {Args, Flags} from '@oclif/core'
@@ -9,6 +9,43 @@ import {codemods} from '../actions/codemods/index.js'
 import {type CodeMod} from '../actions/codemods/types.js'
 
 const codemodeDebug = subdebug('codemod')
+
+const DEFAULT_EXTENSIONS = ['js', 'ts', 'tsx']
+
+/**
+ * A `.gitignore` as jscodeshift `--ignore-pattern` values. jscodeshift's own `--ignore-config`
+ * turns a negated pattern (`!.env.example`) into one that matches every file, so negations are
+ * left out: at worst, a file `.gitignore` re-includes isn't transformed.
+ */
+/** `--option key=value` flags as answers, rejecting keys the codemod doesn't take. */
+export function parseAnswers(options: string[], mod: CodeMod): Record<string, string> {
+  const answers: Record<string, string> = {}
+  for (const option of options) {
+    const separator = option.indexOf('=')
+    if (separator <= 0) throw new Error(`Expected --option key=value, got "${option}".`)
+    const key = option.slice(0, separator).trim()
+    if (!mod.answers || !(key in mod.answers)) {
+      const known = Object.keys(mod.answers ?? {})
+      throw new Error(
+        known.length > 0
+          ? `This codemod has no option "${key}". It takes: ${known.join(', ')}.`
+          : `This codemod takes no options, but got "${key}".`,
+      )
+    }
+    answers[key] = option.slice(separator + 1).trim()
+  }
+  return answers
+}
+
+export function gitIgnorePatterns(content: string): string[] {
+  return content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#') && !line.startsWith('!'))
+}
+
+/** The jscodeshift major the transforms in `codemods/` are tested with (its devDependency). */
+export const JSCODESHIFT = 'jscodeshift@17'
 
 export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
   static override args = {
@@ -37,12 +74,16 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       description: 'Dry run (no changes are made to files)',
     }),
     extensions: Flags.string({
-      default: 'js,ts,tsx',
-      description: 'Transform files with these file extensions (comma separated)',
+      description: `Transform files with these file extensions (comma separated). Defaults to the codemod's own list, or ${DEFAULT_EXTENSIONS.join(',')}`,
     }),
     'no-verify': Flags.boolean({
       default: false,
       description: 'Skip verification steps before running codemod',
+    }),
+    option: Flags.string({
+      description:
+        'An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several answers. Run `sanity codemod` to see the answers each codemod takes',
+      multiple: true,
     }),
   }
 
@@ -83,14 +124,23 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     // If extensions are defined, they come in as CSV, so split and normalize them
     const exts = flags.extensions
       ? flags.extensions.split(',').map((ext) => ext.trim().replace(/^\./, ''))
-      : ['js', 'ts', 'tsx']
+      : (mod.extensions ?? DEFAULT_EXTENSIONS)
 
     const dryRun = flags.dry
 
     // We use npx to run jscodeshift, so verify that it exists and works before using it
     this.ensureNpx()
 
-    const prepared = await mod.prepare?.({dry: dryRun, output: this.output, workDir})
+    let answers: Record<string, string>
+    try {
+      answers = parseAnswers(flags.option ?? [], mod)
+    } catch (error) {
+      this.error(error instanceof Error ? error.message : String(error), {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+
+    const prepared = await mod.prepare?.({answers, dry: dryRun, output: this.output, workDir})
     // jscodeshift JSON-parses option values, so encode them to keep strings like "2024" as strings
     const transformOptions = Object.entries(prepared?.options ?? {}).map(
       ([key, value]) => `--${key}=${JSON.stringify(value)}`,
@@ -98,19 +148,23 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
 
     // If there is a gitignore in the target folder, we want to use that to know
     // which folders to ignore - eg `dist`, `coverage` or whatever
-    const hasGitIgnore = existsSync(path.join(workDir, '.gitignore'))
+    let gitIgnore = ''
+    try {
+      gitIgnore = readFileSync(path.join(workDir, '.gitignore'), 'utf8')
+    } catch {
+      // No .gitignore
+    }
 
     // Build the CLI command arguments
     const cliRoot = path.resolve(import.meta.dirname, '../..')
     const modPath = path.resolve(path.join(cliRoot, 'codemods', mod.filename))
     const cmdArgs = [
-      'jscodeshift',
+      JSCODESHIFT,
       '--ignore-pattern',
       'node_modules',
       '--ignore-pattern',
       'dist',
-      hasGitIgnore && '--ignore-config',
-      hasGitIgnore && '.gitignore',
+      ...gitIgnorePatterns(gitIgnore).flatMap((pattern) => ['--ignore-pattern', pattern]),
       '-t',
       modPath,
       '--extensions',
@@ -124,7 +178,9 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       stdio: 'inherit',
     })
 
+    let interrupted = false
     const handleSigint = () => {
+      interrupted = true
       child.kill(2)
     }
 
@@ -135,6 +191,23 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       child.on('close', resolve)
     })
     process.removeListener('SIGINT', handleSigint)
+
+    // A failed or interrupted transform leaves files half-migrated, so don't build on it
+    if (!code && !interrupted && mod.finalize) {
+      try {
+        await mod.finalize({
+          dry: dryRun,
+          options: prepared?.options ?? {},
+          output: this.output,
+          workDir,
+        })
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(String(error))
+        codemodeDebug('Finalize failed: %s', err.message)
+        this.error(err.message, {exit: exitCodes.RUNTIME_ERROR})
+      }
+    }
+
     this.exit(code || undefined)
   }
 
@@ -157,6 +230,9 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
 
     for (const [modName, mod] of Object.entries(codemods)) {
       this.log(`${modName} - ${mod.purpose}`)
+      for (const [key, meaning] of Object.entries(mod.answers ?? {})) {
+        this.log(`  --option ${key}=… ${meaning}`)
+      }
     }
   }
 }

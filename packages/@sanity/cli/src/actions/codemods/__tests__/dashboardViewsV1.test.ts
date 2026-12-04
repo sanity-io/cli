@@ -66,7 +66,7 @@ function prepare(config: CliConfig, versions: Record<string, string>, dry = fals
   vi.mocked(getCliConfig).mockResolvedValue(config)
   vi.mocked(getLocalPackageVersion).mockImplementation(async (name) => versions[name] ?? null)
 
-  return dashboardViewsV1.prepare!({dry, output, workDir})
+  return dashboardViewsV1.prepare!({answers: {}, dry, output, workDir})
 }
 
 describe('dashboard-views-v1 codemod prepare', () => {
