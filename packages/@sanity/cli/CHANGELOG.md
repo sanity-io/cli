@@ -1,5 +1,16 @@
 # Change Log
 
+## 8.39.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.39.0...cli-v8.39.1)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- **cli:** wire the hidden blueprints mode flags ([#2379](https://github.com/sanity-io/cli/pull/2379)) ([952258b](https://github.com/sanity-io/cli/commit/952258b48fbd72e818b040f1045bddac0303e2b2))
+- **graphql:** undeploy the named API for workspaces with extra sources ([#2392](https://github.com/sanity-io/cli/pull/2392)) ([dbad918](https://github.com/sanity-io/cli/commit/dbad918d04368459ad26718e800678d1bd59bfb7))
+
 ## 8.39.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.2...cli-v8.39.0)

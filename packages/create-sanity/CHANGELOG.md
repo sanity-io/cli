@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.0.82
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.81...create-sanity-v6.0.82)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- **cli:** wire the hidden blueprints mode flags ([#2379](https://github.com/sanity-io/cli/pull/2379)) ([952258b](https://github.com/sanity-io/cli/commit/952258b48fbd72e818b040f1045bddac0303e2b2))
+
 ## 6.0.81
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.80...create-sanity-v6.0.81)
