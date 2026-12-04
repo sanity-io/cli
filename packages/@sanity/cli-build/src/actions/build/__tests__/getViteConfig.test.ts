@@ -620,7 +620,7 @@ describe('#getViteConfig', () => {
     expect(schemaPlugin).toBeUndefined()
   })
 
-  test('builds outside a project root when schema extraction is off', async () => {
+  test('returns a config outside a project root when schema extraction is disabled', async () => {
     configMocks.findProjectRoot.mockRejectedValue(new Error('No project root found'))
 
     const config = await getViteConfig({

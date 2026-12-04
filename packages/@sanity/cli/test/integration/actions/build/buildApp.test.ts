@@ -7,7 +7,7 @@ import {testFixture} from '@sanity/cli-test'
 import {createMockOutput} from '@sanity/cli-test/mocks/cli-core/SanityCommand'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
-describe('buildApp', {timeout: (platform() === 'win32' ? 120 : 60) * 1000}, () => {
+describe('buildApp', {timeout: 60 * 1000}, () => {
   afterEach(() => {
     vi.unstubAllEnvs()
   })
@@ -36,7 +36,7 @@ describe('buildApp', {timeout: (platform() === 'win32' ? 120 : 60) * 1000}, () =
         exposes: {config: {appType: 'dashboard', src: './src/dashboard.ts'}},
         isBlueprints: true,
         isWorkbenchApp: true,
-        minify: false,
+        minify: true,
         outDir: join(workDir, 'dist'),
         output,
         reactCompiler: false,
