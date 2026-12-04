@@ -67,6 +67,22 @@ const agent = oneOf(
   'pi',
 )
 const yesNo = oneOf('yes', 'no')
+const sanityId = matching(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/)
+const packageVersion = matching(/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z.-]{1,64})?$/)
+// Importers are `project` (the studio itself) or `name@version` of an installed npm package.
+const exportUsageImport: Rule = (value) => {
+  const item = project(value, {
+    entry: matching(/^(?:@[a-z0-9][\w.-]{0,213}\/)?[a-z0-9][\w.-]{0,213}(?:\/[\w.-]{1,128}){0,8}$/),
+    importers: listOf(
+      matching(
+        /^(?:project|(?:@[a-z0-9][\w.-]{0,213}\/)?[a-z0-9][\w.-]{0,213}@\d{1,4}\.\d{1,4}\.\d{1,4}(?:-[0-9A-Za-z.-]{1,64})?)$/,
+      ),
+    ),
+    kind: oneOf('deprecated', 'internal'),
+    name: matching(/^(?:\*|[A-Za-z_$][\w$]{0,127})$/),
+  })
+  return item.entry && item.kind && item.name ? item : undefined
+}
 const errorName = oneOf(
   'AbortError',
   'AggregateError',
@@ -197,6 +213,19 @@ const eventSchemas: Record<string, {fields: Schema; versions: number[]}> = {
     versions: [0],
   },
   'Studio Build Completed': {fields: {outputSize: number}, versions: [0]},
+  'Studio Export Usage': {
+    fields: {
+      appId: sanityId,
+      autoUpdates: boolean,
+      calledFromDeploy: boolean,
+      imports: listOf(exportUsageImport),
+      organizationId: sanityId,
+      sanityVersion: packageVersion,
+      truncated: boolean,
+      version: (value) => (value === 1 ? value : undefined),
+    },
+    versions: [0],
+  },
   'Typegen Resources Used': {
     fields: {
       boundSchemaCount: number,

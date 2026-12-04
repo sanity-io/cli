@@ -285,6 +285,51 @@ describe('approved CLI payloads', () => {
     expect(JSON.stringify(result)).not.toContain('private')
   })
 
+  test('retains Studio Export Usage while excluding unexpected input', () => {
+    const data = {
+      appId: 'app1234',
+      autoUpdates: true,
+      calledFromDeploy: false,
+      imports: [
+        {
+          entry: 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy',
+          importers: ['project', '@scope/plugin@1.2.3-beta.1'],
+          kind: 'internal',
+          name: 'default',
+        },
+        {entry: 'sanity', importers: ['project'], kind: 'deprecated', name: '*'},
+      ],
+      organizationId: 'oOrg1234',
+      sanityVersion: '4.10.0',
+      truncated: true,
+      version: 1,
+    }
+    const result = sanitizeTelemetryEvent(
+      event({
+        data: {
+          ...data,
+          imports: [
+            ...data.imports,
+            {entry: '/secret/path.js', importers: ['project'], kind: 'internal', name: 'x'},
+            {entry: 'sanity', importers: ['/secret/file.ts'], kind: 'internal', name: 'x'},
+          ],
+          unknownField: 'secret',
+        },
+        name: 'Studio Export Usage',
+        type: 'trace.log',
+        version: 0,
+      }),
+    )
+    expect(result).toMatchObject({
+      data: {
+        ...data,
+        imports: [...data.imports, {entry: 'sanity', importers: [], kind: 'internal', name: 'x'}],
+      },
+      name: 'Studio Export Usage',
+    })
+    expect(JSON.stringify(result)).not.toContain('secret')
+  })
+
   test.each([
     {step: 'started'},
     {
