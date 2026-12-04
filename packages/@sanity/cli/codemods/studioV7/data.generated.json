@@ -1,9 +1,14 @@
 {
+  "moved": [],
+  "packages": {
+    "pinned": {
+      "sanity": "^7"
+    }
+  },
+  "removed": [],
   "source": {
     "generatedAt": "",
     "manifestCommit": "",
     "range": ""
-  },
-  "moved": [],
-  "removed": []
+  }
 }

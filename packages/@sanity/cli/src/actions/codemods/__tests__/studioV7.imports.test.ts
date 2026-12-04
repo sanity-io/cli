@@ -47,6 +47,7 @@ const data: StudioV7Data = {
       to: '@sanity/types',
     },
   ],
+  packages: {pinned: {}},
   removed: [
     {
       from: 'sanity',

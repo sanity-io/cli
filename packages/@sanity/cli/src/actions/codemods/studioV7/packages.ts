@@ -1,13 +1,34 @@
+import {readFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 
 import {type Output} from '@sanity/cli-core'
+import {minVersion, satisfies} from 'semver'
 
+import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getAddCommand, installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 
+const DATA_PATH = path.resolve(
+  import.meta.dirname,
+  '../../../../codemods/studioV7/data.generated.json',
+)
+
 /** Versions the studio needs on v7, rather than whatever `latest` points at. */
-const PINNED_VERSIONS: Readonly<Record<string, string>> = {sanity: '^7'}
+function pinnedVersions(): Readonly<Record<string, string>> {
+  const data: Pick<StudioV7Data, 'packages'> = JSON.parse(readFileSync(DATA_PATH, 'utf8'))
+  return data.packages.pinned
+}
+
+/** Whether every version `specifier` allows is in `range`, so there's nothing to upgrade. */
+function meets(specifier: string, range: string): boolean {
+  try {
+    const lowest = minVersion(specifier)
+    return lowest !== null && satisfies(lowest, range)
+  } catch {
+    return false
+  }
+}
 
 /** Specifiers that point somewhere a package manager can't upgrade from a registry. */
 const LOCAL_SPECIFIER = /^(?:workspace|file|link|portal|git\+?[a-z]*|https?):/
@@ -39,7 +60,7 @@ function isSanityPackage(name: string): boolean {
 export function planPackages(
   manifest: Manifest,
   required: string[],
-  pinned: Readonly<Record<string, string>> = PINNED_VERSIONS,
+  pinned: Readonly<Record<string, string>> = pinnedVersions(),
 ): PackagePlan {
   const plan: PackagePlan = {catalog: [], dev: [], prod: []}
   const target = (name: string) => `${name}@${pinned[name] ?? 'latest'}`
@@ -49,8 +70,10 @@ export function planPackages(
     ['dev', manifest.devDependencies],
   ] as const) {
     for (const [name, specifier] of Object.entries(dependencies ?? {})) {
-      const upgraded = isSanityPackage(name) || name in pinned
+      const pin = pinned[name]
+      const upgraded = isSanityPackage(name) || pin !== undefined
       if (!upgraded || LOCAL_SPECIFIER.test(specifier)) continue
+      if (pin !== undefined && meets(specifier, pin)) continue
       if (specifier.startsWith('catalog:')) plan.catalog.push(target(name))
       else plan[group].push(target(name))
     }
@@ -73,10 +96,15 @@ export function planPackages(
  */
 export async function upgradePackages(
   required: string[],
-  {dry, output, workDir}: {dry: boolean; output: Output; workDir: string},
+  {
+    dry,
+    output,
+    pinned = pinnedVersions(),
+    workDir,
+  }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
 ): Promise<void> {
   const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
-  const plan = planPackages(manifest, required)
+  const plan = planPackages(manifest, required, pinned)
 
   if (plan.catalog.length > 0) {
     output.log(
