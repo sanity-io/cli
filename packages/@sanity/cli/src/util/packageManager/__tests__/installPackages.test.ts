@@ -81,6 +81,16 @@ describe('getAddCommand', () => {
   ] as const)('renders %s as "%s"', (packageManager, expected) => {
     expect(getAddCommand(packageManager, ['sanity@5', 'next-sanity@13'])).toBe(expected)
   })
+
+  test.each([
+    ['bun', 'bun add --dev @sanity/vision@latest'],
+    ['npm', 'npm install --save-dev @sanity/vision@latest'],
+    ['pnpm', 'pnpm add --save-dev @sanity/vision@latest'],
+    ['yarn', 'yarn add --dev @sanity/vision@latest'],
+    ['manual', 'npm install --save-dev @sanity/vision@latest'],
+  ] as const)('renders %s for dev dependencies as "%s"', (packageManager, expected) => {
+    expect(getAddCommand(packageManager, ['@sanity/vision@latest'], {dev: true})).toBe(expected)
+  })
 })
 
 describe('installDeclaredPackages', () => {
@@ -222,6 +232,21 @@ describe('installDeclaredPackages', () => {
 describe('installNewPackages', () => {
   const workDir = '/test/project'
   const context = {output: mockOutput, workDir}
+
+  test('adds dev dependencies', async () => {
+    mockExeca.mockResolvedValueOnce({exitCode: 0, failed: false, stdout: ''} as Result)
+
+    await installNewPackages(
+      {dev: true, packageManager: 'pnpm', packages: ['@sanity/vision@latest']},
+      context,
+    )
+
+    expect(execa).toHaveBeenCalledWith(
+      'pnpm',
+      ['add', '--save-dev', '@sanity/vision@latest'],
+      expect.objectContaining({cwd: workDir}),
+    )
+  })
 
   test('installs single package with npm successfully', async () => {
     const options = {packageManager: 'npm' as const, packages: ['@sanity/vision']}

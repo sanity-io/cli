@@ -1,0 +1,403 @@
+import {mkdtempSync, readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+
+import jscodeshift from 'jscodeshift'
+import {describe, expect, test} from 'vitest'
+
+import {migrate} from '../../../../codemods/studioV7.js'
+import {configFileOf} from '../../../../codemods/studioV7/config.js'
+import {indexExports} from '../../../../codemods/studioV7/imports.js'
+import {type Finding} from '../../../../codemods/studioV7/types.js'
+
+const index = indexExports({
+  moved: [],
+  removed: [],
+  source: {generatedAt: '', manifestCommit: '', range: ''},
+})
+
+function run(source: string, scheduledPublishing: string, file = '/p/sanity.config.ts') {
+  const reportPath = path.join(mkdtempSync(path.join(tmpdir(), 'studio-v7-')), 'report.jsonl')
+  const api = {j: jscodeshift, jscodeshift, report: () => {}, stats: () => {}}
+  const output = migrate({path: file, source}, api, {reportPath, scheduledPublishing}, index)
+  let findings: Finding[] = []
+  try {
+    findings = readFileSync(reportPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+  } catch {
+    // No findings, no report
+  }
+
+  return {findings, output}
+}
+
+const SINGLE = `import {defineConfig} from 'sanity'
+import {structureTool} from 'sanity/structure'
+
+export default defineConfig({
+  name: 'default',
+  scheduledPublishing: {enabled: true, inputDateTimeFormat: 'MM/dd/yyyy h:mm a'},
+  plugins: [structureTool()],
+})
+`
+
+describe('configFileOf', () => {
+  test.each([
+    ['/p/sanity.config.ts', 'studioConfig'],
+    ['/p/sanity.config.mjs', 'studioConfig'],
+    ['/p/sanity.config.jsx', 'studioConfig'],
+    ['/p/sanity.cli.ts', 'cliConfig'],
+    ['/p/sanity.cli.cjs', 'cliConfig'],
+    ['/p/src/config.ts', undefined],
+    ['/p/sanity.config.test.ts', undefined],
+  ])('%s is %s', (file, expected) => {
+    expect(configFileOf(file)).toBe(expected)
+  })
+})
+
+describe('scheduled publishing config migration', () => {
+  test('removes the option when the studio does not need scheduled publishing', () => {
+    const {findings, output} = run(SINGLE, 'no')
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {structureTool} from 'sanity/structure'
+
+      export default defineConfig({
+        name: 'default',
+        plugins: [structureTool()],
+      })
+      "
+    `)
+    expect(findings).toEqual([
+      {
+        action: 'applied',
+        file: '/p/sanity.config.ts',
+        line: 6,
+        message: 'Removed the `scheduledPublishing` option, which Studio v7 ignores.',
+        migration: 'scheduled-publishing',
+        pr: 17_102,
+        type: 'config',
+      },
+    ])
+  })
+
+  test('replaces the option with the plugin when the studio needs it', () => {
+    expect(run(SINGLE, 'yes').output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+      export default defineConfig({
+        name: 'default',
+        plugins: [structureTool(), scheduledPublishing({
+          inputDateTimeFormat: 'MM/dd/yyyy h:mm a',
+        })],
+        scheduledDrafts: {
+          enabled: false,
+        },
+      })
+      "
+    `)
+  })
+
+  test('adds the plugin to every workspace, adding `plugins` where it is missing', () => {
+    const {output} = run(
+      `import {defineConfig} from 'sanity'
+import {structureTool} from 'sanity/structure'
+
+const staging = {name: 'staging', basePath: '/staging'}
+
+export default defineConfig([
+  {name: 'production', basePath: '/production', plugins: [structureTool()]},
+  staging,
+])
+`,
+      'yes',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+      const staging = {
+        name: 'staging',
+        basePath: '/staging',
+        plugins: [scheduledPublishing()],
+        scheduledDrafts: {
+          enabled: false,
+        },
+      }
+      export default defineConfig([
+        {
+          name: 'production',
+          basePath: '/production',
+          plugins: [structureTool(), scheduledPublishing()],
+          scheduledDrafts: {
+            enabled: false,
+          },
+        },
+        staging,
+      ])
+      "
+    `)
+  })
+
+  test('keeps the plugins a workspace spreads in from a top-level const', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+import {structureTool} from 'sanity/structure'
+
+const base = {plugins: [structureTool()]}
+const shared = {...base, projectId: 'abc'}
+const plain = {projectId: 'abc'}
+
+export default defineConfig([
+  {...shared, name: 'a', basePath: '/a', scheduledPublishing: {inputDateTimeFormat: 'p'}},
+  {...plain, name: 'b', basePath: '/b'},
+])
+`,
+      'yes',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+      const base = {plugins: [structureTool()]}
+      const shared = {...base, projectId: 'abc'}
+      const plain = {projectId: 'abc'}
+
+      export default defineConfig([
+        {
+          ...shared,
+          name: 'a',
+          basePath: '/a',
+          plugins: [...shared.plugins, scheduledPublishing({
+            inputDateTimeFormat: 'p',
+          })],
+          scheduledDrafts: {
+            enabled: false,
+          },
+        },
+        {
+          ...plain,
+          name: 'b',
+          basePath: '/b',
+          plugins: [scheduledPublishing()],
+          scheduledDrafts: {
+            enabled: false,
+          },
+        },
+      ])
+      "
+    `)
+    expect(
+      findings.map((finding) => finding.type === 'config' && `${finding.action}:${finding.line}`),
+    ).toEqual(['applied:9', 'applied:9', 'applied:10'])
+  })
+
+  test('leaves a workspace that spreads in a value it cannot read to the user, with its format', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+import {shared} from './shared'
+
+export default defineConfig({...shared, name: 'a', scheduledPublishing: {inputDateTimeFormat: 'p'}})
+`,
+      'yes',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {shared} from './shared'
+
+      export default defineConfig({
+        ...shared,
+        name: 'a'
+      })
+      "
+    `)
+    expect(findings.map((finding) => finding.type === 'config' && finding.action)).toEqual([
+      'applied',
+      'manual',
+    ])
+    expect(findings[1]?.type === 'config' && findings[1].message).toMatchInlineSnapshot(
+      `"Add \`scheduledPublishing({inputDateTimeFormat: 'p'})\` to this workspace's \`plugins\`, and set \`scheduledDrafts: {enabled: false}\`: it spreads in a value the codemod can't read, which may set \`plugins\`."`,
+    )
+  })
+
+  test('reads through defineConfig, and lets a workspace inherit the plugin from one it spreads in', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+import {structureTool} from 'sanity/structure'
+
+const defaultWorkspace = defineConfig({name: 'default', plugins: [structureTool()]})
+
+export default defineConfig([
+  defaultWorkspace,
+  {...defaultWorkspace, name: 'staging', basePath: '/staging'},
+  {...defaultWorkspace, name: 'archive', basePath: '/archive'},
+])
+`,
+      'default, staging',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+      const defaultWorkspace = defineConfig({
+        name: 'default',
+        plugins: [structureTool(), scheduledPublishing()],
+        scheduledDrafts: {
+          enabled: false,
+        },
+      })
+
+      export default defineConfig([
+        defaultWorkspace,
+        {...defaultWorkspace, name: 'staging', basePath: '/staging'},
+        {...defaultWorkspace, name: 'archive', basePath: '/archive'},
+      ])
+      "
+    `)
+    expect(
+      findings.map((finding) => finding.type === 'config' && `${finding.action}:${finding.line}`),
+    ).toEqual(['applied:4', 'manual:9'])
+  })
+
+  test('adds the plugin only to the workspaces the answer names', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+
+export default defineConfig([
+  {name: 'main', basePath: '/main', plugins: []},
+  {name: 'preview', basePath: '/preview', plugins: []},
+])
+`,
+      'main, missing',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+      export default defineConfig([
+        {
+          name: 'main',
+          basePath: '/main',
+          plugins: [scheduledPublishing()],
+          scheduledDrafts: {
+            enabled: false,
+          },
+        },
+        {name: 'preview', basePath: '/preview', plugins: []},
+      ])
+      "
+    `)
+    expect(findings).toEqual([
+      expect.objectContaining({action: 'applied', line: 4}),
+      expect.objectContaining({action: 'manual', message: expect.stringContaining('`missing`')}),
+    ])
+  })
+
+  test('leaves out workspaces that turned it off when the answer is all', () => {
+    const {output} = run(
+      `import {defineConfig} from 'sanity'
+
+export default defineConfig([
+  {name: 'main', plugins: []},
+  {name: 'preview', plugins: [], scheduledPublishing: {enabled: false}},
+])
+`,
+      'all',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+      export default defineConfig([
+        {
+          name: 'main',
+          plugins: [scheduledPublishing()],
+          scheduledDrafts: {
+            enabled: false,
+          },
+        },
+        {
+          name: 'preview',
+          plugins: [],
+        },
+      ])
+      "
+    `)
+  })
+
+  test('changes nothing on a second run', () => {
+    const first = run(SINGLE, 'all').output!
+
+    expect(run(first, 'all')).toEqual({findings: [], output: undefined})
+  })
+
+  test('finds a workspace exported without defineConfig', () => {
+    const {output} = run(
+      `import type {Config} from 'sanity'
+
+const config = {name: 'default', plugins: []} satisfies Config
+export default config
+`,
+      'yes',
+    )
+
+    expect(output).toContain(`import {scheduledPublishing} from '@sanity/scheduled-publishing'`)
+    expect(output).toContain(`plugins: [scheduledPublishing()]`)
+  })
+
+  test('does not add the plugin twice', () => {
+    const source = `import {scheduledPublishing as schedule} from '@sanity/scheduled-publishing'
+import {defineConfig} from 'sanity'
+
+export default defineConfig({name: 'default', plugins: [schedule()]})
+`
+
+    expect(run(source, 'yes')).toEqual({findings: [], output: undefined})
+  })
+
+  test('leaves plugins it cannot edit for the user', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+import {plugins} from './plugins'
+
+export default defineConfig({name: 'default', plugins})
+`,
+      'yes',
+    )
+
+    expect(output).toBeUndefined()
+    expect(findings).toEqual([
+      expect.objectContaining({
+        action: 'manual',
+        line: 4,
+        message: expect.stringContaining('only edits a plain array'),
+      }),
+    ])
+  })
+
+  test('asks the user to add the plugin when it finds no workspace', () => {
+    const {findings} = run(`export {default} from './studio/config'\n`, 'yes')
+
+    expect(findings).toEqual([
+      expect.objectContaining({action: 'manual', line: 0, migration: 'scheduled-publishing'}),
+    ])
+  })
+
+  test('only edits studio config files', () => {
+    expect(run(SINGLE, 'yes', '/p/src/workspace.ts')).toEqual({findings: [], output: undefined})
+  })
+})

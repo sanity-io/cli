@@ -1,0 +1,179 @@
+import {writeFile} from 'node:fs/promises'
+import path from 'node:path'
+
+import {
+  type ConfigFinding,
+  type Finding,
+  type MovedFinding,
+  type RemovedInUseFinding,
+  type ReplacedFinding,
+  type UnsupportedFinding,
+} from '../../../../codemods/studioV7/types.js'
+
+export const REPORT_FILE = 'sanity-v7-migration.json'
+
+/** Bump when the shape of `REPORT_FILE` changes, so a skill reading it can tell. */
+const REPORT_VERSION = 1
+
+const pullRequest = (pr: number) => `https://github.com/sanity-io/sanity/pull/${pr}`
+
+const UNSUPPORTED: Record<UnsupportedFinding['reason'], string> = {
+  'dynamic-import': 'a dynamic `import()`',
+  'export-all': '`export * from`',
+  namespace: 'a namespace import (`import * as …`)',
+  require: '`require()`',
+}
+
+interface Summary {
+  configChanges: number
+  files: number
+  moved: number
+  renamed: number
+  replaced: number
+  unusedRemoved: number
+}
+
+function summarize(findings: Finding[]): Summary {
+  const changed = findings.filter(
+    (finding) =>
+      finding.type === 'moved' ||
+      finding.type === 'removed-unused' ||
+      finding.type === 'replaced' ||
+      (finding.type === 'config' && finding.action === 'applied'),
+  )
+  const count = (predicate: (finding: Finding) => boolean) =>
+    findings.filter((finding) => predicate(finding)).length
+
+  return {
+    configChanges: count((finding) => finding.type === 'config' && finding.action === 'applied'),
+    files: new Set(changed.map((finding) => finding.file)).size,
+    moved: count((finding) => finding.type === 'moved'),
+    renamed: count(
+      (finding) => finding.type === 'moved' && Boolean(finding.toName) && !finding.keptName,
+    ),
+    replaced: count((finding) => finding.type === 'replaced'),
+    unusedRemoved: count((finding) => finding.type === 'removed-unused'),
+  }
+}
+
+/** `name` and where it's used, grouped under each note. */
+function byNote<T extends {file: string; line: number; name: string; note: string}>(
+  findings: T[],
+  workDir: string,
+): Map<string, Map<string, string[]>> {
+  const groups = new Map<string, Map<string, string[]>>()
+  for (const finding of findings) {
+    const names = groups.get(finding.note) ?? new Map<string, string[]>()
+    const locations = names.get(finding.name) ?? []
+    locations.push(`${path.relative(workDir, finding.file)}:${finding.line}`)
+    names.set(finding.name, locations)
+    groups.set(finding.note, names)
+  }
+  return groups
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+function section(title: string, lines: string[]): string[] {
+  return lines.length === 0 ? [] : ['', title, ...lines]
+}
+
+/** The summary printed after the codemod: what it did, then everything left for the user. */
+export function renderReport(findings: Finding[], workDir: string): string {
+  const where = (finding: {file: string; line: number}) =>
+    `${path.relative(workDir, finding.file)}${finding.line ? `:${finding.line}` : ''}`
+  const summary = summarize(findings)
+
+  const removedInUse = findings.filter(
+    (finding): finding is RemovedInUseFinding => finding.type === 'removed-in-use',
+  )
+  const removedLines = [...byNote(removedInUse, workDir)].flatMap(([note, names]) => {
+    const pr = removedInUse.find((finding) => finding.note === note)?.pr
+    return [
+      `  ${note}${pr ? ` (${pullRequest(pr)})` : ''}`,
+      ...[...names].map(([name, locations]) => `    - ${name}: ${locations.join(', ')}`),
+    ]
+  })
+
+  const manual = findings.filter(
+    (finding): finding is ConfigFinding => finding.type === 'config' && finding.action === 'manual',
+  )
+  const manualLines = manual.map(
+    (finding) => `  ${where(finding)}: ${finding.message} (${pullRequest(finding.pr)})`,
+  )
+
+  const internal = findings.filter(
+    (finding): finding is MovedFinding => finding.type === 'moved' && finding.internal,
+  )
+  const internalLines = [...byNote(internal, workDir)].flatMap(([note, names]) => [
+    `  ${note}`,
+    ...[...names].map(([name, locations]) => `    - ${name}: ${locations.join(', ')}`),
+  ])
+
+  const keptNames = findings.filter(
+    (finding): finding is MovedFinding | ReplacedFinding =>
+      (finding.type === 'moved' || finding.type === 'replaced') && Boolean(finding.keptName),
+  )
+  const keptNameLines = keptNames.map(
+    (finding) =>
+      `  ${where(finding)}: imports \`${finding.toName}\` as \`${finding.name}\`, because the file already uses \`${finding.toName}\``,
+  )
+
+  const unsupported = findings.filter(
+    (finding): finding is UnsupportedFinding => finding.type === 'unsupported',
+  )
+  const unsupportedLines = unsupported.map((finding) =>
+    finding.name === '*'
+      ? `  ${where(finding)}: uses \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}. Check what it reads against the list of changed exports.`
+      : `  ${where(finding)}: reads \`${finding.name}\` from \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}`,
+  )
+
+  const changes = [
+    summary.moved && `moved ${plural(summary.moved, 'import')} (${summary.renamed} renamed)`,
+    summary.replaced && `replaced ${plural(summary.replaced, 'removed export')}`,
+    summary.unusedRemoved &&
+      `dropped ${plural(summary.unusedRemoved, 'unused import')} of removed exports`,
+    summary.configChanges && `made ${plural(summary.configChanges, 'config change')}`,
+  ].filter(Boolean)
+
+  const followUps =
+    removedLines.length + manualLines.length + unsupportedLines.length + keptNameLines.length > 0
+
+  return [
+    'Studio v7 migration',
+    changes.length > 0
+      ? `Updated ${plural(summary.files, 'file')}: ${changes.join(', ')}.`
+      : 'No code changes were needed.',
+    ...section(
+      `Removed exports still in use (${new Set(removedInUse.map((finding) => finding.name)).size}). The code won't build until you replace them:`,
+      removedLines,
+    ),
+    ...section(`Config changes to make yourself (${manual.length}):`, manualLines),
+    ...section(`Uses the codemod couldn't rewrite (${unsupported.length}):`, unsupportedLines),
+    ...section(
+      `Moved to internal entries, which can change in any release (${internal.length}):`,
+      internalLines,
+    ),
+    ...section(`Imports that keep their old name (${keptNames.length}):`, keptNameLines),
+    '',
+    changes.length > 0
+      ? 'The codemod reprints the lines it changes, so run your formatter (for example `prettier --write .`).'
+      : '',
+    followUps ? `The full list is in ${REPORT_FILE}.` : '',
+  ]
+    .filter((line, index, lines) => line !== '' || (index > 0 && lines[index - 1] !== ''))
+    .join('\n')
+    .trimEnd()
+}
+
+/** Writes every finding, with paths relative to the project, for people and agents to work through. */
+export async function writeReportFile(findings: Finding[], workDir: string): Promise<string> {
+  const file = path.join(workDir, REPORT_FILE)
+  const report = {
+    findings: findings.map((finding) => ({...finding, file: path.relative(workDir, finding.file)})),
+    summary: summarize(findings),
+    version: REPORT_VERSION,
+  }
+  await writeFile(file, `${JSON.stringify(report, null, 2)}\n`)
+  return file
+}
