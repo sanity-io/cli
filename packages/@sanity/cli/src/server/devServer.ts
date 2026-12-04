@@ -39,6 +39,7 @@ export interface DevServerOptions {
   httpHost?: string
   isApp?: boolean
   isWorkbenchApp?: boolean
+  logger?: Console
   projectName?: string
   schemaExtraction?: CliConfig['schemaExtraction']
   typegen?: CliConfig['typegen']
@@ -67,6 +68,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     httpPort,
     isApp,
     isWorkbenchApp,
+    logger,
     reactCompiler,
     reactStrictMode,
     schemaExtraction,
@@ -103,6 +105,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       ? [
           sanityTypegenPlugin({
             config: typegen,
+            output: logger,
             telemetryLogger: getCliTelemetry(),
             workDir: cwd,
           }),
@@ -115,6 +118,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     getEnvironmentVariables,
     isApp,
     isWorkbenchApp,
+    logger,
     mode: 'development',
     reactCompiler,
     schemaExtraction,

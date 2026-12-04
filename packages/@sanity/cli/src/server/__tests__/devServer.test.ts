@@ -57,6 +57,14 @@ describe('startDevServer', () => {
     vi.clearAllMocks()
   })
 
+  test('passes the logger to the Vite config', async () => {
+    const logger = {} as Console
+
+    await startDevServer(baseOptions({logger}))
+
+    expect(mockGetViteConfig).toHaveBeenCalledWith(expect.objectContaining({logger}))
+  })
+
   test('enables experimental.bundledDev on the vite config when bundledDev is set', async () => {
     await startDevServer(baseOptions({bundledDev: true}))
 
