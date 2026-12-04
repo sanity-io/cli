@@ -6,6 +6,7 @@ import {getLocalPackageVersion} from '@sanity/cli-core'
 
 import {packagesImportedFrom, readFindings} from './studioV7/findings.js'
 import {upgradePackages} from './studioV7/packages.js'
+import {renderReport, writeReportFile} from './studioV7/report.js'
 import {
   askScheduledPublishing,
   SCHEDULED_PUBLISHING_PACKAGE,
@@ -35,7 +36,17 @@ export const studioV7: CodeMod = {
       ...(options.scheduledPublishing === 'yes' ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
       ...packagesImportedFrom(findings),
     ]
-    await upgradePackages(required, {dry, output, workDir})
+    // The report says what's left to do, so print it even when the upgrade fails
+    let upgradeError: unknown
+    try {
+      await upgradePackages(required, {dry, output, workDir})
+    } catch (error) {
+      upgradeError = error
+    }
+
+    output.log(`\n${renderReport(findings, workDir)}`)
+    if (!dry && findings.length > 0) await writeReportFile(findings, workDir)
+    if (upgradeError) throw upgradeError
   },
   prepare: async ({dry, output, workDir}) => {
     const scheduledPublishing = await askScheduledPublishing({dry, output, workDir})

@@ -1,0 +1,250 @@
+import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+
+import {type Output} from '@sanity/cli-core'
+import {beforeEach, describe, expect, test, vi} from 'vitest'
+
+import {type Finding} from '../../../../codemods/studioV7/types.js'
+import {studioV7} from '../studioV7.js'
+import {upgradePackages} from '../studioV7/packages.js'
+import {renderReport, REPORT_FILE, writeReportFile} from '../studioV7/report.js'
+
+vi.mock('../studioV7/packages.js', () => ({upgradePackages: vi.fn()}))
+
+const LAZY = 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
+const LAZY_NOTE = `Moved to \`${LAZY}\`. Import it only from code that is loaded lazily.`
+const workDir = '/project'
+const at = (file: string) => path.join(workDir, file)
+
+const findings: Finding[] = [
+  {
+    file: at('src/a.tsx'),
+    from: 'sanity',
+    internal: false,
+    line: 1,
+    name: 'SanityDocument',
+    note: '',
+    to: '@sanity/types',
+    type: 'moved',
+  },
+  {
+    file: at('src/a.tsx'),
+    from: 'sanity/desk',
+    internal: false,
+    line: 2,
+    name: 'deskTool',
+    note: '',
+    to: 'sanity/structure',
+    toName: 'structureTool',
+    type: 'moved',
+  },
+  {
+    file: at('src/b.tsx'),
+    from: 'sanity/desk',
+    internal: false,
+    keptName: true,
+    line: 1,
+    name: 'deskTool',
+    note: '',
+    to: 'sanity/structure',
+    toName: 'structureTool',
+    type: 'moved',
+  },
+  {
+    file: at('src/b.tsx'),
+    from: 'sanity',
+    internal: true,
+    line: 3,
+    name: 'ChangeIndicator',
+    note: LAZY_NOTE,
+    to: LAZY,
+    type: 'moved',
+  },
+  {
+    file: at('src/c.tsx'),
+    from: 'sanity',
+    line: 4,
+    name: 'useSource',
+    note: 'Use `useWorkspace`.',
+    to: 'sanity',
+    toName: 'useWorkspace',
+    type: 'replaced',
+  },
+  {
+    file: at('src/c.tsx'),
+    from: 'sanity',
+    line: 5,
+    name: 'buildLegacyTheme',
+    type: 'removed-unused',
+  },
+  {
+    file: at('src/d.tsx'),
+    from: 'sanity',
+    line: 2,
+    name: 'SourceProvider',
+    note: 'Read the workspace with `useWorkspace()`.',
+    pr: 17_028,
+    type: 'removed-in-use',
+  },
+  {
+    file: at('src/e.tsx'),
+    from: 'sanity',
+    line: 7,
+    name: 'SourceProvider',
+    note: 'Read the workspace with `useWorkspace()`.',
+    pr: 17_028,
+    type: 'removed-in-use',
+  },
+  {
+    file: at('src/e.tsx'),
+    from: 'sanity',
+    line: 8,
+    name: 'useEventsStore',
+    note: 'Removed in v7.',
+    type: 'removed-in-use',
+  },
+  {
+    file: at('src/f.ts'),
+    from: 'sanity',
+    line: 3,
+    name: 'useSource',
+    reason: 'namespace',
+    type: 'unsupported',
+  },
+  {
+    file: at('src/f.ts'),
+    from: 'sanity',
+    line: 9,
+    name: '*',
+    reason: 'dynamic-import',
+    type: 'unsupported',
+  },
+  {
+    action: 'applied',
+    file: at('sanity.config.ts'),
+    line: 6,
+    message: 'Removed the option.',
+    migration: 'scheduled-publishing',
+    pr: 17_102,
+    type: 'config',
+  },
+  {
+    action: 'manual',
+    file: at('sanity.config.ts'),
+    line: 9,
+    message: 'Add `scheduledPublishing()` to plugins.',
+    migration: 'scheduled-publishing',
+    pr: 17_102,
+    type: 'config',
+  },
+]
+
+const output = {error: vi.fn(), log: vi.fn(), warn: vi.fn()} as unknown as Output
+const context = {interactive: false, json: false, output}
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('renderReport', () => {
+  test('summarizes the changes and lists what is left, grouped by what to do', () => {
+    expect(renderReport(findings, workDir)).toMatchInlineSnapshot(`
+      "Studio v7 migration
+      Updated 4 files: moved 4 imports (1 renamed), replaced 1 removed export, dropped 1 unused import of removed exports, made 1 config change.
+
+      Removed exports still in use (2). The code won't build until you replace them:
+        Read the workspace with \`useWorkspace()\`. (https://github.com/sanity-io/sanity/pull/17028)
+          - SourceProvider: src/d.tsx:2, src/e.tsx:7
+        Removed in v7.
+          - useEventsStore: src/e.tsx:8
+
+      Config changes to make yourself (1):
+        sanity.config.ts:9: Add \`scheduledPublishing()\` to plugins. (https://github.com/sanity-io/sanity/pull/17102)
+
+      Uses the codemod couldn't rewrite (2):
+        src/f.ts:3: reads \`useSource\` from \`sanity\` through a namespace import (\`import * as …\`)
+        src/f.ts:9: uses \`sanity\` through a dynamic \`import()\`. Check what it reads against the list of changed exports.
+
+      Moved to internal entries, which can change in any release (1):
+        Moved to \`sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy\`. Import it only from code that is loaded lazily.
+          - ChangeIndicator: src/b.tsx:3
+
+      Imports that keep their old name (1):
+        src/b.tsx:1: imports \`structureTool\` as \`deskTool\`, because the file already uses \`structureTool\`
+
+      The codemod reprints the lines it changes, so run your formatter (for example \`prettier --write .\`).
+      The full list is in sanity-v7-migration.json."
+    `)
+  })
+
+  test('says when nothing needed changing', () => {
+    expect(renderReport([], workDir)).toMatchInlineSnapshot(`
+      "Studio v7 migration
+      No code changes were needed."
+    `)
+  })
+})
+
+describe('report file', () => {
+  test('writes every finding with paths relative to the project', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-report-'))
+
+    const file = await writeReportFile(
+      [
+        {
+          file: path.join(dir, 'src/a.tsx'),
+          from: 'sanity',
+          line: 5,
+          name: 'X',
+          type: 'removed-unused',
+        },
+      ],
+      dir,
+    )
+
+    expect(file).toBe(path.join(dir, REPORT_FILE))
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+      findings: [{file: 'src/a.tsx', from: 'sanity', line: 5, name: 'X', type: 'removed-unused'}],
+      summary: {configChanges: 0, files: 1, moved: 0, renamed: 0, replaced: 0, unusedRemoved: 1},
+      version: 1,
+    })
+  })
+})
+
+function reportedProject() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-finalize-'))
+  const reportPath = path.join(dir, 'report.jsonl')
+  writeFileSync(
+    reportPath,
+    `${JSON.stringify({file: path.join(dir, 'a.ts'), from: 'sanity', line: 1, name: 'X', type: 'removed-unused'})}\n`,
+  )
+  return {dir, options: {reportPath, scheduledPublishing: 'no'}}
+}
+
+describe('finalize', () => {
+  test('prints the report and writes the report file', async () => {
+    const {dir, options} = reportedProject()
+
+    await studioV7.finalize!({...context, dry: false, options, workDir: dir})
+
+    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('Studio v7 migration'))
+    expect(JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8')).findings).toHaveLength(1)
+  })
+
+  test('does not write the report file on a dry run', async () => {
+    const {dir, options} = reportedProject()
+
+    await studioV7.finalize!({...context, dry: true, options, workDir: dir})
+
+    expect(() => readFileSync(path.join(dir, REPORT_FILE))).toThrow()
+  })
+
+  test('prints the report before failing on a failed upgrade', async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(new Error('Package installation failed'))
+
+    await expect(
+      studioV7.finalize!({...context, dry: false, options, workDir: dir}),
+    ).rejects.toThrow('Package installation failed')
+    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('Studio v7 migration'))
+  })
+})
