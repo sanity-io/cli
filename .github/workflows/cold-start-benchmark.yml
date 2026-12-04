@@ -94,7 +94,7 @@ jobs:
               ...results.map(({budgetSeconds, median, scenario, seconds, size, tarballs}) =>
                 `| ${labels[scenario]} | ${seconds.map((value) => value.toFixed(2)).join(', ')} | ${median.toFixed(2)} | ${budgetSeconds.toFixed(2)} | ${tarballs} (${size.toFixed(2)} MB) | ${median > budgetSeconds ? 'Above budget' : 'Within budget'} |`),
               '',
-              `[Workflow run](${runUrl}) for \`${head.sha.slice(0, 7)}\`.`,
+              `[Workflow run](${runUrl}) for ${head.sha}.`,
             ].join('\n')
 
             const issue = {...context.repo, issue_number: number}
