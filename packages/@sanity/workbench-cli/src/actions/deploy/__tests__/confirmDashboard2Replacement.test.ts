@@ -14,17 +14,11 @@ vi.mock('@sanity/cli-core/ux', () => ({confirm: vi.fn()}))
 
 const mockConfirm = vi.mocked(confirm)
 
-// Brett returns `config` only for a `config.*` include (brett src/api/applications/shared/schemas.ts).
-function setup({mfManifest, yes = false}: {mfManifest?: unknown; yes?: boolean}) {
-  mockRequest.mockImplementation(async ({query, url}) => {
+function setup({isLegacy = true, yes = false}: {isLegacy?: boolean; yes?: boolean} = {}) {
+  mockRequest.mockImplementation(async ({url}) => {
     if (url !== '/applications/app_k3x9') throw new Error(`unexpected request to ${url}`)
 
-    return {
-      id: 'app_k3x9',
-      organizationId: 'oF5P8QpKU',
-      title: 'Drop Desk',
-      ...(query?.include === 'config.mfManifest' ? {config: mfManifest ? {mfManifest} : {}} : {}),
-    }
+    return {id: 'app_k3x9', isLegacy, organizationId: 'oF5P8QpKU', title: 'Drop Desk'}
   })
   const output = {
     error: vi.fn((message: string) => {
@@ -42,8 +36,8 @@ beforeEach(() => {
 })
 
 describe('confirmDashboard2Replacement', () => {
-  test('skips the warning and prompt when the application has an mfManifest', async () => {
-    const {run, warn} = setup({mfManifest: {id: 'drop-desk'}})
+  test('skips the warning and prompt when the application is not legacy', async () => {
+    const {run, warn} = setup({isLegacy: false})
 
     await run()
 
@@ -53,7 +47,7 @@ describe('confirmDashboard2Replacement', () => {
 
   test('warns that members on the previous Dashboard can no longer open the application and asks to replace the application', async () => {
     mockConfirm.mockResolvedValue(true)
-    const {output, run, warn} = setup({})
+    const {output, run, warn} = setup()
 
     await run()
 
@@ -71,14 +65,14 @@ describe('confirmDashboard2Replacement', () => {
 
   test('cancels the deploy with USER_ABORT when the replacement is declined', async () => {
     mockConfirm.mockResolvedValue(false)
-    const {output, run} = setup({})
+    const {output, run} = setup()
 
     await expect(run()).rejects.toThrow('Deploy cancelled. "Drop Desk" is unchanged.')
     expect(output.error).toHaveBeenCalledWith(expect.any(String), {exit: exitCodes.USER_ABORT})
   })
 
   test('skips the warning and prompt when the application is not found', async () => {
-    const {run, warn} = setup({})
+    const {run, warn} = setup()
     mockRequest.mockRejectedValue({statusCode: 404})
 
     await run()

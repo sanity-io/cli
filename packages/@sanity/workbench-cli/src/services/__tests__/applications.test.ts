@@ -69,18 +69,6 @@ describe('getApplication', () => {
     expect(mockClient.request).toHaveBeenCalledWith({url: '/applications/app_1'})
   })
 
-  test('requests config.mfManifest when included', async () => {
-    mockClient.request.mockResolvedValueOnce({config: {mfManifest: {id: 'app'}}, id: 'app_1'})
-
-    expect(await getApplication('app_1', 'config.mfManifest')).toMatchObject({
-      config: {mfManifest: {id: 'app'}},
-    })
-    expect(mockClient.request).toHaveBeenCalledWith({
-      query: {include: 'config.mfManifest'},
-      url: '/applications/app_1',
-    })
-  })
-
   test('returns null when the application does not exist (404)', async () => {
     mockClient.request.mockRejectedValueOnce({statusCode: 404})
     expect(await getApplication('missing')).toBeNull()

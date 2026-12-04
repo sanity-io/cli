@@ -112,8 +112,8 @@ async function redeployExisting(app: ReturnType<typeof defineApplication>, args:
   })
 }
 
-/** Runs the real check against an existing app that has no `config.mfManifest`. */
-async function replaceNonFederatedApp(args: string[]) {
+/** Runs the real check against an existing app deployed for the previous Dashboard. */
+async function replaceLegacyApp(args: string[]) {
   const cwd = await testFixture('basic-app')
   process.cwd = () => cwd
   const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
@@ -124,17 +124,14 @@ async function replaceNonFederatedApp(args: string[]) {
   )
   const legacyApp = {
     id: 'app_existing',
+    isLegacy: true,
     organizationId,
     slug: 'drop-desk-old',
     title: 'Workbench App',
     type: 'coreApp',
   }
-  mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, legacyApp)
-  mockApi({
-    apiVersion: 'vX',
-    query: {include: 'config.mfManifest'},
-    uri: '/applications/app_existing',
-  }).reply(200, {...legacyApp, config: {}})
+  // Read once by the target check and once by the replacement check.
+  mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).times(2).reply(200, legacyApp)
 
   return testCommand(DeployCommand, args, {
     config: {root: cwd},
@@ -778,7 +775,7 @@ describe('#deploy app', () => {
   test('declining to replace an app deployed without defineApplication cancels the deploy before the build', async () => {
     mockConfirm.mockResolvedValue(false)
 
-    const {error, stderr} = await replaceNonFederatedApp([])
+    const {error, stderr} = await replaceLegacyApp([])
 
     expect(stderr).toContain('Warning: "Workbench App" was deployed for the previous Dashboard')
     expect(error?.message).toContain('Deploy cancelled. "Workbench App" is unchanged.')
@@ -788,7 +785,7 @@ describe('#deploy app', () => {
   })
 
   test('--json lists the defineApplication replacement warning and deploys without prompting', async () => {
-    const {error, stdout} = await replaceNonFederatedApp(['--json'])
+    const {error, stdout} = await replaceLegacyApp(['--json'])
 
     if (error) throw error
     expect(mockConfirm).not.toHaveBeenCalled()
@@ -809,12 +806,9 @@ describe('#deploy app', () => {
     vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
       actual.confirmDashboard2Replacement,
     )
-    mockApi({apiVersion: 'vX', uri: '/applications/app_missing'}).reply(404, {error: 'Not found'})
-    mockApi({
-      apiVersion: 'vX',
-      query: {include: 'config.mfManifest'},
-      uri: '/applications/app_missing',
-    }).reply(404, {error: 'Not found'})
+    mockApi({apiVersion: 'vX', uri: '/applications/app_missing'})
+      .times(2)
+      .reply(404, {error: 'Not found'})
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
       config: {root: cwd},

@@ -4,7 +4,7 @@ import {confirm} from '@sanity/cli-core/ux'
 import {getApplication} from '../../services/applications.js'
 
 /**
- * Warns, and confirms unless `yes`, before a federated deploy replaces an application with no `mfManifest`.
+ * Warns, and confirms unless `yes`, before a federated deploy replaces an application deployed for the previous Dashboard.
  * @internal
  */
 export async function confirmDashboard2Replacement({
@@ -18,9 +18,9 @@ export async function confirmDashboard2Replacement({
   warn: (message: string) => void
   yes: boolean
 }): Promise<void> {
-  const application = await getApplication(applicationId, 'config.mfManifest')
+  const application = await getApplication(applicationId)
 
-  if (!application || application.config?.mfManifest) return
+  if (!application?.isLegacy) return
 
   warn(
     `"${application.title}" was deployed for the previous Dashboard. ` +
