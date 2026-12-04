@@ -9,132 +9,152 @@ import {
   type WorkspaceMetadata,
 } from '../resolveGraphQLApisFromWorkspaces.js'
 
+type Source = Omit<Workspace, 'unstable_sources'>
+
 function createMockSchema(types: {name: string; type: string}[] = []): Schema {
   return {
     _original: {types},
   } as unknown as Schema
 }
 
-function createWorkspace(
-  overrides: Partial<Workspace> & {sources?: Partial<Workspace['unstable_sources'][number]>[]} = {},
-): Workspace {
-  const {sources, ...rest} = overrides
-  const defaultSource = {
-    dataset: 'production',
-    name: 'default',
-    projectId: 'proj1',
-    schema: createMockSchema([{name: 'post', type: 'document'}]),
-  }
-
+function createSource(overrides: Partial<Source> = {}): Source {
   return {
     dataset: 'production',
     name: 'default',
     projectId: 'proj1',
-    schema: createMockSchema(),
-    unstable_sources: sources ? sources.map((s) => ({...defaultSource, ...s})) : [defaultSource],
-    ...rest,
+    schema: createMockSchema([{name: 'post', type: 'document'}]),
+    ...overrides,
   }
 }
 
+/** Studio v7 resolves workspaces without sources. */
+function createWorkspace(overrides: Partial<Source> = {}): Workspace {
+  return createSource(overrides)
+}
+
+/** Studio v7 can list the workspace as its only source, for CLIs that read sources. */
+function createShimmedWorkspace(overrides: Partial<Source> = {}): Workspace {
+  const workspace = createSource(overrides)
+  return {...workspace, unstable_sources: [workspace]}
+}
+
+/**
+ * Studio v6 resolves the root source from the workspace config, spreads it onto the workspace and
+ * lists it first in `unstable_sources`, followed by any sources configured in `unstable_sources`.
+ */
+function createV6Workspace(
+  overrides: Partial<Source> = {},
+  extra: Partial<Source>[] = [],
+): Workspace {
+  const root = createSource(overrides)
+  return {...root, unstable_sources: [{...root}, ...extra.map((source) => ({...root, ...source}))]}
+}
+
 describe('resolveGraphQLApis', () => {
-  describe('single workspace, no config', () => {
-    test('returns API from the single source', () => {
-      const workspace = createWorkspace()
+  describe.each([
+    {createStudioWorkspace: createWorkspace, studio: 'Studio v7'},
+    {createStudioWorkspace: createShimmedWorkspace, studio: 'Studio v7 with sources shim'},
+    {createStudioWorkspace: createV6Workspace, studio: 'Studio v6'},
+  ])('$studio workspaces', ({createStudioWorkspace}) => {
+    test('resolves the API from the single workspace without config', () => {
+      const workspace = createStudioWorkspace({dataset: 'staging', projectId: 'p1'})
+
       const result = resolveGraphQLApis({workspaces: [workspace]})
 
-      expect(result).toHaveLength(1)
-      expect(result[0]).toMatchObject({
-        dataset: 'production',
-        projectId: 'proj1',
+      expect(result).toEqual([
+        {dataset: 'staging', projectId: 'p1', schemaTypes: [{name: 'post', type: 'document'}]},
+      ])
+    })
+
+    test('infers the single workspace when the config does not name one', () => {
+      const workspace = createStudioWorkspace({name: 'my-studio'})
+
+      const result = resolveGraphQLApis({
+        cliConfig: {graphql: [{tag: 'v1'}]},
+        workspaces: [workspace],
       })
-      expect(result[0].schemaTypes).toEqual([{name: 'post', type: 'document'}])
+
+      expect(result).toEqual([
+        {
+          dataset: 'production',
+          projectId: 'proj1',
+          schemaTypes: [{name: 'post', type: 'document'}],
+          tag: 'v1',
+        },
+      ])
     })
-  })
 
-  describe('error cases', () => {
-    test('throws when no workspaces are provided', () => {
-      expect(() => resolveGraphQLApis({workspaces: []})).toThrow('No studio configuration found')
+    test('resolves each configured workspace', () => {
+      const ws1 = createStudioWorkspace({dataset: 'production', name: 'production'})
+      const ws2 = createStudioWorkspace({
+        dataset: 'staging',
+        name: 'staging',
+        projectId: 'p2',
+        schema: createMockSchema([{name: 'author', type: 'document'}]),
+      })
+
+      const result = resolveGraphQLApis({
+        cliConfig: {
+          graphql: [
+            {id: 'prod', workspace: 'production'},
+            {id: 'staging', workspace: 'staging'},
+          ],
+        },
+        workspaces: [ws1, ws2],
+      })
+
+      expect(result).toEqual([
+        {
+          dataset: 'production',
+          id: 'prod',
+          projectId: 'proj1',
+          schemaTypes: [{name: 'post', type: 'document'}],
+          workspace: 'production',
+        },
+        {
+          dataset: 'staging',
+          id: 'staging',
+          projectId: 'p2',
+          schemaTypes: [{name: 'author', type: 'document'}],
+          workspace: 'staging',
+        },
+      ])
     })
 
-    test('throws when workspace has no sources', () => {
-      const workspace = createWorkspace({sources: []})
-      // No sources means unstable_sources is empty
-      workspace.unstable_sources = []
+    test('resolves a `source` that names the workspace', () => {
+      const workspace = createStudioWorkspace({dataset: 'staging', name: 'studio'})
 
-      expect(() => resolveGraphQLApis({workspaces: [workspace]})).toThrow(
-        'No sources (project ID / dataset) configured',
-      )
+      const result = resolveGraphQLApis({
+        cliConfig: {graphql: [{source: 'studio', workspace: 'studio'}]},
+        workspaces: [workspace],
+      })
+
+      expect(result).toMatchObject([{dataset: 'staging', projectId: 'proj1'}])
+    })
+
+    test('throws when `source` names anything but the workspace', () => {
+      const workspace = createStudioWorkspace({name: 'studio'})
+
+      expect(() =>
+        resolveGraphQLApis({
+          cliConfig: {graphql: [{source: 'archive', workspace: 'studio'}]},
+          workspaces: [workspace],
+        }),
+      ).toThrow('Source "archive" not found in workspace "studio"')
     })
 
     test('throws when multiple workspaces without graphql config', () => {
-      const ws1 = createWorkspace({name: 'ws1'})
-      const ws2 = createWorkspace({name: 'ws2'})
+      const ws1 = createStudioWorkspace({name: 'ws1'})
+      const ws2 = createStudioWorkspace({name: 'ws2'})
 
       expect(() => resolveGraphQLApis({workspaces: [ws1, ws2]})).toThrow(
         'Multiple workspaces/sources configured',
       )
     })
 
-    test('throws when multiple sources in single workspace without graphql config', () => {
-      const workspace = createWorkspace({
-        sources: [
-          {dataset: 'prod', name: 'source1'},
-          {dataset: 'staging', name: 'source2'},
-        ],
-      })
-
-      expect(() => resolveGraphQLApis({workspaces: [workspace]})).toThrow(
-        'Multiple workspaces/sources configured',
-      )
-    })
-  })
-
-  describe('with graphql config', () => {
-    test('resolves API from explicit workspace and source', () => {
-      const workspace = createWorkspace({
-        name: 'studio',
-        sources: [{dataset: 'production', name: 'main', projectId: 'p1'}],
-      })
-
-      const result = resolveGraphQLApis({
-        cliConfig: {graphql: [{source: 'main', tag: 'v1', workspace: 'studio'}]},
-        workspaces: [workspace],
-      })
-
-      expect(result).toHaveLength(1)
-      expect(result[0]).toMatchObject({
-        dataset: 'production',
-        projectId: 'p1',
-        tag: 'v1',
-      })
-    })
-
-    test('infers single workspace when workspace name not specified', () => {
-      const workspace = createWorkspace({name: 'my-studio'})
-
-      const result = resolveGraphQLApis({
-        cliConfig: {graphql: [{tag: 'default'}]},
-        workspaces: [workspace],
-      })
-
-      expect(result).toHaveLength(1)
-      expect(result[0]).toMatchObject({dataset: 'production', projectId: 'proj1'})
-    })
-
-    test('infers single source when source name not specified', () => {
-      const workspace = createWorkspace({name: 'default'})
-
-      const result = resolveGraphQLApis({
-        cliConfig: {graphql: [{workspace: 'default'}]},
-        workspaces: [workspace],
-      })
-
-      expect(result).toHaveLength(1)
-    })
-
     test('throws when workspace name required but not specified', () => {
-      const ws1 = createWorkspace({name: 'ws1'})
-      const ws2 = createWorkspace({name: 'ws2'})
+      const ws1 = createStudioWorkspace({name: 'ws1'})
+      const ws2 = createStudioWorkspace({name: 'ws2'})
 
       expect(() =>
         resolveGraphQLApis({
@@ -145,7 +165,7 @@ describe('resolveGraphQLApis', () => {
     })
 
     test('throws when workspace not found', () => {
-      const workspace = createWorkspace({name: 'studio'})
+      const workspace = createStudioWorkspace({name: 'studio'})
 
       expect(() =>
         resolveGraphQLApis({
@@ -154,69 +174,86 @@ describe('resolveGraphQLApis', () => {
         }),
       ).toThrow('Workspace "nonexistent" not found')
     })
+  })
 
-    test('throws when source not found', () => {
-      const workspace = createWorkspace({
-        name: 'studio',
-        sources: [{name: 'main'}],
-      })
+  describe('Studio v6 workspaces with multiple sources', () => {
+    const workspace = createV6Workspace({dataset: 'production', name: 'default'}, [
+      {
+        dataset: 'archive',
+        name: 'archive',
+        projectId: 'p2',
+        schema: createMockSchema([{name: 'record', type: 'document'}]),
+      },
+    ])
 
-      expect(() =>
-        resolveGraphQLApis({
-          cliConfig: {graphql: [{source: 'nonexistent', workspace: 'studio'}]},
-          workspaces: [workspace],
-        }),
-      ).toThrow('Source "nonexistent" not found in workspace "studio"')
+    test('throws without graphql config', () => {
+      expect(() => resolveGraphQLApis({workspaces: [workspace]})).toThrow(
+        'Multiple workspaces/sources configured',
+      )
     })
 
-    test('resolves multiple APIs from config', () => {
-      const workspace = createWorkspace({
-        name: 'default',
-        sources: [
-          {dataset: 'production', name: 'prod', projectId: 'p1'},
-          {dataset: 'staging', name: 'staging', projectId: 'p1'},
-        ],
-      })
-
+    test('resolves each configured source', () => {
       const result = resolveGraphQLApis({
         cliConfig: {
           graphql: [
-            {source: 'prod', tag: 'default', workspace: 'default'},
-            {source: 'staging', tag: 'staging', workspace: 'default'},
+            {source: 'default', tag: 'default', workspace: 'default'},
+            {source: 'archive', tag: 'archive', workspace: 'default'},
           ],
         },
         workspaces: [workspace],
       })
 
-      expect(result).toHaveLength(2)
-      expect(result[0]).toMatchObject({dataset: 'production', tag: 'default'})
-      expect(result[1]).toMatchObject({dataset: 'staging', tag: 'staging'})
+      expect(result).toEqual([
+        {
+          dataset: 'production',
+          projectId: 'proj1',
+          schemaTypes: [{name: 'post', type: 'document'}],
+          source: 'default',
+          tag: 'default',
+          workspace: 'default',
+        },
+        {
+          dataset: 'archive',
+          projectId: 'p2',
+          schemaTypes: [{name: 'record', type: 'document'}],
+          source: 'archive',
+          tag: 'archive',
+          workspace: 'default',
+        },
+      ])
     })
 
-    test('throws when graphql config is empty array', () => {
-      const workspace = createWorkspace()
-
-      expect(() =>
-        resolveGraphQLApis({
-          cliConfig: {graphql: []},
-          workspaces: [workspace],
-        }),
-      ).toThrow('No GraphQL APIs defined')
-    })
-
-    test('uses dataset/projectId from the resolved source', () => {
-      const workspace = createWorkspace({
-        name: 'default',
-        sources: [{dataset: 'source-ds', name: 'default', projectId: 'source-proj'}],
-      })
-
+    test('selects the source named "default" when the config does not name one', () => {
       const result = resolveGraphQLApis({
-        cliConfig: {graphql: [{tag: 'default'}]},
+        cliConfig: {graphql: [{workspace: 'default'}]},
         workspaces: [workspace],
       })
 
-      expect(result).toHaveLength(1)
-      expect(result[0]).toMatchObject({dataset: 'source-ds', projectId: 'source-proj'})
+      expect(result).toMatchObject([{dataset: 'production', projectId: 'proj1'}])
+    })
+
+    test('throws when source not found', () => {
+      expect(() =>
+        resolveGraphQLApis({
+          cliConfig: {graphql: [{source: 'nonexistent', workspace: 'default'}]},
+          workspaces: [workspace],
+        }),
+      ).toThrow('Source "nonexistent" not found in workspace "default"')
+    })
+  })
+
+  describe('error cases', () => {
+    test('throws when no workspaces are provided', () => {
+      expect(() => resolveGraphQLApis({workspaces: []})).toThrow('No studio configuration found')
+    })
+
+    test('throws when graphql config is empty array', () => {
+      expect(() =>
+        resolveGraphQLApis({
+          cliConfig: {graphql: []},
+          workspaces: [createWorkspace()],
+        }),
+      ).toThrow('No GraphQL APIs defined')
     })
   })
 
@@ -233,11 +270,7 @@ describe('resolveGraphQLApis', () => {
         } as unknown as {name: string; type: string},
       ])
 
-      const workspace = createWorkspace({
-        sources: [{schema}],
-      })
-
-      const result = resolveGraphQLApis({workspaces: [workspace]})
+      const result = resolveGraphQLApis({workspaces: [createWorkspace({schema})]})
       const schemaType = result[0].schemaTypes[0]
 
       expect(schemaType.name).toBe('post')
@@ -249,11 +282,8 @@ describe('resolveGraphQLApis', () => {
 
     test('handles schema with no _original', () => {
       const schema = {} as unknown as Schema
-      const workspace = createWorkspace({
-        sources: [{schema}],
-      })
 
-      const result = resolveGraphQLApis({workspaces: [workspace]})
+      const result = resolveGraphQLApis({workspaces: [createWorkspace({schema})]})
       expect(result[0].schemaTypes).toEqual([])
     })
   })
