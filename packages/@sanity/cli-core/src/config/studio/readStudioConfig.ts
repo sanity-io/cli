@@ -26,14 +26,15 @@ const rawWorkspaceSchema = z.looseObject({
   unstable_sources: z.optional(z.array(sourceSchema)),
 })
 
-// Resolved config schema (resolvePlugins: true) - all fields required
+// Resolved config schema (resolvePlugins: true). Only Studio v6 resolves `unstable_sources`:
+// v7 workspaces carry the project, dataset and schema themselves.
 const resolvedWorkspaceSchema = z.looseObject({
   ...sourceSchema.shape,
   basePath: z.string(),
   name: z.string(),
   plugins: z.optional(z.array(z.unknown())),
   title: z.string(),
-  unstable_sources: z.array(sourceSchema),
+  unstable_sources: z.optional(z.array(sourceSchema)),
 })
 
 const rawConfigSchema = z.union([z.array(rawWorkspaceSchema), rawWorkspaceSchema])
