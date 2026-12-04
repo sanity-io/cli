@@ -4,8 +4,9 @@ import {existsSync} from 'node:fs'
 import {testCommand} from '@sanity/cli-test'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
-import {CodemodCommand} from '../codemod.js'
+import {CodemodCommand, JSCODESHIFT} from '../codemod.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 
@@ -86,6 +87,12 @@ describe('#codemod', () => {
     expect(stdout).toContain('dashboard-views-v1')
   })
 
+  test('runs the jscodeshift major the transforms are tested with', () => {
+    const major = /\d+/.exec(cliPackage.devDependencies.jscodeshift)?.[0]
+
+    expect(JSCODESHIFT).toBe(`jscodeshift@${major}`)
+  })
+
   test('validates codemod exists', async () => {
     const {error} = await testCommand(CodemodCommand, ['nonexistent'])
 
@@ -100,7 +107,7 @@ describe('#codemod', () => {
 
     expect(spawnMock).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining(['jscodeshift', '-t', expect.stringContaining('reactIconsV3.js')]),
+      expect.arrayContaining(['jscodeshift@17', '-t', expect.stringContaining('reactIconsV3.js')]),
       expect.any(Object),
     )
   })
@@ -112,7 +119,7 @@ describe('#codemod', () => {
 
     expect(spawnMock).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining(['jscodeshift', '--dry']),
+      expect.arrayContaining(['jscodeshift@17', '--dry']),
       expect.any(Object),
     )
   })

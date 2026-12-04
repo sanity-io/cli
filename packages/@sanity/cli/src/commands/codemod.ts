@@ -12,6 +12,9 @@ const codemodeDebug = subdebug('codemod')
 
 const DEFAULT_EXTENSIONS = ['js', 'ts', 'tsx']
 
+/** The jscodeshift major the transforms in `codemods/` are tested with (its devDependency). */
+export const JSCODESHIFT = 'jscodeshift@17'
+
 export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
   static override args = {
     codemodName: Args.string({
@@ -105,7 +108,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     const cliRoot = path.resolve(import.meta.dirname, '../..')
     const modPath = path.resolve(path.join(cliRoot, 'codemods', mod.filename))
     const cmdArgs = [
-      'jscodeshift',
+      JSCODESHIFT,
       '--ignore-pattern',
       'node_modules',
       '--ignore-pattern',
