@@ -137,6 +137,23 @@ describe('startStudioDevServer', () => {
     )
   })
 
+  test.each(['::1', '[::1]'])('announces a valid Studio URL for %s', async (httpHost) => {
+    const started = createMockDevServer({port: 4443})
+    mockStartDevServer.mockResolvedValueOnce(started)
+    mockGetDevServerConfig.mockReturnValueOnce({
+      ...DEV_SERVER_CONFIG,
+      basePath: '/studio',
+      httpHost,
+    })
+
+    await startStudioDevServer(createDevOptions())
+
+    expect(mockStartDevServer).toHaveBeenCalledWith(expect.objectContaining({httpHost}))
+    expect(started.server.config.logger.info).toHaveBeenCalledWith(
+      expect.stringContaining('http://[::1]:4443/studio'),
+    )
+  })
+
   test('prints no ready line when quiet', async () => {
     const started = createMockDevServer()
     mockStartDevServer.mockResolvedValueOnce(started)

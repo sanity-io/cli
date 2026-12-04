@@ -1,3 +1,5 @@
+import {isIPv6} from 'node:net'
+
 import {getSanityUrl, subdebug} from '@sanity/cli-core'
 
 const debug = subdebug('dev:getDashboardAppURL')
@@ -32,7 +34,8 @@ export const getDashboardAppURL = async ({
   https?: boolean
   organizationId: string
 }): Promise<string> => {
-  const url = `${https ? 'https' : 'http'}://${httpHost}:${httpPort}`
+  const displayHost = isIPv6(httpHost) ? `[${httpHost}]` : httpHost
+  const url = `${https ? 'https' : 'http'}://${displayHost}:${httpPort}`
 
   const abortController = new AbortController()
   // Wait for 5 seconds before aborting the request

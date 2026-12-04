@@ -16,6 +16,15 @@ describe('#getDashboardAppUrl', () => {
     expect(new URL(result).searchParams.get('dev')).toBe(url)
   })
 
+  test.each(['::1', '[::1]'])('includes a valid dev URL for %s', async (httpHost) => {
+    mockFetch.mockResolvedValue({ok: false, statusText: 'Unavailable'})
+
+    const result = await getDashboardAppURL({httpHost, organizationId: 'org-123'})
+
+    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get('url')).toBe('http://[::1]:3333')
+    expect(new URL(result).searchParams.get('dev')).toBe('http://[::1]:3333')
+  })
+
   test('should send default dashboard app url if fetch timesout', async () => {
     mockFetch.mockImplementation(
       (_url, {signal}) =>
