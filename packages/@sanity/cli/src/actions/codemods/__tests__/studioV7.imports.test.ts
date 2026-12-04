@@ -107,8 +107,8 @@ describe('studio-v7 import rewrite', () => {
   test('moves a specifier to an import of its new path after the original', () => {
     expect(run(`import {ChangeIndicator, defineConfig} from 'sanity'\n`).output)
       .toMatchInlineSnapshot(`
-        "import { defineConfig } from 'sanity';
-        import { ChangeIndicator } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
+        "import {defineConfig} from 'sanity'
+        import {ChangeIndicator} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
         "
       `)
   })
@@ -121,7 +121,7 @@ import {structureTool} from 'sanity/structure'
 export const sb: StructureBuilder = structureTool()
 `).output,
     ).toMatchInlineSnapshot(`
-      "import { structureTool, StructureBuilder } from 'sanity/structure';
+      "import {structureTool, StructureBuilder} from 'sanity/structure'
 
       export const sb: StructureBuilder = structureTool()
       "
@@ -137,7 +137,7 @@ export {ChangeIndicator as Indicator}
 `).output,
     ).toMatchInlineSnapshot(`
       "// The studio's change indicators
-      import { ChangeIndicator } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
+      import {ChangeIndicator} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
 
       export {ChangeIndicator as Indicator}
       "
@@ -146,7 +146,7 @@ export {ChangeIndicator as Indicator}
 
   test('keeps local aliases', () => {
     expect(run(`import {ChangeIndicator as Indicator} from 'sanity'\n`).output).toContain(
-      `import { ChangeIndicator as Indicator } from '${LAZY}'`,
+      `import {ChangeIndicator as Indicator} from '${LAZY}'`,
     )
   })
 
@@ -161,7 +161,7 @@ export {deskTool}
 `)
 
     expect(output).toMatchInlineSnapshot(`
-      "import { structureTool } from 'sanity/structure';
+      "import {structureTool} from 'sanity/structure'
 
       export const plugins = [structureTool()]
       export const element = <structureTool.Pane />
@@ -185,7 +185,7 @@ export function configure(deskTool: () => void) {
 }
 `).output,
     ).toMatchInlineSnapshot(`
-      "import { structureTool } from 'sanity/structure';
+      "import {structureTool} from 'sanity/structure'
 
       structureTool()
       export function configure(deskTool: () => void) {
@@ -198,7 +198,7 @@ export function configure(deskTool: () => void) {
   test('keeps a local alias of a renamed export', () => {
     expect(run(`import {deskTool as desk} from 'sanity/desk'\n\ndesk()\n`).output)
       .toMatchInlineSnapshot(`
-        "import { structureTool as desk } from 'sanity/structure';
+        "import {structureTool as desk} from 'sanity/structure'
 
         desk()
         "
@@ -212,7 +212,7 @@ const structureTool = () => deskTool()
 `)
 
     expect(output).toMatchInlineSnapshot(`
-      "import { structureTool as deskTool } from 'sanity/structure';
+      "import {structureTool as deskTool} from 'sanity/structure'
 
       const structureTool = () => deskTool()
       "
@@ -222,12 +222,12 @@ const structureTool = () => deskTool()
 
   test('keeps type-only imports type-only', () => {
     expect(run(`import type {SanityDocument} from 'sanity'\n`).output).toContain(
-      `import type { SanityDocument } from '@sanity/types'`,
+      `import type {SanityDocument} from '@sanity/types'`,
     )
     expect(run(`import {type SanityDocument, defineType} from 'sanity'\n`).output)
       .toMatchInlineSnapshot(`
-        "import { defineType } from 'sanity';
-        import type { SanityDocument } from '@sanity/types';
+        "import {defineType} from 'sanity'
+        import type {SanityDocument} from '@sanity/types'
         "
       `)
   })
@@ -239,7 +239,7 @@ export default defineConfig({})
 `)
 
     expect(output).toMatchInlineSnapshot(`
-      "import { defineConfig } from 'sanity';
+      "import {defineConfig} from 'sanity'
 
       export default defineConfig({})
       "
@@ -317,10 +317,10 @@ export type {SanityDocument as Doc} from 'sanity'
 `)
 
     expect(output).toMatchInlineSnapshot(`
-      "export { SourceProvider } from 'sanity';
-      export { useWorkspace as useSource } from 'sanity';
-      export { ChangeIndicator } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
-      export type { SanityDocument as Doc } from '@sanity/types';
+      "export {SourceProvider} from 'sanity'
+      export {useWorkspace as useSource} from 'sanity'
+      export {ChangeIndicator} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
+      export type {SanityDocument as Doc} from '@sanity/types'
       "
     `)
     expect(findings.map((finding) => [finding.type, 'name' in finding && finding.name])).toEqual([
@@ -385,7 +385,7 @@ export type Props = {source: Source}
 export const same = useSource() === useWorkspace()
 `).output,
       ).toMatchInlineSnapshot(`
-        "import { useWorkspace } from 'sanity';
+        "import {useWorkspace} from 'sanity'
 
         export const same = useWorkspace() === useWorkspace()
         "
@@ -425,8 +425,8 @@ export const theme = sanity.buildLegacyTheme({})
 
       expect(output).toMatchInlineSnapshot(`
         "import * as sanity from 'sanity'
+        import {ChangeIndicator} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
 
-        import { ChangeIndicator } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
         export function Badge() {
           const workspace = sanity.useWorkspace()
           const props: sanity.Workspace = workspace
@@ -452,8 +452,8 @@ export const plugins = [desk.deskTool()]
 export type Builder = desk.StructureBuilder
 `).output,
       ).toMatchInlineSnapshot(`
-        "import type { StructureBuilder } from 'sanity/structure';
-        import { structureTool } from 'sanity/structure';
+        "import type { StructureBuilder } from 'sanity/structure'
+        import { structureTool } from 'sanity/structure'
 
         export const plugins = [structureTool()]
         export type Builder = StructureBuilder
@@ -469,7 +469,7 @@ const structureTool = () => null
 export const plugins = [desk.deskTool(), structureTool()]
 `).output,
       ).toMatchInlineSnapshot(`
-        "import { structureTool as deskStructureTool } from 'sanity/structure';
+        "import { structureTool as deskStructureTool } from 'sanity/structure'
 
         const structureTool = () => null
         export const plugins = [deskStructureTool(), structureTool()]
@@ -540,7 +540,7 @@ register(sanity)
 
   test('keeps double quotes in files that use them', () => {
     expect(run(`import {ChangeIndicator, defineConfig} from "sanity";\n`).output).toContain(
-      `import { ChangeIndicator } from "${LAZY}";`,
+      `import {ChangeIndicator} from "${LAZY}";`,
     )
   })
 

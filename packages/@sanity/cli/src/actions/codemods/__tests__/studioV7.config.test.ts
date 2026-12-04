@@ -88,8 +88,8 @@ describe('scheduled publishing config migration', () => {
     expect(run(SINGLE, 'yes').output).toMatchInlineSnapshot(`
       "import {defineConfig} from 'sanity'
       import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
 
-      import { scheduledPublishing } from '@sanity/scheduled-publishing';
       export default defineConfig({
         name: 'default',
         plugins: [structureTool(), scheduledPublishing({
@@ -121,8 +121,7 @@ export default defineConfig([
     expect(output).toMatchInlineSnapshot(`
       "import {defineConfig} from 'sanity'
       import {structureTool} from 'sanity/structure'
-
-      import { scheduledPublishing } from '@sanity/scheduled-publishing';
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
 
       const staging = {
         name: 'staging',
@@ -167,8 +166,8 @@ export default defineConfig([
     expect(output).toMatchInlineSnapshot(`
       "import {defineConfig} from 'sanity'
       import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
 
-      import { scheduledPublishing } from '@sanity/scheduled-publishing';
       const base = {plugins: [structureTool()]}
       const shared = {...base, projectId: 'abc'}
       const plain = {projectId: 'abc'}
@@ -250,8 +249,8 @@ export default defineConfig([
     expect(output).toMatchInlineSnapshot(`
       "import {defineConfig} from 'sanity'
       import {structureTool} from 'sanity/structure'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
 
-      import { scheduledPublishing } from '@sanity/scheduled-publishing';
       const defaultWorkspace = defineConfig({
         name: 'default',
         plugins: [structureTool(), scheduledPublishing()],
@@ -286,8 +285,8 @@ export default defineConfig([
 
     expect(output).toMatchInlineSnapshot(`
       "import {defineConfig} from 'sanity'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
 
-      import { scheduledPublishing } from '@sanity/scheduled-publishing';
       export default defineConfig([
         {
           name: 'main',
@@ -321,8 +320,8 @@ export default defineConfig([
 
     expect(output).toMatchInlineSnapshot(`
       "import {defineConfig} from 'sanity'
+      import {scheduledPublishing} from '@sanity/scheduled-publishing'
 
-      import { scheduledPublishing } from '@sanity/scheduled-publishing';
       export default defineConfig([
         {
           name: 'main',
@@ -356,7 +355,7 @@ export default config
       'yes',
     )
 
-    expect(output).toContain(`import { scheduledPublishing } from '@sanity/scheduled-publishing';`)
+    expect(output).toContain(`import {scheduledPublishing} from '@sanity/scheduled-publishing'`)
     expect(output).toContain(`plugins: [scheduledPublishing()]`)
   })
 
