@@ -18,12 +18,14 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
 })
 
 const mockDashboardPrepare = vi.hoisted(() => vi.fn())
+const mockDashboardFinalize = vi.hoisted(() => vi.fn())
 
 vi.mock('../../actions/codemods/dashboard.js', () => ({
   dashboard: {
     description: '',
     extensions: ['js', 'mjs', 'ts'],
     filename: 'dashboard.js',
+    finalize: mockDashboardFinalize,
     prepare: mockDashboardPrepare,
     purpose: 'Move an existing Studio or SDK app onto the Dashboard',
   },
@@ -281,6 +283,70 @@ describe('#codemod', () => {
 
       expect(error?.message).toContain('This project is already a Dashboard application.')
       expect(spawnMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('finalize step', () => {
+    test.each([
+      [['dashboard'], false],
+      [['dashboard', '--dry'], true],
+    ])('runs after the transform for %j with the prepared options', async (args, dry) => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({
+        options: {slug: 'acme'},
+        paths: ['/project/sanity.cli.ts'],
+      })
+      mockDashboardFinalize.mockImplementation(async () => {
+        expect(spawnMock).toHaveBeenCalled()
+      })
+
+      const {error} = await testCommand(CodemodCommand, args)
+
+      expect(error?.oclif?.exit ?? 0).toBe(0)
+      expect(mockDashboardFinalize).toHaveBeenCalledWith(
+        expect.objectContaining({dry, options: {slug: 'acme'}, workDir: process.cwd()}),
+      )
+    })
+
+    test('is skipped when the transform fails', async () => {
+      setupBasicMocks({exitCode: 1})
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      const {error} = await testCommand(CodemodCommand, ['dashboard'])
+
+      expect(error?.oclif?.exit).toBe(1)
+      expect(mockDashboardFinalize).not.toHaveBeenCalled()
+    })
+
+    test('is skipped when the transform is interrupted', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      const originalProcessOn = process.on
+      process.on = vi.fn((event, handler) => {
+        if (event === 'SIGINT') (handler as () => void)()
+        return originalProcessOn.call(process, event, handler)
+      }) as unknown as typeof process.on
+
+      try {
+        await testCommand(CodemodCommand, ['dashboard'])
+
+        expect(mockDashboardFinalize).not.toHaveBeenCalled()
+      } finally {
+        process.on = originalProcessOn
+        process.removeAllListeners('SIGINT')
+      }
+    })
+
+    test('reports a failed finalize step', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      mockDashboardFinalize.mockRejectedValue(new Error('Could not upgrade sanity'))
+
+      const {error} = await testCommand(CodemodCommand, ['dashboard'])
+
+      expect(error?.message).toContain('Could not upgrade sanity')
+      expect(error?.oclif?.exit).toBe(1)
     })
   })
 
