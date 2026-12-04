@@ -1,6 +1,8 @@
 # create-sanity baseline benchmark
 
-Local-only timing of unattended `npm create sanity` for a studio (`clean` template, npm). Packages come from the real npm registry; the Sanity API is a local fixture, so no real projects or accounts are touched.
+Cold timing of unattended `npm create sanity` for a studio (`clean` template, npm), from the command starting until the project is initialized and its files are scaffolded. The studio's own `npm install` is skipped with `--no-install`. Packages come from the real npm registry; the Sanity API is a local fixture, so no real projects or accounts are touched.
+
+The [Create Sanity Baseline](../../.github/workflows/create-sanity-baseline.yml) workflow runs this on `ubuntu-latest` and writes the table to the job summary. Re-run it from the PR's checks to get fresh numbers.
 
 ```sh
 ./run-all.sh                 # latest and 6.0.77, 5 cold + 5 warm runs each (~12 min)

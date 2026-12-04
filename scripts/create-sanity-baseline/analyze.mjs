@@ -40,8 +40,9 @@ function analyze(r) {
   const tLauncher = find(launcher).t
   const tCli = find(cli).t
   const tCliFirst = find(cli, 'firstWrite').t
-  const tProj = find(projectInstall).t
-  const tProjEnd = find(projectInstall, 'exit').t
+  // Runs with --no-install have no project install; its phase is then zero-length at the end.
+  const tProj = find(projectInstall)?.t ?? r.totalMs
+  const tProjEnd = find(projectInstall, 'exit')?.t ?? r.totalMs
   const bounds = [0, tLauncher, tCli, tCliFirst, tProj, tProjEnd, r.totalMs]
   const phases = Object.fromEntries(phaseNames.map((n, i) => [n, bounds[i + 1] - bounds[i]]))
 

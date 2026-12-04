@@ -1,0 +1,45 @@
+name: Create Sanity Baseline
+
+# Cold `npm create sanity` timings on a standard GitHub runner. Re-run from the PR's checks for fresh numbers.
+on:
+  pull_request:
+    paths:
+      - 'scripts/create-sanity-baseline/**'
+      - '.github/workflows/create-sanity-baseline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Measure cold create-sanity
+        working-directory: scripts/create-sanity-baseline
+        run: |
+          mkdir -p results
+          echo "Runner: $(nproc) vCPU, $(free -m | awk '/Mem/{print $2}') MB, Node $(node -v), npm $(npm -v)"
+          node bench.mjs latest 5 cold results/ubuntu-latest.jsonl
+
+      - name: Summarize
+        working-directory: scripts/create-sanity-baseline
+        run: |
+          {
+            echo "## Cold \`npm create sanity\` to scaffolded files"
+            echo
+            echo "\`ubuntu-latest\`: $(nproc) vCPU, $(free -m | awk '/Mem/{print $2}') MB, Node $(node -v), npm $(npm -v). create-sanity@$(npm view create-sanity@latest version). Empty caches per run, real npm registry, local Sanity API fixture."
+            echo
+            node analyze.mjs results/*.jsonl
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: create-sanity-baseline-results
+          path: scripts/create-sanity-baseline/results/

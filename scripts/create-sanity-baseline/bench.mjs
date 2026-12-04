@@ -115,6 +115,8 @@ async function runSample(index) {
       '--no-git',
       '--no-mcp',
       '--no-skills',
+      // Measure until files are scaffolded; the studio's own dependency install is template-driven.
+      '--no-install',
     ],
     {
       cwd: sampleDir,
