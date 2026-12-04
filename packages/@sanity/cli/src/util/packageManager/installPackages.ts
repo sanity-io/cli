@@ -13,10 +13,14 @@ type PackageManagerLibs = Exclude<PackageManager, 'manual'>
 interface InstallOptions {
   packageManager: PackageManager
   packages: string[]
+
+  /** Add them to `devDependencies` instead of `dependencies`. */
+  dev?: boolean
 }
 
 interface PackageManagerCommands {
   add: {[key in PackageManagerLibs]: (packages: string[]) => string[]}
+  addDev: {[key in PackageManagerLibs]: (packages: string[]) => string[]}
   install: {[key in PackageManagerLibs]: string[]}
 }
 
@@ -26,6 +30,12 @@ const PACKAGE_MANAGER_COMMANDS: PackageManagerCommands = {
     npm: (packages) => ['install', '--save', ...packages],
     pnpm: (packages) => ['add', '--save-prod', ...packages],
     yarn: (packages) => ['add', ...packages],
+  },
+  addDev: {
+    bun: (packages) => ['add', '--dev', ...packages],
+    npm: (packages) => ['install', '--save-dev', ...packages],
+    pnpm: (packages) => ['add', '--save-dev', ...packages],
+    yarn: (packages) => ['add', '--dev', ...packages],
   },
   install: {
     bun: ['install'],
@@ -57,9 +67,13 @@ export function getInstallCommand(packageManager: PackageManager): string {
  *
  * @internal
  */
-export function getAddCommand(packageManager: PackageManager, packages: string[]): string {
+export function getAddCommand(
+  packageManager: PackageManager,
+  packages: string[],
+  {dev = false}: {dev?: boolean} = {},
+): string {
   const lib = toLib(packageManager)
-  return `${lib} ${PACKAGE_MANAGER_COMMANDS.add[lib](packages).join(' ')}`
+  return `${lib} ${PACKAGE_MANAGER_COMMANDS[dev ? 'addDev' : 'add'][lib](packages).join(' ')}`
 }
 
 const IGNORED_BUILDS_NOTICE =
@@ -190,7 +204,7 @@ export async function installNewPackages(
   options: InstallOptions,
   context: {cancelSignal?: AbortSignal; output: Output; timeout?: number; workDir: string},
 ): Promise<void> {
-  const {packageManager, packages} = options
+  const {dev = false, packageManager, packages} = options
   const {cancelSignal, output, timeout, workDir} = context
   const execOptions: Options = {
     cancelSignal,
@@ -204,10 +218,10 @@ export async function installNewPackages(
 
   if (packageManager === 'manual') {
     output.log(
-      `Manual installation selected - run '${getAddCommand('manual', packages)}' or equivalent`,
+      `Manual installation selected - run '${getAddCommand('manual', packages, {dev})}' or equivalent`,
     )
   } else {
-    const args = PACKAGE_MANAGER_COMMANDS.add[packageManager](packages)
+    const args = PACKAGE_MANAGER_COMMANDS[dev ? 'addDev' : 'add'][packageManager](packages)
     await executePackageManagerCommand(
       packageManager,
       args,
