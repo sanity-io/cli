@@ -71,7 +71,7 @@ jobs:
         with:
           script: |
             const marker = '<!-- sanity-cold-start-benchmark -->'
-            const labels = {blueprints: 'Blueprints', studio: 'Studio (to scaffolded files)'}
+            const labels = {blueprints: 'Blueprints', studio: 'Studio'}
             const results = JSON.parse(process.env.BENCHMARK_STATS)
             if (!Array.isArray(results) || results.length === 0 ||
                 !results.every(({budgetSeconds, median, scenario, seconds, size, tarballs}) =>
@@ -94,7 +94,7 @@ jobs:
               ...results.map(({budgetSeconds, median, scenario, seconds, size, tarballs}) =>
                 `| ${labels[scenario]} | ${seconds.map((value) => value.toFixed(2)).join(', ')} | ${median.toFixed(2)} | ${budgetSeconds.toFixed(2)} | ${tarballs} (${size.toFixed(2)} MB) | ${median > budgetSeconds ? 'Above budget' : 'Within budget'} |`),
               '',
-              `[Workflow run](${runUrl}) for \`${head.sha.slice(0, 7)}\`. Three empty-cache runs per path against a local registry and API fixture. The studio path stops once files are scaffolded.`,
+              `[Workflow run](${runUrl}) for \`${head.sha.slice(0, 7)}\`. Three empty-cache runs against a local fixture.`,
             ].join('\n')
 
             const issue = {...context.repo, issue_number: number}

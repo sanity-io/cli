@@ -129,7 +129,7 @@ const scenarios = {
     async check(cwd) {
       await access(join(cwd, 'studio', 'sanity.config.ts'))
     },
-    label: 'Studio (to scaffolded files)',
+    label: 'Studio',
   },
 }
 
@@ -199,7 +199,7 @@ require('node:module').syncBuiltinESMExports()
   const summary = [
     '## Cold create-sanity',
     '',
-    `Node ${process.version}, npm ${npmVersion}. Empty npm cache per run, local registry and API fixture. The studio path stops once files are scaffolded.`,
+    `Node ${process.version}, npm ${npmVersion}. Empty npm cache per run, local registry and API fixture.`,
     '',
     '| Path | Runs (s) | Median (s) | Budget (s) | Downloads | Result |',
     '| --- | --- | ---: | ---: | ---: | --- |',
