@@ -14,7 +14,7 @@ export default defineConfig({
     },
     environment: 'node',
     globals: false,
-    globalSetup: ['test/workerBuild.ts', '@sanity/cli-test/vitest'],
+    globalSetup: ['test/workerBuild.ts', 'test/fixtureSetup.ts'],
     include: ['test/integration/**/*.test.ts'],
     name: '@sanity/cli/integration',
     sequence: {setupFiles: 'list'},
