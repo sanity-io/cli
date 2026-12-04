@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.7.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.0...cli-build-v7.7.1)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- add changeset for the CDN stylesheet version fix ([#2385](https://github.com/sanity-io/cli/pull/2385)) ([8ec9aaf](https://github.com/sanity-io/cli/commit/8ec9aaf27f5ea650d7eb438a9ac32497094ae997))
+
 ## 7.7.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.1...cli-build-v7.7.0)
