@@ -323,7 +323,7 @@ export type {SanityDocument as Doc} from 'sanity'
       export type { SanityDocument as Doc } from '@sanity/types';
       "
     `)
-    expect(findings.map((finding) => [finding.type, finding.name])).toEqual([
+    expect(findings.map((finding) => [finding.type, 'name' in finding && finding.name])).toEqual([
       ['moved', 'ChangeIndicator'],
       ['removed-in-use', 'SourceProvider'],
       ['replaced', 'useSource'],
