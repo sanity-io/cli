@@ -55,6 +55,8 @@ function project(files: Record<string, string>): string {
   return dir
 }
 
+const pinned = {sanity: '^7'}
+
 const manifest = (dependencies: Record<string, string>, devDependencies = {}) =>
   JSON.stringify({dependencies, devDependencies})
 
@@ -77,6 +79,7 @@ describe('planPackages', () => {
           devDependencies: {'@sanity/eslint-config-studio': '^5.0.0', typescript: '^5.9.0'},
         },
         [],
+        pinned,
       ),
     ).toEqual({
       catalog: [],
@@ -86,24 +89,39 @@ describe('planPackages', () => {
   })
 
   test('upgrades a pinned package that is not a sanity package only when declared', () => {
-    const pinned = {sanity: '^7', 'styled-components': '^6.7.0'}
+    const withPeer = {sanity: '^7', 'styled-components': '^6.7.0'}
 
     expect(
       planPackages(
         {dependencies: {react: '^19.2.0', sanity: '^6.0.0', 'styled-components': '^6.1.0'}},
         [],
-        pinned,
+        withPeer,
       ).prod,
     ).toEqual(['sanity@^7', 'styled-components@^6.7.0'])
-    expect(planPackages({dependencies: {sanity: '^6.0.0'}}, [], pinned).prod).toEqual(['sanity@^7'])
+    expect(planPackages({dependencies: {sanity: '^6.0.0'}}, [], withPeer).prod).toEqual([
+      'sanity@^7',
+    ])
+  })
+
+  test('pins packages released with sanity, and leaves ranges that already meet their pin', () => {
+    const lockstep = {'@sanity/vision': '^7', react: '^19.3.1', sanity: '^7'}
+
+    expect(
+      planPackages(
+        {dependencies: {'@sanity/vision': '^6.27.0', react: '^19.4.0', sanity: '^7.1.0'}},
+        [],
+        lockstep,
+      ),
+    ).toEqual({catalog: [], dev: [], prod: ['@sanity/vision@^7']})
   })
 
   test('adds required packages the project does not declare', () => {
     expect(
-      planPackages({dependencies: {'@sanity/types': '^6.0.0', sanity: '^6.0.0'}}, [
-        '@sanity/scheduled-publishing',
-        '@sanity/types',
-      ]),
+      planPackages(
+        {dependencies: {'@sanity/types': '^6.0.0', sanity: '^6.0.0'}},
+        ['@sanity/scheduled-publishing', '@sanity/types'],
+        pinned,
+      ),
     ).toEqual({
       catalog: [],
       dev: [],
@@ -123,6 +141,7 @@ describe('planPackages', () => {
           },
         },
         [],
+        pinned,
       ),
     ).toEqual({catalog: ['@sanity/vision@latest', 'sanity@^7'], dev: [], prod: []})
   })
@@ -194,7 +213,7 @@ describe('upgradePackages', () => {
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),
     })
 
-    await upgradePackages(['@sanity/scheduled-publishing'], {dry: false, output, workDir})
+    await upgradePackages(['@sanity/scheduled-publishing'], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).toHaveBeenCalledWith(
       {
@@ -215,7 +234,7 @@ describe('upgradePackages', () => {
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),
     })
 
-    await upgradePackages([], {dry: true, output, workDir})
+    await upgradePackages([], {dry: true, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(output.log).toHaveBeenCalledWith('Run `pnpm add --save-prod sanity@^7`')
@@ -227,7 +246,7 @@ describe('upgradePackages', () => {
   test('asks the user to update catalog entries', async () => {
     const workDir = project({'package.json': manifest({sanity: 'catalog:'})})
 
-    await upgradePackages([], {dry: false, output, workDir})
+    await upgradePackages([], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('catalog'))
@@ -652,7 +671,11 @@ describe('studio-v7 codemod', () => {
       {
         dev: false,
         packageManager: 'pnpm',
-        packages: ['sanity@^7', '@sanity/scheduled-publishing@latest', '@sanity/types@latest'],
+        packages: [
+          'sanity@^7',
+          '@sanity/scheduled-publishing@latest',
+          expect.stringMatching(/^@sanity\/types@/),
+        ],
       },
       {output, workDir},
     )

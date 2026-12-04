@@ -4,6 +4,11 @@
  */
 export interface StudioV7Data {
   moved: MovedExport[]
+  /**
+   * Version ranges Studio v7 needs: every package released with `sanity`, which share its major,
+   * and the peer dependencies of `sanity`.
+   */
+  packages: {pinned: Record<string, string>}
   removed: RemovedExport[]
   /** Where the data came from, for the report and for reviewing a regeneration. */
   source: {generatedAt: string; manifestCommit: string; range: string}

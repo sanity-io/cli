@@ -12,6 +12,7 @@ import {type Finding} from '../../../../codemods/studioV7/types.js'
 
 const index = indexExports({
   moved: [],
+  packages: {pinned: {}},
   removed: [],
   source: {generatedAt: '', manifestCommit: '', range: ''},
 })
