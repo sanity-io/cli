@@ -203,14 +203,14 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
         })
       }
 
-      const datasets = await listDatasets(projectId)
+      const datasets = await listDatasets(projectId, token)
       dataset = await promptForDataset({allowCreation: true, datasets})
 
       if (dataset === NEW_DATASET_VALUE) {
         const newDatasetName = await promptForDatasetName()
 
         try {
-          await createDataset({datasetName: newDatasetName, projectId})
+          await createDataset({datasetName: newDatasetName, projectId, token})
           dataset = newDatasetName
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
