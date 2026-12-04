@@ -10,6 +10,8 @@ import {type CodeMod} from '../actions/codemods/types.js'
 
 const codemodeDebug = subdebug('codemod')
 
+const DEFAULT_EXTENSIONS = ['js', 'ts', 'tsx']
+
 export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
   static override args = {
     codemodName: Args.string({
@@ -37,8 +39,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       description: 'Dry run (no changes are made to files)',
     }),
     extensions: Flags.string({
-      default: 'js,ts,tsx',
-      description: 'Transform files with these file extensions (comma separated)',
+      description: `Transform files with these file extensions (comma separated). Defaults to the codemod's own list, or ${DEFAULT_EXTENSIONS.join(',')}`,
     }),
     'no-verify': Flags.boolean({
       default: false,
@@ -83,7 +84,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     // If extensions are defined, they come in as CSV, so split and normalize them
     const exts = flags.extensions
       ? flags.extensions.split(',').map((ext) => ext.trim().replace(/^\./, ''))
-      : ['js', 'ts', 'tsx']
+      : (mod.extensions ?? DEFAULT_EXTENSIONS)
 
     const dryRun = flags.dry
 

@@ -6,6 +6,8 @@ export interface CodeMod {
   filename: string
   purpose: string
 
+  /** File extensions the transform runs on when `--extensions` isn't passed. Defaults to `js,ts,tsx`. */
+  extensions?: string[]
   /**
    * Runs in the CLI process before the transform (prompts, API lookups). `options` reach the
    * transform's `options` argument; `paths` replace the default target of the whole directory.
