@@ -410,22 +410,84 @@ export const both = [useSource(), useWorkspace()]
     })
   })
 
+  describe('namespace imports', () => {
+    test('rewrites moved and replaced members, and reports removed ones with their notes', () => {
+      const {findings, output} = run(`import * as sanity from 'sanity'
+
+export function Badge() {
+  const workspace = sanity.useSource()
+  const props: sanity.Source = workspace
+  return <sanity.ChangeIndicator path={[]} />
+}
+export const config = sanity.defineConfig({})
+export const theme = sanity.buildLegacyTheme({})
+`)
+
+      expect(output).toMatchInlineSnapshot(`
+        "import * as sanity from 'sanity'
+
+        import { ChangeIndicator } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
+        export function Badge() {
+          const workspace = sanity.useWorkspace()
+          const props: sanity.Workspace = workspace
+          return <ChangeIndicator path={[]} />;
+        }
+        export const config = sanity.defineConfig({})
+        export const theme = sanity.buildLegacyTheme({})
+        "
+      `)
+      expect(findings.map((finding) => [finding.type, 'name' in finding && finding.name])).toEqual([
+        ['replaced', 'useSource'],
+        ['replaced', 'Source'],
+        ['moved', 'ChangeIndicator'],
+        ['removed-in-use', 'buildLegacyTheme'],
+      ])
+    })
+
+    test('turns a namespace import whose members all moved into named imports', () => {
+      expect(
+        run(`import * as desk from 'sanity/desk'
+
+export const plugins = [desk.deskTool()]
+export type Builder = desk.StructureBuilder
+`).output,
+      ).toMatchInlineSnapshot(`
+        "import type { StructureBuilder } from 'sanity/structure';
+        import { structureTool } from 'sanity/structure';
+
+        export const plugins = [structureTool()]
+        export type Builder = StructureBuilder
+        "
+      `)
+    })
+
+    test('avoids names the file already uses', () => {
+      expect(
+        run(`import * as desk from 'sanity/desk'
+
+const structureTool = () => null
+export const plugins = [desk.deskTool(), structureTool()]
+`).output,
+      ).toMatchInlineSnapshot(`
+        "import { structureTool as deskStructureTool } from 'sanity/structure';
+
+        const structureTool = () => null
+        export const plugins = [deskStructureTool(), structureTool()]
+        "
+      `)
+    })
+  })
+
   describe('uses it cannot rewrite', () => {
-    test('reports changed members of a namespace import and other uses of it', () => {
+    test('reports other uses of a namespace import', () => {
       const {findings, output} = run(`import * as sanity from 'sanity'
 
 sanity.defineConfig({})
-sanity.useSource()
-let props: sanity.SourceProviderProps
 register(sanity)
 `)
 
       expect(output).toBeUndefined()
-      expect(unsupported(findings)).toEqual([
-        {line: 4, name: 'useSource', reason: 'namespace'},
-        {line: 5, name: 'SourceProviderProps', reason: 'namespace'},
-        {line: 6, name: '*', reason: 'namespace'},
-      ])
+      expect(unsupported(findings)).toEqual([{line: 4, name: '*', reason: 'namespace'}])
     })
 
     test.each([
