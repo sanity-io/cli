@@ -1,5 +1,21 @@
 # Change Log
 
+## 8.38.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.1...cli-v8.38.2)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- add changeset for the CDN stylesheet version fix ([#2385](https://github.com/sanity-io/cli/pull/2385)) ([8ec9aaf](https://github.com/sanity-io/cli/commit/8ec9aaf27f5ea650d7eb438a9ac32497094ae997))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.7.1
+
 ## 8.38.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.0...cli-v8.38.1)
