@@ -83,12 +83,9 @@ function toWorkspaceMetadata(config: unknown): WorkspaceMetadata {
 /**
  * Extract source metadata from the raw workspace config.
  *
- * After `resolveConfig()`, each workspace has `unstable_sources` with full schema objects.
- * The raw config from `defineConfig()` may also have `unstable_sources` if the user explicitly
- * configured multiple sources. We extract only the metadata (name/dataset/projectId) we need.
- *
- * If no `unstable_sources` are present, we create a single default source from the workspace
- * metadata — matching what `resolveConfig()` would produce for a single-source workspace.
+ * The raw config from `defineConfig()` may have `unstable_sources` listing additional sources.
+ * `resolveConfig()` lists the workspace itself as the first source, followed by those, so we do
+ * the same. We extract only the metadata (name/dataset/projectId) we need.
  */
 function extractSourceMetadata(
   config: object,
@@ -98,7 +95,7 @@ function extractSourceMetadata(
     return [workspaceDefaults]
   }
 
-  const sources: SourceMetadata[] = []
+  const sources: SourceMetadata[] = [workspaceDefaults]
   for (const source of config.unstable_sources) {
     if (typeof source !== 'object' || source === null) continue
 
@@ -119,8 +116,7 @@ function extractSourceMetadata(
     sources.push({dataset, name: sourceName, projectId})
   }
 
-  // Fall back to workspace-level metadata if no valid sources were found
-  return sources.length > 0 ? sources : [workspaceDefaults]
+  return sources
 }
 
 await main()
