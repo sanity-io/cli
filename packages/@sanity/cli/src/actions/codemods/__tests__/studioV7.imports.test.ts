@@ -48,8 +48,30 @@ const data: StudioV7Data = {
     },
   ],
   removed: [
-    {from: 'sanity', kind: 'runtime', name: 'useSource', note: 'Use `useWorkspace`.', pr: 17_028},
-    {from: 'sanity', kind: 'type', name: 'Source', note: 'Use `Workspace`.', pr: 17_028},
+    {
+      from: 'sanity',
+      kind: 'runtime',
+      name: 'useSource',
+      note: 'Use `useWorkspace`.',
+      pr: 17_028,
+      replacement: {from: 'sanity', kind: 'runtime', name: 'useWorkspace'},
+    },
+    {
+      from: 'sanity',
+      kind: 'type',
+      name: 'Source',
+      note: 'Use `Workspace`.',
+      pr: 17_028,
+      replacement: {from: 'sanity', kind: 'type', name: 'Workspace'},
+    },
+    {
+      from: 'sanity',
+      kind: 'runtime',
+      name: 'SourceProvider',
+      note: 'Read the workspace with `useWorkspace`.',
+      pr: 17_028,
+    },
+    {from: 'sanity', kind: 'type', name: 'SourceProviderProps', note: 'No replacement.'},
     {from: 'sanity', kind: 'runtime', name: 'buildLegacyTheme', note: 'Use `buildTheme`.'},
   ],
   source: {generatedAt: '', manifestCommit: '', range: ''},
@@ -71,6 +93,14 @@ function run(source: string, file = '/project/src/file.tsx') {
   }
 
   return {findings, output}
+}
+
+function unsupported(findings: Finding[]) {
+  return findings.flatMap((finding) =>
+    finding.type === 'unsupported'
+      ? [{line: finding.line, name: finding.name, reason: finding.reason}]
+      : [],
+  )
 }
 
 describe('studio-v7 import rewrite', () => {
@@ -120,14 +150,74 @@ export {ChangeIndicator as Indicator}
     )
   })
 
-  test('imports a renamed export under its old local name', () => {
-    expect(run(`import {deskTool} from 'sanity/desk'\n\ndeskTool()\n`).output)
-      .toMatchInlineSnapshot(`
-        "import { structureTool as deskTool } from 'sanity/structure';
+  test('renames every reference to a renamed export', () => {
+    const {findings, output} = run(`import {deskTool} from 'sanity/desk'
 
-        deskTool()
+export const plugins = [deskTool()]
+export const element = <deskTool.Pane />
+export let tool: typeof deskTool
+export const tools = {deskTool}
+export {deskTool}
+`)
+
+    expect(output).toMatchInlineSnapshot(`
+      "import { structureTool } from 'sanity/structure';
+
+      export const plugins = [structureTool()]
+      export const element = <structureTool.Pane />
+      export let tool: typeof structureTool
+      export const tools = {deskTool: structureTool}
+      export {structureTool as deskTool}
+      "
+    `)
+    expect(findings).toEqual([
+      expect.objectContaining({name: 'deskTool', toName: 'structureTool', type: 'moved'}),
+    ])
+  })
+
+  test('leaves references that a nested binding shadows', () => {
+    expect(
+      run(`import {deskTool} from 'sanity/desk'
+
+deskTool()
+export function configure(deskTool: () => void) {
+  return deskTool()
+}
+`).output,
+    ).toMatchInlineSnapshot(`
+      "import { structureTool } from 'sanity/structure';
+
+      structureTool()
+      export function configure(deskTool: () => void) {
+        return deskTool()
+      }
+      "
+    `)
+  })
+
+  test('keeps a local alias of a renamed export', () => {
+    expect(run(`import {deskTool as desk} from 'sanity/desk'\n\ndesk()\n`).output)
+      .toMatchInlineSnapshot(`
+        "import { structureTool as desk } from 'sanity/structure';
+
+        desk()
         "
       `)
+  })
+
+  test('imports under the old name when the new name is taken', () => {
+    const {findings, output} = run(`import {deskTool} from 'sanity/desk'
+
+const structureTool = () => deskTool()
+`)
+
+    expect(output).toMatchInlineSnapshot(`
+      "import { structureTool as deskTool } from 'sanity/structure';
+
+      const structureTool = () => deskTool()
+      "
+    `)
+    expect(findings).toEqual([expect.objectContaining({keptName: true, name: 'deskTool'})])
   })
 
   test('keeps type-only imports type-only', () => {
@@ -166,16 +256,16 @@ export default defineConfig({})
   })
 
   test.each([
-    ['a call', 'useSource', 'export const workspace = useSource()'],
-    ['JSX', 'useSource', 'export const element = <useSource.Provider />'],
-    ['a type annotation', 'Source', 'export let source: Source'],
-    ['a qualified type', 'Source', 'export let name: Source.Name'],
-    ['a shorthand property', 'useSource', 'export const hooks = {useSource}'],
-    ['a re-export', 'useSource', 'export {useSource}'],
+    ['a call', 'SourceProvider', 'export const element = SourceProvider({})'],
+    ['JSX', 'SourceProvider', 'export const element = <SourceProvider />'],
+    ['a type annotation', 'SourceProviderProps', 'export let props: SourceProviderProps'],
+    ['a qualified type', 'SourceProviderProps', 'export let name: SourceProviderProps.Name'],
+    ['a shorthand property', 'SourceProvider', 'export const providers = {SourceProvider}'],
+    ['a re-export', 'SourceProvider', 'export {SourceProvider}'],
     [
       'a shadowing binding',
-      'useSource',
-      'export function f(useSource: unknown) { return useSource }',
+      'SourceProvider',
+      'export function f(SourceProvider: unknown) { return SourceProvider }',
     ],
   ])('keeps and reports a removed export used in %s', (_, name, usage) => {
     const {findings, output} = run(`import {${name}} from 'sanity'\n\n${usage}\n`)
@@ -200,10 +290,10 @@ export default defineConfig({})
   test('reports removed exports in use with their note, pull request and line', () => {
     const {findings, output} = run(`import {defineConfig} from 'sanity'
 import {
-  useSource,
+  SourceProvider,
 } from 'sanity'
 
-export const workspace = useSource()
+export const provider = SourceProvider
 `)
 
     expect(output).toBeUndefined()
@@ -212,30 +302,163 @@ export const workspace = useSource()
         file: '/project/src/file.tsx',
         from: 'sanity',
         line: 3,
-        name: 'useSource',
-        note: 'Use `useWorkspace`.',
+        name: 'SourceProvider',
+        note: 'Read the workspace with `useWorkspace`.',
         pr: 17_028,
         type: 'removed-in-use',
       },
     ])
   })
 
-  test('rewrites re-exports and reports removed ones', () => {
-    const {findings, output} = run(`export {ChangeIndicator, useSource} from 'sanity'
+  test('rewrites re-exports under the names they expose and reports removed ones', () => {
+    const {findings, output} =
+      run(`export {ChangeIndicator, SourceProvider, useSource} from 'sanity'
 export type {SanityDocument as Doc} from 'sanity'
 `)
 
     expect(output).toMatchInlineSnapshot(`
-      "export { useSource } from 'sanity';
+      "export { SourceProvider } from 'sanity';
+      export { useWorkspace as useSource } from 'sanity';
       export { ChangeIndicator } from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy';
       export type { SanityDocument as Doc } from '@sanity/types';
       "
     `)
     expect(findings.map((finding) => [finding.type, finding.name])).toEqual([
       ['moved', 'ChangeIndicator'],
-      ['removed-in-use', 'useSource'],
+      ['removed-in-use', 'SourceProvider'],
+      ['replaced', 'useSource'],
       ['moved', 'SanityDocument'],
     ])
+  })
+
+  describe('replacements', () => {
+    test('imports the replacement and renames references to it', () => {
+      const {findings, output} = run(`import {defineConfig, useSource} from 'sanity'
+
+export function useProjectId() {
+  return useSource().projectId
+}
+`)
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig, useWorkspace} from 'sanity'
+
+        export function useProjectId() {
+          return useWorkspace().projectId;
+        }
+        "
+      `)
+      expect(findings).toEqual([
+        {
+          file: '/project/src/file.tsx',
+          from: 'sanity',
+          line: 1,
+          name: 'useSource',
+          note: 'Use `useWorkspace`.',
+          to: 'sanity',
+          toName: 'useWorkspace',
+          type: 'replaced',
+        },
+      ])
+    })
+
+    test('keeps an emptied import that takes the replacement back', () => {
+      expect(
+        run(`// Workspace helpers
+import type {Source} from 'sanity'
+
+export type Props = {source: Source}
+`).output,
+      ).toMatchInlineSnapshot(`
+        "// Workspace helpers
+        import type {Workspace} from 'sanity'
+
+        export type Props = {source: Workspace}
+        "
+      `)
+    })
+
+    test('reuses an existing import of the replacement', () => {
+      expect(
+        run(`import {useSource, useWorkspace} from 'sanity'
+
+export const same = useSource() === useWorkspace()
+`).output,
+      ).toMatchInlineSnapshot(`
+        "import { useWorkspace } from 'sanity';
+
+        export const same = useWorkspace() === useWorkspace()
+        "
+      `)
+    })
+
+    test('keeps the old name when the replacement name is taken by something else', () => {
+      const {findings, output} = run(`import {useSource} from 'sanity'
+import {useWorkspace} from './workspace'
+
+export const both = [useSource(), useWorkspace()]
+`)
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {useWorkspace as useSource} from 'sanity'
+        import {useWorkspace} from './workspace'
+
+        export const both = [useSource(), useWorkspace()]
+        "
+      `)
+      expect(findings).toEqual([expect.objectContaining({keptName: true, type: 'replaced'})])
+    })
+  })
+
+  describe('uses it cannot rewrite', () => {
+    test('reports changed members of a namespace import and other uses of it', () => {
+      const {findings, output} = run(`import * as sanity from 'sanity'
+
+sanity.defineConfig({})
+sanity.useSource()
+let props: sanity.SourceProviderProps
+register(sanity)
+`)
+
+      expect(output).toBeUndefined()
+      expect(unsupported(findings)).toEqual([
+        {line: 4, name: 'useSource', reason: 'namespace'},
+        {line: 5, name: 'SourceProviderProps', reason: 'namespace'},
+        {line: 6, name: '*', reason: 'namespace'},
+      ])
+    })
+
+    test.each([
+      ['export * from', `export * from 'sanity'`, [{name: '*', reason: 'export-all'}]],
+      [
+        'destructured require()',
+        `const {defineConfig, useSource} = require('sanity')`,
+        [{name: 'useSource', reason: 'require'}],
+      ],
+      ['require()', `const sanity = require('sanity')`, [{name: '*', reason: 'require'}]],
+      [
+        'destructured import()',
+        `const {deskTool} = await import('sanity/desk')`,
+        [{name: 'deskTool', reason: 'dynamic-import'}],
+      ],
+      [
+        'import()',
+        `const sanity = await import('sanity')`,
+        [{name: '*', reason: 'dynamic-import'}],
+      ],
+    ])('reports %s', (_, source, expected) => {
+      const {findings, output} = run(`${source}\n`, '/project/src/file.mjs')
+
+      expect(output).toBeUndefined()
+      expect(unsupported(findings).map(({name, reason}) => ({name, reason}))).toEqual(expected)
+    })
+
+    test('ignores destructured names that did not change', () => {
+      expect(run(`const {defineConfig} = require('sanity')\n`)).toEqual({
+        findings: [],
+        output: undefined,
+      })
+    })
   })
 
   test('records moves into internals entries for the report', () => {
