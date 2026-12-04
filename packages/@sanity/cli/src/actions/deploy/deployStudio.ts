@@ -196,11 +196,12 @@ async function runStudioDeployment(
     const built = await checkBuild(reporter, {
       build: () =>
         buildStudio({
-          applicationId: workbench ? applicationId : undefined,
+          applicationId: workbench ? applicationId : application?.id,
           autoUpdatesEnabled: isAutoUpdating,
           calledFromDeploy: true,
           cliConfig,
           flags,
+          organizationId,
           outDir: sourceDir,
           output,
           workDir,
