@@ -125,7 +125,9 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       stdio: 'inherit',
     })
 
+    let interrupted = false
     const handleSigint = () => {
+      interrupted = true
       child.kill(2)
     }
 
@@ -136,6 +138,23 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       child.on('close', resolve)
     })
     process.removeListener('SIGINT', handleSigint)
+
+    // A failed or interrupted transform leaves files half-migrated, so don't build on it
+    if (!code && !interrupted && mod.finalize) {
+      try {
+        await mod.finalize({
+          dry: dryRun,
+          options: prepared?.options ?? {},
+          output: this.output,
+          workDir,
+        })
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(String(error))
+        codemodeDebug('Finalize failed: %s', err.message)
+        this.error(err.message, {exit: exitCodes.RUNTIME_ERROR})
+      }
+    }
+
     this.exit(code || undefined)
   }
 

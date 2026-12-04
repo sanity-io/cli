@@ -9,6 +9,16 @@ export interface CodeMod {
   /** File extensions the transform runs on when `--extensions` isn't passed. Defaults to `js,ts,tsx`. */
   extensions?: string[]
   /**
+   * Runs in the CLI process after the transform has succeeded on every file (installs, reports).
+   * `options` are the ones `prepare` returned. Skipped when the transform fails or is interrupted.
+   */
+  finalize?: (context: {
+    dry: boolean
+    options: Record<string, string>
+    output: Output
+    workDir: string
+  }) => Promise<void>
+  /**
    * Runs in the CLI process before the transform (prompts, API lookups). `options` reach the
    * transform's `options` argument; `paths` replace the default target of the whole directory.
    */
