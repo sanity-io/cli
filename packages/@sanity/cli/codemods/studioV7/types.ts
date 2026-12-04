@@ -1,0 +1,79 @@
+/**
+ * The shape of `data.generated.json`, which `scripts/studio-v7/generate.ts` writes from the v6 to v7
+ * export changes manifest in the `sanity` repo. Don't edit the JSON by hand: regenerate it.
+ */
+export interface StudioV7Data {
+  moved: MovedExport[]
+  removed: RemovedExport[]
+  /** Where the data came from, for the report and for reviewing a regeneration. */
+  source: {generatedAt: string; manifestCommit: string; range: string}
+}
+
+export type ExportKind = 'runtime' | 'type' | 'unknown'
+
+export interface MovedExport {
+  /** The v6 import path. */
+  from: string
+  /** Moved into a `sanity/_dangerously_use_private_internals_that_do_not_follow_semver` entry. */
+  internal: boolean
+  kind: ExportKind
+  /** The name on v6. */
+  name: string
+  /** How to import it on v7, from the v7 tombstone. */
+  note: string
+  /** The v7 import path. */
+  to: string
+
+  /** The v7 name, when the move also renames it. */
+  toName?: string
+}
+
+export interface RemovedExport {
+  /** The v6 import path. */
+  from: string
+  kind: ExportKind
+  /** The v6 name. */
+  name: string
+  /** What to do instead, enriched from the pull request that removed it. */
+  note: string
+
+  /** The `sanity` pull request that removed it. */
+  pr?: number
+  /** An export with the same shape that replaces it, approved for the codemod to apply. */
+  replacement?: {from: string; kind: Exclude<ExportKind, 'unknown'>; name: string}
+}
+
+export interface MovedFinding {
+  file: string
+  from: string
+  internal: boolean
+  line: number
+  name: string
+  note: string
+  to: string
+  type: 'moved'
+
+  toName?: string
+}
+
+export interface RemovedUnusedFinding {
+  file: string
+  from: string
+  line: number
+  name: string
+  type: 'removed-unused'
+}
+
+export interface RemovedInUseFinding {
+  file: string
+  from: string
+  line: number
+  name: string
+  note: string
+  type: 'removed-in-use'
+
+  pr?: number
+}
+
+/** One line of the JSONL report the transform writes and `finalize` reads. */
+export type Finding = MovedFinding | RemovedInUseFinding | RemovedUnusedFinding
