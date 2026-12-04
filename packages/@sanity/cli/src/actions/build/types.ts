@@ -15,5 +15,7 @@ export interface BuildOptions {
 
   applicationId?: string
   calledFromDeploy?: boolean
+  /** The organization the studio is deployed to, reported with the export usage telemetry. */
+  organizationId?: string
   outDir?: string
 }

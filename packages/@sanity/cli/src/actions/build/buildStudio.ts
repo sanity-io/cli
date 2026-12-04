@@ -44,6 +44,7 @@ export async function buildStudio(
     api: cliConfig.api,
     appId,
     autoUpdatesEnabled: options.autoUpdatesEnabled,
+    calledFromDeploy,
     checkAppId: () => {
       // Warn if auto updates enabled but no appId configured.
       // Skip when called from deploy, since deploy handles appId itself
@@ -59,12 +60,14 @@ export async function buildStudio(
     isApp: determineIsApp(cliConfig),
     isWorkbenchApp: !!workbench,
     minify: Boolean(flags.minify),
+    organizationId: options.organizationId,
     outDir,
     output,
     reactCompiler: cliConfig.reactCompiler,
     schemaExtraction: cliConfig.schemaExtraction,
     sourceMap: Boolean(flags['source-maps']),
     stats: flags.stats,
+    telemetryAppId: options.applicationId ?? appId,
     unattendedMode: Boolean(flags.yes),
     vite: cliConfig.vite,
     // Shared with deploy: it passes the resolved application id (minted by the

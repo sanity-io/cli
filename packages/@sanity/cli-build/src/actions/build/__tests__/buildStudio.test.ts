@@ -1,12 +1,20 @@
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
+import {type getCliTelemetry} from '@sanity/cli-core/telemetry'
 import {type Output} from '@sanity/cli-core/types'
 import {DefinedTelemetryTrace} from '@sanity/telemetry'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {type BuildOptions, buildStudio, BuildStudioEventListener} from '../buildStudio.js'
+import {type StudioExportUsageData} from '../../../telemetry/build.telemetry.js'
+import {
+  type BuildOptions,
+  buildStudio,
+  BuildStudioEventListener,
+  EXPORT_USAGE_FILE_NAME,
+} from '../buildStudio.js'
+import {type ExportUsageCollector} from '../exportUsage/createExportUsageCollector.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from '../getAutoUpdatesImportMap.js'
 
 function buildOptions(
@@ -66,6 +74,14 @@ const mockedIsInteractive = vi.hoisted(() => vi.fn())
 const mockedBuildStaticFiles = vi.hoisted(() => vi.fn())
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 const mockGetApiPreconnectOrigin = vi.hoisted(() => vi.fn())
+const mockReadDeprecatedExports = vi.hoisted(() => vi.fn())
+const mockTraces = vi.hoisted(
+  () =>
+    new Map<
+      string,
+      {complete: () => void; error: (error: unknown) => void; log: (data: unknown) => void}
+    >(),
+)
 
 vi.mock(import('../buildStaticFiles.js'), () => ({
   buildStaticFiles: mockedBuildStaticFiles,
@@ -97,12 +113,31 @@ vi.mock(import('../resolveVendorBuildConfig.js'), () => ({
 }))
 
 vi.mock(import('../../../telemetry/build.telemetry.js'), () => ({
-  StudioBuildTrace: {} as DefinedTelemetryTrace<
+  StudioBuildTrace: {name: 'Studio Build Completed'} as DefinedTelemetryTrace<
     {
       outputSize: number
     },
     void
   >,
+  StudioExportUsageTrace: {name: 'Studio Export Usage'} as DefinedTelemetryTrace<
+    StudioExportUsageData,
+    void
+  >,
+}))
+
+vi.mock(import('../exportUsage/readDeprecatedExports.js'), () => ({
+  readDeprecatedExports: mockReadDeprecatedExports,
+}))
+
+vi.mock(import('@sanity/cli-core/telemetry'), () => ({
+  getCliTelemetry: () =>
+    ({
+      trace: ({name}: {name: string}) => {
+        const trace = {complete: vi.fn(), error: vi.fn(), log: vi.fn(), start: vi.fn()}
+        mockTraces.set(name, trace)
+        return trace
+      },
+    }) as unknown as ReturnType<typeof getCliTelemetry>,
 }))
 
 vi.mock(import('../getEnvironmentVariables.js'), () => ({
@@ -112,9 +147,19 @@ vi.mock(import('../getEnvironmentVariables.js'), () => ({
 vi.mock(import('@sanity/cli-core/package-manager'), () => ({
   getLocalPackageVersion: mockGetLocalPackageVersion,
 }))
-vi.mock(import('@sanity/cli-core/util'), () => ({
+vi.mock(import('@sanity/cli-core/util'), async (importOriginal) => ({
   isInteractive: mockedIsInteractive,
+  isTrueish: (await importOriginal()).isTrueish,
 }))
+
+function buildImporting(code: string) {
+  mockedBuildStaticFiles.mockImplementation(
+    async ({exportUsage}: {exportUsage: ExportUsageCollector}) => {
+      exportUsage.add(code, '/studio/sanity.config.ts')
+      return {chunks: []}
+    },
+  )
+}
 
 function createMockOutput(): Output {
   return {
@@ -129,10 +174,14 @@ describe('#buildStudio', () => {
     mockedBuildStaticFiles.mockResolvedValue({chunks: []})
     mockedIsInteractive.mockReturnValue(true)
     mockGetApiPreconnectOrigin.mockReturnValue(undefined)
+    mockReadDeprecatedExports.mockResolvedValue({})
+    // Keeps tests that don't use a temporary output dir from writing the export usage file
+    vi.stubEnv('DO_NOT_TRACK', '1')
   })
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
   })
 
   describe('API preconnect origin', () => {
@@ -613,6 +662,123 @@ describe('#buildStudio', () => {
       expect(onBuildFail).toHaveBeenCalledWith({
         message: `Failed to build Sanity Studio: "${join(outDir, 'mf-manifest.json')}" does not exist; a federation build created with "sanity build" writes it.`,
       })
+    })
+  })
+  describe('export usage', () => {
+    let outDir: string
+    beforeEach(async () => {
+      outDir = await mkdtemp(join(tmpdir(), 'build-studio-usage-'))
+      vi.stubEnv('DO_NOT_TRACK', '')
+    })
+    afterEach(async () => {
+      await rm(outDir, {force: true, recursive: true})
+    })
+
+    const internals = 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver'
+
+    const expectedUsage = {
+      imports: [
+        {entry: 'sanity', importers: ['project'], kind: 'deprecated', name: 'useOldThing'},
+        {entry: internals, importers: ['project'], kind: 'internal', name: 'useInternal'},
+      ],
+      sanityVersion: '3.0.0',
+      version: 1,
+    }
+
+    test('logs the trace and writes the file after a successful build', async () => {
+      mockReadDeprecatedExports.mockResolvedValue({sanity: ['useOldThing']})
+      buildImporting(
+        `import {useOldThing, useClient} from 'sanity'\nimport {useInternal} from '${internals}'`,
+      )
+
+      await buildStudio(
+        buildOptions({
+          appId: 'config-app-id',
+          calledFromDeploy: true,
+          organizationId: 'org-id',
+          outDir,
+          output: createMockOutput(),
+          telemetryAppId: 'deployed-app-id',
+          unattendedMode: true,
+        }),
+      )
+
+      expect(mockReadDeprecatedExports).toHaveBeenCalledWith('/tmp')
+      const trace = mockTraces.get('Studio Export Usage')
+      expect(trace?.log).toHaveBeenCalledTimes(1)
+      expect(trace?.log).toHaveBeenCalledWith({
+        ...expectedUsage,
+        appId: 'deployed-app-id',
+        autoUpdates: false,
+        calledFromDeploy: true,
+        organizationId: 'org-id',
+      })
+      expect(trace?.complete).toHaveBeenCalled()
+      expect(trace?.error).not.toHaveBeenCalled()
+
+      const file = await readFile(join(outDir, 'static', EXPORT_USAGE_FILE_NAME), 'utf8')
+      expect(JSON.parse(file)).toEqual(expectedUsage)
+    })
+
+    test('logs the trace with no imports and falls back to the configured app id', async () => {
+      buildImporting(`import {useClient} from 'sanity'`)
+
+      await buildStudio(
+        buildOptions({
+          appId: 'config-app-id',
+          outDir,
+          output: createMockOutput(),
+          unattendedMode: true,
+        }),
+      )
+
+      expect(mockTraces.get('Studio Export Usage')?.log).toHaveBeenCalledWith({
+        appId: 'config-app-id',
+        autoUpdates: false,
+        calledFromDeploy: false,
+        imports: [],
+        organizationId: undefined,
+        sanityVersion: '3.0.0',
+        version: 1,
+      })
+    })
+
+    test('does not write the file when DO_NOT_TRACK is set', async () => {
+      vi.stubEnv('DO_NOT_TRACK', '1')
+      buildImporting(`import {useInternal} from '${internals}'`)
+
+      await buildStudio(buildOptions({outDir, output: createMockOutput(), unattendedMode: true}))
+
+      await expect(
+        readFile(join(outDir, 'static', EXPORT_USAGE_FILE_NAME), 'utf8'),
+      ).rejects.toThrow('ENOENT')
+    })
+
+    test('does not fail the build when the file cannot be written', async () => {
+      const onBuildFail = vi.fn()
+      await writeFile(join(outDir, 'static'), 'not a directory')
+      buildImporting(`import {useInternal} from '${internals}'`)
+
+      await buildStudio(
+        buildOptions({outDir, output: createMockOutput(), unattendedMode: true}, {onBuildFail}),
+      )
+
+      expect(onBuildFail).not.toHaveBeenCalled()
+      expect(mockTraces.get('Studio Export Usage')?.complete).toHaveBeenCalled()
+    })
+
+    test('errors the trace and writes no file when the build fails', async () => {
+      const error = new Error('bundle failed')
+      mockedBuildStaticFiles.mockRejectedValue(error)
+
+      await buildStudio(buildOptions({outDir, output: createMockOutput(), unattendedMode: true}))
+
+      const trace = mockTraces.get('Studio Export Usage')
+      expect(trace?.log).not.toHaveBeenCalled()
+      expect(trace?.error).toHaveBeenCalledWith(error)
+      await expect(
+        readFile(join(outDir, 'static', EXPORT_USAGE_FILE_NAME), 'utf8'),
+      ).rejects.toThrow('ENOENT')
     })
   })
 })
