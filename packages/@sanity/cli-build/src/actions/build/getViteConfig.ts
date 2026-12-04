@@ -169,8 +169,6 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
 
   const basePath = normalizeBasePath(rawBasePath)
 
-  const configPath = (await findProjectRoot(cwd)).path
-
   const customFaviconsPath = path.join(cwd, 'static')
   const defaultFaviconsPath = await getDefaultFaviconsPath()
   const staticPath = `${basePath}static`
@@ -200,7 +198,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
       ? [
           sanitySchemaExtractionPlugin({
             additionalPatterns: schemaExtraction.watchPatterns,
-            configPath,
+            configPath: (await findProjectRoot(cwd)).path,
             enforceRequiredFields: schemaExtraction.enforceRequiredFields,
             outputPath: schemaExtraction.path,
             telemetryLogger: getCliTelemetry(),

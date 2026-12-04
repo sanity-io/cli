@@ -587,6 +587,7 @@ describe('#getViteConfig', () => {
     expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         additionalPatterns: ['custom/**/*.ts'],
+        configPath: '/some/path',
         enforceRequiredFields: true,
         outputPath: 'custom-schema.json',
         workDir: mockTestCwd,
@@ -617,6 +618,20 @@ describe('#getViteConfig', () => {
 
     expect(mockExtractSchemaPlugin).not.toHaveBeenCalled()
     expect(schemaPlugin).toBeUndefined()
+  })
+
+  test('builds outside a project root when schema extraction is off', async () => {
+    configMocks.findProjectRoot.mockRejectedValue(new Error('No project root found'))
+
+    const config = await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      mode: 'production',
+      reactCompiler: undefined,
+    })
+
+    expect(config.root).toBe(mockTestCwd)
   })
 
   test('should include additional plugins when provided', async () => {
