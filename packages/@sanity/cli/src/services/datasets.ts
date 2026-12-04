@@ -4,7 +4,7 @@ import {
   type DatasetAclMode,
   type EmbeddingsSettingsBody,
 } from '@sanity/client'
-import {EventSource} from 'eventsource'
+import {type ErrorEvent, EventSource} from 'eventsource'
 import {Observable} from 'rxjs'
 
 export const DATASET_API_VERSION = 'v2025-09-16'
@@ -181,7 +181,15 @@ export function followCopyJobProgress({
       .then((url) => {
         progressSource = new EventSource(url)
 
-        function onError() {
+        function onError(error: ErrorEvent) {
+          // eventsource fails every non-200 as CLOSED, including a transient 5xx.
+          const transientServerError = typeof error.code === 'number' && error.code >= 500
+          if (progressSource?.readyState === EventSource.CLOSED && !transientServerError) {
+            const message = error.message || 'Connection to server lost.'
+            observer.error(new Error(`Copy job failed: ${message}`))
+            return
+          }
+
           if (progressSource) {
             progressSource.close()
             progressSource = null
