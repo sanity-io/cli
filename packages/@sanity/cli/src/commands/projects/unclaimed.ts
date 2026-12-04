@@ -91,6 +91,7 @@ export class UnclaimedProjectsCommand extends SanityCommand<typeof UnclaimedProj
         ['Dataset', record.dataset],
         ['Created', record.mintedAt],
         ['Claim deadline', record.expiresAt],
+        ['Claim URL', record.claimUrl],
       ]
       for (const [label, value] of details) {
         this.output.log(formatKeyValue(label, value, {padTo: 14}))
@@ -98,7 +99,6 @@ export class UnclaimedProjectsCommand extends SanityCommand<typeof UnclaimedProj
       const recoveryEntry = `${UNCLAIMED_PROJECTS_CONFIG_KEY}[${JSON.stringify(projectId)}]`
       this.output.log()
       this.output.log(`Recovery file: ${getCliUserConfigPath()}`)
-      this.output.log(`Claim link field: ${recoveryEntry}.claimUrl`)
       this.output.log(`Studio token field: ${recoveryEntry}.token`)
       this.output.log()
       return

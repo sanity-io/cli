@@ -92,6 +92,8 @@ function frontendInstallCommand(packageManager: ScaffoldResult['frontendPackageM
 export interface NewProjectResult {
   apiHost: string
   claimApiUrl: string
+  claimToken: string
+  claimUrl: string
   dataset: string
   expiresAt: string
   projectId: string
@@ -105,6 +107,8 @@ function toResult(project: MintedProject): NewProjectResult {
   return {
     apiHost: project.apiHost,
     claimApiUrl: project.claimApiUrl,
+    claimToken: project.claimToken,
+    claimUrl: project.claimUrl,
     dataset: project.datasetName,
     expiresAt: project.expiresAt,
     projectId: project.resourceId,
@@ -277,21 +281,23 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     if (!json) {
       flow.result(`Project ID: ${styleText('cyan', project.resourceId)}`)
       flow.result(`Dataset: ${styleText('cyan', project.datasetName)} (where your content lives)`)
-      flow.line('Find your claim link:')
-      flow.command(`npx sanity@latest projects unclaimed --project ${project.resourceId}`)
+      flow.link(project.claimUrl, {label: 'Claim link:'})
       flow.gap()
       flow.highlight(
         `Claim your project by ${styleText('yellow', formatClaimDeadline(project.expiresAt))} to avoid losing it.`,
+      )
+      flow.gap()
+      flow.note(
+        'If you are setting this up for someone else, give them the claim link before the deadline.',
       )
       flow.gap()
     }
 
     const printStudioSignIn = (tokenSource: string) => {
       flow.line('To sign in before claiming, use this URL template:')
-      flow.line('http://localhost:3333/#token=$token&claim=$claimUrl')
+      flow.line(`http://localhost:3333/#token=$token&claim=${encodeURIComponent(project.claimUrl)}`)
       flow.line(`Get the token from ${tokenSource}.`)
-      flow.line('Get the claim URL from the claim link above.')
-      flow.line('URL-encode each value and use it in place of $token and $claimUrl.')
+      flow.line('URL-encode the token and replace $token in the template.')
     }
     const printStudioInstructions = () => {
       flow.highlight('Start your Studio:')
@@ -398,6 +404,9 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       }
 
       if (!scaffold) {
+        flow.line('Find your saved token:')
+        flow.command(`npx sanity@latest projects unclaimed --project ${project.resourceId}`)
+        flow.gap()
         printStudioSignIn('the recovery file shown by the command above')
         flow.gap()
         flow.line('For CLI commands, set SANITY_AUTH_TOKEN to the saved token.')

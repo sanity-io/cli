@@ -19,6 +19,7 @@ type ClaimState = 'claimable' | 'claimed' | 'expired'
 interface ClaimableProject {
   claimApiUrl: string
   claimToken: string
+  claimUrl: string
   projectId: string
 }
 
@@ -70,17 +71,26 @@ async function parseClaimableProject(
 ): Promise<ClaimableProject> {
   const projectId = requireString(record, 'projectId')
   const claim = JSON.parse(await readFile(configPath, 'utf8')).unclaimedProjects[projectId]
-  requireHttpsUrl(claim, 'claimUrl')
   return {
     claimApiUrl: requireHttpsUrl(record, 'claimApiUrl'),
     claimToken: requireString(claim, 'claimToken'),
+    claimUrl: requireHttpsUrl(claim, 'claimUrl'),
     projectId,
   }
 }
 
-function validateMintResponse(record: Record<string, unknown>): void {
+function validateMintResponse(record: Record<string, unknown>, project: ClaimableProject): void {
   requireString(record, 'dataset')
   requireString(record, 'expiresAt')
+  if (requireHttpsUrl(record, 'claimUrl') !== project.claimUrl) {
+    throw new Error('sanity new returned a claimUrl that differs from the recovery file')
+  }
+  if (requireString(record, 'claimToken') !== project.claimToken) {
+    throw new Error('sanity new returned a claimToken that differs from the recovery file')
+  }
+  if ('token' in record) {
+    throw new Error('sanity new returned the project access token')
+  }
 }
 
 function taggedUrl(url: string): string {
@@ -354,7 +364,7 @@ describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () =
       await deleteProject(project.projectId, e2eToken)
     })
 
-    validateMintResponse(mintResponse)
+    validateMintResponse(mintResponse, project)
 
     claimAttempted = true
     const claimResponse = await claimProject(project, organizationId, e2eToken)

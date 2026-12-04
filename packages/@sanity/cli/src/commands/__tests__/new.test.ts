@@ -38,7 +38,7 @@ const project = {
   apiHost: 'https://abc123.api.sanity.io',
   claimApiUrl: 'https://api.sanity.io/v1/provision/claim',
   claimToken: 'claim-token',
-  claimUrl: 'https://www.sanity.io/claim/claim-token',
+  claimUrl: 'https://www.sanity.io/claim/claim-token?source=cli&flow=studio',
   datasetName: 'production',
   expiresAt: '2026-08-01T00:00:00.000Z',
   resourceId: 'abc123',
@@ -48,10 +48,14 @@ const project = {
 }
 
 const recoveryFile = '/tmp/sanity-recovery-config.json'
+const studioFragment =
+  '#token=$token&claim=https%3A%2F%2Fwww.sanity.io%2Fclaim%2Fclaim-token%3Fsource%3Dcli%26flow%3Dstudio'
 
 const result = {
   apiHost: project.apiHost,
   claimApiUrl: project.claimApiUrl,
+  claimToken: project.claimToken,
+  claimUrl: project.claimUrl,
   dataset: project.datasetName,
   expiresAt: project.expiresAt,
   projectId: project.resourceId,
@@ -138,18 +142,14 @@ describe('#new', () => {
     expect(output).toContain(`Project ID: ${project.resourceId}`)
     expect(output).toContain(`Dataset: ${project.datasetName}`)
     expect(output).not.toContain(project.token)
-    expect(output.match(/#token=\S+/gu)).toEqual(['#token=$token&claim=$claimUrl'])
-    expect(lines).toContain('│  Find your claim link:')
-    expect(output).toContain('npx sanity@latest projects unclaimed --project abc123')
+    expect(output.match(/#token=\S+/gu)).toEqual([studioFragment])
+    expect(lines).toContain(`│  Claim link: ${project.claimUrl}`)
     expect(output).not.toContain(recoveryFile)
-    expect(output).not.toContain(project.claimUrl)
-    expect(output).not.toContain(project.claimToken)
     expect(lines).toContain('◆  Claim your project by 1 August 2026, 00:00 UTC to avoid losing it.')
     expect(output).toContain('cd sanity && npx sanity@latest dev')
-    expect(lines).toContain('│  http://localhost:3333/#token=$token&claim=$claimUrl')
+    expect(lines).toContain(`│  http://localhost:3333/${studioFragment}`)
     expect(lines).toContain('│  Get the token from SANITY_AUTH_TOKEN in ./sanity/.env.local.')
-    expect(lines).toContain('│  Get the claim URL from the claim link above.')
-    expect(lines).toContain('│  URL-encode each value and use it in place of $token and $claimUrl.')
+    expect(lines).toContain('│  URL-encode the token and replace $token in the template.')
     expect(output).toContain('Run CLI commands from ./sanity to use the saved token.')
     expect(lines).toContain(
       '│  For more information on how claiming works or how to build your app',
@@ -198,12 +198,13 @@ describe('#new', () => {
     expect(mockScaffoldProject).not.toHaveBeenCalled()
     const output = outputText()
     expect(output).toContain('Project created without scaffolding')
+    expect(output).toContain(`Claim link: ${project.claimUrl}`)
     expect(output).toContain('For CLI commands, set SANITY_AUTH_TOKEN to the saved token.')
     expect(output).toContain('Get the token from the recovery file shown by the command above.')
     expect(output).toContain('npx sanity@latest projects unclaimed --project abc123')
     expect(output).not.toContain(recoveryFile)
     expect(output).not.toContain(project.token)
-    expect(output.match(/#token=\S+/gu)).toEqual(['#token=$token&claim=$claimUrl'])
+    expect(output.match(/#token=\S+/gu)).toEqual([studioFragment])
   })
 
   test('--instructions prints the guide verbatim under a header and creates nothing', async () => {
@@ -318,15 +319,17 @@ describe('#new', () => {
   })
 
   test('keeps project details without suggesting unsupported manual recovery', async () => {
-    mockScaffoldProject.mockRejectedValue(new Error(`template failed ${project.token}`))
+    mockScaffoldProject.mockRejectedValue(
+      new Error(`template failed ${project.claimUrl} ${project.claimToken} ${project.token}`),
+    )
 
     await NewCommand.run(['My New Project'])
 
     expect(outputText()).toContain('Automatic setup did not finish: template failed [redacted]')
+    expect(outputText().match(/\[redacted\]/gu)).toHaveLength(3)
     expect(outputText()).toContain('The project was created. You do not need to create another one')
     expect(outputText()).toContain('npx sanity@latest projects unclaimed --project abc123')
-    expect(outputText()).not.toContain(project.claimUrl)
-    expect(outputText()).not.toContain(project.claimToken)
+    expect(outputText()).toContain(`Claim link: ${project.claimUrl}`)
     expect(outputText()).not.toContain(project.token)
     expect(outputText()).toContain(`Project ID: ${project.resourceId}`)
     expect(outputText()).toContain(`Dataset: ${project.datasetName}`)
@@ -394,7 +397,7 @@ describe('#new', () => {
     expect(outputText()).not.toContain('Claim it before the deadline')
   })
 
-  test('--json records recovery but does not scaffold or print flow output', async () => {
+  test('--json returns claim details and records recovery without scaffolding', async () => {
     await expect(NewCommand.run(['My New Project', '--json'])).resolves.toEqual(result)
 
     expect(mockRecordUnclaimedProject).toHaveBeenCalledWith(project)

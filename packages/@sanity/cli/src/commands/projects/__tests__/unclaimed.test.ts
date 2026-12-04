@@ -200,7 +200,7 @@ describe('#projects:unclaimed', () => {
     expect(mockSet).not.toHaveBeenCalled()
   })
 
-  test('--project identifies the saved fields for the requested project', async () => {
+  test('--project prints the claim URL and identifies the saved access token', async () => {
     const other = {
       ...record,
       claimToken: 'other-claim-secret',
@@ -220,8 +220,8 @@ describe('#projects:unclaimed', () => {
         `  Dataset:        ${record.dataset}`,
         `  Created:        ${record.mintedAt}`,
         `  Claim deadline: ${record.expiresAt}`,
+        `  Claim URL:      ${record.claimUrl}`,
         'Recovery file: /tmp/sanity-recovery-config.json',
-        'Claim link field: unclaimedProjects["abc123"].claimUrl',
         'Studio token field: unclaimedProjects["abc123"].token',
       ]),
     )
@@ -229,8 +229,8 @@ describe('#projects:unclaimed', () => {
     expect(output).not.toContain('Open the Studio:')
     expect(output).not.toContain('localhost:3333')
     expect(output).not.toContain(other.projectId)
+    expect(output).not.toContain(other.claimUrl)
     expect(output).not.toContain(other.token)
-    expect(output).not.toContain(claimToken)
     expect(output).not.toContain(robotToken)
     expect(mockSet).not.toHaveBeenCalled()
   })
