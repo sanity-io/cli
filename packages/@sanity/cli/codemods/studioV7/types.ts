@@ -104,8 +104,22 @@ export interface UnsupportedFinding {
   type: 'unsupported'
 }
 
+/** What a config migration did, or what it left for the user. */
+export interface ConfigFinding {
+  /** `manual` when the user has to make the change. */
+  action: 'applied' | 'manual'
+  file: string
+  line: number
+  message: string
+  /** The config migration's id. */
+  migration: string
+  pr: number
+  type: 'config'
+}
+
 /** One line of the JSONL report the transform writes and `finalize` reads. */
 export type Finding =
+  | ConfigFinding
   | MovedFinding
   | RemovedInUseFinding
   | RemovedUnusedFinding
