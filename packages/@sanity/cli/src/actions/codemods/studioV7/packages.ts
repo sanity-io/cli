@@ -1,13 +1,35 @@
+import {readFileSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 
 import {type Output} from '@sanity/cli-core'
+import {minVersion, satisfies} from 'semver'
 
+import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getAddCommand, installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
+import {PRERELEASE_TAG, withPrerelease} from './prerelease.js'
+
+const DATA_PATH = path.resolve(
+  import.meta.dirname,
+  '../../../../codemods/studioV7/data.generated.json',
+)
 
 /** Versions the studio needs on v7, rather than whatever `latest` points at. */
-const PINNED_VERSIONS: Readonly<Record<string, string>> = {sanity: '^7'}
+function pinnedVersions(): Readonly<Record<string, string>> {
+  const data: Pick<StudioV7Data, 'packages'> = JSON.parse(readFileSync(DATA_PATH, 'utf8'))
+  return data.packages.pinned
+}
+
+/** Whether every version `specifier` allows is in `range`, so there's nothing to upgrade. */
+function meets(specifier: string, range: string): boolean {
+  try {
+    const lowest = minVersion(specifier)
+    return lowest !== null && satisfies(lowest, range)
+  } catch {
+    return false
+  }
+}
 
 /** Specifiers that point somewhere a package manager can't upgrade from a registry. */
 const LOCAL_SPECIFIER = /^(?:workspace|file|link|portal|git\+?[a-z]*|https?):/
@@ -39,7 +61,7 @@ function isSanityPackage(name: string): boolean {
 export function planPackages(
   manifest: Manifest,
   required: string[],
-  pinned: Readonly<Record<string, string>> = PINNED_VERSIONS,
+  pinned: Readonly<Record<string, string>> = pinnedVersions(),
 ): PackagePlan {
   const plan: PackagePlan = {catalog: [], dev: [], prod: []}
   const target = (name: string) => `${name}@${pinned[name] ?? 'latest'}`
@@ -49,8 +71,10 @@ export function planPackages(
     ['dev', manifest.devDependencies],
   ] as const) {
     for (const [name, specifier] of Object.entries(dependencies ?? {})) {
-      const upgraded = isSanityPackage(name) || name in pinned
+      const pin = pinned[name]
+      const upgraded = isSanityPackage(name) || pin !== undefined
       if (!upgraded || LOCAL_SPECIFIER.test(specifier)) continue
+      if (pin !== undefined && meets(specifier, pin)) continue
       if (specifier.startsWith('catalog:')) plan.catalog.push(target(name))
       else plan[group].push(target(name))
     }
@@ -71,12 +95,54 @@ export function planPackages(
  * Upgrades the project's Sanity packages for Studio v7, or lists the commands to run on a dry
  * run, when the package manager can't tell, or when there's nothing it can do itself.
  */
+/** `@sanity/vision` from `@sanity/vision@^7`. */
+const nameOf = (target: string) => target.slice(0, target.lastIndexOf('@'))
+
+/**
+ * The pins with the v7 prerelease in place of `^7` for the packages this upgrade installs, since
+ * `^7` matches nothing until v7 is released. Keeps `^7` if the prerelease can't be resolved.
+ */
+async function prereleasePins(
+  manifest: Manifest,
+  required: string[],
+  pinned: Readonly<Record<string, string>>,
+  output: Output,
+): Promise<Readonly<Record<string, string>>> {
+  const {catalog, dev, prod} = planPackages(manifest, required, pinned)
+  const installing = [...prod, ...dev, ...catalog].map((target) => nameOf(target))
+  try {
+    const withPre = await withPrerelease(pinned, installing)
+    const changed = installing.find((name) => withPre[name] !== pinned[name])
+    const version = changed && withPre[changed]
+    if (version) {
+      output.log(
+        `Studio v7 isn't released yet, so this installs its ${PRERELEASE_TAG} prerelease, ${version}.`,
+      )
+    }
+    return withPre
+  } catch (error) {
+    output.warn(
+      `Could not look up the Studio v7 prerelease (${error instanceof Error ? error.message : String(error)}). Installing ^7, which fails until v7 is released.`,
+    )
+    return pinned
+  }
+}
+
 export async function upgradePackages(
   required: string[],
-  {dry, output, workDir}: {dry: boolean; output: Output; workDir: string},
+  {
+    dry,
+    output,
+    pinned = pinnedVersions(),
+    workDir,
+  }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
 ): Promise<void> {
   const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
-  const plan = planPackages(manifest, required)
+  const plan = planPackages(
+    manifest,
+    required,
+    await prereleasePins(manifest, required, pinned, output),
+  )
 
   if (plan.catalog.length > 0) {
     output.log(

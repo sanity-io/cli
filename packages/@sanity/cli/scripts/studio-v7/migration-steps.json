@@ -1,0 +1,2953 @@
+{
+  "exports": {
+    "sanity/_singletons:SourceContext": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity/_singletons",
+        "kind": "runtime",
+        "name": "WorkspaceContext"
+      }
+    },
+    "sanity/_unstable-embedded:Source": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "Workspace"
+      }
+    },
+    "sanity:AuthStoreOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "AuthConfig"
+      }
+    },
+    "sanity:CreateAuthStoreOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "AuthConfig"
+      }
+    },
+    "sanity:CrossDatasetReferenceFilterResolver": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "ReferenceFilterResolver"
+      }
+    },
+    "sanity:CrossDatasetReferenceFilterSearchOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "ReferenceFilterSearchOptions"
+      }
+    },
+    "sanity:ScheduleAction": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "runtime",
+        "name": "ScheduleAction"
+      }
+    },
+    "sanity:ScheduledBadge": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "runtime",
+        "name": "ScheduledBadge"
+      }
+    },
+    "sanity:ScheduledPublishingPluginOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "type",
+        "name": "ScheduledPublishingPluginOptions"
+      }
+    },
+    "sanity:Source": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "Workspace"
+      }
+    },
+    "sanity:SourceOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "WorkspaceOptions"
+      }
+    },
+    "sanity:ToastParams": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/ui/toast",
+        "kind": "type",
+        "name": "ToastParams"
+      }
+    },
+    "sanity:WeakCrossDatasetReferenceValue": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "CrossDatasetReferenceValue"
+      }
+    },
+    "sanity:createConfig": {
+      "approved": true,
+      "pr": 16633,
+      "replacement": {
+        "from": "sanity",
+        "kind": "runtime",
+        "name": "defineConfig"
+      }
+    },
+    "sanity:createPlugin": {
+      "approved": true,
+      "pr": 16633,
+      "replacement": {
+        "from": "sanity",
+        "kind": "runtime",
+        "name": "definePlugin"
+      }
+    },
+    "sanity:createSourceFromConfig": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy",
+        "kind": "runtime",
+        "name": "createWorkspaceFromConfig"
+      }
+    },
+    "sanity:useSource": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "runtime",
+        "name": "useWorkspace"
+      }
+    }
+  },
+  "pullRequests": {
+    "13545": {
+      "classification": "automatable",
+      "notesHash": "4377e5c4e92db35c086fc22e4f443045472a3fe89f473b0dea118307fd59d1c5",
+      "summary": "Document history always uses the events API and the legacy timeline is gone. Remove `beta.eventsAPI.documents` from your workspace config; setting it to `false` no longer restores the legacy timeline.",
+      "title": "refactor(structure)!: remove legacy timeline path and beta.eventsAPI.documents option",
+      "migrations": ["events-api-documents"]
+    },
+    "13886": {
+      "classification": "manual",
+      "notesHash": "ad4389ac51a1d843706bf706e0dc4c811d518c0b8564d8f42dc9a6b5461f441c",
+      "summary": "Structure pane props, including `DocumentPaneProvider`, no longer accept `forcedVersion`. Wrap the pane in `PerspectiveProvider` and pass `forcedVersion.selectedPerspectiveName` as its `selectedPerspectiveName` (a release id, `published`, or `undefined` for drafts); `selectedReleaseId` and `isReleaseLocked` have no equivalent.",
+      "title": "chore(structure)!: remove DocumentPaneProvider forcedVersion override"
+    },
+    "13925": {
+      "classification": "no-user-impact",
+      "notesHash": "75f6a3993a9e41934e124d58f9197f0c82611fdafcb856d280b49fc4920db131",
+      "summary": "No action needed.",
+      "title": "perf(sanity): isolate dynamic import entrypoints"
+    },
+    "14201": {
+      "classification": "no-user-impact",
+      "notesHash": "7710dd4a57daa85d09ced577e33417cd527df3e81bfa2e5b8d1f7e6e5144e1ac",
+      "summary": "No action needed.",
+      "title": "fix(structure): keep templateId when serializing initial value template items"
+    },
+    "14508": {
+      "classification": "automatable",
+      "notesHash": "1fde723d42b3be6d1414f9ad735340881fdf14df87d36d0475a9a1c3bc8ec051",
+      "summary": "`document.unstable_comments` is no longer read. Move its setting to `document.comments` (same `{enabled}` shape); this matters most if you used it to disable comments.",
+      "title": "feat(comments)!: remove unstable_comments",
+      "migrations": ["document-comments"]
+    },
+    "14686": {
+      "classification": "no-user-impact",
+      "notesHash": "d3bb86867ef98b2a79b8394279606c745d0f51348953fb36f7e4ac4c6e27537e",
+      "summary": "No action needed.",
+      "title": "perf(studio): defer locale setup until a workspace loads"
+    },
+    "14724": {
+      "classification": "covered-by-manifest",
+      "notesHash": "279fbf77815b602eded36b8d3a945f6f348504b243ad50bcf4d992edc743831f",
+      "summary": "`@internal` runtime exports moved off `sanity`, `sanity/structure` and `sanity/router` to `sanity/_dangerously_use_private_internals_that_do_not_follow_semver`; update imports (prefer a public API) and pin an exact `sanity` version if you keep using that entry.",
+      "title": "feat(core): make the internals entry the canonical home of @internal runtime exports"
+    },
+    "14729": {
+      "classification": "covered-by-manifest",
+      "notesHash": "f08341ff6fd5bff1eb4ecee53a10e41e4a1a27844ac3079351556b46c84658b0",
+      "summary": "Comments components, providers and hooks moved from `sanity` to the private internals entry; comment types stay on `sanity`.",
+      "title": "refactor(core): move the comments components off the sanity root"
+    },
+    "14730": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "perf(core): code-split the studio shell and heavy public components off the boot path"
+    },
+    "14838": {
+      "classification": "no-user-impact",
+      "notesHash": "facc98cd5c8ccf5bc4ac8a852a072f410fd5e7b1986a205ddfa275f49d90c4a2",
+      "summary": "No action needed.",
+      "title": "refactor: import studio internals from the internals entry or relatively, not from the public entries"
+    },
+    "14840": {
+      "classification": "no-user-impact",
+      "notesHash": "3ecd6ba6dd20f8c30ada1c37529395df2d8bc566f6d4abd8847bd01013ba7a09",
+      "summary": "No action needed.",
+      "title": "perf(core): load the studio locale strings on demand, off the login path"
+    },
+    "15120": {
+      "classification": "no-user-impact",
+      "notesHash": "4bcf6cf651b41b77c472424d73c59ee802c9c49cefee85e09298666f454a698e",
+      "summary": "No action needed.",
+      "title": "refactor(core): read context with use(Context) instead of useContext"
+    },
+    "15555": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "feat(vision): upsell a bigger plan when agent actions run out of ai credits"
+    },
+    "15579": {
+      "classification": "no-user-impact",
+      "notesHash": "0a5276ae6eb4aa82742e9bf07378f7b4e0e35c28f441660d02a162a6a98c6dc5",
+      "summary": "No action needed.",
+      "title": "feat(vision): polish response panel motion"
+    },
+    "15580": {
+      "classification": "no-user-impact",
+      "notesHash": "400e7ec2e2849ed96603739357f2db2332927d739ce52921e284e01908a4edfb",
+      "summary": "No action needed.",
+      "title": "feat(vision): polish result panel and bottom bar motion"
+    },
+    "15581": {
+      "classification": "no-user-impact",
+      "notesHash": "4a36f73c072222303f58cb6d2874ce3b2059c7f2e2a9927c0cbba55b7c23dc01",
+      "summary": "No action needed.",
+      "title": "feat(vision): polish overlay and agent actions motion"
+    },
+    "15582": {
+      "classification": "no-user-impact",
+      "notesHash": "d1a74f3177ebaeac21aac4afa141772339fac1e1f4fc9e0261805a867d8ed7cb",
+      "summary": "No action needed.",
+      "title": "feat(vision): polish sidebar rail and drawer motion"
+    },
+    "15583": {
+      "classification": "no-user-impact",
+      "notesHash": "649c689158623f5ee55ebc164ef6d0d109d5bb79b913a96614fda82fff28ca20",
+      "summary": "No action needed.",
+      "title": "feat(vision): polish tab strip and request panel motion"
+    },
+    "15617": {
+      "classification": "manual",
+      "notesHash": "7f11d6a320aae08d0c4a0c805347943374bbf6d0996e09f7c68afdec1b0f85be",
+      "summary": "`CurrentUser.role` is now optional, so code that treats it as a definite `string` fails to typecheck. Handle `undefined`, or better, check `currentUser.roles` instead.",
+      "title": "fix(types)!: make current user role optional"
+    },
+    "15817": {
+      "classification": "manual",
+      "notesHash": "fb42e6d3e6e69225bbfd02eefed5152ccb422c9393e2d78329b7145e462adb14",
+      "summary": "The Comments API is now the default for comments, and `beta.comments.v2` is no longer read. Remove `beta.comments`. If you need to keep storing comments in the add-on dataset, set `comments: {legacy: true}` on the workspace.",
+      "title": "feat(comments)!: make the Comments API the default",
+      "migrations": ["beta-comments"]
+    },
+    "15976": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "feat(vision): label the generate query button and twinkle its sparkles"
+    },
+    "16017": {
+      "classification": "no-user-impact",
+      "notesHash": "5e8dcc194bf247c3f8d38cee07f58c7bfe28e727f19923591c24fda71f3eb31d",
+      "summary": "No action needed.",
+      "title": "chore(next-major): merge main into next-major"
+    },
+    "16019": {
+      "classification": "covered-by-manifest",
+      "notesHash": "2d22565bf772946ef86c8fa9628f9d6a2c730450fe86e323dbe9c102800c588b",
+      "summary": "Studio v7 needs React and React DOM ^19.3.1. The codemod raises lower ranges.",
+      "title": "feat(deps)!: raise the react baseline to 19.3"
+    },
+    "16020": {
+      "classification": "automatable",
+      "notesHash": "8b11257c0a2acee5b9fe62bae927fc6caa279c47a50b20915851dd89c0f69e95",
+      "summary": "The `beta.redesign.enabled` option of `visionTool()` and the `VisionBetaConfig` type are removed. Remove `beta: {redesign: {enabled: true}}` from your `visionTool()` options.",
+      "title": "feat(vision)!: remove the beta.redesign flag and always invite users to the redesign",
+      "migrations": ["vision-beta"]
+    },
+    "16027": {
+      "classification": "no-user-impact",
+      "notesHash": "64cb31c74f5e26d55793209ae7857c88e60b9898614a8ccb009554eaeead8df9",
+      "summary": "No action needed.",
+      "title": "fix(vision): format long query durations in larger units"
+    },
+    "16036": {
+      "classification": "no-user-impact",
+      "notesHash": "fc4afa025703b8759add4a931d6eae30675ff04f30f892363d212f30a7e5bc23",
+      "summary": "No action needed.",
+      "title": "feat(vision): tab the query panels and fit them on double-click"
+    },
+    "16040": {
+      "classification": "no-user-impact",
+      "notesHash": "a5e80fd684e84235963beae000c3247ce996d39d564a75aab8400da9756d494e",
+      "summary": "No action needed.",
+      "title": "fix(vision): place the params view switch on the left"
+    },
+    "16041": {
+      "classification": "no-user-impact",
+      "notesHash": "ea2556d289f324d3b773a99cdcb420b8435a27114356993903e9bdfc0486eae6",
+      "summary": "No action needed.",
+      "title": "fix(vision): show the lint count as a critical chip"
+    },
+    "16043": {
+      "classification": "no-user-impact",
+      "notesHash": "6d2d842e18890b40bb10ce3293907d56fd98f57a9ba7c1e3cd8755036bbcc69f",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "feat(vision): ease panel and sidebar layout changes with view transitions"
+    },
+    "16044": {
+      "classification": "no-user-impact",
+      "notesHash": "280af4671a201d4036d58f4b2c1bc1f9f07a9cc2a0421d5c695488acc1631f4d",
+      "summary": "No action needed.",
+      "title": "fix(vision): show params form details in tooltips and flag unset params like required fields"
+    },
+    "16045": {
+      "classification": "no-user-impact",
+      "notesHash": "613f328834d18e44d8fe77baf96078e059a004df48f77319a9c7c5d48d4af52f",
+      "summary": "No action needed.",
+      "title": "feat(vision): show footer chips for options that differ from the studio"
+    },
+    "16046": {
+      "classification": "covered-by-manifest",
+      "notesHash": "78d9bec42e80d7848537886b0a7e924e1224e261853b63483db0919ec14f21f0",
+      "summary": "`createAuthStore` is removed: pass its options on the workspace `auth` key directly. The report lists every use.",
+      "title": "feat(core)!: remove the createAuthStore export"
+    },
+    "16047": {
+      "classification": "no-user-impact",
+      "notesHash": "0b89d346eb7248af04c3f6f97f243f15c1cc41cdf494ee5d80bb9b668e711f80",
+      "summary": "No action needed.",
+      "title": "feat(vision): dataset menu with workspace groups and tooltips in the options panel"
+    },
+    "16048": {
+      "classification": "no-user-impact",
+      "notesHash": "100060a6b9e3c8e068725dd46d4d875cd4405c8d03a7e446ed5f9b2a9535172e",
+      "summary": "No action needed.",
+      "title": "fix(vision): import useEffectEvent from react"
+    },
+    "16049": {
+      "classification": "no-user-impact",
+      "notesHash": "77273b874de9ed940978917f67f57720d9a5aa956064f2689b26449fb4e984c7",
+      "summary": "No action needed.",
+      "title": "fix(vision): fit the request panel on a double-click of any of its tabs"
+    },
+    "16050": {
+      "classification": "no-user-impact",
+      "notesHash": "4223683abecb66d09c89853cb377cb44196835f4102f1bdb7d4f2e0776b151de",
+      "summary": "No action needed.",
+      "title": "feat(vision): autocomplete params and prefill them after idle or blur"
+    },
+    "16066": {
+      "classification": "manual",
+      "notesHash": "350b8961c7a6cde9cffc9a3c16eeb3c035cb26c1961145e933189e185342f365",
+      "summary": "`useValidationStatus`, `useSetImmediateValidation` and `documentStore.pair.validation()` now validate through the shared global listener, so results only update after a change is saved. Custom actions or inputs that need validation as fast as before must pass `{listener: 'document'}` (and use the same listener in both hooks); the boolean third argument of `useValidationStatus` always uses the global listener.",
+      "title": "feat(core)!: validate documents through the global listener by default"
+    },
+    "16073": {
+      "classification": "no-user-impact",
+      "notesHash": "699b4962e9114f3df73efe300759158fdcac5a360f8aaa42e18170d6fde1b49c",
+      "summary": "No action needed.",
+      "title": "perf(structure): lazy load the incoming references decoration"
+    },
+    "16075": {
+      "classification": "no-user-impact",
+      "notesHash": "7fc50a45a73e756cec25e2ea2a2d51ab671b57f4bbcb91903d8dc91698374678",
+      "summary": "No action needed.",
+      "title": "feat(vision): record adoption of redesigned query operations"
+    },
+    "16078": {
+      "classification": "covered-by-manifest",
+      "notesHash": "3c9d127286857d628dcee6d90254bb25722c81ba56cd1a4dfcbba66cec1422f7",
+      "summary": "The i18n runtime APIs (`defineLocaleResourceBundle`, `useTranslation`, `Translate`, etc.) are imported from `sanity/i18n` instead of `sanity`.",
+      "title": "feat(core)!: move the i18n runtime exports to sanity/i18n"
+    },
+    "16087": {
+      "classification": "no-user-impact",
+      "notesHash": "f0056c151fa44907b58b1baee53d377af8f39d3170c790e55f9df70266f12716",
+      "summary": "No action needed.",
+      "title": "test: guard v7 export moves against missing v6 backports"
+    },
+    "16099": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(next-major): merge main into next-major"
+    },
+    "16102": {
+      "classification": "manual",
+      "notesHash": "78964d1e92305c5e3b9a15f859235e617b69bc63ede9acf82d6568cbdf05f5ff",
+      "summary": "`useDocumentPairPermissions` now checks permissions through the shared global listener by default, so it only sees saved changes. Custom document actions and inputs that gate on permissions for the document being edited should pass `listener: 'document'` to keep reacting to edits immediately.",
+      "title": "feat(core)!: check document pair permissions through the global listener by default"
+    },
+    "16109": {
+      "classification": "covered-by-manifest",
+      "notesHash": "9dafb2e21e929dbf3c9dd060f84892587a33f2827a4f27097ac5252b52bac8d0",
+      "summary": "`@sanity/vision` must match the version of `sanity`. The codemod pins it with the other packages released with `sanity`. Code that used the removed key-value store must store its values itself.",
+      "title": "feat(core)!: remove the deprecated legacy key-value store"
+    },
+    "16114": {
+      "classification": "manual",
+      "notesHash": "6e219f807596adb5681cc7b369ae1dd940064613b8d5af4e8b6dcb481884f77a",
+      "summary": "Custom `_document.js`/`_document.tsx` HTML document components are ignored by default. Move the customization to a Vite plugin on the `vite` option in `sanity.cli.ts`, or opt back in temporarily with `unstable_documentComponent: true` in `defineCliConfig`.",
+      "title": "feat(cli)!: ignore _document components by default"
+    },
+    "16158": {
+      "classification": "no-user-impact",
+      "notesHash": "fa64f0f3667c9b4abfe1f432ae6083f02b34cb12bb5a577c52c13f1c318ad029",
+      "summary": "Document lists with a saved, no-longer-existing list layout now fall back to the default layout instead of crashing.",
+      "title": "fix(core): fall back to the default preview layout for unknown layout keys"
+    },
+    "16160": {
+      "classification": "no-user-impact",
+      "notesHash": "a806864977036e88928a3e4241482c2896042f95fd40e321563164323cd64f57",
+      "summary": "No action needed.",
+      "title": "chore(test-studio): add groq lint playground document types"
+    },
+    "16209": {
+      "classification": "automatable",
+      "migrations": ["react-activity-mode"],
+      "notesHash": "e5673ca284b54627e8b0b0e6214092c57e7149d4f94faa7b23619c80fa379c5c",
+      "summary": "`reactActivityMode` moved out of `beta` to the workspace and is on by default. The codemod moves `beta.reactActivityMode` up.",
+      "title": "feat(core)!: move reactActivityMode out of beta and enable it by default"
+    },
+    "16235": {
+      "classification": "manual",
+      "notesHash": "44c60ec8cf78d53cd97462f8d9b974097b3d6db5dba61fac79ae321610a16565",
+      "summary": "`documentPreviewStore.unstable_observePathsDocumentPair` is removed. If you used it, combine `unstable_observeDocumentPairAvailability` and `observePaths` (on the draft and published ids) from `useDocumentPreviewStore()` to rebuild the same result.",
+      "title": "feat(core)!: remove unstable_observePathsDocumentPair"
+    },
+    "16271": {
+      "classification": "no-user-impact",
+      "notesHash": "11f76e38a6456016acedef12e8b8cd787051b2d087d9b02052f91d3eee2caa15",
+      "summary": "No action needed.",
+      "title": "fix(test-studio): patch document-internationalization to import i18n runtime from sanity/i18n"
+    },
+    "16279": {
+      "classification": "no-user-impact",
+      "notesHash": "e885904ff920939369e8c3870a67a48b7bfd8d955063876e20a7fcac96d8a802",
+      "summary": "Test studio only; no action needed.",
+      "title": "feat(test-studio): add pokemon workspace with pokedex schema and seed script"
+    },
+    "16281": {
+      "classification": "no-user-impact",
+      "notesHash": "5e4ecf67534f4289de0706eeca4ae6f723eed33a0b829392a8a4c829b88d366d",
+      "summary": "No action needed.",
+      "title": "fix(vision): unbreak oxlint and test exports on next-major"
+    },
+    "16282": {
+      "classification": "no-user-impact",
+      "notesHash": "c2d43f1507856334f2e780bf4706c2443ac235e36c6601a379d53f696c1c7c7c",
+      "summary": "No action needed.",
+      "title": "feat(test-studio): move the pokemon workspace to the pokedex dataset and add the themer tool"
+    },
+    "16287": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency npm-run-all2 to ^9.1.0 (next-major)"
+    },
+    "16290": {
+      "classification": "no-user-impact",
+      "notesHash": "c3f6d361e759b41df35b7854def9185b17afee66be5a161964f80d6d14245925",
+      "summary": "No action needed.",
+      "title": "refactor(core): remove telemetry for config keys removed in v7"
+    },
+    "16293": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(vision): bump @sanity-labs/groq-wasm to ^1.2.6"
+    },
+    "16294": {
+      "classification": "no-user-impact",
+      "notesHash": "e5d64a8b40182533eae4593fc87dada06a660aad7b9d37966bdf4ac7560ec35c",
+      "summary": "No action needed.",
+      "title": "feat(types): mark cross-dataset reference APIs as stable"
+    },
+    "16297": {
+      "classification": "automatable",
+      "notesHash": "dd6ebbb7b7d2825ed7ce72161a53136eadca109953e5efcb33b0060f15cfc066",
+      "summary": "Config options that never had an effect are removed: `beta.form`, `beta.create`, `scheduledPublishing.showReleasesBanner` and `presentationTool({unstable_showUnsafeShareUrl})`. Delete them; the removed cross-dataset reference types are renamed to their same-dataset equivalents and other unused type members (e.g. `options.treeEditing` on arrays, `ValidationError.children`) should be dropped where you referenced them.",
+      "title": "refactor(core)!: remove unused declarations ahead of v7",
+      "migrations": ["beta-form-create"]
+    },
+    "16298": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(vision): bump @sanity-labs/groq-wasm to ^1.2.7"
+    },
+    "16300": {
+      "classification": "no-user-impact",
+      "notesHash": "6f9553f190b3e18c5f85ec51e66ae18608fc3a57bf933985578f3523aabf766b",
+      "summary": "No action needed.",
+      "title": "chore(next-major): merge main into next-major"
+    },
+    "16301": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(vision): turn off the groq-lint unlimited-query rule"
+    },
+    "16302": {
+      "classification": "automatable",
+      "notesHash": "eeb7ad101d3bd6d11678c4cea2c5585b83b16220310900293ad8be33653bbddf",
+      "summary": "The `unstable_tasks` workspace option is removed and now throws. Rename it to `tasks`.",
+      "title": "refactor(core)!: remove deprecated unstable_tasks alias",
+      "migrations": ["unstable-tasks"]
+    },
+    "16303": {
+      "classification": "no-user-impact",
+      "notesHash": "a306bb097630c33fbf3fd19e24f1097d2af5709dc56d5f6ca96a83f879da5a86",
+      "summary": "No action needed.",
+      "title": "fix(vision): align pane labels and start the gutter line at the first row"
+    },
+    "16305": {
+      "classification": "no-user-impact",
+      "notesHash": "75018f3d804d5f5038a2525bfb81a5579e1cfd22b8fd037ba58d6845c9df2e4c",
+      "summary": "No action needed.",
+      "title": "fix(vision): line up the sidebar toggle with the bottom action bars"
+    },
+    "16306": {
+      "classification": "no-user-impact",
+      "notesHash": "442a481112cc34577581a92c4f933aae0d993ee63dabc3882154c9f6752636d8",
+      "summary": "No action needed.",
+      "title": "fix(vision): even out panel tab bar padding and raise label row controls"
+    },
+    "16307": {
+      "classification": "no-user-impact",
+      "notesHash": "61399e3cb21ff952852707db1fe16cfb1bf79c8788bdc16ca0ea5739c9e0b9f2",
+      "summary": "No action needed.",
+      "title": "fix(vision): pause live fetch on background tabs and drop the live pills"
+    },
+    "16308": {
+      "classification": "no-user-impact",
+      "notesHash": "633b4c6fdb7fcd7644eaf30104e92564b428600a83e8c1872ed78538bf2a5509",
+      "summary": "No action needed.",
+      "title": "feat(vision): merge the network details into the response tab"
+    },
+    "16309": {
+      "classification": "no-user-impact",
+      "notesHash": "a6e7aea91a998f9a3ff1c47be665c83faf6a2578e2563a247ea755d08204b1f6",
+      "summary": "No action needed.",
+      "title": "feat(vision): add an ai option to turn AI features off"
+    },
+    "16310": {
+      "classification": "no-user-impact",
+      "notesHash": "19c98a6c8dbc607d8768a3cc5a3072269a5d894bc913753622b7f84dab607dc8",
+      "summary": "No action needed.",
+      "title": "feat(vision): restyle the query tab bar like editor tabs"
+    },
+    "16311": {
+      "classification": "no-user-impact",
+      "notesHash": "a9688786a57eac854de3c36781c22f6f39bed3d1ab18c60d5377867aa6c57c0e",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): align the expanded generate bar with the collapsed generate button"
+    },
+    "16314": {
+      "classification": "no-user-impact",
+      "notesHash": "edd815c1548763103d30fde680cbf7ad2c236eb5892775ee241efbf519e10bb2",
+      "summary": "No action needed.",
+      "title": "feat(vision): show results as JSON by default and move copy and exports to the action bar"
+    },
+    "16315": {
+      "classification": "no-user-impact",
+      "notesHash": "b9a55df273300dc54116f2605c4fec5773df7b2ab8540b664bf6a858acb899f8",
+      "summary": "New Vision feature to list query results as documents; no action needed.",
+      "title": "feat(vision): list query results as documents"
+    },
+    "16317": {
+      "classification": "no-user-impact",
+      "notesHash": "ca35c988e3b92695bd6d1e1bd9a4d183d0614b8883abd5345c553af2d494b70c",
+      "summary": "No action needed.",
+      "title": "fix(core): keep the navbar 49px tall so its bottom shadow shows above every pane"
+    },
+    "16318": {
+      "classification": "no-user-impact",
+      "notesHash": "882b0ce03e67a7d682b54b2692e3c2672c2d4b8da996911bf8d37d8ebda83ab5",
+      "summary": "Vision query tabs no longer briefly show panels at the wrong size; no action needed.",
+      "title": "fix(vision): keep the query tab layout steady when switching or opening tabs"
+    },
+    "16319": {
+      "classification": "no-user-impact",
+      "notesHash": "1cd3ad0b8f0cca713a9bd1c38e5ab2c1eeac6a58db5eeeb4a139feb01dfddbdf",
+      "summary": "Vision settings gain a per-user \"AI features\" section to switch AI features off; no action needed.",
+      "title": "feat(vision): let users switch AI features off in the settings"
+    },
+    "16320": {
+      "classification": "no-user-impact",
+      "notesHash": "921e7673263e43a96b21385fec9b7f71ef9711d24ac0a6dd525d578b69f45ed3",
+      "summary": "No action needed.",
+      "title": "chore(vision): stop exporting the default AI settings"
+    },
+    "16321": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(next-major): sync with main"
+    },
+    "16323": {
+      "classification": "no-user-impact",
+      "notesHash": "3dfe693659a79c67ae55824bdcf43907fcc02b745fcd8bcc922c23549f9ab493",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): keep the query tab mounted across tab switches"
+    },
+    "16324": {
+      "classification": "no-user-impact",
+      "notesHash": "1f1b8771c222eab9376606ea00e1abf59b8e575dd280766f64d89e994d72e242",
+      "summary": "Vision query bar layout fix; no action needed.",
+      "title": "fix(vision): order the query bar chips and scroll them when narrow"
+    },
+    "16325": {
+      "classification": "no-user-impact",
+      "notesHash": "412e550f7c09460ecb83d7da39cad198364e7726b2b8fd1180cf951d5b9f3846",
+      "summary": "Vision's GROQ prettify, history diffs and lint use an updated GROQ engine with refined formatting and lint rules; no action needed.",
+      "title": "chore(vision): bump groq-wasm to 1.3.1"
+    },
+    "16326": {
+      "classification": "no-user-impact",
+      "notesHash": "6096c7731565585deb453463c937b03343a5491f75c98c777a737bbae07fcdc5",
+      "summary": "No action needed.",
+      "title": "fix(vision): match generate button icon gap to padding"
+    },
+    "16329": {
+      "classification": "no-user-impact",
+      "notesHash": "812db91f08def8e9a12ef79242a45b98541e94a718e83cf8a0abe9033a96f0aa",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep each query tab mounted in its own Activity boundary"
+    },
+    "16330": {
+      "classification": "no-user-impact",
+      "notesHash": "33d0fb362651d70b46ebd836c16338a4f3bf657ad458270cc126fbea2f7d3092",
+      "summary": "Vision labels the query editor \"GROQ\" instead of \"Query\".",
+      "title": "fix(vision): label the redesigned query editor GROQ"
+    },
+    "16331": {
+      "classification": "no-user-impact",
+      "notesHash": "c44bc5c31d151dacb7a76b1ca03290323a5bb5d2274e276d2bd2a3231274af36",
+      "summary": "No action needed.",
+      "title": "feat(vision): add schema-aware field completions, hover and lint narrowed by params"
+    },
+    "16332": {
+      "classification": "no-user-impact",
+      "notesHash": "761b507a0e14ccb43c84dce19ce9df89031f6ec15a9a6bdda24a67ea0dce8277",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): remove the fit-to-content tooltip from the panel tabs"
+    },
+    "16333": {
+      "classification": "no-user-impact",
+      "notesHash": "2dc01491a556254ab5b9f16a817b928bc8dae1ca1a75e83ec8bfa623dc1af397",
+      "summary": "Vision visual fix; no action needed.",
+      "title": "fix(vision): keep pressed buttons, tabs and chips steady in the redesign"
+    },
+    "16334": {
+      "classification": "no-user-impact",
+      "notesHash": "d6884450f975e7b0faedd98107d5167749b96a21b687c516a52e385c2c53652d",
+      "summary": "Vision adds Format and Copy buttons to the query and params editors; no action needed.",
+      "title": "feat(vision): add format and copy buttons to the query and params editors"
+    },
+    "16335": {
+      "classification": "no-user-impact",
+      "notesHash": "558888751e6fe8f2038653c445bca886ed80b55d70b76688db4f7e3783f35dc1",
+      "summary": "Vision result controls moved into the result panel header.",
+      "title": "feat(vision): move result controls into the result header"
+    },
+    "16336": {
+      "classification": "no-user-impact",
+      "notesHash": "eeee4c035e733afd4cbb90c03b755389d1c665708d8ed812153bb73867bb86e6",
+      "summary": "Vision gains AI edit and fix-lint actions; they can optionally be turned off with `visionTool({ai: {editQuery: false, fixLint: false}})`. No action needed.",
+      "title": "feat(vision): show generate under the last line of the query"
+    },
+    "16337": {
+      "classification": "no-user-impact",
+      "notesHash": "c432e09bcf8c93f7a913110bee3bbbacc8075cc2b29e24ba662e202dcaa1492b",
+      "summary": "Vision overlay positioning fix; no action needed.",
+      "title": "fix(vision): keep overlays inside the query and result panes"
+    },
+    "16338": {
+      "classification": "no-user-impact",
+      "notesHash": "d9f4640623cd4f48da6c127b78427c0cc2d6fb88bd7e53a27c25818d153429fd",
+      "summary": "No action needed.",
+      "title": "feat(vision): auto-format prettified query when the query editor is resized"
+    },
+    "16339": {
+      "classification": "no-user-impact",
+      "notesHash": "2d1b315c79f314f02e76f69d42dc98a5ccdbe34575975eb494008eda358fe8de",
+      "summary": "No action needed.",
+      "title": "fix(vision): restore the Query label above the redesigned query editor"
+    },
+    "16340": {
+      "classification": "no-user-impact",
+      "notesHash": "190d34dfffade35d5072ba51cacd338095d038eccf266ac32519d89d5d4bd5db",
+      "summary": "No action needed.",
+      "title": "fix(vision): list schema fields before generic functions in completions"
+    },
+    "16343": {
+      "classification": "no-user-impact",
+      "notesHash": "8f136918d27ce0da6bb1798b334694a64fc569ebd6634c707e9a68b1f36023ad",
+      "summary": "Vision bug fix for query reflow while dragging; no action needed.",
+      "title": "fix(vision): wait only for dividers that resize the query editor"
+    },
+    "16344": {
+      "classification": "no-user-impact",
+      "notesHash": "7bd9f8761efb0a4e28e125e63df6695bc8026ec431702c485384ee1fe1004dfb",
+      "summary": "No action needed.",
+      "title": "fix(vision): space out and align the response panel rows"
+    },
+    "16345": {
+      "classification": "no-user-impact",
+      "notesHash": "d5df2fd44d3a1095ef60a2771b39b92428a7efd614e10836b34b21a27aaf55a7",
+      "summary": "Vision no longer replaces params that are not valid JSON when editing or fixing a query.",
+      "title": "fix(vision): keep unparsed params when editing or fixing a query"
+    },
+    "16346": {
+      "classification": "no-user-impact",
+      "notesHash": "8e3534a01dcfb45242be4c482d0921bd0c496e584b7d0f69e2fec84efe6d89e5",
+      "summary": "No action needed.",
+      "title": "fix(test-studio): use underscores in pokedex seed document ids"
+    },
+    "16347": {
+      "classification": "no-user-impact",
+      "notesHash": "51312b6a7de480a56a932cee41e12f68db0d1bc3e90f4299f32a34bae9d70674",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): reset query agent status when a request is aborted"
+    },
+    "16348": {
+      "classification": "no-user-impact",
+      "notesHash": "134db2095f6082a7137c73ad18e4b0f65add3f222fc4f4544405325f7c250400",
+      "summary": "No action needed.",
+      "title": "feat(vision): show resolved types and operator docs on hover in the query editor"
+    },
+    "16349": {
+      "classification": "no-user-impact",
+      "notesHash": "76815d84c71f0de9cc11908b71d5e989c3aa9f8268b840ba7d7f2ffedad27484",
+      "summary": "Vision visual fix; no action needed.",
+      "title": "fix(vision): size the result copy button to its label"
+    },
+    "16350": {
+      "classification": "no-user-impact",
+      "notesHash": "19acd608972f0795e4202b9a6ae4fa6b5930b2659f189345f7e2700e4a0ef6ca",
+      "summary": "No action needed.",
+      "title": "fix(vision): hide Format while resize auto-format is about to reformat the query"
+    },
+    "16353": {
+      "classification": "no-user-impact",
+      "notesHash": "7fea74f64db9c2b266d4f1e886160cac15fd1e69a3ba222a1b7d768fbc577075",
+      "summary": "No action needed.",
+      "title": "feat(vision): resolve sync tags in the response panel"
+    },
+    "16354": {
+      "classification": "no-user-impact",
+      "notesHash": "66c30c4f83105b0e71ccec69af06516eda88ca5b4871d45ea229f2b8882871ee",
+      "summary": "No action needed.",
+      "title": "fix(vision): align the heights of the bottom bars"
+    },
+    "16355": {
+      "classification": "no-user-impact",
+      "notesHash": "6eaff744d27c925be9d9a749b4bd83f0ed0fb8707b5273b98117d642818153ef",
+      "summary": "No action needed.",
+      "title": "feat(vision): show the content source map as json, tree, graph or documents"
+    },
+    "16356": {
+      "classification": "no-user-impact",
+      "notesHash": "c0aeac9d50c5823f0f2fe4a1c99cacde630ba55a87860d8382a1af3a325d4105",
+      "summary": "Vision result header layout tweak; no action needed.",
+      "title": "fix(vision): put the copy button first in the result header"
+    },
+    "16357": {
+      "classification": "no-user-impact",
+      "notesHash": "593225425574321a3e1e9450508340879d84a2419cf3f5e1fa403446020e3615",
+      "summary": "No action needed.",
+      "title": "fix(vision): resolve sync tags of documents a query dereferences"
+    },
+    "16358": {
+      "classification": "no-user-impact",
+      "notesHash": "6d1c80507c0e845e07aefe20c19e874646fea57b61b4bbcdabd036fb85642082",
+      "summary": "No action needed.",
+      "title": "feat(vision): resolve schema previews for content source map documents"
+    },
+    "16359": {
+      "classification": "no-user-impact",
+      "notesHash": "6b7d0c10997ad960817eff1e9b826e4b37de080697936dd8cb2a779df5950c73",
+      "summary": "Vision shows results as JSON by default and remembers the last viewer picked.",
+      "title": "fix(vision): open results in the json viewer and remember the last viewer picked"
+    },
+    "16360": {
+      "classification": "no-user-impact",
+      "notesHash": "798328721b87cb82c3d4d976e7839a494040dfbd81b851f0dbc3c951ae6e0196",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): show the whole CDN warning when the API version chip warns"
+    },
+    "16361": {
+      "classification": "no-user-impact",
+      "notesHash": "55c75a7d6f4150da9d8e152987a98a4327fae63cf7187ce4932e0b08e3462c86",
+      "summary": "No action needed.",
+      "title": "feat(vision): show wildcard sync tags in the critical tone with an explanation"
+    },
+    "16362": {
+      "classification": "no-user-impact",
+      "notesHash": "bd3ce425045031a4647f694d9a66146b99ea86b84007951aa3e40725b0ae625b",
+      "summary": "Vision layout change; no action needed.",
+      "title": "fix(vision): move the content source map view menu onto its own row"
+    },
+    "16363": {
+      "classification": "no-user-impact",
+      "notesHash": "91e5926f2d9c9aca9352e1f5608af01465da9e6483a61e561fd609097c1e0eb5",
+      "summary": "Vision bug fix for flicker when reordering tabs; no action needed.",
+      "title": "fix(vision): keep query tab panes in place when tabs are reordered"
+    },
+    "16364": {
+      "classification": "no-user-impact",
+      "notesHash": "19fe9ec64391a51d5d9d78bac6e808367ff7a817e1dd584f3d8b74bf41667bc0",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep existing query comments when editing or fixing with AI"
+    },
+    "16365": {
+      "classification": "no-user-impact",
+      "notesHash": "329d5edfffe5016d70b756c5718442b7d9ad412d5f5aeee1203ce6bd609f3d91",
+      "summary": "Fixes Vision reporting type sync tags as unresolved for results that reference many documents or assets.",
+      "title": "fix(vision): probe sync tag types before referenced ids"
+    },
+    "16368": {
+      "classification": "no-user-impact",
+      "notesHash": "e531cfca457e86d9ce13945776b82849a3b120638479aca89da3be1a5dc33d4c",
+      "summary": "No action needed.",
+      "title": "feat(test-studio): enrich pokedex seed data for semantic search"
+    },
+    "16381": {
+      "classification": "no-user-impact",
+      "notesHash": "8d3c71c3effa4e00e249f06bf58619f6d2652ec7e09b104d4ea8187d1b546e7a",
+      "summary": "No action needed.",
+      "title": "fix(vision): use a bleed button for the result view menu"
+    },
+    "16382": {
+      "classification": "no-user-impact",
+      "notesHash": "ad97918aac3be4da5b6d0e1f1f1d0617155405ca00d5e1e9214f96f9f6ec17c0",
+      "summary": "No action needed.",
+      "title": "feat(vision): pin the new tab button and thin the tab strip scrollbar"
+    },
+    "16386": {
+      "classification": "no-user-impact",
+      "notesHash": "930f1ae2427baa99863825f74448a2658f1cab988c5710dfd76b1682356edaf7",
+      "summary": "No action needed.",
+      "title": "fix(vision): pin pane toolbars above their scrolling content"
+    },
+    "16387": {
+      "classification": "no-user-impact",
+      "notesHash": "c429a0481743fcdbdc4d58a5b20cd8f3a95f94ef898f7b7de7b91d0fa13ba2be",
+      "summary": "No action needed.",
+      "title": "feat(vision): lay out params form fields in a responsive grid"
+    },
+    "16388": {
+      "classification": "no-user-impact",
+      "notesHash": "4dfac33d49c8b7f30c57370ba5173ff77bd5ba710169d16751fccd3d1aec6f83",
+      "summary": "No action needed.",
+      "title": "fix(vision): lay out the option toggles side by side in the options grid"
+    },
+    "16390": {
+      "classification": "no-user-impact",
+      "notesHash": "f8d5b102157b4244e85970a7973809f37346b5235df6493e5b519ba11bce4641",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): restyle redesign editor gutter and active line"
+    },
+    "16391": {
+      "classification": "no-user-impact",
+      "notesHash": "b496e424e08fdc7222a49b6fb8191c77ef3882ccaead6237184557636e5b75c3",
+      "summary": "No action needed.",
+      "title": "fix(i18n): accept i18next v27 TFunction in hand-typed translate signatures (next-major)"
+    },
+    "16392": {
+      "classification": "no-user-impact",
+      "notesHash": "634fd2da935fbd50a4f644fa076436709a1f7064f60b9507324921079da81c47",
+      "summary": "Vision visual tweak; no action needed.",
+      "title": "fix(vision): overlay the query tab strip scrollbar like an editor tab strip"
+    },
+    "16393": {
+      "classification": "no-user-impact",
+      "notesHash": "947b934113a09d4d366837f821747e0ec198a4536dd5bf152ed0bf6a6c047a11",
+      "summary": "No action needed.",
+      "title": "fix(vision): restore the redesign editor gutter divider"
+    },
+    "16394": {
+      "classification": "no-user-impact",
+      "notesHash": "1640d13fb9aba58efa573dc61aeb326e540f4c4c38021d90e3d155024df8834f",
+      "summary": "No action needed.",
+      "title": "fix(vision): move query actions menu to the query pane toolbar"
+    },
+    "16395": {
+      "classification": "no-user-impact",
+      "notesHash": "1661608c2bf5e1e64a76ff4cd302234b401b61dae8f6977bc049532b07197f63",
+      "summary": "No action needed.",
+      "title": "fix(vision): swap the copy icon for the checkmark instantly in the redesign"
+    },
+    "16396": {
+      "classification": "no-user-impact",
+      "notesHash": "2ce8f52106b88645b425be4da6938c596875856ba0aef4587b68387e526a0062",
+      "summary": "No action needed.",
+      "title": "fix(vision): give the redesign's bracket matching a subtle highlight"
+    },
+    "16398": {
+      "classification": "no-user-impact",
+      "notesHash": "6f50f0f8723759b40010e335f1083e64b91da923b6a3605b6f924c958fac5ad3",
+      "summary": "Vision no longer refetches on mutation apply or Live toggle, and Enter in a params field runs the query; no action needed.",
+      "title": "fix(vision): stop refetching on mutation apply and live toggle, fetch on enter in params form"
+    },
+    "16399": {
+      "classification": "no-user-impact",
+      "notesHash": "90a5bbcbd99d88855bfc5fc1b6cb59cc80322c28d9570f08001be469ab3b312b",
+      "summary": "Vision can export query params as a TypeScript type or Zod schema.",
+      "title": "feat(vision): export typescript and zod types for query params in the redesign"
+    },
+    "16400": {
+      "classification": "no-user-impact",
+      "notesHash": "57d33f0364dd3473ba4743e1794db508d323e3dc3767e4f75599f40e6d3eafbd",
+      "summary": "No action needed.",
+      "title": "fix(vision): lay out the redesign by the room beside the sidebar, not the window"
+    },
+    "16401": {
+      "classification": "no-user-impact",
+      "notesHash": "d0ea11d8072a7af16abf010cb78c92fd7ac0948f96f426f8cdbb4eacc5967722",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "feat(vision): snap the main split to equal halves in the redesign"
+    },
+    "16402": {
+      "classification": "no-user-impact",
+      "notesHash": "27671429baa584471fa53cd10a9e72edaf9b2451335933181cd13e68417dea37",
+      "summary": "No action needed.",
+      "title": "fix(vision): drop the refetch claim from the applied mutations notice"
+    },
+    "16403": {
+      "classification": "no-user-impact",
+      "notesHash": "816839ef11f4af780d35f9b3582b98d335eff1bf9c25dcd515146a3e40f25246",
+      "summary": "Vision can export ready-to-run query snippets for several frameworks; no action needed.",
+      "title": "feat(vision): export usable snippets for every framework from the export query dialog"
+    },
+    "16404": {
+      "classification": "no-user-impact",
+      "notesHash": "57d33f0364dd3473ba4743e1794db508d323e3dc3767e4f75599f40e6d3eafbd",
+      "summary": "No action needed.",
+      "title": "fix(vision): put the options toggles on the pickers grid in reading order"
+    },
+    "16405": {
+      "classification": "no-user-impact",
+      "notesHash": "de1c41f0b6920d67eca31dd103aaa2118a4badfb09336401ce943c2fd2b48698",
+      "summary": "No action needed.",
+      "title": "feat(vision): give the query explanation a verdict, suggestions and improve query"
+    },
+    "16406": {
+      "classification": "no-user-impact",
+      "notesHash": "2424aef37a031768b276f83af785114003ba0fe6ed58bdc22b548f6f2ba259dc",
+      "summary": "No action needed.",
+      "title": "fix(vision): fix pane scrolling in the redesign"
+    },
+    "16407": {
+      "classification": "no-user-impact",
+      "notesHash": "2a612aa62897575a74d1d7c1f6ff0be53367d2f60c49a7b098433fe08752437e",
+      "summary": "Vision's dataset, perspective, variant and API version pickers are reworked around an Auto option; existing pins carry over, so no action needed.",
+      "title": "feat(vision): rework the options pickers around auto with an api version autocomplete"
+    },
+    "16408": {
+      "classification": "no-user-impact",
+      "notesHash": "e4fe7a2d9935cfd3ed7a2ffa9ceb3be34e377d7f6139e4b5f97a073e4e330343",
+      "summary": "Vision tree view shows inline Copy and Edit buttons on the hovered row.",
+      "title": "fix(vision): move tree row copy and edit actions inline with tooltips"
+    },
+    "16409": {
+      "classification": "no-user-impact",
+      "notesHash": "87485bd5157e287a190d52ba3ad43dc7d47367860250a9f370cca7c902a963ea",
+      "summary": "No action needed.",
+      "title": "fix(vision): make export typescript and zod work from the schema for recursive types"
+    },
+    "16410": {
+      "classification": "no-user-impact",
+      "notesHash": "95f1edf6ead2af932fea3413edc6423f323498b1378f478321a10abccf7625e5",
+      "summary": "No action needed.",
+      "title": "fix(vision): render the redesign's result and source map graphs in a built studio"
+    },
+    "16416": {
+      "classification": "no-user-impact",
+      "notesHash": "590a7077915aaa1e759606e4b2d7e9b173a0eb0c732c6bfc8e2e169e680ebb3c",
+      "summary": "No action needed.",
+      "title": "feat(vision): make content source maps opt-in in the redesign settings"
+    },
+    "16417": {
+      "classification": "no-user-impact",
+      "notesHash": "8e9faaf0ef3cf226f8fe99cd26e7755ccbabbb06a67c3cfb934237377f979940",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): keep what stands out from contradicting the explain verdict"
+    },
+    "16418": {
+      "classification": "no-user-impact",
+      "notesHash": "5a1ae1d95ef5154e6f6886025da85e8d54b06c0211efd5a149af106ac09ced7f",
+      "summary": "No action needed.",
+      "title": "fix(vision): report the lint rules that explain covers as warnings in the redesign"
+    },
+    "16419": {
+      "classification": "no-user-impact",
+      "notesHash": "dbba2db6ba23fb78e7bec44275abe9f7dda309369fe2d46d830ea007137edfd5",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the result's sticky line numbers opaque when scrolled sideways"
+    },
+    "16420": {
+      "classification": "no-user-impact",
+      "notesHash": "3a5d696512e786a9eddbd4893303ebd99d7e9348063908e2ad888835b4274267",
+      "summary": "No action needed.",
+      "title": "fix(vision): filter the api version list and keep the options menu display"
+    },
+    "16421": {
+      "classification": "no-user-impact",
+      "notesHash": "8f02c9df96f00ae19a601f0953af6e4b1180b93bc141e6944479a17f8cf83023",
+      "summary": "No action needed.",
+      "title": "fix(vision): unexport unused typegen helpers and drop duplicate mock key"
+    },
+    "16422": {
+      "classification": "no-user-impact",
+      "notesHash": "231ec448cde049682c84e1dc2956a6ebe0e49eafbe0791dbbaf7b2886f1d521f",
+      "summary": "No action needed.",
+      "title": "fix(vision): cover the pixel the sticky gutter leaves at the editor's left edge"
+    },
+    "16424": {
+      "classification": "no-user-impact",
+      "notesHash": "6363a5d6672cd2945b0e76357eab8093c9f9889a9a43e76175a9f3fddb05f927",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the api version list filtered while typing"
+    },
+    "16425": {
+      "classification": "no-user-impact",
+      "notesHash": "121a5baafb1c4619cf16ceef7c4dd22f854fd9e6d34b1e2d5b4f656ac3662adc",
+      "summary": "Vision params form now keeps typed text as strings and offers a null control for optional params; no action needed.",
+      "title": "fix(vision): keep text typed into a params form field a string, with a null control for optional params"
+    },
+    "16426": {
+      "classification": "no-user-impact",
+      "notesHash": "4060dbe4d3bf13f8c55842269aa61ec0246ade1c2bb24f26d996b149414ff647",
+      "summary": "No action needed.",
+      "title": "feat(vision): highlight the edited param in the query editor"
+    },
+    "16427": {
+      "classification": "no-user-impact",
+      "notesHash": "5c9ea7793e920389822c82d7cad655e8c238575db2d6a82069ba507d59c3ab1e",
+      "summary": "Vision edits object params in a nested form dialog; no action needed.",
+      "title": "feat(vision): edit object params key by key in a dialog"
+    },
+    "16428": {
+      "classification": "no-user-impact",
+      "notesHash": "dcd7326f9bd2e492eb752f69efc087a467be0872d183a549a2499cdb72d9ca46",
+      "summary": "Vision autocompletes params JSON from the query and no longer adds missing params automatically.",
+      "title": "feat(vision): autocomplete params json from the query"
+    },
+    "16429": {
+      "classification": "no-user-impact",
+      "notesHash": "6cae6cb2bb6013666f921cb95bf16178a2e698b145adec3cf6d1cabf1363595b",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): keep array and object params in a single params form grid cell"
+    },
+    "16430": {
+      "classification": "no-user-impact",
+      "notesHash": "c65db6a88d4962dafccfbd1d854aaad5939d3999e2fc9f3f629d1a76fe2faab1",
+      "summary": "Vision result tree layout fix; no action needed.",
+      "title": "fix(vision): stop the result tree from scrolling sideways"
+    },
+    "16431": {
+      "classification": "no-user-impact",
+      "notesHash": "5e4a3d1d4e34d2cda69dd3d03f3e196331d63854ba521555dc06faf7835910f5",
+      "summary": "No action needed.",
+      "title": "feat(vision): number and boolean inputs in the redesign params form"
+    },
+    "16432": {
+      "classification": "no-user-impact",
+      "notesHash": "02601f1a57059d451d6faa9f640da10a177dd171a910ae6a561d3e2b0c9b8645",
+      "summary": "No action needed.",
+      "title": "fix(vision): align bottom panel toolbar rows with the tab bar"
+    },
+    "16433": {
+      "classification": "no-user-impact",
+      "notesHash": "25590f5397e0e469b15d239f00c1c9a6d60cec12b8dfbfa492138add5ab0de6d",
+      "summary": "No action needed.",
+      "title": "feat(vision): pick document type params from an autocomplete"
+    },
+    "16434": {
+      "classification": "no-user-impact",
+      "notesHash": "7ec82d4260b7f431ddada4da35a5353fe164ac2eb580abb62f0270342df600fa",
+      "summary": "No action needed.",
+      "title": "fix(vision): match studio tooltip padding in the redesign"
+    },
+    "16435": {
+      "classification": "no-user-impact",
+      "notesHash": "4742d312494ab13cf8f5c1324eee5a92aae843a12d548cbda4ec34f3876beafd",
+      "summary": "No action needed.",
+      "title": "feat(vision): pick date and time params with the studio calendar"
+    },
+    "16436": {
+      "classification": "no-user-impact",
+      "notesHash": "b68b7a36668f73d50d67ed4a333c416170a9de99463b0f5ff1284949fa6c64a9",
+      "summary": "No action needed.",
+      "title": "fix(vision): follow json5 keys and a portaled param list"
+    },
+    "16437": {
+      "classification": "no-user-impact",
+      "notesHash": "4083244d585d8ca5167ff6612d22b958d98fdd60ea6fed25f78422f671cd8041",
+      "summary": "No action needed.",
+      "title": "fix(vision): animate the mutate tab add menu like the other redesign overlays"
+    },
+    "16438": {
+      "classification": "no-user-impact",
+      "notesHash": "06a65a8d3cc1e41aeaaf254f8dbc809cf57a5bcd75166b30c65f0681102edd7a",
+      "summary": "No action needed.",
+      "title": "feat(vision): infer params types from function signatures and the schema"
+    },
+    "16439": {
+      "classification": "no-user-impact",
+      "notesHash": "65771f989292bf8e9fff9fd8ca5cf860432987485032927a4d174caa615079a7",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the snapped query and result split at equal halves on resize"
+    },
+    "16440": {
+      "classification": "no-user-impact",
+      "notesHash": "c3fbd733e1f3448a1ea5efb72069ea835f4a2fa5d0fc93199607accfb7b15568",
+      "summary": "No action needed.",
+      "title": "fix(vision): tighten the icon gap on the redesign changes toggles"
+    },
+    "16441": {
+      "classification": "no-user-impact",
+      "notesHash": "a9717742783f0b6f24e900749491231f9d784d9def13fbd177d297abed0ae5a8",
+      "summary": "No action needed.",
+      "title": "fix(vision): give the options menus the studio menu item style"
+    },
+    "16442": {
+      "classification": "no-user-impact",
+      "notesHash": "ef12903fea29c0433749fdf60f201c8f0242b7722e3619f5856f2a9636deb620",
+      "summary": "Vision history diffs follow the studio theme; no action needed.",
+      "title": "fix(vision): theme history diffs with the studio and editor colors"
+    },
+    "16443": {
+      "classification": "no-user-impact",
+      "notesHash": "22f66aa7ad02e263b38e5d3c4eb6d572a050677850e70c58b92d4aa19e4896cd",
+      "summary": "No action needed.",
+      "title": "fix(vision): center fold chevrons and restyle fold placeholder in redesign editors"
+    },
+    "16444": {
+      "classification": "no-user-impact",
+      "notesHash": "a08eeb34368df689585c4ec22cb4bef183d360541e43e06a8c18e3ca31fc2904",
+      "summary": "No action needed.",
+      "title": "feat(vision): shape AI document list queries for the Documents view"
+    },
+    "16447": {
+      "classification": "no-user-impact",
+      "notesHash": "d952b55a0888aaa8aa6e6e126987d8fd3123efe747083b1d1922f192d06f54ad",
+      "summary": "No action needed.",
+      "title": "fix(vision): resolve sync tags from what the query dereferences and compares"
+    },
+    "16448": {
+      "classification": "no-user-impact",
+      "notesHash": "a39898a13cfe02ad21f9ae1d3350917e881635b445a7f1d4ad2890a392e0f036",
+      "summary": "No action needed.",
+      "title": "fix(vision): line up the default bottom panels of the query and result columns"
+    },
+    "16450": {
+      "classification": "no-user-impact",
+      "notesHash": "9b2f1ca885a0b0c3a62bea2d69c1763c6f47d448d7f607b07c4c6ca1734727d2",
+      "summary": "No action needed.",
+      "title": "fix(vision): type params sent as JSON, and plus and match operands"
+    },
+    "16451": {
+      "classification": "no-user-impact",
+      "notesHash": "fb269b29b71d2760534382674489306e8dafb120d11a3582cca708b9012b2ded",
+      "summary": "No action needed.",
+      "title": "fix(vision): line up the empty result with the query editor first line"
+    },
+    "16452": {
+      "classification": "no-user-impact",
+      "notesHash": "5a18a49badc2cff2a76a9679a99d09a0253589174cba268d74af860e4fa4b3bd",
+      "summary": "Vision scrollers no longer rubber-band sideways or chain scrolling into the rest of the Studio.",
+      "title": "feat(vision): stop sideways rubber banding and scroll chaining in redesign scrollers"
+    },
+    "16453": {
+      "classification": "no-user-impact",
+      "notesHash": "6b6c43ae7ccc63b3e0388c58d516a0923c8e3ec7d66c15264c69c6bd075a1475",
+      "summary": "No action needed.",
+      "title": "fix(vision): center the options switches on the inputs beside them"
+    },
+    "16454": {
+      "classification": "no-user-impact",
+      "notesHash": "2a1cfc61ab3cafc9289bfce19e91e4bd0d37b91c8f0c6249c15be3e6451e845e",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): harden redesign against odd params and huge results"
+    },
+    "16455": {
+      "classification": "no-user-impact",
+      "notesHash": "539b4eb823f15512e05ae490e8f14b0af62f194207e1036004bc9dbeeed38380",
+      "summary": "No action needed.",
+      "title": "fix(vision): order the request chips like the options fields"
+    },
+    "16456": {
+      "classification": "no-user-impact",
+      "notesHash": "8793c2082c987c36d13f8bd009f3d59140f786fde2bc0707b6e48647a296578f",
+      "summary": "Vision shows param lint findings in place with quick fixes; no action needed.",
+      "title": "feat(vision): show and fix param lint findings in the params"
+    },
+    "16457": {
+      "classification": "no-user-impact",
+      "notesHash": "ef4fd7d51ed8fb5cad82cd88ffd49bd88595f707cc2e9f5f340f452e0a381e9c",
+      "summary": "Vision params editor completion fix; no action needed.",
+      "title": "fix(vision): complete inside an empty params string"
+    },
+    "16458": {
+      "classification": "no-user-impact",
+      "notesHash": "01f80eb01b9fd854a5ca4e53f988efd1c50cefb1a6f02f7c8148155bced07d2d",
+      "summary": "No action needed.",
+      "title": "fix(vision): extend redesign active line band to the scrollbar on every line"
+    },
+    "16459": {
+      "classification": "no-user-impact",
+      "notesHash": "7e928754b878bec58d119d50daed87e8317b99d68da88c6e84b778d8979c3e0a",
+      "summary": "No action needed.",
+      "title": "fix(vision): group the dataset menu by workspace and tighten the options menus"
+    },
+    "16460": {
+      "classification": "no-user-impact",
+      "notesHash": "25590f5397e0e469b15d239f00c1c9a6d60cec12b8dfbfa492138add5ab0de6d",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep a lone params field in one grid column"
+    },
+    "16461": {
+      "classification": "no-user-impact",
+      "notesHash": "df942a236acaf101f4e1656d651daab860b3cfdc800f80a1a94fcd9eb6de498b",
+      "summary": "Vision follows custom studio themes in light and dark mode.",
+      "title": "fix(vision): follow the studio theme in the redesign's ui5 text"
+    },
+    "16465": {
+      "classification": "no-user-impact",
+      "notesHash": "5e5735d202f1e1768f46d5dcf8218e8f8e5e47e6981bbb2794f683040856ca89",
+      "summary": "No action needed.",
+      "title": "chore(sanity): promote useTools to public"
+    },
+    "16466": {
+      "classification": "no-user-impact",
+      "notesHash": "71bd7030f4ebba9b78f24f9faefc19da02c6efac36979eaa50d7e14e1f9af940",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): run the mutate drawer and sidebar changes as view transitions"
+    },
+    "16467": {
+      "classification": "no-user-impact",
+      "notesHash": "471b0f8698310b5bcbbe37c1d094a32f01013f41cd5fc5450ae0a3fb9ef3d4cc",
+      "summary": "No action needed.",
+      "title": "feat(vision): textarea for semantic similarity query params"
+    },
+    "16468": {
+      "classification": "no-user-impact",
+      "notesHash": "25590f5397e0e469b15d239f00c1c9a6d60cec12b8dfbfa492138add5ab0de6d",
+      "summary": "No action needed.",
+      "title": "feat(vision): autocomplete document id params"
+    },
+    "16469": {
+      "classification": "no-user-impact",
+      "notesHash": "b085cc37f9f8033e90ded6ed402cff9bb4db9c03aa268283b1973de63fd39cf3",
+      "summary": "No action needed.",
+      "title": "feat(types): promote sort orderings to stable"
+    },
+    "16477": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e0e729c9afcc935cf522411b5a2d58cdb9d4762d6cd719f79201ea328a3e697d",
+      "summary": "The deprecated `sanity/desk` entry is removed; import from `sanity/structure` instead (e.g. `structureTool`).",
+      "title": "chore: remove deprecated Desk Tool symbols"
+    },
+    "16479": {
+      "classification": "no-user-impact",
+      "notesHash": "458b83bf280e1579d7c3aef6a16dfaedba77f1b1f569afe6fc4753dc3161bc13",
+      "summary": "`SANITY_VERSION` is now stable public API; no action needed.",
+      "title": "feat(core): promote SANITY_VERSION to stable"
+    },
+    "16480": {
+      "classification": "no-user-impact",
+      "notesHash": "10087999b3340b6c52693046d4121d0005dae71410c71149b382cdb55a3ef9f5",
+      "summary": "No action needed.",
+      "title": "chore(core): promote the grants store to stable"
+    },
+    "16481": {
+      "classification": "no-user-impact",
+      "notesHash": "afdf26dbfe02845c6f89279872374b9469bc0361de7fbc0c8b6dbbfb1367e174",
+      "summary": "No action needed.",
+      "title": "feat(vision): resolve sync tags by default"
+    },
+    "16482": {
+      "classification": "no-user-impact",
+      "notesHash": "2905709605a22614aba8cc396578f83648ee16957b594730abafa35758ebe0ef",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep editor tooltips inside the visible editor"
+    },
+    "16494": {
+      "classification": "no-user-impact",
+      "notesHash": "a383dc78e314248b96e00edb1ac755f2f59ebd5b531a4c86408a81421b494f51",
+      "summary": "`sanity` is no longer marked as fully side-effectful, so bundled studios load less JavaScript; styles still load automatically.",
+      "title": "perf(core): let bundlers tree-shake unused sanity chunks"
+    },
+    "16495": {
+      "classification": "no-user-impact",
+      "notesHash": "e48acd6cf3bc2964bad3fd5e3c2a5dd795c897a91dc422d5946154e5b3252707",
+      "summary": "No action needed.",
+      "title": "fix(vision): title the API version picker's today option with its version"
+    },
+    "16496": {
+      "classification": "manual",
+      "notesHash": "071b5d510d974c52e6c46c99a58aac79b37ab0d3e6839557c9ddf1e8a53b849c",
+      "summary": "`WorkspaceSummary` no longer has a `schema` property, and schema errors are now reported after login when the workspace loads. Code that read `schema` from a workspace summary (e.g. from `useWorkspaces` or a custom workspace switcher) must get the schema from the loaded workspace instead.",
+      "title": "perf(core)!: resolve workspace sources after login"
+    },
+    "16498": {
+      "classification": "no-user-impact",
+      "notesHash": "859d4215b748c08754bb545771b2803143e012dd7e41c0bba8e90eacebccb982",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the option menus steady while they open and close"
+    },
+    "16500": {
+      "classification": "no-user-impact",
+      "notesHash": "3b6247bbc0ec94885f15df6708ed6aeacfc7e3e9be9f7fe3dc0fc8d58f7db91c",
+      "summary": "No action needed.",
+      "title": "perf(core): load the authenticated studio tree after login"
+    },
+    "16502": {
+      "classification": "no-user-impact",
+      "notesHash": "47e9ebc897a3f42c131ca69d03c7b19ebdccb1b5108da02e4172aeb45340895e",
+      "summary": "No action needed.",
+      "title": "perf(core): load the public form and navbar components on first render"
+    },
+    "16503": {
+      "classification": "covered-by-manifest",
+      "notesHash": "531e3a47b561f1b925300fab83c8f8ed49ed13d745fba7f4c5420598e860d618",
+      "summary": "Internal runtime APIs (e.g. `useSource`, `useValuePreview`, `withRouter`) are no longer on the public entries; import them from the internals entry if still needed.",
+      "title": "perf(core): drop internal runtime exports from the public entries"
+    },
+    "16505": {
+      "classification": "manual",
+      "notesHash": "af749b9f7f5ef02b6f8456dab36acda9b21e444ee4ddb9e55b3aa3efc1493ea8",
+      "summary": "Studio v7 requires Node.js 24.11 or later; make sure your development, CI and build/deploy environments run it.",
+      "title": "chore!: raise node baseline"
+    },
+    "16508": {
+      "classification": "no-user-impact",
+      "notesHash": "aaad639f4f202122e95ee26b1d0bb39b68d3665ed901cccbd9bb2cbdab227c33",
+      "summary": "No action needed.",
+      "title": "perf(bench): measure the js cost of each export on studio boot entry points"
+    },
+    "16512": {
+      "classification": "manual",
+      "notesHash": "8c25a4c5d6398c92248eeacf1c248a6f04e4a3cbd0b021119267cb0fcdaad666",
+      "summary": "`WithReferringDocuments` is removed. Replace the render-prop component with `const {referringDocuments, isLoading} = useReferringDocuments(id, [])` (pass `[]` to keep full documents, or omit it if `_id` and `_type` suffice); the hook-collection exports have no replacement.",
+      "title": "feat(core)!: remove WithReferringDocuments and hook-collection exports"
+    },
+    "16513": {
+      "classification": "no-user-impact",
+      "notesHash": "552da3e4afb41416b8d134c0774ed5a1d24125200dff781d0048203ab2b2bc09",
+      "summary": "No action needed.",
+      "title": "fix(core): drop removed desk entry from sideEffects"
+    },
+    "16515": {
+      "classification": "no-user-impact",
+      "notesHash": "a6a1c28ebb285663ae4ad1f78450a4a7997c1af41821943135b7e827e7b78a76",
+      "summary": "No action needed.",
+      "title": "fix(deps): patch sanity-plugin-media for the removed WithReferringDocuments export"
+    },
+    "16516": {
+      "classification": "no-user-impact",
+      "notesHash": "b151a09f557811c73d30654e4f88f04cbe20bbed7e49a7f028327d61fd449765",
+      "summary": "No action needed.",
+      "title": "feat(vision): make copy buttons icon-only and give format a prettify icon"
+    },
+    "16518": {
+      "classification": "manual",
+      "notesHash": "a2236e38282c5ce089078d424b4238c03306de087b5fa9c08d48d68f1a4a2d95",
+      "summary": "Studio v7 only supports browsers that meet Baseline 2026; editors on older browsers must update. Teams with custom build tooling can target the same browsers with the browserslist query `baseline 2026 with downstream`.",
+      "title": "feat(core)!: adopt baseline 2026 as the browser baseline"
+    },
+    "16519": {
+      "classification": "no-user-impact",
+      "notesHash": "1c143f8c5b7911c32bc41740ee2dab7831d163115621f5c27943580cc3d21463",
+      "summary": "No action needed.",
+      "title": "refactor(core): replace mount-only motion fades with css animations"
+    },
+    "16520": {
+      "classification": "no-user-impact",
+      "notesHash": "8a4358b69bfb50088e4e55b0dfa8afa2abd59c532509b75d850e575d55675065",
+      "summary": "No action needed.",
+      "title": "feat(core): promote the tasks workspace option to public"
+    },
+    "16525": {
+      "classification": "no-user-impact",
+      "notesHash": "a086465884d0398beb9fb1a610279d9cd229e4ac47605204fc4b9726b8f8b995",
+      "summary": "Removed or moved exports now resolve to type-only tombstones whose deprecation message names the replacement; no action needed beyond the export migrations.",
+      "title": "feat(core): add type-only tombstones for removed v7 exports"
+    },
+    "16527": {
+      "classification": "covered-by-manifest",
+      "notesHash": "c7634d8f89fc4f01aabb6bd75ced383e0b7dbd2fd8d4a9f22839ce6668a1bc06",
+      "summary": "Form preview and diff runtime exports moved from `sanity` to `sanity/_dangerously_use_private_internals_that_do_not_follow_semver`; update imports.",
+      "title": "refactor(core): move form preview and diff exports to internals entry"
+    },
+    "16528": {
+      "classification": "no-user-impact",
+      "notesHash": "c378204b9b61ffe4d02cc1f4d15d0220edd8af674ff0e80de1d5f94cdbc51566",
+      "summary": "Vision's AI query generator writes better GROQ (search, references, perspectives).",
+      "title": "feat(vision): teach the query generator search, references and perspectives"
+    },
+    "16533": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency styled-components to ^6.7.0 (next-major)"
+    },
+    "16538": {
+      "classification": "no-user-impact",
+      "notesHash": "989bca1ab15cdcd08bda3206e095677e699f58da23731d1d5adad809c479505b",
+      "summary": "The redesigned Vision tool now starts new query tabs on the Published perspective; pick another perspective in Options if needed. No code changes required.",
+      "title": "feat(vision): default the redesigned tool to the published perspective"
+    },
+    "16539": {
+      "classification": "no-user-impact",
+      "notesHash": "1cb3364a040f694898b3bd719d9a025793ea876e7ec3624284e5c840304360e9",
+      "summary": "No action needed.",
+      "title": "feat(vision): record ai query changes in history with their prompts"
+    },
+    "16541": {
+      "classification": "covered-by-manifest",
+      "notesHash": "5d382b7b8a07988228ade262a980762f12b39eb0e748809f1e4efae984fa6461",
+      "summary": "Many names are no longer exported from `sanity`; import them from `sanity/_dangerously_use_private_internals_that_do_not_follow_semver` instead.",
+      "title": "refactor(sanity): remove duplicate and moved root exports for v7"
+    },
+    "16543": {
+      "classification": "covered-by-manifest",
+      "notesHash": "735d4155f13dfdab32efa94d5596c323151218a43ace90fac96b9bf1f69b0ddf",
+      "summary": "`@internal`/`@hidden`/`@deprecated` exports of `sanity/structure`, `sanity/router` and `sanity/presentation` moved to subpaths of `sanity/_dangerously_use_private_internals_that_do_not_follow_semver`; update imports.",
+      "title": "refactor(core): move structure, router and presentation internals to subpaths"
+    },
+    "16549": {
+      "classification": "no-user-impact",
+      "notesHash": "57eeee1f95f80fb0919a73faa091ecd46d52c007bfe4671f48a9e60322200c16",
+      "summary": "No action needed.",
+      "title": "chore(deps): drop stale styled-components age gate exclude"
+    },
+    "16551": {
+      "classification": "no-user-impact",
+      "notesHash": "1fb612d51399518623ed99c067eceeb162e3be406bd0bdcab2e33974f583c744",
+      "summary": "No action needed.",
+      "title": "feat(vision): record usage of every vision action"
+    },
+    "16556": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "refactor(sanity): retag moved UI exports as @internal for next-major"
+    },
+    "16558": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "refactor(presentation): animate the preview viewport with react view transitions"
+    },
+    "16561": {
+      "classification": "no-user-impact",
+      "notesHash": "cbb3c135bc9ffccb2999891eaad8225d7eda681d35dc8d0abd3fd0e2d11d5209",
+      "summary": "No action needed.",
+      "title": "perf(core): load only a first-load subpath of the private internals before sign-in"
+    },
+    "16562": {
+      "classification": "no-user-impact",
+      "notesHash": "4979ff3bf1859a3d1f0e86b4a95602d5be5047d3f17a54fa4e165191406f02a3",
+      "summary": "Vision always opens the redesigned tool; the classic tool and the switch back to it are removed. No configuration change needed.",
+      "title": "feat(vision)!: make the redesigned vision the only vision tool"
+    },
+    "16564": {
+      "classification": "no-user-impact",
+      "notesHash": "312e26bbe0f85fd63eb87fef7520e6df6b096cc4af481d870d7629d83be3ea3f",
+      "summary": "No action needed.",
+      "title": "fix(core): export defineDocumentFieldAction from the sanity root again"
+    },
+    "16569": {
+      "classification": "no-user-impact",
+      "notesHash": "75ccde83bc26007ac5e396a60fd612cf8d61afcde97d786b64e064e1494bbe6a",
+      "summary": "No action needed.",
+      "title": "chore(next-major): sync with main"
+    },
+    "16570": {
+      "classification": "no-user-impact",
+      "notesHash": "17f6c43a9d33562080acd5e9ed49515881b9dc49ac9832a60cb6380ead8ef9b5",
+      "summary": "Vision opens personal saved queries as tabs on first use. No action needed.",
+      "title": "feat(vision): open saved queries as tabs"
+    },
+    "16573": {
+      "classification": "no-user-impact",
+      "notesHash": "ee9dce8c5c6d52adec57406682d550083be74c3aa349aa9f74f487142d21ca7c",
+      "summary": "No action needed.",
+      "title": "feat(vision): share and unshare tabs"
+    },
+    "16575": {
+      "classification": "manual",
+      "notesHash": "16a30230cd7ac4f6d52a6f6fb17e378375e8f969cf644aead1072528746362b9",
+      "summary": "The Presentation tool's `previewUrl` no longer accepts a function. Rewrite it in the object form, using `initial` for the starting URL and `previewMode.enable` for draft mode (both accept async functions).",
+      "title": "refactor(presentation)!: remove previewurlresolver and the function form of previewurl",
+      "migrations": ["presentation-preview-url"]
+    },
+    "16576": {
+      "classification": "no-user-impact",
+      "notesHash": "cf20865d22afa6fb72b5a5da5f4db71b62cabcd3a83477a149ee4561808d37bf",
+      "summary": "No action needed.",
+      "title": "feat(vision): add vs code style keyboard shortcuts for tabs"
+    },
+    "16580": {
+      "classification": "no-user-impact",
+      "notesHash": "abea7ec589875ce908166573de25e9848bc05055319a9e33dd92c48e12b4a9cb",
+      "summary": "Switching color scheme now crossfades instead of flashing; no action needed.",
+      "title": "feat(core): crossfade color scheme changes with react view transitions"
+    },
+    "16581": {
+      "classification": "no-user-impact",
+      "notesHash": "2e9e7606aa75aa199d8f6f917af1e7a04284c96256cca73c1476edde51d394c6",
+      "summary": "Vision's Saved queries drawer is replaced by Restore tabs; previously saved queries open as tabs automatically.",
+      "title": "feat(vision): restore closed tabs"
+    },
+    "16582": {
+      "classification": "covered-by-manifest",
+      "notesHash": "8aadc37b8cd86269d61c716683a07efcb1a954a44bf8bbf0e6432f829930c4cb",
+      "summary": "`withRouter`, `WithRouter` and `WithRouterProps` are removed; use the `useRouter` or `useRouterState` hooks from `sanity/router` instead.",
+      "title": "feat(router)!: remove the withrouter hoc, component and props type"
+    },
+    "16584": {
+      "classification": "no-user-impact",
+      "notesHash": "ca9c68ffeb860be6811ce5c95186fff5f9c4c0f416f490a8654b5bb21d669539",
+      "summary": "No action needed.",
+      "title": "feat(core): add view transition type convention for studio boundaries (SAPP-5057)"
+    },
+    "16585": {
+      "classification": "covered-by-manifest",
+      "notesHash": "aef618d39e5b34927a6f953b14146777c4aa734628356989300c7eb2b803937d",
+      "summary": "Studio v7 needs styled-components ^6.7.0. The codemod raises lower ranges.",
+      "title": "feat(sanity)!: require styled-components ^6.7.0 as a peer dependency"
+    },
+    "16587": {
+      "classification": "no-user-impact",
+      "notesHash": "68b4a00471f5aa8598905f06079afb18593648a722f0ef53f7bcceff4a988284",
+      "summary": "No action needed.",
+      "title": "feat(vision): stamp telemetry events with the package version"
+    },
+    "16589": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "ci(perf): add studio v6 vs v7 comparison benchmark"
+    },
+    "16590": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(next-major): sync with main for SAPP-5073"
+    },
+    "16591": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(sanity): correct replacement paths in comments v2 and strict version layering tombstones"
+    },
+    "16592": {
+      "classification": "no-user-impact",
+      "notesHash": "c61c6ec19d28e192e60fdb5ea9144d37094ee3f14cbad25ced70a41eb7f93f6e",
+      "summary": "Fixes auto-updating studios loading nested `sanity` subpaths from the module CDN; no action needed.",
+      "title": "fix(bundle-manager): keep the directory of nested bundle entries when uploading"
+    },
+    "16593": {
+      "classification": "no-user-impact",
+      "notesHash": "dccefd322b4ea6ec9a0ae5b040446a4854c1b3da93452192cf94267209ff165a",
+      "summary": "No action needed.",
+      "title": "test(exports): leave v7-only vision exports out of the v7 export map"
+    },
+    "16594": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(ci): repair checks still failing on next-major after the SAPP-5073 sync"
+    },
+    "16595": {
+      "classification": "no-user-impact",
+      "notesHash": "05430d1eae43f5441edfc466f5fcdde0ae7bd7cbbd045f76aa5587fb6f119e02",
+      "summary": "Superseded by sanity#17152: `buildLegacyTheme` stays in v7, deprecated for removal in v8. Rebuilding the theme with `buildTheme` from `@sanity/themer` is optional until then.",
+      "title": "feat(sanity)!: remove buildLegacyTheme"
+    },
+    "16599": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Every export now comes from exactly one entry point (e.g. i18n names from `sanity/i18n`, contexts from `sanity/_singletons`, `ValidationContext` renamed `ValidationMarkersContext`). Update imports to the single home.",
+      "title": "feat(sanity)!: export every name from exactly one entry"
+    },
+    "16600": {
+      "classification": "no-user-impact",
+      "notesHash": "3bb46b91df512f7c6755785f6c47ac652e8ae4d010ba1b6030b73893291cffc9",
+      "summary": "No action needed.",
+      "title": "perf(core): keep tool code out of the studio shell"
+    },
+    "16604": {
+      "classification": "no-user-impact",
+      "notesHash": "81ad8d77958970cae80e4878e4bce5b9289f08473838358f604d359264cbc99f",
+      "summary": "No action needed.",
+      "title": "fix(sanity): point comments tombstones at the /2 internals entry"
+    },
+    "16608": {
+      "classification": "no-user-impact",
+      "notesHash": "ea6bd8ccaec249a4b758d998694846896c292a8f0f47d7587be66ededc490b56",
+      "summary": "No action needed.",
+      "title": "fix(sanity): stop tombstones from pointing at unrelated same-named types"
+    },
+    "16609": {
+      "classification": "no-user-impact",
+      "notesHash": "8efca29ed0f2c08c806caeed19a23f338ebb8595546dc94feacc5caa7f84cb8e",
+      "summary": "No action needed.",
+      "title": "perf(sanity): preload the lazy studio shell chunks of auto-updating studios"
+    },
+    "16610": {
+      "classification": "no-user-impact",
+      "notesHash": "a473183d8678138db8aa18b97097a0554964765ff9ccbe542e80740f46876bcf",
+      "summary": "No action needed.",
+      "title": "ci(perf): trace the version compare navbar load and report js bytes before ready"
+    },
+    "16612": {
+      "classification": "no-user-impact",
+      "notesHash": "b37a7ef128b41c6e1e819e4d395785337016f33a824509b6ab828df7f8da27b8",
+      "summary": "No action needed.",
+      "title": "perf(e2e): serve version-compare studios over http2 with tls"
+    },
+    "16615": {
+      "classification": "no-user-impact",
+      "notesHash": "5755440beeea372065acc48e4bf0b7b11bb717bb9e0f8359b55d4ce030fee702",
+      "summary": "No action needed.",
+      "title": "perf(core): start the requests the navbar suspends on as soon as the user is signed in"
+    },
+    "16616": {
+      "classification": "no-user-impact",
+      "notesHash": "4c30922e4b2c7638c00c6f33a737d05838cb693176073edddd7db044cf707643",
+      "summary": "No action needed.",
+      "title": "chore(sanity): flatten internals subpaths for module-server"
+    },
+    "16622": {
+      "classification": "no-user-impact",
+      "notesHash": "b1fb566998c16fb9b595ed843b7cab104db0d4e367d552f5b06d488197f5a847",
+      "summary": "Vision tab ordering fix; no action needed.",
+      "title": "fix(vision): open saved queries as tabs ahead of the default tab"
+    },
+    "16626": {
+      "classification": "covered-by-manifest",
+      "notesHash": "0e7c78598a8636ae140533a1145f51968ee6f257fc6f68127f90dae0c6a4ae44",
+      "summary": "`_createNode`, `STICKY_PARAMS`, `decodeJsonParams` and `encodeJsonParams` moved to the internals router entry; update imports.",
+      "title": "refactor(sanity): move router internals to the internals router entry"
+    },
+    "16628": {
+      "classification": "no-user-impact",
+      "notesHash": "3d4873d83039665623e79dfb364bb1d2a810f4e1374c2c10b0e75ce3ea3b34fc",
+      "summary": "No action needed.",
+      "title": "fix(vision): move the params JSON and Form switch to the right"
+    },
+    "16630": {
+      "classification": "no-user-impact",
+      "notesHash": "9fb68818aa42cd330408373397ccc4116b6a512714370f2cea9899b7e32e7c2a",
+      "summary": "No action needed.",
+      "title": "fix(vision): give the result view menu the tone of the option pickers"
+    },
+    "16631": {
+      "classification": "no-user-impact",
+      "notesHash": "5760fe2b151d9f1ef0d04952da79dd346ba224d6a44eec2889c54c23f8a852f7",
+      "summary": "No action needed.",
+      "title": "perf(e2e): measure the structure tool in the version compare benchmark"
+    },
+    "16632": {
+      "classification": "no-user-impact",
+      "notesHash": "6d0496c59400ff72a9da9f92e64702b5a1aeb3ac9767383576e096f7a15bec16",
+      "summary": "No action needed.",
+      "title": "fix(vision): list mutate before delta in the side rail"
+    },
+    "16633": {
+      "classification": "replacement",
+      "notesHash": "10bd86646940a6af8ff8e86770e016808f32a596cc9c69ad1689d2e525540bfe",
+      "summary": "`createConfig` and `createPlugin` are removed; use `defineConfig` and `definePlugin` instead. Config and schema tooling (`createSchema`, `resolveConfig`, etc.) moved to the private internals entry.",
+      "title": "refactor(sanity)!: move config and schema tooling to internals and remove createConfig and createPlugin",
+      "decision": "approved"
+    },
+    "16634": {
+      "classification": "no-user-impact",
+      "notesHash": "e2879f5121bfcb013a904d37863c6d36139f25c52fcb7e0bc9ef9d4f75aff5fc",
+      "summary": "No action needed.",
+      "title": "feat(vision): show presence on shared queries"
+    },
+    "16635": {
+      "classification": "no-user-impact",
+      "notesHash": "3feb3650c4c7c0ad488f42dc16fd53a18a35f73afd99c5d0d5301c2946300bce",
+      "summary": "No action needed.",
+      "title": "feat(vision): open help in popovers with a read docs link"
+    },
+    "16636": {
+      "classification": "no-user-impact",
+      "notesHash": "6f3feb84345aa981809f810e6163d0ed3d270a01e119fafa8f497552ce5dd3a4",
+      "summary": "No action needed.",
+      "title": "fix(vision): give live fetch the tone of the copy buttons"
+    },
+    "16637": {
+      "classification": "no-user-impact",
+      "notesHash": "bc7209e396209fcfe675fff74d99462875da5c9a5c4cbf84a249bb06d9c9dccb",
+      "summary": "No action needed.",
+      "title": "fix(vision): make the params view control the result view menu"
+    },
+    "16638": {
+      "classification": "no-user-impact",
+      "notesHash": "530c9bb01f2dcbceab756c74dd365e2f9fe8ed735e7e1b4313a91a91c7562132",
+      "summary": "No action needed.",
+      "title": "fix(vision): show icons in the footer dataset and perspective chips"
+    },
+    "16639": {
+      "classification": "covered-by-manifest",
+      "notesHash": "0fc9883c355bc2440d34445b7ce68971fca35d3aaa73388b60ec6ed549ed52ff",
+      "summary": "Structure Builder classes are type-only exports of `sanity/structure`; code using them as runtime values (`new`, `extends`, `instanceof`) must import them from the structure internals entry, and `useDocumentPane` moved to an internals entry. Type-only usage and `S.*` builder calls need no change.",
+      "title": "refactor(structure): move builder runtime values and useDocumentPane to internals entries"
+    },
+    "16640": {
+      "classification": "no-user-impact",
+      "notesHash": "fedbcc090e2da6a12ac1c3cf07102a6bb695020ba561899e608e4085d84fccdd",
+      "summary": "No action needed.",
+      "title": "feat(vision): show the full tab title in a tooltip when it is truncated"
+    },
+    "16641": {
+      "classification": "no-user-impact",
+      "notesHash": "edcdf3a04bb62dff237ab7a4677deb6a51de1b75685928fb4c607fbbe0f21bc1",
+      "summary": "No action needed.",
+      "title": "fix(vision): collapse the response panel by default and snap bottom panels shut when resized small"
+    },
+    "16642": {
+      "classification": "no-user-impact",
+      "notesHash": "fae66cd62cff7f74b6307b5ce36bff32bb990b3ecf22b7b4b5f19c41ff500259",
+      "summary": "No action needed.",
+      "title": "fix(vision): space the shared tab icon like other icon buttons"
+    },
+    "16643": {
+      "classification": "no-user-impact",
+      "notesHash": "71eced8cfb2711bc17dbaa5f6dd7f08bdbb521592daf880e021f43b7534e6f09",
+      "summary": "No action needed.",
+      "title": "fix(vision): size menu items like the buttons that open them"
+    },
+    "16644": {
+      "classification": "no-user-impact",
+      "notesHash": "7bd27951731748318161b0a77bc7c8bda062753a96b3211c9e5b28986bedf31e",
+      "summary": "No action needed.",
+      "title": "fix(vision): even out the space around line numbers in the editors"
+    },
+    "16645": {
+      "classification": "no-user-impact",
+      "notesHash": "4cc53329ce19a3a7bdd907ffb2b0e8b753fa3d4d85688677cd1b39fe587a0a47",
+      "summary": "No action needed.",
+      "title": "feat(vision): focus the query editor when the tool opens or a tab is shown"
+    },
+    "16646": {
+      "classification": "no-user-impact",
+      "notesHash": "c8b28d666c199f21359aae1f6a5f805ea191d19825b16c5e7b5b3a94f52e2570",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the params help buttons from stretching"
+    },
+    "16647": {
+      "classification": "no-user-impact",
+      "notesHash": "f716b2c002a597f8d35732f501f0d62d47100d16a4caa6262b1a65afe842a5aa",
+      "summary": "Vision params formatting fix; no action needed.",
+      "title": "fix(vision): keep empty params expanded instead of collapsing them to {}"
+    },
+    "16648": {
+      "classification": "no-user-impact",
+      "notesHash": "3b918f2e284a9512c06fc9d765ce2a9779d817e7c4372547e9c69e82979f19d9",
+      "summary": "No action needed.",
+      "title": "feat(vision): lead the footer with fetch and give params their own collapsible section"
+    },
+    "16650": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @sanity/ui to ^4.4.14 (next-major)"
+    },
+    "16651": {
+      "classification": "no-user-impact",
+      "notesHash": "764791c0129208c6468e56ca3cee7ce39dc44b7624206c908f3ab89dd6859d6a",
+      "summary": "Shared Vision tabs sync in real time; no action needed.",
+      "title": "feat(vision): sync shared tabs in real time"
+    },
+    "16653": {
+      "classification": "no-user-impact",
+      "notesHash": "cb87994b44311f94c0cdab931841c4d9f0ef43a0628757b2231233910f22ff54",
+      "summary": "No action needed.",
+      "title": "feat(vision): reset the editor and result split to equal halves on double click"
+    },
+    "16654": {
+      "classification": "no-user-impact",
+      "notesHash": "fa85c2b95789e7d4a529c17931bc5181ff8e274ce9bf2e46f1962756d109185c",
+      "summary": "No action needed.",
+      "title": "feat(vision): fit the params to their content on a double-click of their divider"
+    },
+    "16655": {
+      "classification": "no-user-impact",
+      "notesHash": "10f27beb268da49ce85764ae27fe682d9e9d7ede39320cfc6b2906de245b19d8",
+      "summary": "The Structure tool code loads in parallel with the studio shell, so it opens faster.",
+      "title": "perf(structure): load the structure tool and its panes while the studio shell loads"
+    },
+    "16656": {
+      "classification": "no-user-impact",
+      "notesHash": "af0eb606fd81c33be9ead74d5c43dd59ee3df707f8f7cedac2832e938c6ab9f8",
+      "summary": "No action needed.",
+      "title": "chore(next-major): sync with main"
+    },
+    "16657": {
+      "classification": "no-user-impact",
+      "notesHash": "f5f0724c41fde733a2034ef73f8c96131e0213636ecad480f09000a0cb5eba63",
+      "summary": "No action needed.",
+      "title": "fix(vision): space line numbers evenly between the gutter edge and divider"
+    },
+    "16658": {
+      "classification": "no-user-impact",
+      "notesHash": "f012f34a9bd3a8ae47e6b44e5992d9f25d6ae9766a91f7c3082ee079601b660a",
+      "summary": "No action needed.",
+      "title": "fix(vision): collapse the options panel by default and reopen bottom panels by dragging"
+    },
+    "16659": {
+      "classification": "manual",
+      "notesHash": "57d482a2f713f36b3178180ca1fdada32dce90b77b6926bff20263426244c3bc",
+      "summary": "Server-rendering `<Studio />` or `<StudioProvider />` now suspends, so wrap it in your own `<Suspense>` boundary. Studios run with `sanity dev`, `sanity build` or `renderStudio` are client-only and unaffected.",
+      "title": "docs(core): document that server-rendering Studio needs a Suspense boundary"
+    },
+    "16660": {
+      "classification": "no-user-impact",
+      "notesHash": "aaef77b6a5d6b194f389ce1182aa863e8869b45eafcd1975023fd751678f9ef7",
+      "summary": "No action needed.",
+      "title": "feat(vision): align the query toolbar chips to the right"
+    },
+    "16663": {
+      "classification": "covered-by-manifest",
+      "notesHash": "acea2da95376b04208d48e372c28ae00c11d29f1570379d71ba611d99b7001d1",
+      "summary": "Several names are importable from `sanity` again; a few `@alpha` names are now internal and only available from the internals entries.",
+      "title": "fix(core): restore public exports moved to internals entries"
+    },
+    "16666": {
+      "classification": "no-user-impact",
+      "notesHash": "5e57bf8b08b3fcb4b6ff6d39a4029fbb4e7d6768c715feb571e8dbe70ab662eb",
+      "summary": "No action needed.",
+      "title": "fix(core): restore useTools and useGrantsStore to the sanity entry"
+    },
+    "16668": {
+      "classification": "no-user-impact",
+      "notesHash": "b64fee78c73024bb00c593cdfb0b68daebe1902a27ffcb4fc1a35e3206e666cc",
+      "summary": "Beta exports that earlier v7 prereleases had hidden are importable from `sanity` and `sanity/structure` again; no action needed.",
+      "title": "fix(core): restore beta hidden exports to their public entries"
+    },
+    "16684": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @sanity/tsdown-config to ^0.33.1 (next-major)"
+    },
+    "16697": {
+      "classification": "no-user-impact",
+      "notesHash": "184af0c991c040f92d3b3d7200dd92319f5ae330548faec6acf19e3c7f08c3c6",
+      "summary": "No action needed.",
+      "title": "chore(next-major): sync with main"
+    },
+    "16701": {
+      "classification": "no-user-impact",
+      "notesHash": "ea2cb704734c9b3cf5d54adac0c14bb68535644fbeed789d13bc5c5e1bfec62f",
+      "summary": "No action needed.",
+      "title": "feat(core): export TimeZoneButton and CalendarFilter from the internals entry"
+    },
+    "16702": {
+      "classification": "manual",
+      "notesHash": "ebbc8fd8a067fe6c0e359b2ca724332bbeba3628f7ad14b9e18b0b092b54c8cc",
+      "summary": "Legacy Scheduled Publishing is removed from Studio and a leftover `scheduledPublishing` option makes the studio throw. Either remove the option, or install `@sanity/scheduled-publishing` 2.0.0 or later, add `scheduledPublishing()` to `plugins` (move `inputDateTimeFormat` into it, drop `showReleasesBanner`) and set `scheduledDrafts: {enabled: false}` to keep its Schedule action.",
+      "title": "feat(core)!: remove legacy scheduled publishing",
+      "migrations": ["scheduled-publishing"]
+    },
+    "16706": {
+      "classification": "no-user-impact",
+      "notesHash": "07a8a23025e3be3a8a012ee1b3577dd5d7ec2de9b4dce796d39530ecba8c2486",
+      "summary": "No action needed.",
+      "title": "test(exports): list v7-only view transition and CLI tooling exports in the v7 export map"
+    },
+    "16709": {
+      "classification": "no-user-impact",
+      "notesHash": "a218818e1ad1b45d2bb2d0a9756d57cfdb4a72d28cb0981fd10c2f45d7f4920f",
+      "summary": "No action needed.",
+      "title": "chore(next-major): sync with main"
+    },
+    "16712": {
+      "classification": "no-user-impact",
+      "notesHash": "e5971bcc2a41cc011b1c2ed9554f7245a5383fe47f7df4d75ee24cfd0fb98bc9",
+      "summary": "Visual or behavioural improvement in the Vision tool; no action needed.",
+      "title": "fix(vision): report a repeated lint finding once and keep the lint tooltip from overflowing"
+    },
+    "16724": {
+      "classification": "covered-by-manifest",
+      "notesHash": "73bed88d4e7f5dfb0485bcf597db514a92bc4a82e0ed542a84b4d5f2a5267bc9",
+      "summary": "Hyphenated private internals subpaths are removed; use the slash form (e.g. `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure`).",
+      "title": "chore(sanity): move private internals subpaths back to slash form (SAPP-5071)"
+    },
+    "16730": {
+      "classification": "no-user-impact",
+      "notesHash": "598e0af255202e3591695e5fd7b5d020b2af886ae7959e53a089f4e3b4a62619",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16733": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency oxlint to ^1.96.0 (next-major)"
+    },
+    "16735": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @storybook/react-vite to ^10.6.9 (next-major)"
+    },
+    "16736": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): lock file maintenance (next-major)"
+    },
+    "16738": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(vision): use caret range for @pierre/diffs"
+    },
+    "16740": {
+      "classification": "no-user-impact",
+      "notesHash": "cd9e0307c578f6a9595c33560c0e8c0cce47af860b25ee2805f05a30f48df38c",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep the document type through chained pipes in schema lint"
+    },
+    "16742": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): lock file maintenance + fix browser-targets edge target (next-major)"
+    },
+    "16748": {
+      "classification": "manual",
+      "notesHash": "eced4063b260b7e7ebdf8e2a7dd49c936d7b738d93b2d183943ccd27939e2e95",
+      "summary": "Studio no longer bundles a `URLPattern` polyfill or a scroll-based visibility fallback; browsers outside the Baseline 2026 target are unsupported. Only code that relied on the polyfilled `URLPattern` global in older browsers is affected.",
+      "title": "chore(core)!: remove polyfills and shims covered by baseline 2026"
+    },
+    "16749": {
+      "classification": "manual",
+      "notesHash": "e1971cf24058aabb43ca449da158261cb25e2483228b6a6ae70cc40b3b85538b",
+      "summary": "Studio now uses i18next 27 and react-i18next 18. Check custom locale bundles for empty-string translations (they now fall back to en-US), and upgrade any direct i18next/react-i18next dependencies in your project or plugins.",
+      "title": "chore(deps): update i18next to v27 alongside react-i18next v18"
+    },
+    "16761": {
+      "classification": "no-user-impact",
+      "notesHash": "dd70302f511ef066f103788961139b8544a5f8a016c3cc0630f356a4b97a23cf",
+      "summary": "No action needed.",
+      "title": "chore(core): remove raf dependency"
+    },
+    "16762": {
+      "classification": "no-user-impact",
+      "notesHash": "39252096737b25e796f452066f65f9318856eca83e88473e54bab9ccd98304cf",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16763": {
+      "classification": "no-user-impact",
+      "notesHash": "464c488ced7005654a3330036cff5da6ceadbd30a41f04d93fe0723782f40227",
+      "summary": "No action needed.",
+      "title": "refactor(core): move cli-only internals to their own entry"
+    },
+    "16768": {
+      "classification": "no-user-impact",
+      "notesHash": "28bd4eb82d8b72fc626a8dd01f0c1041c88e5c02e3999a1158cae3a4da5b1b32",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16772": {
+      "classification": "no-user-impact",
+      "notesHash": "166add42ac751d199b5bec3beeb48af5fbdfb51c024a8ac20382226541d9aa80",
+      "summary": "No action needed.",
+      "title": "chore(sanity): hoist css imports from hashed chunks into entries"
+    },
+    "16773": {
+      "classification": "no-user-impact",
+      "notesHash": "433b3e3123f277300d04fe82d19d17360add6ceae076a10937df089301bf5df2",
+      "summary": "No action needed.",
+      "title": "test(core): guard the pre-auth studio import graph against core/form"
+    },
+    "16774": {
+      "classification": "no-user-impact",
+      "notesHash": "bb1d2615df3d274379c2a3cec29238d34d0d573a7d7b2d209ec0408dc0aea9c1",
+      "summary": "No action needed.",
+      "title": "ci(bundle-manager): upload bundle files concurrently with retries and progress logs"
+    },
+    "16776": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @sanity/tsdown-config to ^0.35.2 (next-major)"
+    },
+    "16778": {
+      "classification": "no-user-impact",
+      "notesHash": "5f3b90d6b7d444d0c0466c76fdc6ad4383e307b25b56e497c7f26363fc71c4a3",
+      "summary": "No action needed.",
+      "title": "fix(vision): show the focus ring on the perspective field the perspective chip reveals"
+    },
+    "16779": {
+      "classification": "no-user-impact",
+      "notesHash": "81ab0ade32416b97ca14dc110fcedc4787884ea78d645b3ef027c8b7ff361ee8",
+      "summary": "`sanity/_unstable-embedded` and `sanity/migrate` export the same names as in v6 again; no import changes needed.",
+      "title": "fix(sanity): restore the v6 exports of sanity/_unstable-embedded and sanity/migrate"
+    },
+    "16782": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @sanity/tsdown-config to ^0.35.3 (next-major)"
+    },
+    "16783": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency knip to ^6.49.0 (next-major)"
+    },
+    "16787": {
+      "classification": "manual",
+      "notesHash": "080a7b8c285b0edb3473de749c47d912e2e2281a37129c12f6145beb041328ed",
+      "summary": "The `unstable_noAuthBoundary` prop is removed from `Studio` and `StudioProvider`; the Studio always renders its auth boundary. Remove the prop and handle authentication through the workspace `auth` option.",
+      "title": "feat(core)!: remove unstable_noAuthBoundary from Studio and StudioProvider"
+    },
+    "16789": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @sanity/tsdown-config to ^0.35.4 (next-major)"
+    },
+    "16790": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @babel/core to v8.1.4 (next-major)"
+    },
+    "16791": {
+      "classification": "no-user-impact",
+      "notesHash": "d9d67360a647819ce74f9625a70e428332f8dd83db29fe48394e37ca241fb2ee",
+      "summary": "No action needed.",
+      "title": "chore(lint): ban bare self-imports that cross sanity package boundaries"
+    },
+    "16792": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e21d9bc381b2c1ed8109f545c69d04bdd7092c13004b42cc1f1cb89021bfe2dc",
+      "summary": "`ReleaseDetailLinkClicked` is no longer exported from `sanity` in v7; update or remove the import.",
+      "title": "feat(core)!: tombstone ReleaseDetailLinkClicked and compare tombstones with the next prerelease"
+    },
+    "16793": {
+      "classification": "covered-by-manifest",
+      "notesHash": "6c0915cb1531da8fae6c1efde1ba4df4899f78f0c55d5587688ebdbca1e7baeb",
+      "summary": "Some `@internal` exports on the router and structure internals entries are removed.",
+      "title": "feat(core)!: remove internals exports only used inside the package (structure, router)"
+    },
+    "16794": {
+      "classification": "covered-by-manifest",
+      "notesHash": "106691734d4602da72a82a47511e1ec9b76c488e436dba3a4c891f6c09ca543e",
+      "summary": "A large set of `@internal` exports on the private internals `/1` and `/2` subpaths are removed in v7; replace any usage per the manifest notes.",
+      "title": "feat(core)!: remove internals exports only used inside the package (/1, /2)"
+    },
+    "16795": {
+      "classification": "covered-by-manifest",
+      "notesHash": "c37df604842dcc0412b1e780a9987c38de162b6db2b47120ffc43c743cc7257a",
+      "summary": "Many `@internal` names on the private internals entry are removed in v7.",
+      "title": "feat(core)!: remove internals exports only used inside the package (base entry)"
+    },
+    "16803": {
+      "classification": "covered-by-manifest",
+      "notesHash": "0d5e0f2c6c01788021349047c68f56e94adb57215d5ab511f9f210341790c012",
+      "summary": "Names removed from the private `sanity/_singletons` entry are simply gone, without tombstones; remove or replace any imports from it.",
+      "title": "feat(core)!: exempt sanity/_singletons from export tombstones"
+    },
+    "16808": {
+      "classification": "no-user-impact",
+      "notesHash": "fd10c1f8fdef5a65b4abdbc58c89446119ca3cf006a4e3476e3f7d621e7a5f46",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16809": {
+      "classification": "no-user-impact",
+      "notesHash": "ae340e98c781d80a990b7e2f9f474baad7f0cf52724bcb5f4099f539660f89a1",
+      "summary": "No action needed.",
+      "title": "fix(core): remove stale ReleaseDetailLinkClicked export tombstone"
+    },
+    "16813": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "refactor(core): restore WorkspaceSummary and ListenQueryParams to sanity and move studio hooks to internals hooks entry"
+    },
+    "16814": {
+      "classification": "covered-by-manifest",
+      "notesHash": "2c8574cc8a444916feb640862a61e065f6187794446a4f255a54b74b119482d8",
+      "summary": "Mutation, path and validation helpers are imported from `@sanity/types`, document id helpers from `@sanity/client/csm`, and `isTimeoutError` from `@sanity/client`, instead of `sanity`.",
+      "title": "fix(core): point tombstones of helpers that moved to other packages at those packages"
+    },
+    "16821": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "refactor(core): move studio hooks, DiffFromTo, PerspectiveProvider and DocumentLayoutProps to their v7 paths"
+    },
+    "16824": {
+      "classification": "no-user-impact",
+      "notesHash": "9be1f077f34f2de489a1f1fd601079d073a7d6474c343c93def1ba3fa9d78291",
+      "summary": "No action needed.",
+      "title": "fix(core): keep StatusButton and StatusButtonProps exported from sanity"
+    },
+    "16825": {
+      "classification": "no-user-impact",
+      "notesHash": "531f7798d00c19841c847e1a9fc6304bb354f51407d2816fe9ad8660ccafe4b3",
+      "summary": "No action needed.",
+      "title": "refactor(core): regroup the internals into base, lazy, structure, router and cli"
+    },
+    "16826": {
+      "classification": "no-user-impact",
+      "notesHash": "7a6f52de234fe180ae0b5fae4cd90f832df1d8ad990b8c195e490796ff6fe36a",
+      "summary": "`@sanity/media-library-types` is no longer pulled in as a dependency; its types are bundled into `@sanity/types`. No action needed.",
+      "title": "fix(types): inline media library types instead of depending on them"
+    },
+    "16828": {
+      "classification": "no-user-impact",
+      "notesHash": "5ed8c84231a3dcc1d1806bcbbd057e296d2ce7f3f449d7047a371c644d2df70d",
+      "summary": "No action needed.",
+      "title": "refactor(structure): move structure internals to the internals structure entry"
+    },
+    "16829": {
+      "classification": "no-user-impact",
+      "notesHash": "017ac147781f510efe8dadd175c232a581f6f0b858338f33c0b039f5ad0df8ce",
+      "summary": "Vision params section layout change; no action needed.",
+      "title": "feat(vision): replace the params panel collapse toggle with a minimum height"
+    },
+    "16831": {
+      "classification": "no-user-impact",
+      "notesHash": "ad16377f6e63b30311149baf5344c72d4d41110503a97296ab72a2257381612e",
+      "summary": "No action needed.",
+      "title": "feat(core): promote useTools to public"
+    },
+    "16832": {
+      "classification": "no-user-impact",
+      "notesHash": "3ff483d3b9fa5971d15b373f6e7ded2076588189d42c0784a6864148542d398e",
+      "summary": "No action needed.",
+      "title": "feat(core): promote useGrantsStore to public"
+    },
+    "16834": {
+      "classification": "no-user-impact",
+      "notesHash": "4f52b4aee0b52f81770501ff31c49973985ed8378acec1980fb6b872c2dc22be",
+      "summary": "`EditorChange` is now tagged `@public`; no action needed.",
+      "title": "build(sanity): fail CI on incompatible release tags"
+    },
+    "16839": {
+      "classification": "no-user-impact",
+      "notesHash": "69da982db52a6fb57b80ad3c0d3da05e6ba0a35aa35bfe213cc0e2db86310251",
+      "summary": "No action needed.",
+      "title": "fix(structure): restore main's release tags and entries for the moved structure names"
+    },
+    "16840": {
+      "classification": "no-user-impact",
+      "notesHash": "474e590bbf03531b8d4136223399cf7f757aefa4873d734cd2c1b1b10f4783ce",
+      "summary": "Form patch helpers are now stable public API, and `FormPatch` includes inc/dec patches.",
+      "title": "feat(core): promote form patches to public"
+    },
+    "16841": {
+      "classification": "no-user-impact",
+      "notesHash": "1a552d6d8a931686c70674a23e2292a97c5b60055210d74ece56c6dfa51a00ce",
+      "summary": "No action needed.",
+      "title": "feat(core): promote input props type guards to public"
+    },
+    "16842": {
+      "classification": "no-user-impact",
+      "notesHash": "e4bd2c76fda634902bac15f6f239328a51e000cb7cb48ae016316142b6a07ea9",
+      "summary": "No action needed.",
+      "title": "feat(core): promote copy and paste API to public"
+    },
+    "16855": {
+      "classification": "no-user-impact",
+      "notesHash": "6a9b2ebc733f1ec93fe0707c5e189abfbf8ee31a3711208651a2a1d6466179b7",
+      "summary": "No action needed.",
+      "title": "test(exports): enforce the export rules on every sanity entry"
+    },
+    "16857": {
+      "classification": "no-user-impact",
+      "notesHash": "87edb31fca08339d301b26926b9ac258f560738a37ee375d67c7382f3f089cda",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16858": {
+      "classification": "no-user-impact",
+      "notesHash": "87edb31fca08339d301b26926b9ac258f560738a37ee375d67c7382f3f089cda",
+      "summary": "No action needed.",
+      "title": "fix(vision): drop the unused sdk-react devDependency"
+    },
+    "16864": {
+      "classification": "no-user-impact",
+      "notesHash": "13f6fd61351799be0d4e620cc92d3601fa37835f7d7e9db95ef93a6ab7e7c7d3",
+      "summary": "No action needed.",
+      "title": "fix(sanity): count release-tag references to declarations any entry exports"
+    },
+    "16865": {
+      "classification": "no-user-impact",
+      "notesHash": "6a9b2ebc733f1ec93fe0707c5e189abfbf8ee31a3711208651a2a1d6466179b7",
+      "summary": "No action needed.",
+      "title": "test(exports): tighten the export rules and add the internals contract"
+    },
+    "16870": {
+      "classification": "no-user-impact",
+      "notesHash": "6a9b2ebc733f1ec93fe0707c5e189abfbf8ee31a3711208651a2a1d6466179b7",
+      "summary": "No action needed.",
+      "title": "test(exports): drop getDefaultVariant from the export rules baseline"
+    },
+    "16871": {
+      "classification": "no-user-impact",
+      "notesHash": "6a9b2ebc733f1ec93fe0707c5e189abfbf8ee31a3711208651a2a1d6466179b7",
+      "summary": "No action needed.",
+      "title": "test(exports): fix two tag-reading gaps and guard what studios load before sign-in"
+    },
+    "16875": {
+      "classification": "no-user-impact",
+      "notesHash": "e2e40bf9d5805840b719a93a1a7fd2191f52d5dbd421d4601961f6169d04741a",
+      "summary": "No action needed.",
+      "title": "fix(core): tombstone getVariantStickyParams and SetVariant on the v7 root"
+    },
+    "16877": {
+      "classification": "covered-by-manifest",
+      "notesHash": "a474c2b5f917660fcfe539d3d2705747f7f23081ba7145c9d54124035eb91b0d",
+      "summary": "`DocumentPaneNode` moved to the structure internals entry, and several pane-related types are no longer exported from `sanity/structure`. Update or remove those imports.",
+      "title": "fix(core): settle the types v7 moved off their v6 public entries"
+    },
+    "16878": {
+      "classification": "covered-by-manifest",
+      "notesHash": "7c8b1e025657aca23c3c9c43fe83f2d21ce7f2e63a1bfba86a6dc2750437f680",
+      "summary": "Comments provider and enablement hooks are no longer exported; Studio sets up comments itself. Use `document.comments.enabled` to turn comments off per document type.",
+      "title": "fix(core): remove the comments provider and hooks from the v7 exports"
+    },
+    "16881": {
+      "classification": "no-user-impact",
+      "notesHash": "c3a9a71306e88152118c53c8abce4b11275921c49f6a707446b725af5f1da2db",
+      "summary": "No action needed.",
+      "title": "fix(structure): stop the DocumentOptions tombstone pointing at an unrelated type"
+    },
+    "16882": {
+      "classification": "no-user-impact",
+      "notesHash": "66183fb3e8031445bbf62096851f43b514403937eb8ed94ef4014504632afe63",
+      "summary": "No action needed.",
+      "title": "test(exports): count homonyms as removed and read deprecations on export specifiers"
+    },
+    "16884": {
+      "classification": "no-user-impact",
+      "notesHash": "d198d0c89b531bb10215e52ebeb1845d1d3181353f6b759d42abd3fc5583798b",
+      "summary": "No action needed.",
+      "title": "fix(core): export pathToString and stringToPath from sanity again"
+    },
+    "16885": {
+      "classification": "no-user-impact",
+      "notesHash": "66183fb3e8031445bbf62096851f43b514403937eb8ed94ef4014504632afe63",
+      "summary": "No action needed.",
+      "title": "chore(deps): keep knip from flagging the shared export-rules helpers main uses"
+    },
+    "16887": {
+      "classification": "covered-by-manifest",
+      "notesHash": "74a10500a3904290f46be08ce69e501c1ba06d698588c74f8da44bd4cbbb3d91",
+      "summary": "Unused `@hidden` exports are removed in v7; remove imports of them.",
+      "title": "feat(core)!: remove hidden exports that nothing imports"
+    },
+    "16889": {
+      "classification": "no-user-impact",
+      "notesHash": "66183fb3e8031445bbf62096851f43b514403937eb8ed94ef4014504632afe63",
+      "summary": "No action needed.",
+      "title": "test(exports): freeze the shared internals into the internals contract"
+    },
+    "16890": {
+      "classification": "covered-by-manifest",
+      "notesHash": "c2c9d995d9bd4a33f5c846526ae9f47636bc05e92726627569c9c88a35a41d5a",
+      "summary": "Unused `@hidden` type exports are removed; TypeScript reports each removed name where it is used.",
+      "title": "feat(core)!: remove hidden type exports that nothing imports"
+    },
+    "16892": {
+      "classification": "covered-by-manifest",
+      "notesHash": "48d72682d11d43d8275b9b7bb5bfe7c852cdbb121a4ecd3af74ee66f98e0cced",
+      "summary": "Several hidden exports are removed (built-in inputs like `TextInput`, `NumberInput`, `UrlInputProps`) or moved to the lazy internals entry (`useUserStore`, `useProjectStore`, `useHistoryStore`, document event guards, `TransformPatches`). Update imports per the manifest; for removed inputs render `props.renderDefault(props)` instead.",
+      "title": "feat(core)!: remove dev-only hidden exports and move sanity-only ones to the lazy internals entry"
+    },
+    "16894": {
+      "classification": "no-user-impact",
+      "notesHash": "6012d3a1dd3f45e8a58c4b83156983e01a919bf6f7208b0130752fe42ad857d4",
+      "summary": "No action needed.",
+      "title": "test(e2e): cover and document studio setup for older browsers"
+    },
+    "16900": {
+      "classification": "no-user-impact",
+      "notesHash": "48d72682d11d43d8275b9b7bb5bfe7c852cdbb121a4ecd3af74ee66f98e0cced",
+      "summary": "No action needed.",
+      "title": "fix(core): export isDev and isProd from sanity again"
+    },
+    "16903": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "perf(e2e): measure the studio root with auto updates in the version compare benchmark"
+    },
+    "16904": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e726f404b135269707eef5743feffc9313bce6e9e733cfbb2c33f52c74465f16",
+      "summary": "`useComments` and the comments types are no longer exported. Use the Comments API or the SDK to read or write comments from your own code; set `comments: {legacy: true}` on the workspace to keep the legacy add-on dataset UI.",
+      "title": "feat(comments)!: remove the comments hook and types from the sanity exports"
+    },
+    "16907": {
+      "classification": "no-user-impact",
+      "notesHash": "821dbc9417aee1423ee7cb79d21e0b0d706d4b0a91ace085b49e98ba7c62909e",
+      "summary": "No action needed.",
+      "title": "docs(agents): prune root agents guide to evergreen guidance"
+    },
+    "16908": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(e2e): read the commit of a next release from its build metadata in the version compare benchmark"
+    },
+    "16910": {
+      "classification": "no-user-impact",
+      "notesHash": "5ff947c5e553e15a05e8c3e501ee567461133678ee3eb30092295ced7f885f6d",
+      "summary": "No action needed.",
+      "title": "test(exports): check type-only exports on v7 and never allow them into the internals entries"
+    },
+    "16911": {
+      "classification": "no-user-impact",
+      "notesHash": "1d202c9ba39b234494c52cba349ab12f676877b5cc9a0343ae41ca8a7577e748",
+      "summary": "Type-only exports stay on the same entries as in v6, so type imports keep working; no action needed.",
+      "title": "feat(core)!: keep type-only exports on their v6 entries in v7"
+    },
+    "16913": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(ci): run the release job of the version compare workflow on pushes"
+    },
+    "16914": {
+      "classification": "no-user-impact",
+      "notesHash": "6012d3a1dd3f45e8a58c4b83156983e01a919bf6f7208b0130752fe42ad857d4",
+      "summary": "No action needed.",
+      "title": "chore(bundle): build the cdn bundle for the browser baseline and document it"
+    },
+    "16916": {
+      "classification": "covered-by-manifest",
+      "notesHash": "43d5966fea3612ee057f11e22b0c52e529e468671cd9b2188770a4bc3e772a42",
+      "summary": "`DocumentStatus`, `DocumentStatusIndicator` and `useDocumentVersionInfo` are removed from `sanity`; their tombstones point to `DocumentVersionsStatus`, `DocumentVersionsStatusIndicator` and `useDocumentVersions`.",
+      "title": "feat(core)!: remove DocumentStatus, DocumentStatusIndicator and useDocumentVersionInfo from the sanity exports"
+    },
+    "16917": {
+      "classification": "no-user-impact",
+      "notesHash": "48d72682d11d43d8275b9b7bb5bfe7c852cdbb121a4ecd3af74ee66f98e0cced",
+      "summary": "No action needed.",
+      "title": "chore(sanity): shorten the tombstone messages of exports removed in v7"
+    },
+    "16919": {
+      "classification": "covered-by-manifest",
+      "notesHash": "5cf8867bc2c387c19ad738f1240eaad3c9839a46b37be288e8e7281a21b3ec30",
+      "summary": "`DocumentCommentsEnabledContext` is no longer exported from `sanity`; config callbacks that receive the context keep working.",
+      "title": "feat(comments)!: remove the document comments context type from the sanity exports"
+    },
+    "16922": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "test(browser): re-park the pointer when firefox reports a stale hover"
+    },
+    "16924": {
+      "classification": "no-user-impact",
+      "notesHash": "87edb31fca08339d301b26926b9ac258f560738a37ee375d67c7382f3f089cda",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16926": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "chore(exports): generate a v6 to v7 export changes report"
+    },
+    "16927": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(ci): reuse release runs and measure their exact versions in the version compare workflow"
+    },
+    "16930": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "fix(core): say useActiveWorkspace moved to the internals entry in its v7 tombstone"
+    },
+    "16935": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "fix(core): tombstone the cross dataset reference types v7 removed from sanity"
+    },
+    "16941": {
+      "classification": "no-user-impact",
+      "notesHash": "18852925d1833c6f1d584d8b65cd8235efb7c8d4ef0b8368ffb67f0f622f004b",
+      "summary": "No action needed.",
+      "title": "test(core): wait for the browser to release a removed tab's lock in the listener ledger test"
+    },
+    "16944": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16947": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "fix(core): keep the v6 exports v7 must not break on sanity, sanity/dashboard and sanity/presentation"
+    },
+    "16948": {
+      "classification": "no-user-impact",
+      "notesHash": "bd6333c312f05b0d066801b8c8d0423fe7060acde1978553d2d2294d874b7726",
+      "summary": "No action needed.",
+      "title": "fix(structure): keep the hovered versions flyout open while the arrow keys move the document list"
+    },
+    "16951": {
+      "classification": "no-user-impact",
+      "notesHash": "18852925d1833c6f1d584d8b65cd8235efb7c8d4ef0b8368ffb67f0f622f004b",
+      "summary": "No action needed.",
+      "title": "test(core): load the listener ledger burst test's frames one at a time"
+    },
+    "16952": {
+      "classification": "no-user-impact",
+      "notesHash": "d29aaf54e55c2f4c39d504e7c3023a7f948b8fb604e72daad0b5bdeb63fd62ef",
+      "summary": "No action needed.",
+      "title": "fix(comments): restore the motion fade of the add comment button"
+    },
+    "16953": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16955": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "chore(exports): group the v6 to v7 export changes report by runtime and type-only exports"
+    },
+    "16957": {
+      "classification": "no-user-impact",
+      "notesHash": "a4b2312ea5fd49ac7b2868a9517abd64522dc6bfd1f0acbe215009092eefcc62",
+      "summary": "No action needed.",
+      "title": "ci(release): run release and bundle manifest workflows one at a time"
+    },
+    "16960": {
+      "classification": "no-user-impact",
+      "notesHash": "a4b2312ea5fd49ac7b2868a9517abd64522dc6bfd1f0acbe215009092eefcc62",
+      "summary": "No action needed.",
+      "title": "ci(bundle-manager): stop when the manifest cannot be read instead of overwriting it"
+    },
+    "16964": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16966": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "fix(core): keep the type-only exports v6 has on their v6 entry on v7"
+    },
+    "16968": {
+      "classification": "no-user-impact",
+      "notesHash": "553fe21b192c53aa97de49c97050639316f618c965dd1034b146560821678e0d",
+      "summary": "No action needed.",
+      "title": "chore(exports): mark the moves v6 already has on both entries and record v6 type declarations"
+    },
+    "16970": {
+      "classification": "no-user-impact",
+      "notesHash": "ece981f1ff65fdacf5604818f516efa7e73443b0588db40e8873980992dddbb8",
+      "summary": "No action needed.",
+      "title": "fix(ci): read only finished release runs and stop relying on filtered run lists in version compare"
+    },
+    "16972": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16975": {
+      "classification": "no-user-impact",
+      "notesHash": "2863a1b6df02445378a92fb5e7ae44a03c67ff79860fbb712ddcb7ceea4afc63",
+      "summary": "No action needed.",
+      "title": "chore(core): drop the variant exports that no v6 latest release shipped"
+    },
+    "16976": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16981": {
+      "classification": "no-user-impact",
+      "notesHash": "0664105eed824c3c5a1508963fb29b5a1eb4c6815ef561f70a5667387525330c",
+      "summary": "Vision now uses Sanity UI 5 buttons, tooltips, popovers and menus; hover tooltips need browser support for interest invokers. No action needed.",
+      "title": "feat(vision): adopt sanity ui 5 buttons, tooltips, popovers and menus"
+    },
+    "16984": {
+      "classification": "no-user-impact",
+      "notesHash": "2d8adbb482aaafee6977c2dcc2dfe08f839d3449aff0cf59abedce3d7fbe9040",
+      "summary": "No action needed.",
+      "title": "test(bench): add a vision tool scenario to the style migration census"
+    },
+    "16990": {
+      "classification": "no-user-impact",
+      "notesHash": "cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b",
+      "summary": "No action needed.",
+      "title": "fix(deps): update dependency @sanity/cli to ^8.37.1 (next-major)"
+    },
+    "16991": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(deps): update dev-non-major (next-major)"
+    },
+    "16992": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "fix(deps): revert the next-major dev-non-major update that left the lockfile behind"
+    },
+    "16993": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "16994": {
+      "classification": "no-user-impact",
+      "notesHash": "64c8d5edc8696764e70d2a45f45e012385f31989eee0e273ff1f92baa729999e",
+      "summary": "Navbar variants picker no longer flashes while loading; no action needed.",
+      "title": "fix(core): render the variants navbar fallback as the chip it stands in for"
+    },
+    "16999": {
+      "classification": "no-user-impact",
+      "notesHash": "1b9961fb1ac52d62ce868838cae705e09cfc536c85b12d4c6c8ca1b8ea80f30a",
+      "summary": "No action needed.",
+      "title": "feat(bench): add vision tool fetch query scenario"
+    },
+    "17002": {
+      "classification": "no-user-impact",
+      "notesHash": "1559aa377b5730f933ea22bcd3ee3ad6ef92004a09aec8713fd525dd73225ebc",
+      "summary": "No action needed.",
+      "title": "fix(bench): unblock historical harness install under pnpm 12.23"
+    },
+    "17019": {
+      "classification": "no-user-impact",
+      "notesHash": "f509d7e12ab0745618f73d8ac8274e8689a563caeb640b13ae9cfe2a3ff8d10f",
+      "summary": "The document preview store gains stable observer names (`observeDocument`, etc.); the `unstable_` names still work but are deprecated. The stable `observeDocument`/`observeDocuments` take no client config, so keep the `unstable_` name if you rely on one.",
+      "title": "feat(core): expose stable document preview store observers"
+    },
+    "17023": {
+      "classification": "no-user-impact",
+      "notesHash": "72c0150a015d39b441ccbc863d5ced9dffcc63278dbadd9e6a57013a5fee1bb7",
+      "summary": "`defineLocale`, `LocaleDefinition` and `removeUndefinedLocaleResources` are importable from `sanity` again, as in v6. No action needed.",
+      "title": "fix(core): export the locale definition API from the sanity root again"
+    },
+    "17025": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(deps): update dev-non-major (next-major)"
+    },
+    "17027": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "fix(deps): revert the next-major dev-non-major update that left the lockfile behind again"
+    },
+    "17028": {
+      "classification": "automatable",
+      "notesHash": "22cf16ab97dcfa44e93b63d18517565f8a53f006b3576aad98a79097ac6f16cf",
+      "summary": "Workspace sources are removed. The codemod folds a single source that matches its workspace into it, removes structureTool's `source` option and redundant GraphQL `source` keys, and reports every other source for the user to turn into a workspace.",
+      "title": "refactor!: remove workspace sources",
+      "migrations": ["workspace-sources", "graphql-source"]
+    },
+    "17029": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17032": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore(deps): move the dev studios to the v7-ready plugin majors and drop their patches"
+    },
+    "17044": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore(deps): drop the sanity-plugin-internationalized-array patch"
+    },
+    "17045": {
+      "classification": "no-user-impact",
+      "notesHash": "3ee8bb61e2a8cc47d70e2bd08382040bb21d958b0f76869d37bb26f19bbdb663",
+      "summary": "Fixes a \"Maximum update depth exceeded\" crash when many fields with field actions were added at once; no action needed.",
+      "title": "fix(form): publish field actions as a transition"
+    },
+    "17046": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency ui5 to v5.0.0-alpha.29 (next-major)"
+    },
+    "17054": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17058": {
+      "classification": "no-user-impact",
+      "notesHash": "a0225807e167767a95349c79f95f3a7bbe2c849872bd048250a36b07c5550c53",
+      "summary": "No action needed.",
+      "title": "ci(e2e): deploy the e2e studio and report to vercel with --archive=tgz"
+    },
+    "17059": {
+      "classification": "no-user-impact",
+      "notesHash": "095790b0a0d7d010b2e1197580cc265fd45379c45cd95b77e5831a0c434c5faa",
+      "summary": "No action needed.",
+      "title": "fix(vision): restore menu spacing and overlay focus on sanity ui 5.0.0-alpha.29"
+    },
+    "17060": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17061": {
+      "classification": "no-user-impact",
+      "notesHash": "095790b0a0d7d010b2e1197580cc265fd45379c45cd95b77e5831a0c434c5faa",
+      "summary": "No action needed.",
+      "title": "fix(vision): point aria-controls at menus and help popovers only while they are open"
+    },
+    "17062": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore(deps): update sanity-plugin-internationalized-array to 6.0.1"
+    },
+    "17065": {
+      "classification": "no-user-impact",
+      "notesHash": "3f260d30c72edd4fb431ee7e59fe96808844fd185fcbf7b3176e3b73cabd6d12",
+      "summary": "No action needed.",
+      "title": "test(core): stop the reference item menu and add comment button browser tests racing the form and the fade"
+    },
+    "17066": {
+      "classification": "no-user-impact",
+      "notesHash": "f0483af5332457d5c66ac49ddec4cd888e732e392ae69b6af2a296c0faf61f9f",
+      "summary": "Vision's params form warns instead of overwriting params that are valid JSON but not an object.",
+      "title": "fix(vision): warn instead of overwriting non-object JSON in the params form"
+    },
+    "17067": {
+      "classification": "no-user-impact",
+      "notesHash": "f3c1890362bdbb74f5c2b63f1a0bb7e4811ff05b6718cbf457bef9f0b4a79bc9",
+      "summary": "No action needed.",
+      "title": "fix(vision): keep a menu button's tooltip closed after its menu returns focus to it"
+    },
+    "17068": {
+      "classification": "no-user-impact",
+      "notesHash": "35800b33c734955141b9eb063e50002363b2989c5da46baa67fd7f6f9dabadab",
+      "summary": "Vision CSV export writes missing fields as empty cells. No action needed.",
+      "title": "fix(vision): write missing fields as empty cells in csv export"
+    },
+    "17071": {
+      "classification": "no-user-impact",
+      "notesHash": "69da3d2dd9a5c01bf638a8d1227f047f05d7250baff395ffbe447fdfa4da13ad",
+      "summary": "Vision live fetch now stops and warns after repeated connection failures; no action needed.",
+      "title": "fix(vision): stop live fetch and report an error when live events keep failing"
+    },
+    "17072": {
+      "classification": "no-user-impact",
+      "notesHash": "af6a9e586c38e7588531969f3ec896609ec1a3f83bd6bff0512b5f81b9015600",
+      "summary": "No action needed.",
+      "title": "fix(vision): stop the delta drawer clipping the top of its Result label"
+    },
+    "17073": {
+      "classification": "no-user-impact",
+      "notesHash": "96e5ebbba3b1ca154ddc4d3603321c2c10d2eab6b3b911d310b4464b1c1fe693",
+      "summary": "Long Vision error messages now wrap in the result pane; no action needed.",
+      "title": "fix(vision): wrap long error messages inside the result pane"
+    },
+    "17074": {
+      "classification": "no-user-impact",
+      "notesHash": "fc3d96b9d109d000369520212e93107f220fec5a99f4afbad66fee93b5ef3276",
+      "summary": "No action needed.",
+      "title": "fix(vision): fade the edges of the action bar chips where they scroll out of view"
+    },
+    "17075": {
+      "classification": "no-user-impact",
+      "notesHash": "37c088b94891c07c32228e440c94ec7d34dbd90ee73114b5d9311c704828eca9",
+      "summary": "No action needed.",
+      "title": "fix(vision): document in the shortcuts dialog how to leave an editor with the keyboard"
+    },
+    "17076": {
+      "classification": "no-user-impact",
+      "notesHash": "6652f94ac78c911cf688c8f60d8ecb7a8015edf79ad218e07ce70e91f0663e5e",
+      "summary": "No action needed.",
+      "title": "fix(vision): cancel a fetch in flight when a request option changes"
+    },
+    "17077": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(deps): update dev-non-major (next-major)"
+    },
+    "17078": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "fix(deps): update sanity-sdk to ^3.19.0 (next-major)"
+    },
+    "17079": {
+      "classification": "no-user-impact",
+      "notesHash": "0f960ca6c6e82b5e0d2e33c1bf5c3b048ebe6d5d40fb2623788a470ebe54d88b",
+      "summary": "No action needed.",
+      "title": "fix(form): resolve field actions while the field renders"
+    },
+    "17080": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @anthropic-ai/sdk to ^1.15.0 (next-major)"
+    },
+    "17081": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency chromatic to ^18.15.5 (next-major)"
+    },
+    "17082": {
+      "classification": "no-user-impact",
+      "notesHash": "4fc8df9e1a3d20f7b7f83a6e81d9cbbc05f5aab0bfe0595d67cc37fd4ef5c28a",
+      "summary": "No action needed.",
+      "title": "fix(ci): find release runs' logs by job name in version compare"
+    },
+    "17085": {
+      "classification": "no-user-impact",
+      "notesHash": "fd6ea5bcbb673ca44b349ad451517baea62ee6508cdd0ba25ee50137f0e03271",
+      "summary": "No action needed.",
+      "title": "fix(core): stop doubling the application id in federated asset source module ids"
+    },
+    "17091": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency @playwright/test to v1.65.1 (next-major)"
+    },
+    "17092": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency vercel to v68 (next-major)"
+    },
+    "17093": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore(deps): revert vercel to ^67.0.0 and lock oxc-parser 0.161.0 on next-major"
+    },
+    "17094": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore(deps): keep the older-browsers smoke tests on Playwright 1.41.2"
+    },
+    "17096": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(deps): update dependency oxc-parser to ^0.161.0 (next-major)"
+    },
+    "17101": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e96d813897d49e177bef801397cab2a4573cdd50a13bed7debeecead1f297646",
+      "summary": "Some removed internal exports are kept on `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy` (and `/structure`); import them from there, only in lazily loaded code.",
+      "title": "feat(core): keep removed exports that plugins still import on the internals lazy entry"
+    },
+    "17102": {
+      "classification": "automatable",
+      "notesHash": "402c97934c80ac069eb99d94a6a9eca77e74e8906465cb2f9f72a8311f18a492",
+      "summary": "v7 ignores the removed `scheduledPublishing` and `unstable_tasks` workspace options. Replace `unstable_tasks: {enabled: false}` with `tasks: {enabled: false}`, and to keep scheduled publishing install `@sanity/scheduled-publishing` and add `scheduledPublishing()` to `plugins`.",
+      "title": "fix(core): ignore leftover scheduledPublishing and unstable_tasks options",
+      "migrations": ["scheduled-publishing", "unstable-tasks"]
+    },
+    "17103": {
+      "classification": "covered-by-manifest",
+      "notesHash": "31a6f8b210df7e3cbbb22b3e246c3584a1eaa3ad6604c076ff1b35b9a032079a",
+      "summary": "`CommentDisabledIcon`, `COMMENTS_INSPECTOR_NAME`, `defaultTheme` and `EMPTY_ARRAY` are removed in Studio v7.",
+      "title": "fix(core): keep four reviewed exports removed instead of on the internals lazy entry"
+    },
+    "17104": {
+      "classification": "no-user-impact",
+      "notesHash": "533213646cc91450cc986f259dcf603066991ee6e86ff0e3b7b04bdb346ee456",
+      "summary": "No action needed.",
+      "title": "perf(core): load the array functions components from the sanity root on first render"
+    },
+    "17105": {
+      "classification": "no-user-impact",
+      "notesHash": "cd0c5130121f162970fa1583eb498056a5ac37ae4d7d8b6b9e690d717add8e70",
+      "summary": "v7 keeps exporting types that earlier prereleases had removed; no action needed.",
+      "title": "feat(core): restore removed type exports whose declarations still exist"
+    },
+    "17108": {
+      "classification": "covered-by-manifest",
+      "notesHash": "2f160a818300e585e08baf2f0ef6e8b5f8cb8ea16eb03d91e87ef7c221f64f92",
+      "summary": "More v6 internal exports are kept on `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy`; import them from there, only in lazily loaded code.",
+      "title": "feat(core): keep every v6 export whose runtime still exists on the internals entries"
+    },
+    "17109": {
+      "classification": "no-user-impact",
+      "notesHash": "5726e37f50052a4ddf0b2fd2814265b02f977f6ed497e424612db4bd00c1ccc7",
+      "summary": "No action needed.",
+      "title": "chore(exports): allow duplicate exports on v7 and keep every internals name in place"
+    },
+    "17114": {
+      "classification": "no-user-impact",
+      "notesHash": "89a16969e854aba0d1578f25aeaaa6fb9d4a296eba5982843f353e0aaaf929e8",
+      "summary": "No action needed.",
+      "title": "fix(core): keep the navbar height when variants are enabled"
+    },
+    "17118": {
+      "classification": "no-user-impact",
+      "notesHash": "f821b0342e6e17f6d0a69dcd441c32aba005df8efe5a69f84f73245da459523c",
+      "summary": "No action needed.",
+      "title": "feat(core): keep the default render callbacks on the internals lazy entry"
+    },
+    "17120": {
+      "classification": "no-user-impact",
+      "notesHash": "94cdd362e6d848fd00a67f5746a8c8edc93e04644f5366344f892c82e33429a8",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17127": {
+      "classification": "no-user-impact",
+      "notesHash": "f11cb48e091b8f471bfdbf9dc30e38e8293895981fb6565a58d4c5352adfa1c9",
+      "summary": "`document.comments` and `DocumentCommentsEnabledContext` are now stable public API. No action needed.",
+      "title": "feat(core): promote the document comments option to public"
+    },
+    "17130": {
+      "classification": "no-user-impact",
+      "notesHash": "e2f79e5b60330bba4c289962231b6ba2957d0b14e7deb3110417003c79dea635",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
+    "17139": {
+      "classification": "no-user-impact",
+      "notesHash": "f4947c7cfb94be006547cf3662fe9c2d41f1bca0bddebc59e9287f286d51fdb1",
+      "summary": "No action needed.",
+      "title": "feat(core): explain every removed v7 export and link the pull request that removed it"
+    },
+    "17146": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "fix(core): say what studio does in v7 removal notices, keep moved names out of removals and export FieldCommentsProps again"
+    },
+    "17149": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "feat(test-dts-exports): record the first v6 release of each moved export's shared path"
+    },
+    "17150": {
+      "classification": "covered-by-manifest",
+      "notesHash": "2e9461f3fd4f512fe5ed4905f4e24c2020168beb5043817fcb0069ca0fdf4eb5",
+      "summary": "Rewords every removal notice to open with what to do; the manifest carries it.",
+      "title": "docs(core): open every v7 export removal note with what to do"
+    },
+    "17151": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "feat(core): make useWorkspace public"
+    },
+    "17152": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "`buildLegacyTheme` stays in v7, deprecated for removal in v8.",
+      "title": "feat(core): keep buildLegacyTheme as on v6, deprecated for removal in v8"
+    },
+    "17155": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "test(core): render the studio theme provider with buildLegacyTheme in light and dark"
+    },
+    "17158": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "fix(core): name the public replacement in the AvailabilityReason removal notice"
+    },
+    "17159": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "feat(core): export the config context helpers by their workspace names and name the replacement in the Source notices"
+    },
+    "17160": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "docs(core): update the export tombstone rules to say that internals lazy is a valid migration target"
+    },
+    "17162": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(core): add the two config context helpers to the internals contract copy"
+    },
+    "17163": {
+      "classification": "no-user-impact",
+      "notesHash": "cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b",
+      "summary": "No action needed.",
+      "title": "fix(e2e): report the version compare JS size from every load of the least throttled profile"
+    },
+    "17164": {
+      "classification": "no-user-impact",
+      "notesHash": "e2f79e5b60330bba4c289962231b6ba2957d0b14e7deb3110417003c79dea635",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    }
+  },
+  "range": "origin/main..origin/next-major"
+}

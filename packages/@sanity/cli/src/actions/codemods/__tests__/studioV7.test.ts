@@ -11,6 +11,7 @@ import {getPackageManagerChoice} from '../../../util/packageManager/packageManag
 import {studioV7} from '../studioV7.js'
 import {packageOf, packagesImportedFrom, readFindings} from '../studioV7/findings.js'
 import {planPackages, upgradePackages} from '../studioV7/packages.js'
+import {withPrerelease} from '../studioV7/prerelease.js'
 import {askScheduledPublishing, usesScheduledPublishing} from '../studioV7/scheduledPublishing.js'
 
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
@@ -28,6 +29,10 @@ vi.mock('../../../util/packageManager/installPackages.js', async (importOriginal
 vi.mock('../../../util/packageManager/packageManagerChoice.js', () => ({
   getPackageManagerChoice: vi.fn(),
 }))
+vi.mock('../studioV7/prerelease.js', () => ({
+  PRERELEASE_TAG: 'next-major',
+  withPrerelease: vi.fn(async (pinned: Record<string, string>) => ({...pinned})),
+}))
 
 const output = {error: vi.fn(), log: vi.fn(), warn: vi.fn()} as unknown as Output
 
@@ -36,6 +41,8 @@ function project(files: Record<string, string>): string {
   for (const [name, content] of Object.entries(files)) writeFileSync(path.join(dir, name), content)
   return dir
 }
+
+const pinned = {sanity: '^7'}
 
 const manifest = (dependencies: Record<string, string>, devDependencies = {}) =>
   JSON.stringify({dependencies, devDependencies})
@@ -59,6 +66,7 @@ describe('planPackages', () => {
           devDependencies: {'@sanity/eslint-config-studio': '^5.0.0', typescript: '^5.9.0'},
         },
         [],
+        pinned,
       ),
     ).toEqual({
       catalog: [],
@@ -68,24 +76,39 @@ describe('planPackages', () => {
   })
 
   test('upgrades a pinned package that is not a sanity package only when declared', () => {
-    const pinned = {sanity: '^7', 'styled-components': '^6.7.0'}
+    const withPeer = {sanity: '^7', 'styled-components': '^6.7.0'}
 
     expect(
       planPackages(
         {dependencies: {react: '^19.2.0', sanity: '^6.0.0', 'styled-components': '^6.1.0'}},
         [],
-        pinned,
+        withPeer,
       ).prod,
     ).toEqual(['sanity@^7', 'styled-components@^6.7.0'])
-    expect(planPackages({dependencies: {sanity: '^6.0.0'}}, [], pinned).prod).toEqual(['sanity@^7'])
+    expect(planPackages({dependencies: {sanity: '^6.0.0'}}, [], withPeer).prod).toEqual([
+      'sanity@^7',
+    ])
+  })
+
+  test('pins packages released with sanity, and leaves ranges that already meet their pin', () => {
+    const lockstep = {'@sanity/vision': '^7', react: '^19.3.1', sanity: '^7'}
+
+    expect(
+      planPackages(
+        {dependencies: {'@sanity/vision': '^6.27.0', react: '^19.4.0', sanity: '^7.1.0'}},
+        [],
+        lockstep,
+      ),
+    ).toEqual({catalog: [], dev: [], prod: ['@sanity/vision@^7']})
   })
 
   test('adds required packages the project does not declare', () => {
     expect(
-      planPackages({dependencies: {'@sanity/types': '^6.0.0', sanity: '^6.0.0'}}, [
-        '@sanity/scheduled-publishing',
-        '@sanity/types',
-      ]),
+      planPackages(
+        {dependencies: {'@sanity/types': '^6.0.0', sanity: '^6.0.0'}},
+        ['@sanity/scheduled-publishing', '@sanity/types'],
+        pinned,
+      ),
     ).toEqual({
       catalog: [],
       dev: [],
@@ -105,6 +128,7 @@ describe('planPackages', () => {
           },
         },
         [],
+        pinned,
       ),
     ).toEqual({catalog: ['@sanity/vision@latest', 'sanity@^7'], dev: [], prod: []})
   })
@@ -116,7 +140,7 @@ describe('upgradePackages', () => {
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),
     })
 
-    await upgradePackages(['@sanity/scheduled-publishing'], {dry: false, output, workDir})
+    await upgradePackages(['@sanity/scheduled-publishing'], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).toHaveBeenCalledWith(
       {
@@ -132,12 +156,54 @@ describe('upgradePackages', () => {
     )
   })
 
+  test('installs the packages released with sanity at the v7 prerelease', async () => {
+    const workDir = project({
+      'package.json': manifest({'@sanity/vision': '^6.0.0', sanity: '^6.0.0'}),
+    })
+    const version = '7.0.0-next-major.20261204171805'
+    vi.mocked(withPrerelease).mockResolvedValueOnce({'@sanity/vision': version, sanity: version})
+
+    await upgradePackages([], {
+      dry: false,
+      output,
+      pinned: {'@sanity/vision': '^7', sanity: '^7'},
+      workDir,
+    })
+
+    expect(withPrerelease).toHaveBeenCalledWith({'@sanity/vision': '^7', sanity: '^7'}, [
+      '@sanity/vision',
+      'sanity',
+    ])
+    expect(installNewPackages).toHaveBeenCalledWith(
+      {
+        dev: false,
+        packageManager: 'pnpm',
+        packages: [`@sanity/vision@${version}`, `sanity@${version}`],
+      },
+      {output, workDir},
+    )
+    expect(output.log).toHaveBeenCalledWith(expect.stringContaining(`prerelease, ${version}`))
+  })
+
+  test('installs ^7 and says why when the prerelease lookup fails', async () => {
+    const workDir = project({'package.json': manifest({sanity: '^6.0.0'})})
+    vi.mocked(withPrerelease).mockRejectedValueOnce(new Error('registry unreachable'))
+
+    await upgradePackages([], {dry: false, output, pinned: {sanity: '^7'}, workDir})
+
+    expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('registry unreachable'))
+    expect(installNewPackages).toHaveBeenCalledWith(
+      expect.objectContaining({packages: ['sanity@^7']}),
+      {output, workDir},
+    )
+  })
+
   test('lists the commands on a dry run', async () => {
     const workDir = project({
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),
     })
 
-    await upgradePackages([], {dry: true, output, workDir})
+    await upgradePackages([], {dry: true, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(output.log).toHaveBeenCalledWith('Run `pnpm add --save-prod sanity@^7`')
@@ -149,7 +215,7 @@ describe('upgradePackages', () => {
   test('asks the user to update catalog entries', async () => {
     const workDir = project({'package.json': manifest({sanity: 'catalog:'})})
 
-    await upgradePackages([], {dry: false, output, workDir})
+    await upgradePackages([], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('catalog'))
@@ -299,7 +365,11 @@ describe('studio-v7 codemod', () => {
       {
         dev: false,
         packageManager: 'pnpm',
-        packages: ['sanity@^7', '@sanity/scheduled-publishing@latest', '@sanity/types@latest'],
+        packages: [
+          'sanity@^7',
+          '@sanity/scheduled-publishing@latest',
+          expect.stringMatching(/^@sanity\/types@/),
+        ],
       },
       {output, workDir},
     )
