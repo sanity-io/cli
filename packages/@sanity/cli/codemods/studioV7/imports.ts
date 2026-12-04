@@ -36,9 +36,13 @@ export function indexExports(data: StudioV7Data): ExportIndex {
 /** A specifier to add to the import (or re-export) of `to`, with the declaration it came from. */
 interface Addition {
   anchor: ASTPath<ExportNamedDeclaration | ImportDeclaration>
-  /** For an import, the v7 name and the local binding. For a re-export, the v7 name and the exported name. */
-  names: {inner: string; outer: string}[]
+  /**
+   * For an import, the v7 name and the local binding. For a re-export, the v7 name and the
+   * exported name. `inlineType` marks an `import {type X}` specifier inside a value import.
+   */
+  names: {inlineType?: boolean; inner: string; outer: string}[]
   to: string
+  /** Whether the whole declaration is `import type` (or `export type`). */
   typeOnly: boolean
 }
 
@@ -189,9 +193,17 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
       )
       .paths()[0]
     const specifiers = existing?.node.specifiers ?? []
-    const missing = names.filter(
-      ({inner, outer}, position) =>
-        names.findIndex((other) => other.inner === inner && other.outer === outer) === position &&
+
+    // One specifier per binding, inline `type` only when every use of it was a type
+    const wanted = new Map<string, {inlineType: boolean; inner: string; outer: string}>()
+    for (const {inlineType = false, inner, outer} of names) {
+      const id = `${inner}\0${outer}`
+      const seen = wanted.get(id)
+      wanted.set(id, {inlineType: (seen?.inlineType ?? true) && inlineType, inner, outer})
+    }
+
+    const missing = [...wanted.values()].filter(
+      ({inner, outer}) =>
         !root
           .find(j.ImportSpecifier, {local: {name: outer}})
           .some(
@@ -199,9 +211,14 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
               nameOf(path.node.imported) === inner && nameOf(path.parent?.node.source) === to,
           ),
     )
-    const created = missing.map(({inner, outer}) =>
-      j.importSpecifier(j.identifier(inner), inner === outer ? null : j.identifier(outer)),
-    )
+    const created = missing.map(({inlineType, inner, outer}) => {
+      const specifier = j.importSpecifier(
+        j.identifier(inner),
+        inner === outer ? null : j.identifier(outer),
+      )
+      if (inlineType && !typeOnly) Object.assign(specifier, {importKind: 'type'})
+      return specifier
+    })
 
     if (existing) {
       existing.node.specifiers = [...specifiers, ...created]
@@ -493,6 +510,10 @@ export function rewriteImports(
   const reexportAdditions = new Map<string, Addition>()
   const emptied: ASTPath<ExportNamedDeclaration | ImportDeclaration>[] = []
 
+  // The local names this rewrite has given out, with the import each binds, so that two old names
+  // with one replacement share its name rather than one of them keeping an alias
+  const claimed = new Map<string, string>()
+
   /** The local name to import `target` under, renaming the file's references when it can. */
   const localNameFor = (
     path: ASTPath,
@@ -501,10 +522,17 @@ export function rewriteImports(
     to: string,
     aliased: boolean,
   ) => {
-    if (aliased || local === target) return local
-    if (isNameTaken(j, root, target, to)) return local
+    const claim = (name: string) => {
+      claimed.set(name, `${to}\0${target}`)
+      return name
+    }
+    if (aliased || local === target) return claim(local)
+    const holder = claimed.get(target)
+    if (holder === undefined ? isNameTaken(j, root, target, to) : holder !== `${to}\0${target}`) {
+      return claim(local)
+    }
     renameReferences(j, root, path, local, target)
-    return target
+    return claim(target)
   }
 
   for (const path of root.find(j.ImportDeclaration).paths()) {
@@ -520,13 +548,18 @@ export function rewriteImports(
       const local = nameOf(specifier.local) ?? name
       const aliased = local !== name
       const line = specifier.loc?.start.line ?? declaration.loc?.start.line ?? 0
-      const typeOnly = declaration.importKind === 'type' || inlineImportKind(specifier) === 'type'
+      const typeOnly = declaration.importKind === 'type'
+      const inlineType = !typeOnly && inlineImportKind(specifier) === 'type'
 
       const moved = index.moved.get(key(from, name))
       if (moved) {
         const target = moved.toName ?? name
         const outer = localNameFor(path, local, target, moved.to, aliased)
-        collect(importAdditions, {anchor: path, to: moved.to, typeOnly}, {inner: target, outer})
+        collect(
+          importAdditions,
+          {anchor: path, to: moved.to, typeOnly},
+          {inlineType, inner: target, outer},
+        )
         findings.push({
           file,
           from,
@@ -554,7 +587,7 @@ export function rewriteImports(
         collect(
           importAdditions,
           {anchor: path, to: replacement.from, typeOnly},
-          {inner: replacement.name, outer},
+          {inlineType, inner: replacement.name, outer},
         )
         findings.push({
           file,
