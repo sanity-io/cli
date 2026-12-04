@@ -9,6 +9,8 @@ export const visionBeta: ConfigMigration = {
     pluginCalls(j, root, '@sanity/vision', 'visionTool').flatMap((call) => {
       const options = optionsOf(j, call)
       const line = options && removeNested(j, options, ['beta', 'redesign'])
+      // `visionTool({})` reads as though an option was meant to be there
+      if (line !== undefined && options?.properties.length === 0) call.arguments = []
       return line === undefined || !options
         ? []
         : [
