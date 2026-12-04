@@ -169,6 +169,13 @@ export async function downloadAndExtractRepo(
   {branch, filePath, name, username}: RepoInfo,
   bearerToken?: string,
 ): Promise<void> {
+  let archivePath = filePath
+  try {
+    archivePath = decodeURIComponent(filePath)
+  } catch {
+    // URL pathnames can contain literal percent signs.
+  }
+
   let rootPath: string | null = null
   await extract({
     cwd: root,
@@ -181,13 +188,13 @@ export async function downloadAndExtractRepo(
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }
-      return posixPath.startsWith(`${rootPath}${filePath ? `/${filePath}/` : '/'}`)
+      return posixPath.startsWith(`${rootPath}${archivePath ? `/${archivePath}/` : '/'}`)
     },
     input: await downloadTarStream(
       `https://codeload.github.com/${username}/${name}/tar.gz/${branch}`,
       bearerToken,
     ),
-    strip: filePath ? filePath.split('/').length + 1 : 1,
+    strip: archivePath ? archivePath.split('/').length + 1 : 1,
   })
 }
 
