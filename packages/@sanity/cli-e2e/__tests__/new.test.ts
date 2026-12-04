@@ -1,3 +1,7 @@
+import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
 import {describe, onTestFinished, test} from 'vitest'
 
 import {readEnv} from '../helpers/readEnv.js'
@@ -15,6 +19,7 @@ type ClaimState = 'claimable' | 'claimed' | 'expired'
 interface ClaimableProject {
   claimApiUrl: string
   claimToken: string
+  claimUrl: string
   projectId: string
 }
 
@@ -60,19 +65,32 @@ function parseMintResponse(stdout: string): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-function parseClaimableProject(record: Record<string, unknown>): ClaimableProject {
+async function parseClaimableProject(
+  record: Record<string, unknown>,
+  configPath: string,
+): Promise<ClaimableProject> {
+  const projectId = requireString(record, 'projectId')
+  const claim = JSON.parse(await readFile(configPath, 'utf8')).unclaimedProjects[projectId]
   return {
     claimApiUrl: requireHttpsUrl(record, 'claimApiUrl'),
-    claimToken: requireString(record, 'claimToken'),
-    projectId: requireString(record, 'projectId'),
+    claimToken: requireString(claim, 'claimToken'),
+    claimUrl: requireHttpsUrl(claim, 'claimUrl'),
+    projectId,
   }
 }
 
-function validateMintResponse(record: Record<string, unknown>): void {
-  requireHttpsUrl(record, 'claimUrl')
+function validateMintResponse(record: Record<string, unknown>, project: ClaimableProject): void {
   requireString(record, 'dataset')
   requireString(record, 'expiresAt')
-  requireString(record, 'token')
+  if (requireHttpsUrl(record, 'claimUrl') !== project.claimUrl) {
+    throw new Error('sanity new returned a claimUrl that differs from the recovery file')
+  }
+  if (requireString(record, 'claimToken') !== project.claimToken) {
+    throw new Error('sanity new returned a claimToken that differs from the recovery file')
+  }
+  if ('token' in record) {
+    throw new Error('sanity new returned the project access token')
+  }
 }
 
 function taggedUrl(url: string): string {
@@ -297,14 +315,21 @@ describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () =
     const organizationId = getE2EOrganizationId()
     const e2eToken = readEnv('SANITY_E2E_TOKEN')
     const displayName = getProjectName()
+    const configDir = await mkdtemp(join(tmpdir(), 'sanity-new-lifecycle-'))
+    const configPath = join(configDir, 'config.json')
+    onTestFinished(() => rm(configDir, {force: true, recursive: true}))
 
     const result = await runCli({
       args: ['new', displayName, '--json'],
-      env: {SANITY_AUTH_TOKEN: '', SANITY_CLI_MINT_TAG: smokeTestTag},
+      env: {
+        SANITY_AUTH_TOKEN: '',
+        SANITY_CLI_CONFIG_PATH: configPath,
+        SANITY_CLI_MINT_TAG: smokeTestTag,
+      },
     })
     if (result.error) throw result.error
     const mintResponse = parseMintResponse(result.stdout)
-    const project = parseClaimableProject(mintResponse)
+    const project = await parseClaimableProject(mintResponse, configPath)
     let claimAttempted = false
     let claimCompleted = false
 
@@ -339,7 +364,7 @@ describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () =
       await deleteProject(project.projectId, e2eToken)
     })
 
-    validateMintResponse(mintResponse)
+    validateMintResponse(mintResponse, project)
 
     claimAttempted = true
     const claimResponse = await claimProject(project, organizationId, e2eToken)

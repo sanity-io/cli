@@ -38,7 +38,7 @@ const project = {
   apiHost: 'https://abc123.api.sanity.io',
   claimApiUrl: 'https://api.sanity.io/v1/provision/claim',
   claimToken: 'claim-token',
-  claimUrl: 'https://www.sanity.io/claim/claim-token',
+  claimUrl: 'https://www.sanity.io/claim/claim-token?source=cli&flow=studio',
   datasetName: 'production',
   expiresAt: '2026-08-01T00:00:00.000Z',
   resourceId: 'abc123',
@@ -46,6 +46,10 @@ const project = {
   termsUrl: 'https://www.sanity.io/legal/tos',
   token: 'sk-robot-token',
 }
+
+const recoveryFile = '/tmp/sanity-recovery-config.json'
+const studioFragment =
+  '#token=$token&claim=https%3A%2F%2Fwww.sanity.io%2Fclaim%2Fclaim-token%3Fsource%3Dcli%26flow%3Dstudio'
 
 const result = {
   apiHost: project.apiHost,
@@ -56,7 +60,6 @@ const result = {
   expiresAt: project.expiresAt,
   projectId: project.resourceId,
   terms: {notice: project.termsNotice, url: project.termsUrl},
-  token: project.token,
 }
 
 const INSTRUCTIONS_MARKDOWN = [
@@ -68,10 +71,6 @@ const INSTRUCTIONS_MARKDOWN = [
   'npx sanity@latest new "My Project" --yes',
   '```',
 ].join('\n')
-
-const studioUrl =
-  'http://localhost:3333/#token=sk-robot-token' +
-  '&claim=https%3A%2F%2Fwww.sanity.io%2Fclaim%2Fclaim-token'
 
 const {NewCommand} = await import('../new.js')
 const {InstructionsUnavailableError} = await import('../../services/newInstructions.js')
@@ -94,6 +93,7 @@ function stderrText(): string {
 }
 
 beforeEach(() => {
+  vi.stubEnv('SANITY_CLI_CONFIG_PATH', recoveryFile)
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   mockMintUnclaimedProject.mockResolvedValue(project)
   mockRecordUnclaimedProject.mockReturnValue(true)
@@ -111,6 +111,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   process.exitCode = undefined
 })
 
@@ -140,44 +141,22 @@ describe('#new', () => {
     const lines = outputLines()
     expect(output).toContain(`Project ID: ${project.resourceId}`)
     expect(output).toContain(`Dataset: ${project.datasetName}`)
-    expect(lines).toContain(`◇  Token: ${project.token}`)
+    expect(output).not.toContain(project.token)
+    expect(output.match(/#token=\S+/gu)).toEqual([studioFragment])
     expect(lines).toContain(`│  Claim link: ${project.claimUrl}`)
+    expect(output).not.toContain(recoveryFile)
     expect(lines).toContain('◆  Claim your project by 1 August 2026, 00:00 UTC to avoid losing it.')
-    expect(lines).toContain('│  To use the Sanity CLI before claiming use your token by setting')
-    expect(lines).toContain(`│  SANITY_AUTH_TOKEN="${project.token}" sanity "command"`)
-    const cliInstructionIndex = lines.indexOf(
-      '│  To use the Sanity CLI before claiming use your token by setting',
-    )
-    expect(lines.slice(cliInstructionIndex, cliInstructionIndex + 2)).toEqual([
-      '│  To use the Sanity CLI before claiming use your token by setting',
-      `│  SANITY_AUTH_TOKEN="${project.token}" sanity "command"`,
-    ])
-    expect(output).toContain(studioUrl)
     expect(output).toContain('cd sanity && npx sanity@latest dev')
-    const studioLinkIndex = lines.indexOf(`│  Then open this link: ${studioUrl}`)
-    expect(lines.slice(studioLinkIndex, studioLinkIndex + 3)).toEqual([
-      `│  Then open this link: ${studioUrl}`,
-      '│',
-      '│  The token signs you in: there is no account yet.',
-    ])
-    expect(output).not.toContain('Your content is private until you claim')
-    expect(output).toContain(
-      "Treat your token as a password and don't expose it publicly in your app.",
-    )
-    expect(lines).toContain(
-      '│  The claim link and token are printed above but you can recover them with',
-    )
-    expect(lines).toContain(
-      '│  sanity projects unclaimed before the timer runs out on 1 August 2026, 00:00',
-    )
-    expect(lines).toContain('│  UTC.')
+    expect(lines).toContain(`│  http://localhost:3333/${studioFragment}`)
+    expect(lines).toContain('│  Get the token from SANITY_AUTH_TOKEN in ./sanity/.env.local.')
+    expect(lines).toContain('│  URL-encode the token and replace $token in the template.')
+    expect(output).toContain('Run CLI commands from ./sanity to use the saved token.')
     expect(lines).toContain(
       '│  For more information on how claiming works or how to build your app',
     )
     expect(lines).toContain('└  visit https://sanity.new')
     expect(lines).toContain('◆  In a separate terminal, start your website:')
     expect(lines).toContain('│  Then open this link: http://localhost:3000')
-    expect(output.split(project.claimUrl)).toHaveLength(2)
     expect(output).not.toContain('./.env')
   })
 
@@ -213,24 +192,19 @@ describe('#new', () => {
     expect(mockMintUnclaimedProject).toHaveBeenCalledWith({displayName: 'Prompted Project'})
   })
 
-  test('--no-scaffold creates no child applications and prints the Studio sign-in link', async () => {
+  test('--no-scaffold returns a project usable without scaffold files', async () => {
     await NewCommand.run(['My New Project', '--no-scaffold'])
 
     expect(mockScaffoldProject).not.toHaveBeenCalled()
-    const lines = outputLines()
-    const handoffIndex = lines.indexOf('◇  Project created without scaffolding')
-    expect(lines.slice(handoffIndex, handoffIndex + 7)).toEqual([
-      '◇  Project created without scaffolding',
-      '│  No folders or env files were created. Use the project ID and dataset above',
-      '│  in your own setup.',
-      '│',
-      `│  Once a Studio is running on http://localhost:3333, sign in with: ${studioUrl}`,
-      '│',
-      '│  The token signs you in: there is no account yet.',
-    ])
-    expect(outputLines()).toContain(`◇  Token: ${project.token}`)
-    expect(outputLines()).toContain(`│  Claim link: ${project.claimUrl}`)
-    expect(outputText()).toContain('Claim your project by 1 August 2026, 00:00 UTC')
+    const output = outputText()
+    expect(output).toContain('Project created without scaffolding')
+    expect(output).toContain(`Claim link: ${project.claimUrl}`)
+    expect(output).toContain('For CLI commands, set SANITY_AUTH_TOKEN to the saved token.')
+    expect(output).toContain('Get the token from the recovery file shown by the command above.')
+    expect(output).toContain('npx sanity@latest projects unclaimed --project abc123')
+    expect(output).not.toContain(recoveryFile)
+    expect(output).not.toContain(project.token)
+    expect(output.match(/#token=\S+/gu)).toEqual([studioFragment])
   })
 
   test('--instructions prints the guide verbatim under a header and creates nothing', async () => {
@@ -329,27 +303,34 @@ describe('#new', () => {
     expect(outputText()).not.toContain(project.token)
   })
 
-  test('keeps the credential handoff when the local recovery record cannot be saved', async () => {
+  test('reports a recovery storage failure without printing credentials', async () => {
     mockRecordUnclaimedProject.mockReturnValue(false)
 
-    await expect(NewCommand.run(['My New Project', '--no-scaffold'])).resolves.toEqual(result)
+    await expect(NewCommand.run(['My New Project', '--no-scaffold'])).rejects.toThrow(
+      expect.objectContaining({
+        code: 'UNCLAIMED_PROJECT_SAVE_FAILED',
+        message: `Could not save credentials for project ${project.resourceId}. Make sure the CLI can write to ${recoveryFile}.`,
+      }),
+    )
 
-    expect(outputText()).toContain('The local recovery record was not saved.')
-    expect(outputText()).toContain('Keep the claim URL and access token from this output.')
-    expect(outputText()).toContain(project.claimUrl)
-    expect(outputText()).toContain(project.token)
+    expect(mockScaffoldProject).not.toHaveBeenCalled()
+    expect(outputText()).not.toContain(project.token)
+    expect(stderrText()).not.toContain(project.token)
   })
 
   test('keeps project details without suggesting unsupported manual recovery', async () => {
-    mockScaffoldProject.mockRejectedValue(new Error('template failed'))
+    mockScaffoldProject.mockRejectedValue(
+      new Error(`template failed ${project.claimUrl} ${project.claimToken} ${project.token}`),
+    )
 
     await NewCommand.run(['My New Project'])
 
-    expect(outputText()).toContain('Automatic setup did not finish: template failed')
+    expect(outputText()).toContain('Automatic setup did not finish: template failed [redacted]')
+    expect(outputText().match(/\[redacted\]/gu)).toHaveLength(3)
     expect(outputText()).toContain('The project was created. You do not need to create another one')
-    expect(outputText()).toContain(project.claimUrl)
-    expect(outputText()).toContain(`Token: ${project.token}`)
-    expect(outputText()).toContain(`SANITY_AUTH_TOKEN="${project.token}" sanity "command"`)
+    expect(outputText()).toContain('npx sanity@latest projects unclaimed --project abc123')
+    expect(outputText()).toContain(`Claim link: ${project.claimUrl}`)
+    expect(outputText()).not.toContain(project.token)
     expect(outputText()).toContain(`Project ID: ${project.resourceId}`)
     expect(outputText()).toContain(`Dataset: ${project.datasetName}`)
     expect(outputText()).not.toContain('sanity init')
@@ -416,7 +397,7 @@ describe('#new', () => {
     expect(outputText()).not.toContain('Claim it before the deadline')
   })
 
-  test('--json records recovery but does not scaffold or print flow output', async () => {
+  test('--json returns claim details and records recovery without scaffolding', async () => {
     await expect(NewCommand.run(['My New Project', '--json'])).resolves.toEqual(result)
 
     expect(mockRecordUnclaimedProject).toHaveBeenCalledWith(project)
@@ -424,10 +405,12 @@ describe('#new', () => {
     expect(mocks.SanityCmdOutput.log).not.toHaveBeenCalled()
   })
 
-  test('--json returns credentials when the best-effort recovery write fails', async () => {
+  test('--json reports when the recovery write fails', async () => {
     mockRecordUnclaimedProject.mockReturnValue(false)
 
-    await expect(NewCommand.run(['My New Project', '--json'])).resolves.toEqual(result)
+    await NewCommand.run(['My New Project', '--json'])
+
+    expect(process.exitCode).toBe(1)
 
     expect(mockRecordUnclaimedProject).toHaveBeenCalledWith(project)
     expect(mockScaffoldProject).not.toHaveBeenCalled()

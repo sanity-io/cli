@@ -15,6 +15,7 @@ vi.mock(
   () => import('@sanity/cli-test/mocks/cli-core/SanityCommand'),
 )
 vi.mock('@sanity/cli-core/config', () => ({
+  getCliUserConfigPath: () => '/tmp/sanity-recovery-config.json',
   getUserConfig: vi.fn(() => ({
     delete: mockDelete,
     get: mockGet,
@@ -199,7 +200,7 @@ describe('#projects:unclaimed', () => {
     expect(mockSet).not.toHaveBeenCalled()
   })
 
-  test('--project prints only the requested project details and access token', async () => {
+  test('--project prints the claim URL and identifies the saved access token', async () => {
     const other = {
       ...record,
       claimToken: 'other-claim-secret',
@@ -220,14 +221,17 @@ describe('#projects:unclaimed', () => {
         `  Created:        ${record.mintedAt}`,
         `  Claim deadline: ${record.expiresAt}`,
         `  Claim URL:      ${record.claimUrl}`,
-        `  Access token:   ${robotToken}`,
+        'Recovery file: /tmp/sanity-recovery-config.json',
+        'Studio token field: unclaimedProjects["abc123"].token',
       ]),
     )
     expect(output).not.toContain('Run a CLI command:')
     expect(output).not.toContain('Open the Studio:')
     expect(output).not.toContain('localhost:3333')
     expect(output).not.toContain(other.projectId)
+    expect(output).not.toContain(other.claimUrl)
     expect(output).not.toContain(other.token)
+    expect(output).not.toContain(robotToken)
     expect(mockSet).not.toHaveBeenCalled()
   })
 
@@ -296,8 +300,8 @@ describe('#projects:unclaimed', () => {
     expect(mocks.SanityCmdOutput.warn).toHaveBeenCalledWith(
       `Could not verify whether project "${record.projectId}" is claimed. Local recovery details were kept. Run this command again to retry.`,
     )
-    expect(outputText()).toContain(record.claimUrl)
-    expect(outputText()).toContain(robotToken)
+    expect(outputText()).toContain('/tmp/sanity-recovery-config.json')
+    expect(outputText()).not.toContain(robotToken)
     expect(mockDelete).not.toHaveBeenCalled()
     expect(mockSet).not.toHaveBeenCalled()
   })

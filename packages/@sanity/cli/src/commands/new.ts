@@ -3,6 +3,7 @@ import {styleText} from 'node:util'
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
 import {exitCodes} from '@sanity/cli-core'
+import {getCliUserConfigPath} from '@sanity/cli-core/config'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 import {createFlow, input} from '@sanity/cli-core/ux'
 
@@ -100,7 +101,6 @@ export interface NewProjectResult {
     notice: string
     url: string
   }
-  token: string
 }
 
 function toResult(project: MintedProject): NewProjectResult {
@@ -113,7 +113,6 @@ function toResult(project: MintedProject): NewProjectResult {
     expiresAt: project.expiresAt,
     projectId: project.resourceId,
     terms: {notice: project.termsNotice, url: project.termsUrl},
-    token: project.token,
   }
 }
 
@@ -269,44 +268,44 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       throw err
     }
 
-    const recorded = recordUnclaimedProject(project)
+    if (!recordUnclaimedProject(project)) {
+      const recoveryFile = getCliUserConfigPath()
+      spin?.fail('The project was created, but its credentials could not be saved.')
+      throw new CLIError(
+        `Could not save credentials for project ${project.resourceId}. Make sure the CLI can write to ${recoveryFile}.`,
+        {code: 'UNCLAIMED_PROJECT_SAVE_FAILED', exit: exitCodes.RUNTIME_ERROR},
+      )
+    }
     spin?.succeed(`Created "${displayName}"`)
 
     if (!json) {
       flow.result(`Project ID: ${styleText('cyan', project.resourceId)}`)
       flow.result(`Dataset: ${styleText('cyan', project.datasetName)} (where your content lives)`)
-      flow.result(`Token: ${styleText('cyan', project.token)}`)
       flow.link(project.claimUrl, {label: 'Claim link:'})
       flow.gap()
       flow.highlight(
         `Claim your project by ${styleText('yellow', formatClaimDeadline(project.expiresAt))} to avoid losing it.`,
       )
       flow.gap()
-      flow.line('To use the Sanity CLI before claiming use your token by setting')
-      flow.command(`SANITY_AUTH_TOKEN="${project.token}" sanity "command"`)
-      flow.gap()
       flow.note(
-        styleText(
-          'dim',
-          'If you are an agent: give this claim URL to the person you are working for. They have ' +
-            'to open it themselves before the deadline.',
-        ),
+        'If you are setting this up for someone else, give them the claim link before the deadline.',
       )
       flow.gap()
     }
 
-    const studioUrl =
-      `http://localhost:3333/#token=${encodeURIComponent(project.token)}` +
-      `&claim=${encodeURIComponent(project.claimUrl)}`
-
+    const printStudioSignIn = (tokenSource: string) => {
+      flow.line('To sign in before claiming, use this URL template:')
+      flow.line(`http://localhost:3333/#token=$token&claim=${encodeURIComponent(project.claimUrl)}`)
+      flow.line(`Get the token from ${tokenSource}.`)
+      flow.line('URL-encode the token and replace $token in the template.')
+    }
     const printStudioInstructions = () => {
       flow.highlight('Start your Studio:')
       flow.gap()
       flow.command(`cd ${STUDIO_DIR} && npx sanity@latest dev`)
       flow.gap()
-      flow.link(studioUrl, {label: 'Then open this link:'})
-      flow.gap()
-      flow.line('The token signs you in: there is no account yet.')
+      printStudioSignIn(`SANITY_AUTH_TOKEN in ./${STUDIO_ENV_FILE}`)
+      flow.line(`Run CLI commands from ./${STUDIO_DIR} to use the saved token.`)
     }
     const printWebsiteInstructions = (packageManager: ScaffoldResult['frontendPackageManager']) => {
       flow.highlight('In a separate terminal, start your website:')
@@ -342,8 +341,13 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
         }
         // Scaffolding is best-effort and may leave files or directories behind when it fails.
         // Partial filesystem state does not prove the scaffold is runnable, so report the failure,
-        // continue only with the project/token/claim handoff below, and do not attempt cleanup.
-        flow.note(`Automatic setup did not finish: ${err instanceof Error ? err.message : err}`)
+        // continue with the project and claim details below, and do not attempt cleanup.
+        flow.note(
+          `Automatic setup did not finish: ${String(err instanceof Error ? err.message : err)
+            .replaceAll(project.claimUrl, '[redacted]')
+            .replaceAll(project.claimToken, '[redacted]')
+            .replaceAll(project.token, '[redacted]')}`,
+        )
         flow.line('The project was created. You do not need to create another one.')
         flow.gap()
       } finally {
@@ -390,12 +394,6 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       flow.gap()
     }
 
-    if (recorded === false && !json) {
-      flow.note('The local recovery record was not saved.')
-      flow.line('Keep the claim URL and access token from this output.')
-      flow.gap()
-    }
-
     if (!json) {
       if (!scaffold && !this.flags.scaffold) {
         flow.result('Project created without scaffolding')
@@ -403,21 +401,18 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
           'No folders or env files were created. Use the project ID and dataset above in your own setup.',
         )
         flow.gap()
-        flow.link(studioUrl, {
-          label: 'Once a Studio is running on http://localhost:3333, sign in with:',
-        })
+      }
+
+      if (!scaffold) {
+        flow.line('Find your saved token:')
+        flow.command(`npx sanity@latest projects unclaimed --project ${project.resourceId}`)
         flow.gap()
-        flow.line('The token signs you in: there is no account yet.')
+        printStudioSignIn('the recovery file shown by the command above')
+        flow.gap()
+        flow.line('For CLI commands, set SANITY_AUTH_TOKEN to the saved token.')
         flow.gap()
       }
 
-      flow.line("Treat your token as a password and don't expose it publicly in your app.")
-      flow.gap()
-      flow.line(
-        'The claim link and token are printed above but you can recover them ' +
-          `with ${styleText('cyan', 'sanity projects unclaimed')} before the timer runs out on ${formatClaimDeadline(project.expiresAt)}.`,
-      )
-      flow.gap()
       flow.line(project.termsNotice)
       flow.link(project.termsUrl, {label: 'Terms of Service:'})
       flow.gap()

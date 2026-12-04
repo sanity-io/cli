@@ -43,7 +43,8 @@ function getRequestTag(): string {
   return override
 }
 
-const request = createRequester({httpErrors: false})
+// The response contains credentials and must never appear in verbose request logs.
+const request = createRequester({debug: {verbose: false}, httpErrors: false})
 
 export interface MintedProject {
   apiHost: string
