@@ -115,6 +115,22 @@ require('node:module').syncBuiltinESMExports()
       scopeType: 'project',
     }
     expect(requests, JSON.stringify(requests)).toEqual([expected, expected])
+
+    requests.length = 0
+    const deleteArgs = ['datasets', 'delete', 'preview', '--project', 'test-project', '--force']
+    for (const writeArgs of [['datasets', 'create'], deleteArgs]) {
+      const blocked = await runCli({args: [...writeArgs, '--blueprints'], cwd: nested, env})
+      expect(blocked.exitCode, blocked.stderr).toBe(2)
+      expect(blocked.stderr).toContain('`--no-blueprints`')
+      expect(requests).toEqual([])
+    }
+
+    const retry = await runCli({args: [...deleteArgs, '--no-blueprints'], cwd: nested, env})
+    expect(retry.exitCode, retry.stderr).toBe(0)
+    expect(retry.stdout).toContain('Dataset deleted successfully')
+    expect(requests).toEqual([
+      expect.objectContaining({path: expect.stringContaining('/datasets/preview')}),
+    ])
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

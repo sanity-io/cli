@@ -1,9 +1,12 @@
 import {Args, Flags} from '@oclif/core'
-import {defineDataset} from '@sanity/blueprints'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {createDataset} from '../../actions/dataset/create.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
 import {listDatasets} from '../../services/datasets.js'
@@ -67,12 +70,19 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateDatasetCommand)
     const {visibility} = flags
+    const mode = resolveBlueprintMode(flags.blueprints)
+    assertDirectResourceWriteAllowed(mode)
 
     // Ensure we have project context
-    const projectId = await resolveProjectForCommand(this, this.flags, [
-      {grant: 'read', permission: 'sanity.project.datasets'},
-      {grant: 'create', permission: 'sanity.project.datasets'},
-    ])
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [
+        {grant: 'read', permission: 'sanity.project.datasets'},
+        {grant: 'create', permission: 'sanity.project.datasets'},
+      ],
+      mode,
+    )
 
     // Get dataset name from args or prompt
     let {name: datasetName} = args
@@ -88,25 +98,6 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
         })
       }
       datasetName = await promptForDatasetName()
-    }
-
-    if (flags.blueprints) {
-      if (flags.embeddings) {
-        this.error(
-          'Dataset declarations do not support embeddings. After deploying the dataset, run `sanity datasets embeddings enable`.',
-          {exit: exitCodes.USAGE_ERROR},
-        )
-      }
-
-      const resource = defineDataset({
-        aclMode: visibility,
-        datasetName,
-        name: datasetName,
-        project: projectId,
-      })
-      this.log('Add this resource to your Blueprint, then run `sanity blueprints plan`.')
-      this.log(JSON.stringify(resource, null, 2))
-      return
     }
 
     let datasets: string[]

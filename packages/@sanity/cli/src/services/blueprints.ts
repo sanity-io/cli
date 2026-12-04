@@ -3,7 +3,6 @@ import {getCliToken} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {createRequester} from '@sanity/cli-core/request'
 import {getSanityEnv} from '@sanity/cli-core/util'
-import {isHttpError} from '@sanity/client'
 
 export async function getDeployedStack({
   scopeId,
@@ -46,15 +45,4 @@ export async function getDeployedStack({
     stackId: encodeURIComponent(stackId),
     token,
   })
-}
-
-export function isBlueprintManagedError(error: unknown): boolean {
-  if (!isHttpError(error) || error.statusCode !== 403) return false
-  const {body} = error.response
-  return (
-    body !== null &&
-    typeof body === 'object' &&
-    'errorCode' in body &&
-    body.errorCode === 'RESOURCE_MANAGED'
-  )
 }
