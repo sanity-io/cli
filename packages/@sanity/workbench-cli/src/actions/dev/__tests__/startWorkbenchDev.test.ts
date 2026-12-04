@@ -1,7 +1,7 @@
 import {PassThrough} from 'node:stream'
 import {styleText} from 'node:util'
 
-import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, onTestFinished, test, vi} from 'vitest'
 
 import {startWorkbenchDev, type StartWorkbenchDevOptions} from '../startWorkbenchDev.js'
 import {
@@ -23,6 +23,7 @@ vi.mock('@sanity/cli-core', async (importOriginal) => ({
 }))
 vi.mock('../startWorkbenchDevServer.js', () => ({
   startWorkbenchDevServer: mockStartWorkbenchDevServer,
+  startWorkbenchRemoteCoordinator: () => ({close: vi.fn()}),
 }))
 vi.mock('../devSummary.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../devSummary.js')>()),
@@ -38,6 +39,14 @@ function mockAppServer({port = 3334}: {port?: number} = {}) {
     close: vi.fn().mockResolvedValue(undefined),
     server: createMockViteServer({port}),
     started: true as const,
+    summary: {
+      durationMs: 0,
+      organizationId: null,
+      serverUrl: `http://localhost:${port}`,
+      title: null,
+      type: 'coreApp' as const,
+      url: `http://localhost:${port}`,
+    },
   }
 }
 
@@ -141,6 +150,49 @@ describe('startWorkbenchDev', () => {
       expect(output.log).toHaveBeenCalledWith(
         expect.stringContaining(`${styleText(['blue', 'underline'], 'http://localhost:3333')}\n`),
       )
+    })
+
+    test('returns the Dashboard URL, organization and deployment as the summary', async () => {
+      mockStartDevServerRegistration.mockResolvedValue({
+        close: vi.fn().mockResolvedValue(undefined),
+        path: '/applications/my-app',
+      })
+
+      const {summary} = await run()
+
+      expect(summary).toEqual({
+        deployment: {createdAt: '2026-05-12T10:00:00.000Z', deployedBy: 'Jules'},
+        durationMs: expect.any(Number),
+        organizationId: 'org-123',
+        organizationName: 'Acme',
+        serverUrl: 'http://localhost:3334',
+        title: 'Test App',
+        type: 'coreApp',
+        url: 'http://localhost:3333/applications/my-app',
+      })
+    })
+
+    test('returns the app server summary when the workbench is unavailable', async () => {
+      mockStartWorkbenchDevServer.mockResolvedValue(
+        mockWorkbenchServer({workbenchAvailable: false}),
+      )
+      const app = mockAppServer({port: 3333})
+      mockStartAppServer.mockResolvedValue(app)
+
+      const {summary} = await run()
+
+      expect(summary).toBe(app.summary)
+    })
+
+    test('returns the app server summary when running as a workbench remote', async () => {
+      vi.stubEnv('SANITY_INTERNAL_IS_WORKBENCH_REMOTE', 'true')
+      onTestFinished(() => vi.unstubAllEnvs())
+      const app = mockAppServer()
+      mockStartAppServer.mockResolvedValue(app)
+
+      const {summary} = await run()
+
+      expect(summary).toBe(app.summary)
     })
 
     test('starts fetching details before the servers and prints them in the summary', async () => {

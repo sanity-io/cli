@@ -22,6 +22,14 @@ function mockAppServer({port = 3334}: {port?: number} = {}): Extract<
     close: vi.fn().mockResolvedValue(undefined),
     server: {config: {server: {port}}} as never,
     started: true,
+    summary: {
+      durationMs: 0,
+      organizationId: null,
+      serverUrl: `http://localhost:${port}`,
+      title: null,
+      type: 'coreApp',
+      url: `http://localhost:${port}`,
+    },
   }
 }
 
@@ -54,6 +62,19 @@ describe('startAppServerSupervisor', () => {
     })
 
     expect(result).toEqual({reason: 'missing-organization-id', started: false})
+  })
+
+  test('returns the summary of the initial start', async () => {
+    const initial = mockAppServer()
+
+    const result = await startAppServerSupervisor({
+      cliConfig: workbenchCliConfig(),
+      start: vi.fn().mockResolvedValue(initial),
+      workDir: '/tmp/sanity-project',
+    })
+
+    expect(result).toMatchObject({started: true})
+    expect(result.started && result.summary).toBe(initial.summary)
   })
 
   test('rebuild closes the current server and starts a fresh one with the reloaded config', async () => {

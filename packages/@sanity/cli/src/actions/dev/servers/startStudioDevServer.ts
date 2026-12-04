@@ -9,6 +9,7 @@ import {
 import {exitCodes, getLocalPackageVersion, isInteractive} from '@sanity/cli-core'
 import {confirm, logSymbols, spinner} from '@sanity/cli-core/ux'
 import {isWorkbenchApp} from '@sanity/workbench-cli'
+import {type DevSummary} from '@sanity/workbench-cli/dev'
 import {parse as semverParse} from 'semver'
 
 import {startDevServer} from '../../../server/devServer.js'
@@ -87,7 +88,7 @@ export async function startStudioDevServer(
         `When using auto updates, we recommend that you run with the same versions locally as will be used when deploying.\n\n` +
         `${result.mismatched.map((mod) => ` - ${mod.pkg} (local version: ${mod.installed}, runtime version: ${mod.remote})`).join('\n')}\n\n`
 
-      if (isInteractive()) {
+      if (isInteractive() && !flags.json) {
         const shouldUpgrade = await confirm({
           default: true,
           message: styleText('yellow', `${message}Do you want to upgrade local versions?`),
@@ -134,44 +135,40 @@ export async function startStudioDevServer(
     const {close, server} = await startDevServer(config)
     spin.succeed()
 
-    const {info: loggerInfo} = server.config.logger
     const {https, port} = server.config.server
     const httpHost = config.httpHost || 'localhost'
-
-    if (loadInDashboard) {
-      output.log(`Dev server started on port ${port}`)
-      output.log(`View your studio in the Sanity dashboard here:`)
-      output.log(
-        styleText(
-          ['blue', 'underline'],
-          await getDashboardAppURL({
+    const serverUrl = `${https ? 'https' : 'http'}://${httpHost}:${port}`
+    const summary: DevSummary = {
+      durationMs: Date.now() - startTime,
+      organizationId: organizationId ?? null,
+      serverUrl,
+      title: null,
+      type: 'studio',
+      url: loadInDashboard
+        ? await getDashboardAppURL({
             httpHost,
             httpPort: port,
             https: Boolean(https),
             organizationId: organizationId!,
-          }),
-        ),
-      )
+          })
+        : withUnclaimedSignInHash(`${serverUrl}${config.basePath}`, projectId),
+      viteVersion: await getLocalPackageVersion('vite', import.meta.url),
+    }
+
+    if (loadInDashboard) {
+      output.log(`Dev server started on port ${port}`)
+      output.log(`View your studio in the Sanity dashboard here:`)
+      output.log(styleText(['blue', 'underline'], summary.url))
     } else if (!quiet) {
-      const startupDuration = Date.now() - startTime
-      const protocol = https ? 'https' : 'http'
-      const url = withUnclaimedSignInHash(
-        `${protocol}://${httpHost || 'localhost'}:${port}${config.basePath}`,
-        projectId,
-      )
-      const appType = 'Sanity Studio'
-
-      const viteVersion = await getLocalPackageVersion('vite', import.meta.url)
-
-      loggerInfo(
-        `${appType} ` +
-          `using ${styleText('cyan', `vite@${viteVersion}`)} ` +
-          `ready in ${styleText('cyan', `${Math.ceil(startupDuration)}ms`)} ` +
-          `and running at ${styleText('cyan', url)}`,
+      output.log(
+        `Sanity Studio ` +
+          `using ${styleText('cyan', `vite@${summary.viteVersion}`)} ` +
+          `ready in ${styleText('cyan', `${summary.durationMs}ms`)} ` +
+          `and running at ${styleText('cyan', summary.url)}`,
       )
     }
 
-    return {close, server, started: true}
+    return {close, server, started: true, summary}
   } catch (err) {
     devDebug('Error starting studio dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)
