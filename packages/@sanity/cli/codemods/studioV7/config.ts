@@ -117,13 +117,15 @@ function unwrap(node: unknown): unknown {
   return current
 }
 
-/**
- * The workspace objects a studio config declares: the objects passed to `defineConfig`, or
- * exported by default, alone or in an array, directly or through a top-level `const`.
- */
-export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpression[] {
-  const found = new Set<ObjectExpression>()
-  const topLevel = new Map<string, unknown>()
+/** Top-level `const` and `let` values by name, and the local names of `defineConfig`. */
+export interface TopLevel {
+  /** Calls of these return their argument, so a value they wrap is read through them. */
+  identity: Set<string>
+  values: Map<string, unknown>
+}
+
+export function topLevelValues(j: JSCodeshift, root: Collection): TopLevel {
+  const values = new Map<string, unknown>()
   for (const declarator of root.find(j.VariableDeclarator).paths()) {
     // A declarator's parent is its declaration, whose parent is the program or an `export`
     const container = declarator.parent?.parent
@@ -131,9 +133,82 @@ export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpressi
       j.Program.check(container?.node) ||
       (j.ExportNamedDeclaration.check(container?.node) && j.Program.check(container?.parent?.node))
     if (atTopLevel && j.Identifier.check(declarator.node.id)) {
-      topLevel.set(declarator.node.id.name, declarator.node.init)
+      values.set(declarator.node.id.name, declarator.node.init)
     }
   }
+  return {identity: new Set(importedNames(j, root, 'sanity', 'defineConfig')), values}
+}
+
+/**
+ * The object literal a value stands for: itself, the top-level `const` it names, or the argument
+ * of a `defineConfig` call.
+ */
+function resolveObject(
+  j: JSCodeshift,
+  node: unknown,
+  topLevel: TopLevel,
+  seen = new Set<string>(),
+): ObjectExpression | undefined {
+  const value = unwrap(node)
+  if (j.ObjectExpression.check(value)) return value
+  if (j.Identifier.check(value) && !seen.has(value.name)) {
+    return resolveObject(
+      j,
+      topLevel.values.get(value.name),
+      topLevel,
+      new Set([...seen, value.name]),
+    )
+  }
+  if (
+    j.CallExpression.check(value) &&
+    j.Identifier.check(value.callee) &&
+    topLevel.identity.has(value.callee.name)
+  ) {
+    return resolveObject(j, value.arguments[0], topLevel, seen)
+  }
+  return undefined
+}
+
+export type KeySource =
+  | {kind: 'none'}
+  | {kind: 'own'; property: Property}
+  | {kind: 'spread'; object: ObjectExpression; spread: string}
+  | {kind: 'unknown'}
+
+/**
+ * Where an object's `key` comes from, the way the object is evaluated: the last of its own
+ * property and its spreads wins. A spread of a top-level `const` is followed; any other spread
+ * makes the answer `unknown`, since it may set the key.
+ */
+export function keySource(
+  j: JSCodeshift,
+  object: ObjectExpression,
+  key: string,
+  topLevel: TopLevel,
+): KeySource {
+  for (const property of object.properties.toReversed()) {
+    if (property.type === 'SpreadElement' || property.type === 'SpreadProperty') {
+      const spreadObject = resolveObject(j, property.argument, topLevel)
+      if (!spreadObject || !j.Identifier.check(property.argument)) return {kind: 'unknown'}
+      const inner = keySource(j, spreadObject, key, topLevel)
+      if (inner.kind === 'unknown') return inner
+      if (inner.kind !== 'none') {
+        return {kind: 'spread', object: spreadObject, spread: property.argument.name}
+      }
+    } else if (keyName(property) === key) {
+      return {kind: 'own', property}
+    }
+  }
+  return {kind: 'none'}
+}
+
+/**
+ * The workspace objects a studio config declares: the objects passed to `defineConfig`, or
+ * exported by default, alone or in an array, directly or through a top-level `const`.
+ */
+export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpression[] {
+  const found = new Set<ObjectExpression>()
+  const topLevel = topLevelValues(j, root).values
 
   const defineConfig = new Set(importedNames(j, root, 'sanity', 'defineConfig'))
   const resolve = (node: unknown, seen: Set<string>): void => {
