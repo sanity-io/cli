@@ -1,5 +1,5 @@
 import {createWriteStream} from 'node:fs'
-import {access, mkdir, mkdtemp} from 'node:fs/promises'
+import {access, mkdir, mkdtemp, stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {finished} from 'node:stream/promises'
@@ -301,8 +301,9 @@ ${styleText('bold', 'backupId')}: ${styleText('cyan', opts.backupId)}`,
     const defaultOutFileName = `${datasetName}-backup-${backupId}.tar.gz`
     let out = await this.getOutputPath(defaultOutFileName)
 
-    // If path is a directory name, then add a default file name to the path.
-    if (isPathDirName(out)) {
+    const outStats = await stat(out).catch(() => null)
+    const outIsDirectory = outStats ? outStats.isDirectory() : isPathDirName(out)
+    if (outIsDirectory) {
       out = path.join(out, defaultOutFileName)
     }
 
