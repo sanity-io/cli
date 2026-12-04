@@ -236,8 +236,8 @@ function collect(
 }
 
 /**
- * Finds the uses of the data's modules that the codemod can't rewrite safely: members of a
- * namespace import, `export * from`, `require()` and dynamic `import()`.
+ * Finds the uses of the data's modules that the codemod can't rewrite safely: `export * from`,
+ * `require()` and dynamic `import()`. Namespace imports are `rewriteNamespaces`'.
  */
 function findUnsupported(
   j: JSCodeshift,
@@ -258,29 +258,6 @@ function findUnsupported(
       reason,
       type: 'unsupported',
     })
-  }
-
-  for (const path of root.find(j.ImportNamespaceSpecifier).paths()) {
-    const from = nameOf(path.parent?.node.source)
-    const namespace = nameOf(path.node.local)
-    if (!from || !namespace || !index.sources.has(from)) continue
-
-    for (const reference of root.find(j.Identifier, {name: namespace}).paths()) {
-      if (!isReference(j, reference)) continue
-      const parent = reference.parent?.node
-      const member =
-        (j.MemberExpression.check(parent) && !parent.computed && parent.object === reference.node
-          ? nameOf(parent.property)
-          : undefined) ??
-        (j.TSQualifiedName.check(parent) && parent.left === reference.node
-          ? nameOf(parent.right)
-          : undefined) ??
-        (j.JSXMemberExpression.check(parent) && (parent.object as unknown) === reference.node
-          ? nameOf(parent.property)
-          : undefined)
-      if (member === undefined) add(from, '*', 'namespace', reference)
-      else if (affects(from, member)) add(from, member, 'namespace', reference)
-    }
   }
 
   for (const path of root.find(j.ExportAllDeclaration).paths()) {
@@ -310,6 +287,190 @@ function findUnsupported(
       const name = 'key' in property ? nameOf(property.key) : undefined
       if (name === undefined) add(from, '*', reason, path)
       else if (affects(from, name)) add(from, name, reason, path)
+    }
+  }
+
+  return findings
+}
+
+/** A name for a new binding that nothing in the file uses yet. */
+function freeName(j: JSCodeshift, root: Collection, base: string, prefix: string): string {
+  // A property name (`sanity.useSource`, `{useSource: 1}`) doesn't take a name; a binding does
+  const taken = (name: string) =>
+    root
+      .find(j.Identifier, {name})
+      .some(
+        (path) =>
+          isReference(j, path) ||
+          j.ImportSpecifier.check(path.parent?.node) ||
+          j.ImportDefaultSpecifier.check(path.parent?.node) ||
+          j.ImportNamespaceSpecifier.check(path.parent?.node),
+      )
+  if (!taken(base)) return base
+  const prefixed = `${prefix}${base[0]!.toUpperCase()}${base.slice(1)}`
+  let name = prefixed
+  for (let index = 2; taken(name); index++) name = `${prefixed}${index}`
+  return name
+}
+
+/**
+ * Rewrites the members of namespace imports (`import * as sanity from 'sanity'`) that v7 moves or
+ * replaces into named imports, and reports the removed ones with their notes. A member whose
+ * replacement lives in the same module keeps the namespace, renamed. Uses of the namespace other
+ * than reading a member are left for the user, and the import goes once nothing reads it.
+ */
+function rewriteNamespaces(
+  j: JSCodeshift,
+  root: Collection,
+  file: string,
+  index: ExportIndex,
+  imports: Map<string, Addition>,
+  emptied: ASTPath<ExportNamedDeclaration | ImportDeclaration>[],
+): Finding[] {
+  const findings: Finding[] = []
+  const report = (finding: Finding) => {
+    const seen = findings.some(
+      (other) =>
+        other.type === finding.type &&
+        'name' in other &&
+        'name' in finding &&
+        other.name === finding.name &&
+        other.line === finding.line,
+    )
+    if (!seen) findings.push(finding)
+  }
+
+  for (const path of root.find(j.ImportNamespaceSpecifier).paths()) {
+    const declaration: ASTPath<ImportDeclaration> = path.parent
+    const from = nameOf(declaration.node.source)
+    const namespace = nameOf(path.node.local)
+    if (!from || !namespace || !index.sources.has(from)) continue
+    const programScope = declaration.scope
+    const typeOnlyImport = declaration.node.importKind === 'type'
+    // Import as a type only when every rewritten read is in a type position
+    const pending = new Map<string, {inner: string; outer: string; to: string; typeOnly: boolean}>()
+
+    const references = () =>
+      root.find(j.Identifier, {name: namespace}).filter((reference) => {
+        if (reference.node.name !== namespace || !isReference(j, reference)) return false
+        const declaring = reference.scope?.lookup(namespace)
+        return !declaring || declaring === programScope
+      })
+
+    for (const reference of references().paths()) {
+      const parentPath = reference.parent
+      const parent = parentPath?.node
+      const line = lineOf(reference.node)
+      let member: string | undefined
+      let inType = false
+      if (
+        j.MemberExpression.check(parent) &&
+        !parent.computed &&
+        parent.object === reference.node
+      ) {
+        member = nameOf(parent.property)
+      } else if (j.TSQualifiedName.check(parent) && parent.left === reference.node) {
+        member = nameOf(parent.right)
+        inType = true
+      } else if (
+        j.JSXMemberExpression.check(parent) &&
+        (parent.object as unknown) === reference.node
+      ) {
+        member = nameOf(parent.property)
+      }
+      if (member === undefined) {
+        report({file, from, line, name: '*', reason: 'namespace', type: 'unsupported'})
+        continue
+      }
+
+      const moved = index.moved.get(key(from, member))
+      const removed = index.removed.get(key(from, member))
+      const target = moved
+        ? {name: moved.toName ?? member, to: moved.to}
+        : removed?.replacement
+          ? {name: removed.replacement.name, to: removed.replacement.from}
+          : undefined
+
+      if (!target) {
+        if (removed) {
+          report({
+            file,
+            from,
+            line,
+            name: member,
+            note: removed.note,
+            type: 'removed-in-use',
+            ...(removed.pr ? {pr: removed.pr} : {}),
+          })
+        }
+        continue
+      }
+
+      if (target.to === from) {
+        // Same module: keep reading it through the namespace, under its new name
+        if (j.JSXMemberExpression.check(parent)) parent.property = j.jsxIdentifier(target.name)
+        else if (j.MemberExpression.check(parent)) parent.property = j.identifier(target.name)
+        else if (j.TSQualifiedName.check(parent)) parent.right = j.identifier(target.name)
+      } else {
+        const id = `${target.to}\0${target.name}`
+        const existing = root
+          .find(j.ImportSpecifier)
+          .filter(
+            (specifier) =>
+              nameOf(specifier.node.imported) === target.name &&
+              nameOf(specifier.parent?.node.source) === target.to,
+          )
+          .nodes()[0]
+        const outer =
+          pending.get(id)?.outer ??
+          (existing
+            ? (nameOf(existing.local) ?? target.name)
+            : freeName(j, root, target.name, namespace))
+        const entry = pending.get(id) ?? {inner: target.name, outer, to: target.to, typeOnly: true}
+        entry.typeOnly &&= inType || typeOnlyImport
+        pending.set(id, entry)
+        parentPath.replace(
+          j.JSXMemberExpression.check(parent) ? j.jsxIdentifier(outer) : j.identifier(outer),
+        )
+      }
+
+      report(
+        moved
+          ? {
+              file,
+              from,
+              internal: moved.internal,
+              line,
+              name: member,
+              note: moved.note,
+              to: moved.to,
+              type: 'moved',
+              ...(moved.toName ? {toName: moved.toName} : {}),
+            }
+          : {
+              file,
+              from,
+              line,
+              name: member,
+              note: removed!.note,
+              to: target.to,
+              toName: target.name,
+              type: 'replaced',
+            },
+      )
+    }
+
+    for (const {inner, outer, to, typeOnly} of pending.values()) {
+      collect(imports, {anchor: declaration, to, typeOnly}, {inner, outer})
+    }
+    if (
+      references().size() === 0 &&
+      findings.some((finding) => finding.type !== 'removed-in-use')
+    ) {
+      declaration.node.specifiers = (declaration.node.specifiers ?? []).filter(
+        (specifier) => specifier !== path.node,
+      )
+      if (declaration.node.specifiers.length === 0) emptied.push(declaration)
     }
   }
 
@@ -499,6 +660,7 @@ export function rewriteImports(
     if (kept.length === 0) emptied.push(path)
   }
 
+  findings.push(...rewriteNamespaces(j, root, file, index, importAdditions, emptied))
   addImports(j, root, [...importAdditions.values()])
   addReexports(j, [...reexportAdditions.values()])
   // An emptied import may have taken a replacement from the same module back
