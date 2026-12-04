@@ -1,12 +1,12 @@
 import {execSync, spawn} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 
 import {testCommand} from '@sanity/cli-test'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
-import {CodemodCommand, JSCODESHIFT} from '../codemod.js'
+import {CodemodCommand, gitIgnorePatterns, JSCODESHIFT} from '../codemod.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 
@@ -37,7 +37,7 @@ vi.mock('node:fs')
 
 const mockSpawn = vi.mocked(spawn)
 const mockExecSync = vi.mocked(execSync)
-const mockExistsSync = vi.mocked(existsSync)
+const mockReadFileSync = vi.mocked(readFileSync)
 
 const createSpawnMock = (exitCode = 0) => {
   const killMock = vi.fn()
@@ -56,7 +56,7 @@ const createSpawnMock = (exitCode = 0) => {
 const setupBasicMocks = (options = {}) => {
   const defaults = {
     exitCode: 0,
-    gitIgnoreExists: false,
+    gitIgnore: undefined as string | undefined,
     npxOutput: 'npm exec',
     packageVersion: '4.0.0',
   }
@@ -65,7 +65,10 @@ const setupBasicMocks = (options = {}) => {
   if (config.packageVersion !== null) {
     mockGetLocalPackageVersion.mockResolvedValue(config.packageVersion)
   }
-  mockExistsSync.mockReturnValue(config.gitIgnoreExists)
+  mockReadFileSync.mockImplementation(() => {
+    if (config.gitIgnore === undefined) throw new Error('ENOENT')
+    return config.gitIgnore
+  })
   mockExecSync.mockReturnValue(config.npxOutput)
 
   return createSpawnMock(config.exitCode)
@@ -133,15 +136,21 @@ describe('#codemod', () => {
     expect(spawnMock).toHaveBeenCalled()
   })
 
-  test('uses gitignore when present', async () => {
-    const {spawnMock} = setupBasicMocks({gitIgnoreExists: true})
+  test('ignores what .gitignore ignores', async () => {
+    const {spawnMock} = setupBasicMocks({gitIgnore: '/dist\n.env.*\n!.env.example\n'})
 
     await testCommand(CodemodCommand, ['partsTypeDirective'])
 
-    expect(spawnMock).toHaveBeenCalledWith(
-      'npx',
-      expect.arrayContaining(['--ignore-config', '.gitignore']),
-      expect.any(Object),
+    const args = spawnMock.mock.calls[0][1] as string[]
+    expect(args).toEqual(
+      expect.arrayContaining(['--ignore-pattern', '/dist', '--ignore-pattern', '.env.*']),
+    )
+    expect(args).not.toContain('--ignore-config')
+  })
+
+  test('turns .gitignore into ignore patterns without negations, which would match every file', () => {
+    expect(gitIgnorePatterns('# build\n/dist\n\n  .env.*  \n!.env.example\r\ncoverage/\n')).toEqual(
+      ['/dist', '.env.*', 'coverage/'],
     )
   })
 
