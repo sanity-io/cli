@@ -10,6 +10,7 @@ import {getPeerDependencies} from '../../../util/packageManager/getPeerDependenc
 import {getAddCommand, installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {projectPath} from './findings.js'
+import {PRERELEASE_TAG, withPrerelease} from './prerelease.js'
 
 const DATA_PATH = path.resolve(
   import.meta.dirname,
@@ -209,6 +210,39 @@ async function isPnpmWorkspaceRoot(workDir: string): Promise<boolean> {
  * run, when the package manager can't tell, or when there's nothing it can do itself. Returns
  * notes on packages it held back or couldn't update, for the report.
  */
+/** `@sanity/vision` from `@sanity/vision@^7`. */
+const nameOf = (target: string) => target.slice(0, target.lastIndexOf('@'))
+
+/**
+ * The pins with the v7 prerelease in place of `^7` for the packages this upgrade installs, since
+ * `^7` matches nothing until v7 is released. Keeps `^7` if the prerelease can't be resolved.
+ */
+async function prereleasePins(
+  manifest: Manifest,
+  required: string[],
+  pinned: Readonly<Record<string, string>>,
+  output: Output,
+): Promise<Readonly<Record<string, string>>> {
+  const {catalog, dev, prod} = planPackages(manifest, required, pinned)
+  const installing = [...prod, ...dev, ...catalog].map((target) => nameOf(target))
+  try {
+    const withPre = await withPrerelease(pinned, installing)
+    const changed = installing.find((name) => withPre[name] !== pinned[name])
+    const version = changed && withPre[changed]
+    if (version) {
+      output.log(
+        `Studio v7 isn't released yet, so this installs its ${PRERELEASE_TAG} prerelease, ${version}.`,
+      )
+    }
+    return withPre
+  } catch (error) {
+    output.warn(
+      `Could not look up the Studio v7 prerelease (${error instanceof Error ? error.message : String(error)}). Installing ^7, which fails until v7 is released.`,
+    )
+    return pinned
+  }
+}
+
 export async function upgradePackages(
   required: string[],
   {
@@ -219,12 +253,13 @@ export async function upgradePackages(
   }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
 ): Promise<string[]> {
   const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
-  const checked = await checkPeers(planPackages(manifest, required, pinned), manifest, {
-    pinned,
+  const pins = await prereleasePins(manifest, required, pinned, output)
+  const checked = await checkPeers(planPackages(manifest, required, pins), manifest, {
+    pinned: pins,
     required,
     workDir,
   })
-  const notes = [...checked.held, ...(await localPackagesToUpdate(manifest, pinned, workDir))]
+  const notes = [...checked.held, ...(await localPackagesToUpdate(manifest, pins, workDir))]
   const {plan} = checked
 
   if (plan.catalog.length > 0) {
