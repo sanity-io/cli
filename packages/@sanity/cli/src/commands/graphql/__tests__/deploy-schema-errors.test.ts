@@ -105,6 +105,47 @@ describe('#graphql:deploy schema errors', () => {
     expect(error?.oclif?.exit).toBe(1)
   })
 
+  describe('deprecated `source` option', () => {
+    test('warns before resolving GraphQL APIs configured with `source`', async () => {
+      mockExtractGraphQLAPIs.mockRejectedValue(
+        new Error('Source "archive" not found in workspace "default"'),
+      )
+
+      const {error, stderr} = await testCommand(GraphQLDeployCommand, [], {
+        mocks: {
+          ...defaultMocks,
+          cliConfig: {
+            ...defaultMocks.cliConfig,
+            graphql: [
+              {id: 'production', workspace: 'default'},
+              {source: 'archive', workspace: 'default'},
+            ],
+          },
+        },
+      })
+
+      expect(stderr).toContain('The `source` option for GraphQL APIs is deprecated')
+      expect(stderr).toContain('used by GraphQL API at index 1')
+      expect(error?.message).toContain('Source "archive" not found in workspace "default"')
+    })
+
+    test('does not warn when no GraphQL API uses `source`', async () => {
+      mockExtractGraphQLAPIs.mockResolvedValue([])
+
+      const {stderr} = await testCommand(GraphQLDeployCommand, [], {
+        mocks: {
+          ...defaultMocks,
+          cliConfig: {
+            ...defaultMocks.cliConfig,
+            graphql: [{id: 'production', workspace: 'default'}],
+          },
+        },
+      })
+
+      expect(stderr).not.toContain('`source`')
+    })
+  })
+
   describe('per-API extraction errors', () => {
     test('reports per-API schema errors and exits with code 1', async () => {
       const apis: ExtractedGraphQLAPI[] = [

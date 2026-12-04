@@ -184,6 +184,33 @@ describe('graphql undeploy', () => {
     expect(mockGetGraphQLAPIs).toHaveBeenCalledWith(convertToSystemPath('/test/path'))
   })
 
+  test('warns when --api reads GraphQL APIs configured with `source`', async () => {
+    mockConfirm.mockResolvedValue(true)
+    mockGetGraphQLAPIs.mockResolvedValueOnce([
+      {dataset: 'archive', id: 'archive', projectId: 'test-project', tag: 'archive'},
+    ])
+    mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      method: 'delete',
+      projectId: 'test-project',
+      uri: '/apis/graphql/archive/archive',
+    }).reply(204)
+
+    const {stderr, stdout} = await testCommand(Undeploy, ['--api', 'archive'], {
+      mocks: {
+        ...defaultMocks,
+        cliConfig: {
+          ...defaultMocks.cliConfig,
+          graphql: [{id: 'archive', source: 'archive', tag: 'archive', workspace: 'default'}],
+        },
+      },
+    })
+
+    expect(stdout).toBe('GraphQL API deleted\n')
+    expect(stderr).toContain('The `source` option for GraphQL APIs is deprecated')
+    expect(stderr).toContain('used by GraphQL API "archive"')
+  })
+
   test('throws error when --api flag references non-existent API', async () => {
     mockGetGraphQLAPIs.mockResolvedValueOnce([
       {

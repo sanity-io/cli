@@ -160,6 +160,10 @@ export interface CliConfig {
     id?: string
     nonNullDocumentFields?: boolean
     playground?: boolean
+    /**
+     * @deprecated Studio v7 removes workspace sources. Configure the source as its own workspace
+     * and select it with `workspace` instead.
+     */
     source?: string
     tag?: string
     workspace?: string

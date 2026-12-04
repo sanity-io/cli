@@ -4,6 +4,7 @@ import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {confirm} from '@sanity/cli-core/ux'
 
 import {getGraphQLAPIs} from '../../actions/graphql/getGraphQLAPIs.js'
+import {getSourceDeprecationWarning} from '../../actions/graphql/getSourceDeprecationWarning.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {deleteGraphQLAPI} from '../../services/graphql.js'
 import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -74,6 +75,11 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
     // If specifying --api, use it for the flags not provided
     if (apiFlag) {
       const workDir = (await this.getProjectRoot()).directory
+      const sourceDeprecation = getSourceDeprecationWarning((await this.getCliConfig()).graphql)
+      if (sourceDeprecation) {
+        this.warn(sourceDeprecation)
+      }
+
       const apiDefs = await getGraphQLAPIs(workDir)
       const apiDef = apiDefs.find((def) => def.id === apiFlag)
 
