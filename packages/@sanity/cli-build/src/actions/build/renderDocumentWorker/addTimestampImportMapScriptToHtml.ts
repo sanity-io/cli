@@ -63,6 +63,12 @@ const TIMESTAMPED_IMPORTMAP_INJECTOR_SCRIPT = `<script>
     const linkEl = document.createElement('link');
     linkEl.rel = 'stylesheet';
     linkEl.href = replaceTimestamp(cssUrl);
+    // The module server resolves the version range per \`Origin\`. Module
+    // scripts always send it, a plain stylesheet request does not, so without
+    // crossorigin the CSS can resolve to a different release than the JS.
+    if (isSanityCdnUrl(cssUrl)) {
+      linkEl.crossOrigin = 'anonymous';
+    }
     document.head.appendChild(linkEl);
   }
 

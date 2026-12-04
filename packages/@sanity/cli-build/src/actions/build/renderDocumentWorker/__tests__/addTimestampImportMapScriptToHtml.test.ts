@@ -95,6 +95,37 @@ describe('addTimestampedImportMapScriptToHtml', () => {
     )
   })
 
+  test('requests CDN stylesheets in CORS mode, like the import map modules', () => {
+    const cssUrls = [
+      'https://sanity-cdn.com/v1/modules/sanity/default/%5E3.2.0/t1234567890/index.css',
+      'https://example.com/custom.css',
+    ]
+    addTimestampedImportMapScriptToHtml(baseHtml, importMap, cssUrls)
+
+    const injectedScript = mockInsert.mock.calls
+      .map(([, html]) => html as string)
+      .find((html) => html.includes('auto-generated script to add import map with timestamp'))
+    const scriptContent = injectedScript?.match(/^<script>([\s\S]*)<\/script>$/)?.[1]
+    const dom = new JSDOM(
+      `<script type="application/json" id="__imports">${JSON.stringify({...importMap, css: cssUrls})}</script>`,
+      {runScripts: 'outside-only'},
+    )
+    dom.window.eval(scriptContent!)
+
+    const links = [
+      ...dom.window.document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+    ].map((link) => ({crossOrigin: link.crossOrigin, href: link.href}))
+    expect(links).toEqual([
+      {
+        crossOrigin: 'anonymous',
+        href: expect.stringMatching(
+          /^https:\/\/sanity-cdn\.com\/v1\/modules\/sanity\/default\/%5E3\.2\.0\/t\d+\/index\.css$/,
+        ),
+      },
+      {crossOrigin: null, href: 'https://example.com/custom.css'},
+    ])
+  })
+
   test('handles html string with no <html> wrapper', () => {
     // Make first call to querySelector return falsy, triggering lack-of-html-el conditional
     mockQuerySelector.mockReturnValueOnce(null as unknown as typeof fakeDom)
