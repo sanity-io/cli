@@ -88,6 +88,42 @@ export default defineConfig({})
 `)
   })
 
+  test('restyles and moves added imports that span lines', () => {
+    const source = `import {a} from 'a'\n\nexport const b = a\n`
+    const output = `import {a} from 'a'\n\nimport {\n  type B,\n  c as d,\n} from 'c';\nimport { e } from 'e';\nexport const b = a\n`
+
+    expect(restyleNewImports(source, output)).toBe(
+      `import {a} from 'a'\nimport {\n  type B,\n  c as d,\n} from 'c'\nimport {e} from 'e'\n\nexport const b = a\n`,
+    )
+  })
+
+  test('leaves an added import that starts a group of imports where it is', () => {
+    const source = `import {a} from 'a'\n\nimport {b} from './b'\n\nexport const c = a + b\n`
+    const output = `import {a} from 'a'\n\nimport { d } from 'd';\nimport {b} from './b'\n\nexport const c = a + b\n`
+
+    expect(restyleNewImports(source, output)).toBe(
+      `import {a} from 'a'\n\nimport {d} from 'd'\nimport {b} from './b'\n\nexport const c = a + b\n`,
+    )
+  })
+
+  test('does not take code for a statement that spans lines', () => {
+    const source = `import {a} from 'a'\n\nexport default a({\n  b: 1,\n})\n`
+    const output = `import {a} from 'a'\n\nexport default a({\n  b: 1,\n})\nexport {c} from 'c';\n`
+
+    expect(restyleNewImports(source, output)).toBe(
+      `import {a} from 'a'\n\nexport default a({\n  b: 1,\n})\nexport {c} from 'c'\n`,
+    )
+  })
+
+  test('takes the brace style from the code when no import is on one line', () => {
+    const source = `import {\n  a,\n  b,\n} from 'a'\n\nexport const c = {a, b}\n`
+    const output = `import { a, b } from 'a/b';\n\nexport const c = {a, b}\n`
+
+    expect(restyleNewImports(source, output)).toBe(
+      `import {a, b} from 'a/b'\n\nexport const c = {a, b}\n`,
+    )
+  })
+
   test('keeps spaces and semicolons in files that use them', () => {
     const source = `import { a } from 'a';\n\nexport const b = a;\n`
     const output = `import { a } from 'a';\nimport { c } from 'c';\n\nexport const b = a;\n`

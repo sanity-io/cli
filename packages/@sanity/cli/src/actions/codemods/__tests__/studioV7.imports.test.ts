@@ -72,6 +72,20 @@ const data: StudioV7Data = {
       pr: 17_028,
     },
     {from: 'sanity', kind: 'type', name: 'SourceProviderProps', note: 'No replacement.'},
+    {
+      from: 'sanity',
+      kind: 'type',
+      name: 'AuthStoreOptions',
+      note: 'Use `AuthConfig`.',
+      replacement: {from: 'sanity', kind: 'type', name: 'AuthConfig'},
+    },
+    {
+      from: 'sanity',
+      kind: 'type',
+      name: 'CreateAuthStoreOptions',
+      note: 'Use `AuthConfig`.',
+      replacement: {from: 'sanity', kind: 'type', name: 'AuthConfig'},
+    },
     {from: 'sanity', kind: 'runtime', name: 'buildLegacyTheme', note: 'Use `buildTheme`.'},
   ],
   source: {generatedAt: '', manifestCommit: '', range: ''},
@@ -227,9 +241,45 @@ const structureTool = () => deskTool()
     expect(run(`import {type SanityDocument, defineType} from 'sanity'\n`).output)
       .toMatchInlineSnapshot(`
         "import {defineType} from 'sanity'
-        import type {SanityDocument} from '@sanity/types'
+        import {type SanityDocument} from '@sanity/types'
         "
       `)
+  })
+
+  test('keeps inline type specifiers in the import of their new path', () => {
+    expect(
+      run(`import {type Source, defineConfig, useSource} from 'sanity'
+
+export function useIt(): Source {
+  return useSource()
+}
+export default defineConfig({})
+`).output,
+    ).toMatchInlineSnapshot(`
+      "import {defineConfig, type Workspace, useWorkspace} from 'sanity'
+
+      export function useIt(): Workspace {
+        return useWorkspace();
+      }
+      export default defineConfig({})
+      "
+    `)
+  })
+
+  test('reuses an inline type import of the replacement', () => {
+    expect(
+      run(`import {type Source, useSource} from 'sanity'
+import {type Workspace} from 'sanity'
+
+export const workspace: Source | Workspace = useSource()
+`).output,
+    ).toMatchInlineSnapshot(`
+      "import {useWorkspace} from 'sanity'
+      import {type Workspace} from 'sanity'
+
+      export const workspace: Workspace | Workspace = useWorkspace()
+      "
+    `)
   })
 
   test('drops imports of removed exports the file does not use', () => {
@@ -388,6 +438,61 @@ export const same = useSource() === useWorkspace()
         "import {useWorkspace} from 'sanity'
 
         export const same = useWorkspace() === useWorkspace()
+        "
+      `)
+    })
+
+    test('gives two old names with one replacement its name', () => {
+      const {findings, output} =
+        run(`import {type AuthStoreOptions, type CreateAuthStoreOptions} from 'sanity'
+
+export type Options = AuthStoreOptions | CreateAuthStoreOptions
+`)
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {type AuthConfig} from 'sanity'
+
+        export type Options = AuthConfig | AuthConfig
+        "
+      `)
+      expect(findings.some((finding) => 'keptName' in finding)).toBe(false)
+    })
+
+    test('prints a replacement import that recast breaks over lines in the file style', () => {
+      expect(
+        run(`import {useContext} from 'react'
+import {
+  type AuthStoreOptions,
+  type CreateAuthStoreOptions,
+  ChangeIndicator,
+  defineArrayMember,
+  defineField,
+  defineType,
+  type Source,
+  useSource,
+} from 'sanity'
+
+export function useIt(options: AuthStoreOptions | CreateAuthStoreOptions): Source {
+  return useContext(useSource(), ChangeIndicator)
+}
+export const types = [defineArrayMember, defineField, defineType]
+`).output,
+      ).toMatchInlineSnapshot(`
+        "import {useContext} from 'react'
+        import {
+          defineArrayMember,
+          defineField,
+          defineType,
+          type AuthConfig,
+          type Workspace,
+          useWorkspace,
+        } from 'sanity'
+        import {ChangeIndicator} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
+
+        export function useIt(options: AuthConfig | AuthConfig): Workspace {
+          return useContext(useWorkspace(), ChangeIndicator);
+        }
+        export const types = [defineArrayMember, defineField, defineType]
         "
       `)
     })
