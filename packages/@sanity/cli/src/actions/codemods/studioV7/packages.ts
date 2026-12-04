@@ -8,6 +8,7 @@ import {minVersion, satisfies} from 'semver'
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getAddCommand, installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
+import {PRERELEASE_TAG, withPrerelease} from './prerelease.js'
 
 const DATA_PATH = path.resolve(
   import.meta.dirname,
@@ -94,6 +95,39 @@ export function planPackages(
  * Upgrades the project's Sanity packages for Studio v7, or lists the commands to run on a dry
  * run, when the package manager can't tell, or when there's nothing it can do itself.
  */
+/** `@sanity/vision` from `@sanity/vision@^7`. */
+const nameOf = (target: string) => target.slice(0, target.lastIndexOf('@'))
+
+/**
+ * The pins with the v7 prerelease in place of `^7` for the packages this upgrade installs, since
+ * `^7` matches nothing until v7 is released. Keeps `^7` if the prerelease can't be resolved.
+ */
+async function prereleasePins(
+  manifest: Manifest,
+  required: string[],
+  pinned: Readonly<Record<string, string>>,
+  output: Output,
+): Promise<Readonly<Record<string, string>>> {
+  const {catalog, dev, prod} = planPackages(manifest, required, pinned)
+  const installing = [...prod, ...dev, ...catalog].map((target) => nameOf(target))
+  try {
+    const withPre = await withPrerelease(pinned, installing)
+    const changed = installing.find((name) => withPre[name] !== pinned[name])
+    const version = changed && withPre[changed]
+    if (version) {
+      output.log(
+        `Studio v7 isn't released yet, so this installs its ${PRERELEASE_TAG} prerelease, ${version}.`,
+      )
+    }
+    return withPre
+  } catch (error) {
+    output.warn(
+      `Could not look up the Studio v7 prerelease (${error instanceof Error ? error.message : String(error)}). Installing ^7, which fails until v7 is released.`,
+    )
+    return pinned
+  }
+}
+
 export async function upgradePackages(
   required: string[],
   {
@@ -104,7 +138,11 @@ export async function upgradePackages(
   }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
 ): Promise<void> {
   const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
-  const plan = planPackages(manifest, required, pinned)
+  const plan = planPackages(
+    manifest,
+    required,
+    await prereleasePins(manifest, required, pinned, output),
+  )
 
   if (plan.catalog.length > 0) {
     output.log(
