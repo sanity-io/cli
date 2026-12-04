@@ -1,8 +1,111 @@
 {
   "exports": {
+    "sanity/_singletons:SourceContext": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity/_singletons",
+        "kind": "runtime",
+        "name": "WorkspaceContext"
+      }
+    },
+    "sanity/_unstable-embedded:Source": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "Workspace"
+      }
+    },
+    "sanity:AuthStoreOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "AuthConfig"
+      }
+    },
+    "sanity:CreateAuthStoreOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "AuthConfig"
+      }
+    },
+    "sanity:CrossDatasetReferenceFilterResolver": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "ReferenceFilterResolver"
+      }
+    },
+    "sanity:CrossDatasetReferenceFilterSearchOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "ReferenceFilterSearchOptions"
+      }
+    },
+    "sanity:ScheduleAction": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "runtime",
+        "name": "ScheduleAction"
+      }
+    },
+    "sanity:ScheduledBadge": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "runtime",
+        "name": "ScheduledBadge"
+      }
+    },
+    "sanity:ScheduledPublishingPluginOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/scheduled-publishing",
+        "kind": "type",
+        "name": "ScheduledPublishingPluginOptions"
+      }
+    },
+    "sanity:Source": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "Workspace"
+      }
+    },
+    "sanity:SourceOptions": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "WorkspaceOptions"
+      }
+    },
+    "sanity:ToastParams": {
+      "approved": true,
+      "replacement": {
+        "from": "@sanity/ui/toast",
+        "kind": "type",
+        "name": "ToastParams"
+      }
+    },
+    "sanity:WeakCrossDatasetReferenceValue": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "type",
+        "name": "CrossDatasetReferenceValue"
+      }
+    },
     "sanity:createConfig": {
       "approved": true,
-      "note": "Removed in v7. Use `defineConfig` instead: `export default defineConfig({…})`.",
       "pr": 16633,
       "replacement": {
         "from": "sanity",
@@ -12,12 +115,27 @@
     },
     "sanity:createPlugin": {
       "approved": true,
-      "note": "Removed in v7. Use `definePlugin` instead: `export const myPlugin = definePlugin((options) => ({…}))`.",
       "pr": 16633,
       "replacement": {
         "from": "sanity",
         "kind": "runtime",
         "name": "definePlugin"
+      }
+    },
+    "sanity:createSourceFromConfig": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy",
+        "kind": "runtime",
+        "name": "createWorkspaceFromConfig"
+      }
+    },
+    "sanity:useSource": {
+      "approved": true,
+      "replacement": {
+        "from": "sanity",
+        "kind": "runtime",
+        "name": "useWorkspace"
       }
     }
   },
@@ -1471,9 +1589,9 @@
       "title": "fix(ci): repair checks still failing on next-major after the SAPP-5073 sync"
     },
     "16595": {
-      "classification": "manual",
+      "classification": "no-user-impact",
       "notesHash": "05430d1eae43f5441edfc466f5fcdde0ae7bd7cbbd045f76aa5587fb6f119e02",
-      "summary": "`buildLegacyTheme` is removed. Rebuild your theme with `buildTheme` from `@sanity/themer` (map `--brand-primary`/`--focus-color` to `accent`, `--black` to `text`, `--white` to `background`, and choose dark-scheme colors) and pass it to the workspace `theme` key.",
+      "summary": "Superseded by sanity#17152: `buildLegacyTheme` stays in v7, deprecated for removal in v8. Rebuilding the theme with `buildTheme` from `@sanity/themer` is optional until then.",
       "title": "feat(sanity)!: remove buildLegacyTheme"
     },
     "16599": {
@@ -2746,11 +2864,89 @@
       "summary": "`document.comments` and `DocumentCommentsEnabledContext` are now stable public API. No action needed.",
       "title": "feat(core): promote the document comments option to public"
     },
+    "17130": {
+      "classification": "no-user-impact",
+      "notesHash": "e2f79e5b60330bba4c289962231b6ba2957d0b14e7deb3110417003c79dea635",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
+    },
     "17139": {
       "classification": "no-user-impact",
       "notesHash": "f4947c7cfb94be006547cf3662fe9c2d41f1bca0bddebc59e9287f286d51fdb1",
       "summary": "No action needed.",
       "title": "feat(core): explain every removed v7 export and link the pull request that removed it"
+    },
+    "17146": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "fix(core): say what studio does in v7 removal notices, keep moved names out of removals and export FieldCommentsProps again"
+    },
+    "17149": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "feat(test-dts-exports): record the first v6 release of each moved export's shared path"
+    },
+    "17150": {
+      "classification": "covered-by-manifest",
+      "notesHash": "2e9461f3fd4f512fe5ed4905f4e24c2020168beb5043817fcb0069ca0fdf4eb5",
+      "summary": "Rewords every removal notice to open with what to do; the manifest carries it.",
+      "title": "docs(core): open every v7 export removal note with what to do"
+    },
+    "17151": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "feat(core): make useWorkspace public"
+    },
+    "17152": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "`buildLegacyTheme` stays in v7, deprecated for removal in v8.",
+      "title": "feat(core): keep buildLegacyTheme as on v6, deprecated for removal in v8"
+    },
+    "17155": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "test(core): render the studio theme provider with buildLegacyTheme in light and dark"
+    },
+    "17158": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "fix(core): name the public replacement in the AvailabilityReason removal notice"
+    },
+    "17159": {
+      "classification": "covered-by-manifest",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "Changes which exports v7 keeps or how its removal notices read; the manifest carries it.",
+      "title": "feat(core): export the config context helpers by their workspace names and name the replacement in the Source notices"
+    },
+    "17160": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "docs(core): update the export tombstone rules to say that internals lazy is a valid migration target"
+    },
+    "17162": {
+      "classification": "no-user-impact",
+      "notesHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "summary": "No action needed.",
+      "title": "chore(core): add the two config context helpers to the internals contract copy"
+    },
+    "17163": {
+      "classification": "no-user-impact",
+      "notesHash": "cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b",
+      "summary": "No action needed.",
+      "title": "fix(e2e): report the version compare JS size from every load of the least throttled profile"
+    },
+    "17164": {
+      "classification": "no-user-impact",
+      "notesHash": "e2f79e5b60330bba4c289962231b6ba2957d0b14e7deb3110417003c79dea635",
+      "summary": "No action needed.",
+      "title": "chore: sync main into next-major"
     }
   },
   "range": "origin/main..origin/next-major"
