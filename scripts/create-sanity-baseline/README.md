@@ -6,6 +6,10 @@ Local-only timing of unattended `npm create sanity` for a studio (`clean` templa
 ./run-all.sh                 # latest and 6.0.77, 5 cold + 5 warm runs each (~12 min)
 ./run-all.sh 6.0.82          # specific versions
 node analyze.mjs results/*.jsonl
+
+# Linux container with limited resources (agent sandbox / CI-like)
+./run-container.sh sandbox-2cpu-4g 2 4g
+./run-container.sh gha-4cpu-16g 4 16g
 ```
 
 A `--require` hook in `NODE_OPTIONS` logs start, first output, and exit for every Node process (npm, the launcher, nested npm installs, the CLI, node-gyp), which splits each run into phases without changing product code. Tarball counts and sizes come from npm's cache index.

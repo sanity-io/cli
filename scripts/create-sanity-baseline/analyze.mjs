@@ -1,8 +1,9 @@
 /* eslint-disable no-console */
 // Summarize bench results: node analyze.mjs results/*.jsonl
 import {readFileSync} from 'node:fs'
+import {basename} from 'node:path'
 
-const isNpm = (p) => p.argv[0]?.endsWith('npm-cli.js')
+const isNpm = (p) => /(?:npm-cli\.js|\/npm)$/.test(p.argv[0] ?? '')
 const phaseNames = [
   'launcher fetch',
   'CLI install',
@@ -25,7 +26,7 @@ for (const file of process.argv.slice(2)) {
       console.error(`skipping failed run ${r.version} ${r.mode} #${r.index} (exit ${r.code})`)
       continue
     }
-    rows.push(analyze(r))
+    rows.push({...analyze(r), key: basename(file, '.jsonl')})
   }
 }
 
@@ -66,7 +67,6 @@ function analyze(r) {
     du: r.du,
     gypCliMs: gyp.filter((g) => g.where === 'cli').reduce((a, g) => a + g.ms, 0),
     gypProjectMs: gyp.filter((g) => g.where === 'project').reduce((a, g) => a + g.ms, 0),
-    key: `${r.version} ${r.mode}`,
     phases,
     silentMs: silent,
     tarballs: {
