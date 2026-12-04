@@ -7,6 +7,7 @@ import {extractGraphQLAPIs} from '../../actions/graphql/extractGraphQLAPIs.js'
 import gen1 from '../../actions/graphql/gen1/index.js'
 import gen2 from '../../actions/graphql/gen2/index.js'
 import gen3 from '../../actions/graphql/gen3/index.js'
+import {getSourceDeprecationWarning} from '../../actions/graphql/getSourceDeprecationWarning.js'
 import {graphqlDebug} from '../../actions/graphql/graphqlDebug.js'
 import {resolveApiGeneration} from '../../actions/graphql/resolveApiGeneration.js'
 import {SchemaError} from '../../actions/graphql/SchemaError.js'
@@ -117,6 +118,11 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
     let spin: ReturnType<typeof spinner>
 
     try {
+      const sourceDeprecation = getSourceDeprecationWarning((await this.getCliConfig()).graphql)
+      if (sourceDeprecation) {
+        this.warn(sourceDeprecation)
+      }
+
       apiDefs = await extractGraphQLAPIs(workDir, {
         nonNullDocumentFieldsFlag,
         withUnionCache,
