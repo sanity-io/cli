@@ -1,5 +1,6 @@
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {listDatasetAliases, listDatasets} from '../../services/datasets.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -31,9 +32,12 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
   static override hiddenAliases: string[] = ['dataset:list']
 
   public async run(): Promise<void> {
-    const projectId = await resolveProjectForCommand(this, this.flags, [
-      {grant: 'read', permission: 'sanity.project.datasets'},
-    ])
+    const projectId = await resolveProjectForCommand(
+      this,
+      this.flags,
+      [{grant: 'read', permission: 'sanity.project.datasets'}],
+      resolveBlueprintMode(this.flags.blueprints),
+    )
 
     const [datasets, aliases] = await Promise.allSettled([
       listDatasets(projectId),
