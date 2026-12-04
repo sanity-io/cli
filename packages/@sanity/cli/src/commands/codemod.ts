@@ -17,6 +17,26 @@ const DEFAULT_EXTENSIONS = ['js', 'ts', 'tsx']
  * turns a negated pattern (`!.env.example`) into one that matches every file, so negations are
  * left out: at worst, a file `.gitignore` re-includes isn't transformed.
  */
+/** `--option key=value` flags as answers, rejecting keys the codemod doesn't take. */
+export function parseAnswers(options: string[], mod: CodeMod): Record<string, string> {
+  const answers: Record<string, string> = {}
+  for (const option of options) {
+    const separator = option.indexOf('=')
+    if (separator <= 0) throw new Error(`Expected --option key=value, got "${option}".`)
+    const key = option.slice(0, separator).trim()
+    if (!mod.answers || !(key in mod.answers)) {
+      const known = Object.keys(mod.answers ?? {})
+      throw new Error(
+        known.length > 0
+          ? `This codemod has no option "${key}". It takes: ${known.join(', ')}.`
+          : `This codemod takes no options, but got "${key}".`,
+      )
+    }
+    answers[key] = option.slice(separator + 1).trim()
+  }
+  return answers
+}
+
 export function gitIgnorePatterns(content: string): string[] {
   return content
     .split(/\r?\n/)
@@ -59,6 +79,11 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     'no-verify': Flags.boolean({
       default: false,
       description: 'Skip verification steps before running codemod',
+    }),
+    option: Flags.string({
+      description:
+        'An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several answers. Run `sanity codemod` to see the answers each codemod takes',
+      multiple: true,
     }),
   }
 
@@ -106,7 +131,16 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     // We use npx to run jscodeshift, so verify that it exists and works before using it
     this.ensureNpx()
 
-    const prepared = await mod.prepare?.({dry: dryRun, output: this.output, workDir})
+    let answers: Record<string, string>
+    try {
+      answers = parseAnswers(flags.option ?? [], mod)
+    } catch (error) {
+      this.error(error instanceof Error ? error.message : String(error), {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+
+    const prepared = await mod.prepare?.({answers, dry: dryRun, output: this.output, workDir})
     // jscodeshift JSON-parses option values, so encode them to keep strings like "2024" as strings
     const transformOptions = Object.entries(prepared?.options ?? {}).map(
       ([key, value]) => `--${key}=${JSON.stringify(value)}`,
@@ -196,6 +230,9 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
 
     for (const [modName, mod] of Object.entries(codemods)) {
       this.log(`${modName} - ${mod.purpose}`)
+      for (const [key, meaning] of Object.entries(mod.answers ?? {})) {
+        this.log(`  --option ${key}=… ${meaning}`)
+      }
     }
   }
 }

@@ -6,7 +6,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
-import {CodemodCommand, gitIgnorePatterns, JSCODESHIFT} from '../codemod.js'
+import {CodemodCommand, gitIgnorePatterns, JSCODESHIFT, parseAnswers} from '../codemod.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 
@@ -23,6 +23,7 @@ const mockDashboardFinalize = vi.hoisted(() => vi.fn())
 
 vi.mock('../../actions/codemods/dashboard.js', () => ({
   dashboard: {
+    answers: {slug: 'The application slug'},
     description: '',
     extensions: ['js', 'mjs', 'ts'],
     filename: 'dashboard.js',
@@ -299,6 +300,46 @@ describe('#codemod', () => {
 
       expect(error?.message).toContain('This project is already a Dashboard application.')
       expect(spawnMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('answers', () => {
+    test('passes --option answers to prepare', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard', '--option', 'slug=acme = co'])
+
+      expect(mockDashboardPrepare).toHaveBeenCalledWith(
+        expect.objectContaining({answers: {slug: 'acme = co'}}),
+      )
+    })
+
+    test.each([
+      [
+        ['dashboard', '--option', 'title=Acme'],
+        'This codemod has no option "title". It takes: slug.',
+      ],
+      [['dashboard', '--option', 'slug'], 'Expected --option key=value, got "slug".'],
+      [['partsTypeDirective', '--option', 'x=1'], 'This codemod takes no options, but got "x".'],
+    ])('rejects %j', async (args, message) => {
+      const {spawnMock} = setupBasicMocks()
+
+      const {error} = await testCommand(CodemodCommand, args)
+
+      expect(error?.message).toContain(message)
+      expect(error?.oclif?.exit).toBe(2)
+      expect(spawnMock).not.toHaveBeenCalled()
+    })
+
+    test('lists the answers each codemod takes', async () => {
+      const {stdout} = await testCommand(CodemodCommand, [])
+
+      expect(stdout).toContain('  --option slug=… The application slug')
+    })
+
+    test('parses answers without any', () => {
+      expect(parseAnswers([], {description: '', filename: '', purpose: ''})).toEqual({})
     })
   })
 
