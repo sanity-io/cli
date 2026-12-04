@@ -89,6 +89,7 @@ describe('#codemod', () => {
     expect(stdout).toContain('deskRename')
     expect(stdout).toContain('dashboard')
     expect(stdout).toContain('dashboard-views-v1')
+    expect(stdout).toContain('studio-v7 - Migrate a Studio to v7')
   })
 
   test('runs the jscodeshift major the transforms are tested with', () => {
