@@ -2,9 +2,14 @@ import {Args} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {select} from '@sanity/cli-core/ux'
 
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {
+  assertProjectResourceDeletionAllowed,
+  managedResourceDeletionMessage,
+} from '../../actions/blueprints/projectResourceDeletion.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
+import {isBlueprintManagedError} from '../../services/blueprints.js'
 import {type CorsOrigin, deleteCorsOrigin, listCorsOrigins} from '../../services/cors.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
 
 const deleteCorsDebug = subdebug('cors:delete')
 
@@ -34,6 +39,7 @@ export class Delete extends SanityCommand<typeof Delete> {
   ]
 
   static override flags = {
+    ...getWithBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete CORS origin from',
       semantics: 'override',
@@ -41,7 +47,7 @@ export class Delete extends SanityCommand<typeof Delete> {
   }
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(Delete)
+    const {args, flags} = await this.parse(Delete)
 
     if (!args.origin && this.isUnattended()) {
       this.error('Origin is required. Pass it as the `<origin>` argument.', {
@@ -50,21 +56,40 @@ export class Delete extends SanityCommand<typeof Delete> {
     }
 
     // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'delete', permission: 'sanity.project.cors'}],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(this, flags, [
+      {grant: 'delete', permission: 'sanity.project.cors'},
+    ])
 
-    // Get the origin ID to delete
-    const originId = await this.promptForOrigin(args.origin, projectId)
+    const {id: originId, origin} = await this.promptForOrigin(args.origin, projectId)
+    const label = `CORS origin "${origin}"`
+    if (flags['with-blueprints']) {
+      await assertProjectResourceDeletionAllowed({
+        id: String(originId),
+        label,
+        matchesDeclaration: (resource, resolve) => {
+          const value = 'origin' in resource ? resolve(resource.origin) : undefined
+          if (typeof value !== 'string') return false
+          if (value.toLowerCase() === origin.toLowerCase()) return true
+
+          const declared = URL.parse(value)
+          return (
+            (declared?.protocol === 'http:' || declared?.protocol === 'https:') &&
+            declared.origin === URL.parse(origin)?.origin
+          )
+        },
+        projectId,
+        type: 'sanity.project.cors',
+      })
+    }
 
     try {
       await deleteCorsOrigin({originId, projectId})
 
       this.log('Origin deleted')
     } catch (error) {
+      if (flags['with-blueprints'] && isBlueprintManagedError(error)) {
+        this.error(managedResourceDeletionMessage(label), {exit: exitCodes.USAGE_ERROR})
+      }
       const err = error as Error
       deleteCorsDebug(`Error deleting CORS origin ${originId} for project ${projectId}`, err)
       this.error(`Origin deletion failed:\n${err.message}`, {exit: exitCodes.RUNTIME_ERROR})
@@ -74,7 +99,7 @@ export class Delete extends SanityCommand<typeof Delete> {
   private async promptForOrigin(
     specifiedOrigin: string | undefined,
     projectId: string,
-  ): Promise<number> {
+  ): Promise<CorsOrigin> {
     let origins: CorsOrigin[]
     try {
       origins = await listCorsOrigins(projectId)
@@ -99,7 +124,7 @@ export class Delete extends SanityCommand<typeof Delete> {
         this.error(`Origin "${specifiedOrigin}" not found`, {exit: exitCodes.RUNTIME_ERROR})
       }
 
-      return selectedOrigin.id
+      return selectedOrigin
     }
 
     // If no origin specified, prompt user to select one
@@ -113,6 +138,8 @@ export class Delete extends SanityCommand<typeof Delete> {
       message: 'Select origin to delete',
     })
 
-    return selectedId
+    const selectedOrigin = origins.find(({id}) => id === selectedId)
+    if (!selectedOrigin) this.error('The selected CORS origin could not be found.')
+    return selectedOrigin
   }
 }

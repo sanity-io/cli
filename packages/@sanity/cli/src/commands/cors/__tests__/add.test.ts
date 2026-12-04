@@ -106,6 +106,47 @@ describe('#cors:add', () => {
     expect(error?.message).toContain('Flag --project can only be specified once')
   })
 
+  test('prints the normalized origin and chosen credentials without creating it', async () => {
+    const {error, stdout} = await testCommand(
+      Add,
+      [
+        'https://Studio.Example.com:443/',
+        '--with-blueprints',
+        '--credentials',
+        '--project',
+        'explicit-project',
+      ],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    const [normalized, guidance, ...json] = stdout.trim().split('\n')
+    expect(normalized).toBe('Normalized origin to: https://studio.example.com')
+    expect(guidance).toContain('sanity blueprints plan')
+    expect(JSON.parse(json.join('\n'))).toEqual({
+      allowCredentials: true,
+      name: expect.stringMatching(/^cors-[0-9a-f]{12}$/),
+      origin: 'https://studio.example.com',
+      project: 'explicit-project',
+      type: 'sanity.project.cors',
+    })
+  })
+
+  test.each([
+    {flags: [], message: 'Wildcard origins require confirmation'},
+    {flags: ['--yes', '--credentials'], message: 'cannot allow credentials'},
+  ])('requires a valid wildcard policy before printing a declaration', async ({flags, message}) => {
+    const {error, stdout} = await testCommand(
+      Add,
+      ['*', '--with-blueprints', '--project', 'explicit-project', ...flags],
+      {mocks: {...defaultMocks, isInteractive: false}},
+    )
+
+    expect(error?.message).toContain(message)
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(stdout).toBe('')
+  })
+
   test('adds CORS origin with credentials flag', async () => {
     const origin = 'https://example.com'
     const expectedAllowCredentials = true

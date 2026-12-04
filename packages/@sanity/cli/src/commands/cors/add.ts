@@ -1,17 +1,20 @@
+import {createHash} from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import {styleText} from 'node:util'
 
 import {Args, Flags} from '@oclif/core'
+import {defineCorsOrigin} from '@sanity/blueprints'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {confirm, logSymbols} from '@sanity/cli-core/ux'
 import {oneline} from 'oneline'
 
+import {printResourceDeclaration} from '../../actions/blueprints/printResourceDeclaration.js'
 import {filterAndValidateOrigin} from '../../actions/cors/filterAndValidateOrigin.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {createCorsOrigin} from '../../services/cors.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
 
 const addCorsDebug = subdebug('cors:add')
 
@@ -45,6 +48,7 @@ export class Add extends SanityCommand<typeof Add> {
   ]
 
   static override flags = {
+    ...getWithBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to add CORS origin to',
       semantics: 'override',
@@ -66,12 +70,9 @@ export class Add extends SanityCommand<typeof Add> {
     const {origin} = args
 
     // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'create', permission: 'sanity.project.cors'}],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(this, flags, [
+      {grant: 'create', permission: 'sanity.project.cors'},
+    ])
 
     // Check if the origin argument looks like a file path and warn. This only
     // makes sense for shell usage (unquoted globs expanding to filenames), so
@@ -113,6 +114,28 @@ export class Add extends SanityCommand<typeof Add> {
 
     if (filteredOrigin !== origin) {
       this.log(`Normalized origin to: ${filteredOrigin}`)
+    }
+
+    if (flags['with-blueprints']) {
+      if (filteredOrigin === '*' && allowCredentials) {
+        this.error(
+          'The wildcard origin "*" cannot allow credentials. Try again with `--no-credentials` or use a specific origin.',
+          {
+            exit: exitCodes.USAGE_ERROR,
+          },
+        )
+      }
+      const originHash = createHash('sha256').update(`${projectId}/${filteredOrigin}`).digest('hex')
+      printResourceDeclaration(
+        this.output,
+        defineCorsOrigin({
+          allowCredentials,
+          name: `cors-${originHash.slice(0, 12)}`,
+          origin: filteredOrigin,
+          project: projectId,
+        }),
+      )
+      return
     }
 
     try {

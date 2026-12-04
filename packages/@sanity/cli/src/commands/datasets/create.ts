@@ -2,6 +2,7 @@ import {Args, Flags} from '@oclif/core'
 import {defineDataset} from '@sanity/blueprints'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
+import {printResourceDeclaration} from '../../actions/blueprints/printResourceDeclaration.js'
 import {createDataset} from '../../actions/dataset/create.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
@@ -104,8 +105,7 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
         name: datasetName,
         project: projectId,
       })
-      this.log('Add this resource to your Blueprint, then run `sanity blueprints plan`.')
-      this.log(JSON.stringify(resource, null, 2))
+      printResourceDeclaration(this.output, resource)
       return
     }
 
