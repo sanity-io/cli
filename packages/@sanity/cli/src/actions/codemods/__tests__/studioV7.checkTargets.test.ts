@@ -1,6 +1,11 @@
 import {describe, expect, test} from 'vitest'
 
-import {targetCheckSource, targetFailures} from '../studioV7/checkTargets.js'
+import {
+  studioLinks,
+  targetCheckSource,
+  targetFailures,
+  targetPackages,
+} from '../studioV7/checkTargets.js'
 
 const data = {
   moved: [
@@ -32,6 +37,13 @@ const data = {
       replacement: {from: 'sanity', kind: 'runtime' as const, name: 'useWorkspace'},
     },
     {from: 'sanity', kind: 'runtime' as const, name: 'buildLegacyTheme', note: ''},
+    {
+      from: 'sanity',
+      kind: 'type' as const,
+      name: 'ToastParams',
+      note: '',
+      replacement: {from: '@sanity/ui/toast', kind: 'type' as const, name: 'ToastParams'},
+    },
   ],
   source: {generatedAt: '', manifestCommit: '', range: ''},
 }
@@ -45,13 +57,21 @@ describe('targetCheckSource', () => {
       import type {structureTool as _0} from 'sanity/structure'; export type T_0 = typeof _0
       import type {SanityDocument as _1} from '@sanity/types'
       import type {useWorkspace as _2} from 'sanity'; export type T_2 = typeof _2
+      import type {ToastParams as _3} from '@sanity/ui/toast'
       "
     `)
     expect([...labels]).toEqual([
       [2, 'sanity/desk:deskTool moved to sanity/structure as structureTool'],
       [3, 'sanity:SanityDocument moved to @sanity/types'],
       [4, 'sanity:useSource replaced by sanity:useWorkspace'],
+      [5, 'sanity:ToastParams replaced by @sanity/ui/toast:ToastParams'],
     ])
+  })
+})
+
+describe('targetPackages', () => {
+  test('lists each package a target lives in once, subpaths under their package', () => {
+    expect(targetPackages(data)).toEqual(['@sanity/types', '@sanity/ui', 'sanity'])
   })
 })
 
@@ -68,5 +88,41 @@ describe('targetFailures', () => {
       "sanity/desk:deskTool moved to sanity/structure as structureTool: TS2305: Module '\"sanity/structure\"' has no exported member 'structureTool'.",
       "sanity:useSource replaced by sanity:useWorkspace: TS2693: '_2' only refers to a type, but is being used as a value here.",
     ])
+  })
+})
+
+/** Where a studio has each package. */
+const studioCopy = (name: string) =>
+  ({
+    '@sanity/types': '/studio/node_modules/@sanity/types',
+    react: '/studio/node_modules/react',
+    sanity: '/studio/node_modules/sanity',
+  })[name]
+
+describe('studioLinks', () => {
+  test("takes the studio's copy over one npm installed with a package the studio lacks", () => {
+    expect(
+      studioLinks(['@sanity/scheduled-publishing', '@sanity/types', 'sanity', 'react', 'sanity'], {
+        // npm installed the plugin, and a v6 `@sanity/types` it depends on
+        installed: (name) =>
+          ({'@sanity/scheduled-publishing': '2.0.1', '@sanity/types': '6.27.0'})[name],
+        missing: ['@sanity/scheduled-publishing'],
+        studio: studioCopy,
+      }),
+    ).toEqual([
+      {name: '@sanity/types', replaces: '6.27.0', target: '/studio/node_modules/@sanity/types'},
+      {name: 'sanity', target: '/studio/node_modules/sanity'},
+      {name: 'react', target: '/studio/node_modules/react'},
+    ])
+  })
+
+  test('leaves a package the studio lacks as npm installed it', () => {
+    expect(
+      studioLinks(['@sanity/scheduled-publishing'], {
+        installed: () => '2.0.1',
+        missing: ['@sanity/scheduled-publishing'],
+        studio: () => '/somewhere/else',
+      }),
+    ).toEqual([])
   })
 })

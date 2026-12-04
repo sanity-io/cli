@@ -1,4 +1,5 @@
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
+import {packageOf} from './findings.js'
 
 interface Target {
   /** What the codemod rewrites, for the failure message. */
@@ -29,6 +30,51 @@ function targetsOf(data: StudioV7Data): Target[] {
         : [],
     ),
   ]
+}
+
+/** The packages the codemod points code at, which the checked project must be able to resolve. */
+export function targetPackages(data: StudioV7Data): string[] {
+  return [...new Set(targetsOf(data).map((target) => packageOf(target.module)))].toSorted()
+}
+
+/** A package the check links from the studio, and what npm put there first, if anything. */
+export interface StudioLink {
+  name: string
+  /** The studio's copy of the package. */
+  target: string
+
+  /** The version npm installed under that name, which the studio's copy replaces. */
+  replaces?: string
+}
+
+/**
+ * Which packages the check takes from the studio: every target package and peer the studio has,
+ * except the ones the check installed because the studio lacks them. A copy npm installed along
+ * with those, such as a v6 `@sanity/types` a plugin depends on, gives way to the studio's, so the
+ * targets are checked against the studio's Studio v7 rather than whatever npm resolved.
+ */
+export function studioLinks(
+  names: Iterable<string>,
+  {
+    installed,
+    missing,
+    studio,
+  }: {
+    /** What npm installed in the check's own `node_modules`, by name, with its version. */
+    installed: (name: string) => string | undefined
+    /** The packages the check installed because the studio doesn't have them. */
+    missing: readonly string[]
+    /** The studio's copy of a package, if it has one. */
+    studio: (name: string) => string | undefined
+  },
+): StudioLink[] {
+  return [...new Set(names)].flatMap((name): StudioLink[] => {
+    if (missing.includes(name)) return []
+    const target = studio(name)
+    if (!target) return []
+    const replaces = installed(name)
+    return [{name, target, ...(replaces ? {replaces} : {})}]
+  })
 }
 
 /**
