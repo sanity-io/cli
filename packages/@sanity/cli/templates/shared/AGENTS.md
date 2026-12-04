@@ -2,9 +2,16 @@
 
 Guidance for AI coding agents working in this repository.
 
+## Unclaimed projects (created with `sanity new`)
+
+If `.env.local` contains `SANITY_AUTH_TOKEN` for an unclaimed project, the project has no owner account yet and expires 72 hours after creation:
+
+- Do not offer `npx sanity@latest mcp configure` or `npx sanity deploy` yet — both require claiming first. Ask the user to open the claim link (recover it with `npx sanity@latest projects unclaimed --project <projectId>` if needed).
+- Run CLI commands from this Studio folder (for example `npx sanity@latest documents create seed.json`, `npx sanity@latest documents query`, and `npx sanity@latest schemas deploy`). Keep `SANITY_AUTH_TOKEN` out of git and frontend env files.
+
 ## Sanity: connect MCP, then what to build next
 
-Check whether Sanity MCP tools are available before Sanity work. If they aren't, offer the user `npx sanity@latest mcp configure`. It detects their editor and adds the Sanity MCP server; they sign in from the editor the first time it connects. Ask before running it.
+Once the project is claimed (or for account-owned projects), check whether Sanity MCP tools are available before Sanity work. If they aren't, offer the user `npx sanity@latest mcp configure`. It detects their editor and adds the Sanity MCP server; they sign in from the editor the first time it connects. Ask before running it.
 
 Once the project is set up, show the user this map and offer the next step:
 
