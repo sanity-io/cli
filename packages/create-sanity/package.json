@@ -27,13 +27,13 @@
     "bootstrapBlueprint.js",
     "reportBlueprintSetup.js",
     "sendBlueprintSetup.worker.js",
-    "runInit.js",
-    "dist/studio-cli-version.json"
+    "dist",
+    "templates"
   ],
   "type": "module",
   "scripts": {
-    "build": "node scripts/record-studio-cli-version.mjs",
-    "prepack": "node scripts/record-studio-cli-version.mjs",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
     "publint": "publint",
     "test": "vitest"
   },
@@ -47,6 +47,7 @@
     "@sanity/cli": "workspace:*",
     "@types/node": "catalog:",
     "publint": "catalog:",
+    "rolldown": "^1.3.4",
     "vitest": "catalog:"
   },
   "bundleDependencies": [
@@ -55,6 +56,32 @@
     "@sanity/client",
     "@sanity/telemetry"
   ],
+  "oclif": {
+    "bin": "sanity",
+    "commands": {
+      "identifier": "commands",
+      "strategy": "explicit",
+      "target": "./dist/init.js"
+    },
+    "dirname": "sanity",
+    "helpClass": {
+      "identifier": "SanityHelp",
+      "target": "./dist/init.js"
+    },
+    "hooks": {
+      "prerun": [
+        {
+          "identifier": "setupTelemetry",
+          "target": "./dist/init.js"
+        },
+        {
+          "identifier": "warnings",
+          "target": "./dist/init.js"
+        }
+      ]
+    },
+    "topicSeparator": " "
+  },
   "engines": {
     "node": ">=22.12"
   }
