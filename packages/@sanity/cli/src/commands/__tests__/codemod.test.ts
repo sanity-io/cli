@@ -22,6 +22,7 @@ const mockDashboardPrepare = vi.hoisted(() => vi.fn())
 vi.mock('../../actions/codemods/dashboard.js', () => ({
   dashboard: {
     description: '',
+    extensions: ['js', 'mjs', 'ts'],
     filename: 'dashboard.js',
     prepare: mockDashboardPrepare,
     purpose: 'Move an existing Studio or SDK app onto the Dashboard',
@@ -136,6 +137,44 @@ describe('#codemod', () => {
   })
 
   describe('extension handling', () => {
+    test('defaults to js,ts,tsx', async () => {
+      const {spawnMock} = setupBasicMocks({packageVersion: null})
+
+      await testCommand(CodemodCommand, ['partsTypeDirective'])
+
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npx',
+        expect.arrayContaining(['--extensions', 'js,ts,tsx']),
+        expect.any(Object),
+      )
+    })
+
+    test("uses the codemod's own extensions when the flag isn't passed", async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard'])
+
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npx',
+        expect.arrayContaining(['--extensions', 'js,mjs,ts']),
+        expect.any(Object),
+      )
+    })
+
+    test("prefers the flag over the codemod's own extensions", async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard', '--extensions', 'tsx'])
+
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npx',
+        expect.arrayContaining(['--extensions', 'tsx']),
+        expect.any(Object),
+      )
+    })
+
     test.each([
       {
         description: 'handles custom extensions',

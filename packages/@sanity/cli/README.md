@@ -989,7 +989,8 @@ ARGUMENTS
 
 FLAGS
   --dry                 Dry run (no changes are made to files)
-  --extensions=<value>  [default: js,ts,tsx] Transform files with these file extensions (comma separated)
+  --extensions=<value>  Transform files with these file extensions (comma separated). Defaults to the
+                        codemod's own list, or js,ts,tsx
   --no-verify           Skip verification steps before running codemod
 
 DESCRIPTION
