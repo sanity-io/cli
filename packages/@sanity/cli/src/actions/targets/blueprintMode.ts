@@ -13,7 +13,7 @@ export function resolveBlueprintMode({
   'without-blueprints'?: boolean
 }): BlueprintMode {
   if (withoutBlueprints) return 'classic'
-  return withBlueprints || isBlueprintDirectory ? 'blueprints' : 'classic'
+  return withBlueprints && isBlueprintDirectory ? 'blueprints' : 'classic'
 }
 
 export function assertDirectResourceWriteAllowed(mode: BlueprintMode): void {

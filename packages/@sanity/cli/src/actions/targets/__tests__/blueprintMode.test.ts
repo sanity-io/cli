@@ -5,11 +5,12 @@ import {assertDirectResourceWriteAllowed, resolveBlueprintMode} from '../bluepri
 
 test.each([
   {flags: {isBlueprintDirectory: false}, mode: 'classic'},
-  {flags: {isBlueprintDirectory: true}, mode: 'blueprints'},
-  {flags: {isBlueprintDirectory: false, 'with-blueprints': true}, mode: 'blueprints'},
+  {flags: {isBlueprintDirectory: true}, mode: 'classic'},
+  {flags: {isBlueprintDirectory: false, 'with-blueprints': true}, mode: 'classic'},
+  {flags: {isBlueprintDirectory: true, 'with-blueprints': true}, mode: 'blueprints'},
   {flags: {isBlueprintDirectory: true, 'without-blueprints': true}, mode: 'classic'},
   {
-    flags: {isBlueprintDirectory: false, 'with-blueprints': true, 'without-blueprints': true},
+    flags: {isBlueprintDirectory: true, 'with-blueprints': true, 'without-blueprints': true},
     mode: 'classic',
   },
 ])('resolves $flags to $mode mode', ({flags, mode}) => {
@@ -17,7 +18,7 @@ test.each([
 })
 
 test('stops a direct write in Blueprint mode and explains how to retry', () => {
-  const mode = resolveBlueprintMode({isBlueprintDirectory: true})
+  const mode = resolveBlueprintMode({isBlueprintDirectory: true, 'with-blueprints': true})
   const write = vi.fn()
   const runWrite = () => {
     assertDirectResourceWriteAllowed(mode)
@@ -35,6 +36,10 @@ test('stops a direct write in Blueprint mode and explains how to retry', () => {
 })
 
 test('allows a direct write after an explicit opt-out', () => {
-  const mode = resolveBlueprintMode({isBlueprintDirectory: true, 'without-blueprints': true})
+  const mode = resolveBlueprintMode({
+    isBlueprintDirectory: true,
+    'with-blueprints': true,
+    'without-blueprints': true,
+  })
   expect(() => assertDirectResourceWriteAllowed(mode)).not.toThrow()
 })
