@@ -5,6 +5,7 @@ import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {defineApplication, definePanelView} from '@sanity/workbench-cli'
+import {confirmDashboard2Replacement} from '@sanity/workbench-cli/deploy'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -48,6 +49,7 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
+  confirmDashboard2Replacement: vi.fn(),
   createCoreApp: mockCreateCoreApp,
   deployWorkbenchApp: mockDeployWorkbenchApp,
   listApplications: mockListApplications,
@@ -107,6 +109,44 @@ async function redeployExisting(app: ReturnType<typeof defineApplication>, args:
   return testCommand(DeployCommand, args, {
     config: {root: cwd},
     mocks: {cliConfig: {app, deployment: {appId: 'app_existing'}}},
+  })
+}
+
+/** Runs the real check against an existing app deployed for the previous Dashboard. */
+async function replaceLegacyApp(args: string[]) {
+  const cwd = await testFixture('basic-app')
+  process.cwd = () => cwd
+  const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
+    '@sanity/workbench-cli/deploy',
+  )
+  vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
+    actual.confirmDashboard2Replacement,
+  )
+  const legacyApp = {
+    id: 'app_existing',
+    isLegacy: true,
+    organizationId,
+    slug: 'drop-desk-old',
+    title: 'Workbench App',
+    type: 'coreApp',
+  }
+  // Read once by the target check and once by the replacement check.
+  mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).times(2).reply(200, legacyApp)
+
+  return testCommand(DeployCommand, args, {
+    config: {root: cwd},
+    mocks: {
+      cliConfig: {
+        app: defineApplication({
+          entry: './src/App.tsx',
+          organizationId,
+          slug: 'drop-desk-host',
+          title: 'Workbench App',
+        }),
+        deployment: {appId: 'app_existing'},
+      },
+      isInteractive: true,
+    },
   })
 }
 
@@ -732,6 +772,63 @@ describe('#deploy app', () => {
     expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
   })
 
+  test('declining to replace an app deployed without defineApplication cancels the deploy before the build', async () => {
+    mockConfirm.mockResolvedValue(false)
+
+    const {error, stderr} = await replaceLegacyApp([])
+
+    expect(stderr).toContain('Warning: "Workbench App" was deployed for the previous Dashboard')
+    expect(error?.message).toContain('Deploy cancelled. "Workbench App" is unchanged.')
+    expect(error?.oclif?.exit).toBe(3)
+    expect(mockBuildApp).not.toHaveBeenCalled()
+    expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
+  })
+
+  test('--json lists the defineApplication replacement warning and deploys without prompting', async () => {
+    const {error, stdout} = await replaceLegacyApp(['--json'])
+
+    if (error) throw error
+    expect(mockConfirm).not.toHaveBeenCalled()
+    expect(JSON.parse(stdout).warnings).toEqual([
+      expect.stringContaining(
+        `Members of organization ${organizationId} who use the previous Dashboard can no longer open it`,
+      ),
+    ])
+    expect(mockDeployWorkbenchApp).toHaveBeenCalled()
+  })
+
+  test('--dry-run with an unknown deployment.appId reports the missing app', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+    const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
+      '@sanity/workbench-cli/deploy',
+    )
+    vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
+      actual.confirmDashboard2Replacement,
+    )
+    mockApi({apiVersion: 'vX', uri: '/applications/app_missing'})
+      .times(2)
+      .reply(404, {error: 'Not found'})
+
+    const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
+      config: {root: cwd},
+      mocks: {
+        cliConfig: {
+          app: defineApplication({
+            entry: './src/App.tsx',
+            organizationId,
+            slug: 'drop-desk-host',
+            title: 'Workbench App',
+          }),
+          deployment: {appId: 'app_missing'},
+        },
+      },
+    })
+
+    expect(stdout).toContain('cannot be found in your organization')
+    expect(error?.message).toContain('Deploy blocked by failing checks.')
+  })
+
   test('a redeploy skips creation and deploys to the configured appId', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
@@ -759,6 +856,12 @@ describe('#deploy app', () => {
 
     if (error) throw error
     expect(mockCreateCoreApp).not.toHaveBeenCalled()
+    expect(confirmDashboard2Replacement).toHaveBeenCalledWith({
+      applicationId: 'app_existing',
+      output: expect.anything(),
+      warn: expect.any(Function),
+      yes: true,
+    })
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
       expect.objectContaining({applicationId: 'app_existing'}),
     )

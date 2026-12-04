@@ -78,7 +78,9 @@ async function getClient() {
   return getGlobalCliClient({apiVersion: APP_WORKBENCH_API_VERSION, requireUser: true})
 }
 
-export async function getApplication(applicationId: string): Promise<Application | null> {
+export async function getApplication(
+  applicationId: string,
+): Promise<(Application & {isLegacy?: boolean}) | null> {
   const client = await getClient()
   try {
     return await client.request({url: `/applications/${applicationId}`})

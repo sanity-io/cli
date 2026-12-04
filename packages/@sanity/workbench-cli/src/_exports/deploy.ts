@@ -1,3 +1,4 @@
+export {confirmDashboard2Replacement} from '../actions/deploy/confirmDashboard2Replacement.js'
 export {
   deployConfig,
   resolveInstallationId,
