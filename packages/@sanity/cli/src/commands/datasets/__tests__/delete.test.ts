@@ -92,7 +92,7 @@ describe('#dataset:delete', () => {
     )
     const {error, stderr} = await testCommand(
       DeleteDatasetCommand,
-      [TEST_DATASET_NAME, '--with-blueprints', '--project', 'explicit', '--force'],
+      [TEST_DATASET_NAME, '--blueprints', '--project', 'explicit', '--force'],
       {mocks: {...defaultMocks, isInteractive: false}},
     )
 
@@ -113,7 +113,7 @@ describe('#dataset:delete', () => {
     )
     const {error} = await testCommand(
       DeleteDatasetCommand,
-      [TEST_DATASET_NAME, '--with-blueprints', '--project', 'explicit', '--force'],
+      [TEST_DATASET_NAME, '--blueprints', '--project', 'explicit', '--force'],
       {mocks: {...defaultMocks, isInteractive: false}},
     )
 

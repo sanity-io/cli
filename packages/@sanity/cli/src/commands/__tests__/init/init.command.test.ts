@@ -24,7 +24,10 @@ describe('Blueprint setup', () => {
 
   test.each([
     {argv: [], withBlueprints: undefined},
+    {argv: ['--blueprints'], withBlueprints: true},
     {argv: ['--with-blueprints'], withBlueprints: true},
+    {argv: ['--no-blueprints', '--template', 'clean'], withBlueprints: false},
+    {argv: ['--blueprints', '--no-blueprints'], withBlueprints: false},
   ])('sets Blueprint mode from $argv', async ({argv, withBlueprints}) => {
     mockInitAction.mockResolvedValue(undefined)
 
@@ -39,8 +42,8 @@ describe('Blueprint setup', () => {
     )
   })
 
-  test('rejects a Studio template with --with-blueprints', async () => {
-    const {error} = await testCommand(InitCommand, ['--with-blueprints', '--template', 'clean'], {
+  test('rejects a Studio template with --blueprints', async () => {
+    const {error} = await testCommand(InitCommand, ['--blueprints', '--template', 'clean'], {
       mocks: {isInteractive: true, token: 'test-token'},
     })
 

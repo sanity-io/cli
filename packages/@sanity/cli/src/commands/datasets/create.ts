@@ -8,7 +8,7 @@ import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForC
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
 import {listDatasets} from '../../services/datasets.js'
 import {getProjectFeatures} from '../../services/getProjectFeatures.js'
-import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const createDatasetDebug = subdebug('dataset:create')
@@ -41,7 +41,7 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
   ]
 
   static override flags = {
-    ...getWithBlueprintsFlag(),
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to create dataset in',
       semantics: 'override',
@@ -90,7 +90,7 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
       datasetName = await promptForDatasetName()
     }
 
-    if (flags['with-blueprints']) {
+    if (flags.blueprints) {
       if (flags.embeddings) {
         this.error(
           'Dataset declarations do not support embeddings. After deploying the dataset, run `sanity datasets embeddings enable`.',

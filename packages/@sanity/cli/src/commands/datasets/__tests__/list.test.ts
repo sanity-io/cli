@@ -88,9 +88,9 @@ describe('#dataset:list', () => {
 
   test.each([
     {args: [], project: 'test-project', readsLink: false},
-    {args: ['--with-blueprints'], project: 'linked-project', readsLink: true},
+    {args: ['--blueprints'], project: 'linked-project', readsLink: true},
     {
-      args: ['--with-blueprints', '--project', 'explicit-project'],
+      args: ['--blueprints', '--project', 'explicit-project'],
       project: 'explicit-project',
       readsLink: false,
     },

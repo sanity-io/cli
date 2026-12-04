@@ -43,12 +43,7 @@ test('uses classic project resolution if the resolved mode overrides the opt-in 
   }
 
   await expect(
-    resolveProjectForCommand(
-      command,
-      {'with-blueprints': true},
-      [...requiredPermissions],
-      'classic',
-    ),
+    resolveProjectForCommand(command, {blueprints: true}, [...requiredPermissions], 'classic'),
   ).resolves.toBe('classic')
   expect(command.getProjectId).toHaveBeenCalledExactlyOnceWith({fallback: expect.any(Function)})
 })

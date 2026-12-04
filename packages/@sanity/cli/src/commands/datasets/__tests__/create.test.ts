@@ -100,7 +100,7 @@ describe('#dataset:create', () => {
   ])(
     'prints a $aclMode Blueprint declaration without creating a dataset',
     async ({aclMode, visibility}) => {
-      const args = ['my-dataset', '--with-blueprints', '--project', 'explicit']
+      const args = ['my-dataset', '--blueprints', '--project', 'explicit']
       if (visibility) args.push('--visibility', visibility)
       const {error, stdout} = await testCommand(CreateDatasetCommand, args, {mocks: defaultMocks})
 
@@ -122,7 +122,7 @@ describe('#dataset:create', () => {
   test('rejects embeddings for Blueprint dataset declarations', async () => {
     const {error, stdout} = await testCommand(
       CreateDatasetCommand,
-      ['my-dataset', '--with-blueprints', '--embeddings', '--project', 'explicit'],
+      ['my-dataset', '--blueprints', '--embeddings', '--project', 'explicit'],
       {mocks: defaultMocks},
     )
 
