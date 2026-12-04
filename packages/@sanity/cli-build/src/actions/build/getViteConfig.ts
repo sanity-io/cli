@@ -16,6 +16,7 @@ import viteReact, {reactCompilerPreset} from '@vitejs/plugin-react'
 import {Features} from 'lightningcss'
 import {
   type ConfigEnv,
+  createLogger,
   type InlineConfig,
   mergeConfig,
   type Plugin,
@@ -106,6 +107,8 @@ interface ViteOptions {
    */
   isWorkbenchApp?: boolean
 
+  logger?: Console
+
   /**
    * Whether or not to minify the output (only used in `mode: 'production'`)
    */
@@ -156,6 +159,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
     isApp,
     isBlueprints,
     isWorkbenchApp,
+    logger,
     minify,
     mode,
     outputDir,
@@ -202,6 +206,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
             additionalPatterns: schemaExtraction.watchPatterns,
             configPath,
             enforceRequiredFields: schemaExtraction.enforceRequiredFields,
+            output: logger,
             outputPath: schemaExtraction.path,
             telemetryLogger: getCliTelemetry(),
             workDir: cwd,
@@ -229,6 +234,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
         exclude: Features.LightDark,
       },
     },
+    customLogger: logger && createLogger('info', {allowClearScreen: false, console: logger}),
     define: {
       __SANITY_BUILD_TIMESTAMP__: JSON.stringify(Date.now()),
       __SANITY_STAGING__: isStaging(),

@@ -1,3 +1,4 @@
+import {Console} from 'node:console'
 import path from 'node:path'
 
 import {type CliConfig, getSanityEnvVar, type Output} from '@sanity/cli-core'
@@ -75,6 +76,7 @@ export function getDevServerConfig({
     // configured one; otherwise the shared resolution stands.
     httpPort: httpPort ?? baseConfig.httpPort,
     isWorkbenchApp: isWorkbenchApp(app) || !!workbenchConfig,
+    logger: flags.json ? new Console(process.stderr) : undefined,
     reactCompiler: cliConfig && 'reactCompiler' in cliConfig ? cliConfig.reactCompiler : undefined,
     reactStrictMode,
     staticPath: path.join(workDir, 'static'),

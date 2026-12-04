@@ -146,10 +146,11 @@ describe('startAppDevServer', () => {
   })
 
   test('logs port and dashboard URL for non-workbench apps', async () => {
-    mockStartDevServer.mockResolvedValue(createMockDevServer({port: 3334}))
+    const started = createMockDevServer({port: 3334})
+    mockStartDevServer.mockResolvedValue(started)
     const output = createMockOutput()
 
-    await startAppDevServer(
+    const result = await startAppDevServer(
       createOptions({flags: {...DEV_FLAGS, 'load-in-dashboard': true}, output}),
     )
 
@@ -164,16 +165,34 @@ describe('startAppDevServer', () => {
     expect(output.log).toHaveBeenCalledWith(
       expect.stringContaining('https://sanity.io/@org-1?dev=http://localhost:3334'),
     )
+    expect(result).toStrictEqual({
+      close: started.close,
+      server: started.server,
+      started: true,
+      summary: {
+        durationMs: expect.any(Number),
+        organizationId: 'org-1',
+        serverUrl: 'http://localhost:3334',
+        title: null,
+        type: 'coreApp',
+        url: 'https://sanity.io/@org-1?dev=http://localhost:3334',
+      },
+    })
   })
 
   test('logs "App dev server started" for workbench apps when not quiet', async () => {
     mockStartDevServer.mockResolvedValue(createMockDevServer({port: 3334}))
     const output = createMockOutput()
 
-    await startAppDevServer(createOptions({cliConfig: workbenchCliConfig(), output, quiet: false}))
+    const result = await startAppDevServer(
+      createOptions({cliConfig: workbenchCliConfig(), output, quiet: false}),
+    )
 
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('App dev server started at'))
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('http://localhost:3334'))
+    expect(result).toMatchObject({
+      summary: {serverUrl: 'http://localhost:3334', url: 'http://localhost:3334'},
+    })
     expect(mockGetDashboardAppURL).not.toHaveBeenCalled()
   })
 
