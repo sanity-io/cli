@@ -108,6 +108,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DatasetExportCommand)
     const {destination: targetDestination, name: targetDataset} = args
+    const logStatus = targetDestination === '-' ? this.logToStderr.bind(this) : this.log.bind(this)
 
     // Get project configuration
     const projectId = await this.getProjectId({
@@ -151,7 +152,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
 
       if (defaultDataset) {
         dataset = defaultDataset
-        this.log(`Using default dataset: ${dataset}`)
+        logStatus(`Using default dataset: ${dataset}`)
       } else if (this.isUnattended()) {
         this.error('Dataset name is required. Pass it as the `<name>` argument.', {
           exit: exitCodes.USAGE_ERROR,
@@ -182,7 +183,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
       this.error(`Dataset with name "${dataset}" not found`, {exit: exitCodes.RUNTIME_ERROR})
     }
 
-    this.log(
+    logStatus(
       boxen(
         `Exporting from:
 projectId: ${projectId.padEnd(44)}
@@ -228,7 +229,7 @@ dataset: ${dataset.padEnd(46)}`,
     try {
       await exportDataset(exportOptions)
       succeed()
-      this.log(`Export finished (${prettyMs(Date.now() - start)})`)
+      logStatus(`Export finished (${prettyMs(Date.now() - start)})`)
     } catch (error) {
       fail()
       const err = error instanceof Error ? error : new Error(String(error))
