@@ -217,6 +217,16 @@ export default defineConfig({
     `)
   })
 
+  test('drops the options visionTool is left without', () => {
+    expect(
+      run(`import {visionTool} from '@sanity/vision'
+import {defineConfig} from 'sanity'
+
+export default defineConfig({name: 'default', plugins: [visionTool({beta: {redesign: true}})]})
+`).output,
+    ).toContain('plugins: [visionTool()]')
+  })
+
   test('leaves a previewUrl function for the user (sanity#16575)', () => {
     const {findings, output} = run(`import {defineConfig} from 'sanity'
 import {presentationTool} from 'sanity/presentation'
