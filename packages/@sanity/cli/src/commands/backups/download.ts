@@ -180,6 +180,9 @@ ${styleText('bold', 'backupId')}: ${styleText('cyan', opts.backupId)}`,
     const tmpOutDocumentsFile = path.join(tmpOutDir, 'data.ndjson')
 
     const docOutStream = createWriteStream(tmpOutDocumentsFile)
+    const documentsWritten = finished(docOutStream)
+    // Handle early rejections while downloads are in progress, then await the original result.
+    void documentsWritten.catch(() => {})
 
     try {
       const backupFileStream = new PaginatedGetBackupStream(
@@ -222,15 +225,16 @@ ${styleText('bold', 'backupId')}: ${styleText('cyan', opts.backupId)}`,
         },
         {concurrency: opts.concurrency},
       )
+
+      docOutStream.end()
+      await documentsWritten
     } catch (error) {
+      docOutStream.destroy()
       progressSpinner.fail()
       const message = error instanceof Error ? error.message : String(error)
       backupDownloadDebug(`Downloading dataset backup failed: ${message}`, error)
       this.error(`Downloading dataset backup failed: ${message}`, {exit: exitCodes.RUNTIME_ERROR})
     }
-
-    docOutStream.end()
-    await finished(docOutStream)
 
     progressSpinner.set({step: `Archiving files into a tarball...`, update: true})
     try {
