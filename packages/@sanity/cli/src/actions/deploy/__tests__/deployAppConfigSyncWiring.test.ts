@@ -163,6 +163,17 @@ describe('deployApp aspect-sync wiring (media-library config)', () => {
     expect(logged).toContain('https://acme.sanity.run')
   })
 
+  test('includes the workbench URL in the JSON result of a config-only deploy', async () => {
+    mockFetchOrganizationSummary.mockResolvedValue({hostSlug: 'acme', organizationName: 'Acme'})
+    const output = mockOutput()
+
+    await deployApp(deployOptions({json: true}, output))
+
+    expect(output.logJson).toHaveBeenCalledWith(
+      expect.objectContaining({deployed: true, url: 'https://acme.sanity.run'}),
+    )
+  })
+
   test('a config of another appType deploys without the media-library aspect sync', async () => {
     // Forged via cast — the config union has one member today. The sync is
     // gated on the `appType` discriminator, so a future config type must not
