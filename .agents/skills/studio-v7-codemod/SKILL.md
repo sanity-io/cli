@@ -48,6 +48,7 @@ Copy this checklist into your reply and tick it off:
    (cd ../sanity-v7 && pnpm install && pnpm build)
    pnpm --filter @sanity/cli exec tsx scripts/studio-v7/checkTargets.ts --studio ../sanity-v7/dev/test-studio
    ```
+   The check runs in a temporary directory and leaves the studio alone. A target package the studio doesn't have, such as a plugin that a removed export moved to, is installed there from npm for the check, so it needs network access.
    Every failure is a wrong move, rename or replacement. Fix it at its source.
 4. Dry run on a v6 studio: build this repo (`pnpm build:cli`), copy `dev/test-studio` from a `main` checkout of `sanity`, and run `node <this repo>/packages/@sanity/cli/bin/run.js codemod studio-v7 --dry` in the copy. Read the report: every "Removed exports still in use" entry should say what to do.
 

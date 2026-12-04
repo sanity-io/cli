@@ -1,4 +1,5 @@
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
+import {packageOf} from './findings.js'
 
 interface Target {
   /** What the codemod rewrites, for the failure message. */
@@ -29,6 +30,11 @@ function targetsOf(data: StudioV7Data): Target[] {
         : [],
     ),
   ]
+}
+
+/** The packages the codemod points code at, which the checked project must be able to resolve. */
+export function targetPackages(data: StudioV7Data): string[] {
+  return [...new Set(targetsOf(data).map((target) => packageOf(target.module)))].toSorted()
 }
 
 /**

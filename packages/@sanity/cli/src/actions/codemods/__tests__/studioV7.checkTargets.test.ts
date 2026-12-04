@@ -1,6 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
-import {targetCheckSource, targetFailures} from '../studioV7/checkTargets.js'
+import {targetCheckSource, targetFailures, targetPackages} from '../studioV7/checkTargets.js'
 
 const data = {
   moved: [
@@ -32,6 +32,13 @@ const data = {
       replacement: {from: 'sanity', kind: 'runtime' as const, name: 'useWorkspace'},
     },
     {from: 'sanity', kind: 'runtime' as const, name: 'buildLegacyTheme', note: ''},
+    {
+      from: 'sanity',
+      kind: 'type' as const,
+      name: 'ToastParams',
+      note: '',
+      replacement: {from: '@sanity/ui/toast', kind: 'type' as const, name: 'ToastParams'},
+    },
   ],
   source: {generatedAt: '', manifestCommit: '', range: ''},
 }
@@ -45,13 +52,21 @@ describe('targetCheckSource', () => {
       import type {structureTool as _0} from 'sanity/structure'; export type T_0 = typeof _0
       import type {SanityDocument as _1} from '@sanity/types'
       import type {useWorkspace as _2} from 'sanity'; export type T_2 = typeof _2
+      import type {ToastParams as _3} from '@sanity/ui/toast'
       "
     `)
     expect([...labels]).toEqual([
       [2, 'sanity/desk:deskTool moved to sanity/structure as structureTool'],
       [3, 'sanity:SanityDocument moved to @sanity/types'],
       [4, 'sanity:useSource replaced by sanity:useWorkspace'],
+      [5, 'sanity:ToastParams replaced by @sanity/ui/toast:ToastParams'],
     ])
+  })
+})
+
+describe('targetPackages', () => {
+  test('lists each package a target lives in once, subpaths under their package', () => {
+    expect(targetPackages(data)).toEqual(['@sanity/types', '@sanity/ui', 'sanity'])
   })
 })
 
