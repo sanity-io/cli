@@ -288,9 +288,10 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
 
     const printStudioSignIn = (tokenSource: string) => {
       flow.line('To sign in before claiming, use this URL template:')
-      flow.line('http://localhost:3333/#token=$token')
+      flow.line('http://localhost:3333/#token=$token&claim=$claimUrl')
       flow.line(`Get the token from ${tokenSource}.`)
-      flow.line('URL-encode the value and use it in place of $token.')
+      flow.line('Get the claim URL from the claim link above.')
+      flow.line('URL-encode each value and use it in place of $token and $claimUrl.')
     }
     const printStudioInstructions = () => {
       flow.highlight('Start your Studio:')

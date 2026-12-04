@@ -138,7 +138,7 @@ describe('#new', () => {
     expect(output).toContain(`Project ID: ${project.resourceId}`)
     expect(output).toContain(`Dataset: ${project.datasetName}`)
     expect(output).not.toContain(project.token)
-    expect(output.match(/#token=\S+/gu)).toEqual(['#token=$token'])
+    expect(output.match(/#token=\S+/gu)).toEqual(['#token=$token&claim=$claimUrl'])
     expect(lines).toContain('│  Find your claim link:')
     expect(output).toContain('npx sanity@latest projects unclaimed --project abc123')
     expect(output).not.toContain(recoveryFile)
@@ -146,9 +146,10 @@ describe('#new', () => {
     expect(output).not.toContain(project.claimToken)
     expect(lines).toContain('◆  Claim your project by 1 August 2026, 00:00 UTC to avoid losing it.')
     expect(output).toContain('cd sanity && npx sanity@latest dev')
-    expect(lines).toContain('│  http://localhost:3333/#token=$token')
+    expect(lines).toContain('│  http://localhost:3333/#token=$token&claim=$claimUrl')
     expect(lines).toContain('│  Get the token from SANITY_AUTH_TOKEN in ./sanity/.env.local.')
-    expect(lines).toContain('│  URL-encode the value and use it in place of $token.')
+    expect(lines).toContain('│  Get the claim URL from the claim link above.')
+    expect(lines).toContain('│  URL-encode each value and use it in place of $token and $claimUrl.')
     expect(output).toContain('Run CLI commands from ./sanity to use the saved token.')
     expect(lines).toContain(
       '│  For more information on how claiming works or how to build your app',
@@ -202,7 +203,7 @@ describe('#new', () => {
     expect(output).toContain('npx sanity@latest projects unclaimed --project abc123')
     expect(output).not.toContain(recoveryFile)
     expect(output).not.toContain(project.token)
-    expect(output.match(/#token=\S+/gu)).toEqual(['#token=$token'])
+    expect(output.match(/#token=\S+/gu)).toEqual(['#token=$token&claim=$claimUrl'])
   })
 
   test('--instructions prints the guide verbatim under a header and creates nothing', async () => {
