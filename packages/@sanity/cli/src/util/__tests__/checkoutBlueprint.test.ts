@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {expect, test} from 'vitest'
 
-import {getCheckoutBlueprint} from '../checkoutBlueprint.js'
+import {getCheckoutBlueprint, hasBlueprintConfig} from '../checkoutBlueprint.js'
 
 function checkoutFixture() {
   const root = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-'))
@@ -28,6 +28,7 @@ test('uses the nearest link from a nested working directory without evaluating t
     writeStackLink(sub, {organizationId: 'inner-org', stackId: 'ST-inner'})
     writeFileSync(join(sub, 'sanity.blueprint.ts'), 'throw new Error("do not run")')
 
+    expect(hasBlueprintConfig(cwd)).toBe(true)
     expect(getCheckoutBlueprint(cwd)).toEqual({
       directory: sub,
       scopeId: 'inner-org',
@@ -50,6 +51,7 @@ test.each(['.git', 'sanity.blueprint.ts', '.sanity/blueprint.config.json'])(
       if (boundary.startsWith('.sanity/')) mkdirSync(join(sub, '.sanity'))
       writeFileSync(join(sub, boundary), '{}')
 
+      expect(hasBlueprintConfig(sub)).toBe(boundary !== '.git')
       expect(getCheckoutBlueprint(sub)).toBeUndefined()
     } finally {
       rmSync(root, {force: true, recursive: true})
@@ -68,6 +70,7 @@ test('ignores the host filesystem in an embedded invocation', () => {
       stackId: 'ST-local',
     })
     expect(runWithCliExecutionContext({}, () => getCheckoutBlueprint(root))).toBeUndefined()
+    expect(runWithCliExecutionContext({}, () => hasBlueprintConfig(root))).toBe(false)
   } finally {
     rmSync(root, {force: true, recursive: true})
   }
