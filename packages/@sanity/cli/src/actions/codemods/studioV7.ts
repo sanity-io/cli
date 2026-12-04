@@ -9,6 +9,7 @@ import {upgradePackages} from './studioV7/packages.js'
 import {renderReport, writeReportFile} from './studioV7/report.js'
 import {
   askScheduledPublishing,
+  SCHEDULED_PUBLISHING_OPTION,
   SCHEDULED_PUBLISHING_PACKAGE,
 } from './studioV7/scheduledPublishing.js'
 import {type CodeMod} from './types.js'
@@ -20,20 +21,25 @@ exports that have a direct replacement, and drops imports of removed exports the
 Removed exports still in use are listed at the end, with what to do instead.
 
 Asks whether the studio uses scheduled publishing, which v7 moves into the
-${SCHEDULED_PUBLISHING_PACKAGE} plugin, and updates sanity.config.ts to match.
+${SCHEDULED_PUBLISHING_PACKAGE} plugin, and updates sanity.config.ts to match. Pass
+--option ${SCHEDULED_PUBLISHING_OPTION}=all, none, or workspace names to answer without a prompt.
 
 Upgrades sanity to ^7, and every other @sanity package and package with "sanity" in its name to
 its latest version.
 `.trim()
 
 export const studioV7: CodeMod = {
+  answers: {
+    [SCHEDULED_PUBLISHING_OPTION]:
+      'Which workspaces use scheduled publishing: all, none, or their names, comma separated',
+  },
   description,
   extensions: ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts', 'tsx'],
   filename: 'studioV7.ts',
   finalize: async ({dry, options, output, workDir}) => {
     const findings = await readFindings(options.reportPath)
     const required = [
-      ...(options.scheduledPublishing === 'yes' ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
+      ...(options.scheduledPublishing === 'none' ? [] : [SCHEDULED_PUBLISHING_PACKAGE]),
       ...packagesImportedFrom(findings),
     ]
     // The report says what's left to do, so print it even when the upgrade fails
@@ -48,14 +54,14 @@ export const studioV7: CodeMod = {
     if (!dry && findings.length > 0) await writeReportFile(findings, workDir)
     if (upgradeError) throw upgradeError
   },
-  prepare: async ({dry, output, workDir}) => {
-    const scheduledPublishing = await askScheduledPublishing({dry, output, workDir})
+  prepare: async ({answers, dry, output, workDir}) => {
+    const scheduledPublishing = await askScheduledPublishing({answers, dry, output, workDir})
     const reportDir = await mkdtemp(path.join(tmpdir(), 'sanity-studio-v7-'))
 
     return {
       options: {
         reportPath: path.join(reportDir, 'report.jsonl'),
-        scheduledPublishing: scheduledPublishing ? 'yes' : 'no',
+        scheduledPublishing,
       },
       paths: [workDir],
     }

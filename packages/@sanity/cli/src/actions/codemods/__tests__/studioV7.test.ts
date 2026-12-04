@@ -180,6 +180,11 @@ describe('scheduled publishing question', () => {
       false,
     ],
     ['the config does not mention it', {'sanity.config.ts': `export default {}`}, false],
+    [
+      'an earlier run added the plugin',
+      {'sanity.config.ts': `import {scheduledPublishing} from '@sanity/scheduled-publishing'`},
+      true,
+    ],
   ])('suggests %s → %s', async (_, files, expected) => {
     expect(await usesScheduledPublishing(project({'package.json': '{}', ...files}))).toBe(expected)
   })
@@ -192,7 +197,7 @@ describe('scheduled publishing question', () => {
       'sanity.config.ts': `export default {scheduledPublishing: {enabled: true}}`,
     })
 
-    expect(await askScheduledPublishing({dry: false, output, workDir})).toBe(false)
+    expect(await askScheduledPublishing({answers: {}, dry: false, output, workDir})).toBe('none')
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({default: true}))
   })
 
@@ -203,8 +208,29 @@ describe('scheduled publishing question', () => {
     vi.mocked(isInteractive).mockReturnValue(interactive)
     const workDir = project({'package.json': manifest({'@sanity/scheduled-publishing': '^1'})})
 
-    expect(await askScheduledPublishing({dry, output, workDir})).toBe(true)
+    expect(await askScheduledPublishing({answers: {}, dry, output, workDir})).toBe('all')
     expect(confirm).not.toHaveBeenCalled()
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('--option scheduled-publishing='),
+    )
+  })
+
+  test('takes the answer from --option without asking', async () => {
+    vi.mocked(isInteractive).mockReturnValue(true)
+    const workDir = project({'package.json': '{}'})
+
+    expect(
+      await askScheduledPublishing({
+        answers: {'scheduled-publishing': 'main, preview'},
+        dry: false,
+        output,
+        workDir,
+      }),
+    ).toBe('main, preview')
+    expect(confirm).not.toHaveBeenCalled()
+    await expect(
+      askScheduledPublishing({answers: {'scheduled-publishing': ''}, dry: false, output, workDir}),
+    ).rejects.toThrow('needs a value')
   })
 })
 
@@ -251,7 +277,7 @@ describe('studio-v7 codemod', () => {
     const prepared = await studioV7.prepare!({answers: {}, dry: false, output, workDir})
 
     expect(prepared).toEqual({
-      options: {reportPath: expect.stringMatching(/report\.jsonl$/), scheduledPublishing: 'yes'},
+      options: {reportPath: expect.stringMatching(/report\.jsonl$/), scheduledPublishing: 'all'},
       paths: [workDir],
     })
   })
@@ -264,7 +290,7 @@ describe('studio-v7 codemod', () => {
 
     await studioV7.finalize!({
       dry: false,
-      options: {reportPath: path.join(workDir, 'report.jsonl'), scheduledPublishing: 'yes'},
+      options: {reportPath: path.join(workDir, 'report.jsonl'), scheduledPublishing: 'all'},
       output,
       workDir,
     })
