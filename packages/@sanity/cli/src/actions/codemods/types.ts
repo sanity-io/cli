@@ -6,6 +6,11 @@ export interface CodeMod {
   filename: string
   purpose: string
 
+  /**
+   * The answers the codemod takes with `--option key=value`, by key, with what each one means.
+   * Lets a non-interactive run (CI, an agent) answer what `prepare` would otherwise ask.
+   */
+  answers?: Record<string, string>
   /** File extensions the transform runs on when `--extensions` isn't passed. Defaults to `js,ts,tsx`. */
   extensions?: string[]
   /**
@@ -22,7 +27,13 @@ export interface CodeMod {
    * Runs in the CLI process before the transform (prompts, API lookups). `options` reach the
    * transform's `options` argument; `paths` replace the default target of the whole directory.
    */
-  prepare?: (context: {dry: boolean; output: Output; workDir: string}) => Promise<{
+  prepare?: (context: {
+    /** The `--option` answers, validated against `answers`. */
+    answers: Record<string, string>
+    dry: boolean
+    output: Output
+    workDir: string
+  }) => Promise<{
     options: Record<string, string>
     paths: string[]
   }>

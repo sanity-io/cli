@@ -982,7 +982,7 @@ Updates Sanity Studio codebase with a code modification script
 
 ```
 USAGE
-  $ sanity codemod [CODEMODNAME] [--dry] [--extensions <value>] [--no-verify]
+  $ sanity codemod [CODEMODNAME] [--dry] [--extensions <value>] [--no-verify] [--option <value>...]
 
 ARGUMENTS
   [CODEMODNAME]  Name of the codemod to run
@@ -992,6 +992,8 @@ FLAGS
   --extensions=<value>  Transform files with these file extensions (comma separated). Defaults to the
                         codemod's own list, or js,ts,tsx
   --no-verify           Skip verification steps before running codemod
+  --option=<value>...   An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several
+                        answers. Run `sanity codemod` to see the answers each codemod takes
 
 DESCRIPTION
   Updates Sanity Studio codebase with a code modification script
