@@ -4,11 +4,34 @@ import {type Collection, type JSCodeshift} from 'jscodeshift'
 
 import {configFileOf, findWorkspaces} from '../config'
 import {type ConfigFinding} from '../types'
+import {betaComments} from './betaComments'
+import {betaFormCreate} from './betaFormCreate'
+import {documentComments} from './documentComments'
+import {eventsApiDocuments} from './eventsApiDocuments'
+import {graphqlSource} from './graphqlSource'
+import {presentationPreviewUrl} from './presentationPreviewUrl'
+import {reactActivityMode} from './reactActivityMode'
 import {scheduledPublishing} from './scheduledPublishing'
 import {type ConfigMigration} from './types'
+import {unstableTasks} from './unstableTasks'
+import {visionBeta} from './visionBeta'
+import {workspaceSources} from './workspaceSources'
 
 /** Every config migration, in the order they run. The generator skill adds to this list. */
-export const configMigrations: ConfigMigration[] = [scheduledPublishing]
+export const configMigrations: ConfigMigration[] = [
+  // Sources first: folding a source in can bring keys the other migrations rewrite
+  workspaceSources,
+  scheduledPublishing,
+  unstableTasks,
+  documentComments,
+  betaFormCreate,
+  eventsApiDocuments,
+  reactActivityMode,
+  betaComments,
+  visionBeta,
+  presentationPreviewUrl,
+  graphqlSource,
+]
 
 export function runConfigMigrations(
   j: JSCodeshift,
