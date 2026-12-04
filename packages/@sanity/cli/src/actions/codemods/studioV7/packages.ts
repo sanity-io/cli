@@ -23,7 +23,6 @@ import {
   updateCatalogs,
 } from './catalog.js'
 import {projectPath} from './findings.js'
-import {PRERELEASE_TAG, withPrerelease} from './prerelease.js'
 import {latestVersion} from './registry.js'
 
 const DATA_PATH = path.resolve(
@@ -407,37 +406,6 @@ async function isPnpmWorkspaceRoot(workDir: string): Promise<boolean> {
 /** `@sanity/vision` from `@sanity/vision@^7`. */
 const nameOf = (target: string) => target.slice(0, target.lastIndexOf('@'))
 
-/**
- * The pins with the v7 prerelease in place of `^7` for the packages this upgrade installs, since
- * `^7` matches nothing until v7 is released. Keeps `^7` if the prerelease can't be resolved.
- */
-async function prereleasePins(
-  manifest: Manifest,
-  required: string[],
-  pinned: Readonly<Record<string, string>>,
-  output: Output,
-  inCatalog: CatalogUses,
-): Promise<Readonly<Record<string, string>>> {
-  const {catalog, dev, prod} = planPackages(manifest, required, pinned, inCatalog)
-  const installing = [...prod, ...dev, ...catalog].map((target) => nameOf(target))
-  try {
-    const withPre = await withPrerelease(pinned, installing)
-    const changed = installing.find((name) => withPre[name] !== pinned[name])
-    const version = changed && withPre[changed]
-    if (version) {
-      output.log(
-        `Studio v7 isn't released yet, so this installs its ${PRERELEASE_TAG} prerelease, ${version}.`,
-      )
-    }
-    return withPre
-  } catch (error) {
-    output.warn(
-      `Could not look up the Studio v7 prerelease (${error instanceof Error ? error.message : String(error)}). Installing ^7, which fails until v7 is released.`,
-    )
-    return pinned
-  }
-}
-
 export async function upgradePackages(
   required: string[],
   {
@@ -448,9 +416,8 @@ export async function upgradePackages(
   }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
 ): Promise<string[]> {
   const {catalogs, inCatalog, manifest} = await readManifest(workDir)
-  const pins = await prereleasePins(manifest, required, pinned, output, inCatalog)
-  const checked = await checkPeers(planPackages(manifest, required, pins, inCatalog), manifest, {
-    pinned: pins,
+  const checked = await checkPeers(planPackages(manifest, required, pinned, inCatalog), manifest, {
+    pinned,
     required,
     workDir,
   })
@@ -465,7 +432,7 @@ export async function upgradePackages(
     ),
     ...catalog.notes,
     ...checked.held,
-    ...(await localPackagesToUpdate(manifest, pins, workDir)),
+    ...(await localPackagesToUpdate(manifest, pinned, workDir)),
   ]
   if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return notes
 
