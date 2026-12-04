@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.19.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.18.0...cli-core-v3.19.0)
+
+_2026-12-04_
+
+### Features
+
+- Keep the project access token out of `sanity new` output. ([#2380](https://github.com/sanity-io/cli/pull/2380)) ([68474cd](https://github.com/sanity-io/cli/commit/68474cd75ec461018a6d0ff6901f917b28abb0db))
+
+### Bug Fixes
+
+- **graphql:** deprecate the source option for GraphQL APIs ([#2391](https://github.com/sanity-io/cli/pull/2391)) ([7b3e2f3](https://github.com/sanity-io/cli/commit/7b3e2f35be08351b5c54c1c2ec36375fcec99b66))
+- read studio workspaces directly instead of their sources ([#2390](https://github.com/sanity-io/cli/pull/2390)) ([2fc7b2b](https://github.com/sanity-io/cli/commit/2fc7b2b34ea7eeb5f323f50e64a64e705a7b584b))
+
 ## 3.18.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.17.0...cli-core-v3.18.0)
