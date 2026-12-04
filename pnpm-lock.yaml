@@ -787,8 +787,8 @@ importers:
         specifier: 'catalog:'
         version: 3.3.0(@types/node@22.20.7)
       '@sanity/blueprints':
-        specifier: ^0.35.0
-        version: 0.35.0(@sanity/cli-build@packages+@sanity+cli-build)(jiti@2.7.0)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        specifier: ^0.38.0
+        version: 0.38.0(@sanity/cli-build@packages+@sanity+cli-build)(jiti@2.7.0)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@sanity/cli-build':
         specifier: workspace:^
         version: link:../cli-build
@@ -5066,6 +5066,21 @@ packages:
 
   '@sanity/blueprints@0.35.0':
     resolution: {integrity: sha512-ODoVbdvAAyYt6E+nrsvCCbDEStYCAgrozAqj1wmi4x0pKtzysAbQIXV70o40z8y9MAZkC2dhtPrkLYYoureJBg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@sanity/cli-build': '>= 6'
+      jiti: ^2
+      vite: '>= 8'
+    peerDependenciesMeta:
+      '@sanity/cli-build':
+        optional: true
+      jiti:
+        optional: true
+      vite:
+        optional: true
+
+  '@sanity/blueprints@0.38.0':
+    resolution: {integrity: sha512-yb+h5YEhAuBZU/Jyjx33zAboIa+Gl4nev9dkXedtDM51BYRUabdC3Udkks/ZrPHwM2F6Y883L772WQkenqyRvw==}
     engines: {node: '>=22'}
     peerDependencies:
       '@sanity/cli-build': '>= 6'
@@ -13863,6 +13878,14 @@ snapshots:
       vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   '@sanity/blueprints@0.35.0(@sanity/cli-build@packages+@sanity+cli-build)(jiti@2.7.0)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
+    dependencies:
+      parse-duration: 2.1.9
+    optionalDependencies:
+      '@sanity/cli-build': link:packages/@sanity/cli-build
+      jiti: 2.7.0
+      vite: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
+
+  '@sanity/blueprints@0.38.0(@sanity/cli-build@packages+@sanity+cli-build)(jiti@2.7.0)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
       parse-duration: 2.1.9
     optionalDependencies:

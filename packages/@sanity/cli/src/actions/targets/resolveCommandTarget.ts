@@ -10,8 +10,7 @@ import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 
-interface TargetOptions {
-  loadCliConfig: () => Promise<CliConfig>
+interface TargetInputs {
   unattended: boolean
 
   dataset?: string
@@ -20,14 +19,19 @@ interface TargetOptions {
   requiredProjectPermissions?: RequiredPermission[]
 }
 
+type TargetOptions = TargetInputs &
+  (
+    | {loadCliConfig: () => Promise<CliConfig>; mode?: 'classic'}
+    | {loadCliConfig?: never; mode: 'blueprints'}
+  )
+
 interface CommandTarget {
   projectId: string
 
   dataset?: string
 }
 
-// Call only after the command has opted in with --with-blueprints.
-// Commands that need a dataset get a complete target or a usage error.
+// An omitted mode keeps the lookup order for commands using the original opt-in.
 export function resolveCommandTarget(
   options: TargetOptions & {needsDataset: true},
 ): Promise<CommandTarget & {dataset: string}>
@@ -35,6 +39,7 @@ export function resolveCommandTarget(options: TargetOptions): Promise<CommandTar
 export async function resolveCommandTarget({
   dataset: datasetFlag,
   loadCliConfig,
+  mode,
   needsDataset,
   project: projectFlag,
   requiredProjectPermissions,
@@ -45,17 +50,26 @@ export async function resolveCommandTarget({
   }
 
   let checkout: CheckoutStack | undefined
-  try {
-    checkout = getCheckoutBlueprint()
-  } catch (cause) {
+  if (mode !== 'classic') {
+    try {
+      checkout = getCheckoutBlueprint()
+    } catch (cause) {
+      throw targetError(
+        'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
+        retryFlags(projectFlag, datasetFlag, needsDataset),
+        cause,
+      )
+    }
+  }
+
+  if (mode === 'blueprints' && !checkout) {
     throw targetError(
-      'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
+      'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.',
       retryFlags(projectFlag, datasetFlag, needsDataset),
-      cause,
     )
   }
 
-  const studio = checkout ? undefined : (await loadCliConfig()).api
+  const studio = !checkout && loadCliConfig ? (await loadCliConfig()).api : undefined
   const localProject = checkout?.scopeType === 'project' ? checkout.scopeId : studio?.projectId
   let projectId = projectFlag || localProject
   const sameProject = !projectFlag || projectFlag === localProject
