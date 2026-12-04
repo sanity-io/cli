@@ -23,15 +23,15 @@ catalog:
   groq-js: ^2.0.4
 
   # Sanity
-  sanity: ^6.26.0
-  '@sanity/vision': ^6.26.0
-  '@sanity/types': ^6.26.0
-  '@sanity/schema': ^6.26.0
-  '@sanity/util': ^6.26.0
-  '@sanity/validation': ^6.26.0
-  '@sanity/client': ^8.17.0
+  sanity: ^6.27.0
+  '@sanity/vision': ^6.27.0
+  '@sanity/types': ^6.27.0
+  '@sanity/schema': ^6.27.0
+  '@sanity/util': ^6.27.0
+  '@sanity/validation': ^6.27.0
+  '@sanity/client': ^8.18.0
   '@sanity/codegen': ^8.3.4
-  '@sanity/sdk': ^3.18.0
+  '@sanity/sdk': ^3.19.0
   '@sanity/telemetry': ^1.1.0
 
   # React
