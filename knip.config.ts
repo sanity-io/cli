@@ -7,8 +7,6 @@ const baseConfig = {
   // Disabled: the changeset plugin can't resolve local file paths in the changelog config
   changesets: false,
   ignore: [
-    // See `helpClass` in `oclif.config.js`
-    'packages/@sanity/cli/src/SanityHelp.ts',
     // Loaded dynamically by @changesets/cli at version time
     '.changeset/changelog.mjs',
     // Generated test fixture copies (gitignored, populated during test runs)
