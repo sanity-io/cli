@@ -7,7 +7,7 @@ import {type StudioManifest} from 'sanity'
 
 export const USER_APPLICATIONS_API_VERSION = 'v2024-08-01'
 
-/** Undeploy deletes through the applications API, which is only on the experimental API version. */
+/** The applications API is only on the experimental API version. */
 const APPLICATIONS_API_VERSION = 'vX'
 
 /** Matches both comma-separated clauses of the experimental API version warning header. */
@@ -46,6 +46,64 @@ export interface UserApplicationResolved extends UserApplication {
   type: 'coreApp'
 }
 
+/** An application as returned by the applications API. */
+interface ApplicationsApiApplication {
+  createdAt: string
+  externalUrl: string | null
+  id: string
+  organizationId: string
+  slug: string | null
+  title: string
+  type: 'coreApp' | 'studio'
+  updatedAt: string
+  visibility: AppVisibility
+
+  config?: {studio?: {isDefaultForDeployment?: boolean; projectId: string}}
+}
+
+interface ApplicationsApiList {
+  data: ApplicationsApiApplication[]
+}
+
+async function getApplicationsClient() {
+  return getGlobalCliClient({
+    apiVersion: APPLICATIONS_API_VERSION,
+    ignoreWarnings: EXPERIMENTAL_API_WARNING,
+    requireUser: true,
+  })
+}
+
+/**
+ * Maps an applications API response to the legacy `UserApplication` shape.
+ *
+ * Create and update still use the legacy `user-applications` endpoints and return that shape,
+ * so reads are mapped to match it. Remove this once the legacy create and update paths are
+ * removed in a major release.
+ * Workbench deploys and undeploys don't use it: they go through `@sanity/workbench-cli`.
+ */
+function toUserApplication(application: ApplicationsApiApplication): UserApplication {
+  const isExternal = application.externalUrl !== null
+  const isStudio = application.type === 'studio'
+
+  return {
+    appHost: application.slug ?? application.externalUrl ?? '',
+    createdAt: application.createdAt,
+    dashboardStatus: application.visibility,
+    id: application.id,
+    organizationId: application.organizationId,
+    projectId: isStudio ? (application.config?.studio?.projectId ?? null) : null,
+    title: application.title || null,
+    type: application.type,
+    updatedAt: application.updatedAt,
+    urlType: isExternal ? 'external' : 'internal',
+  }
+}
+
+/** A host with a protocol is an external studio's URL, anything else is a hosted studio's slug. */
+function getHostFilter(appHost: string): {externalUrl: string} | {slug: string} {
+  return /^https?:\/\//i.test(appHost) ? {externalUrl: appHost} : {slug: appHost}
+}
+
 type GetUserApplicationOptions =
   | {appHost?: never; appId: string; isSdkApp: true; projectId?: never}
   | {appHost?: string; appId?: string; isSdkApp: false; projectId: string}
@@ -68,35 +126,37 @@ export async function getUserApplication({
   isSdkApp,
   projectId,
 }: GetUserApplicationOptions): Promise<UserApplication | null> {
-  let query: Record<string, string | string[]> | undefined
-  let url: string
-
-  // set the url
-  if (isSdkApp) {
-    url = appId ? `/user-applications/${appId}` : '/user-applications'
-  } else {
-    url = appId
-      ? `/projects/${projectId}/user-applications/${appId}`
-      : `/projects/${projectId}/user-applications`
-  }
-
-  // set the query
-  if (isSdkApp) {
-    query = {appType: 'coreApp'}
-  } else if (!appId) {
-    // In practice, this function isn't called if we don't have at least one of appHost or appId,
-    // so the default case won't be called. But leaving this ternary in for now (from old CLI code) just in case.
-    query = appHost ? {appHost, appType: 'studio'} : {default: 'true'}
-  }
-
-  const client = await getGlobalCliClient({
-    apiVersion: USER_APPLICATIONS_API_VERSION,
-    requireUser: true,
-  })
+  const client = await getApplicationsClient()
 
   try {
-    const options = query ? {query, url} : {url}
-    return await client.request(options)
+    if (appId) {
+      // Studios are read through their project, so the API answers 404 for any other project.
+      const application = await client.request<ApplicationsApiApplication>({
+        query: {include: 'config.studio'},
+        url: isSdkApp ? `/applications/${appId}` : `/projects/${projectId}/applications/${appId}`,
+      })
+
+      // SDK app lookups by ID are organization-wide, so check it is actually an SDK app.
+      return isSdkApp && application.type !== 'coreApp' ? null : toUserApplication(application)
+    }
+
+    // In practice, this function isn't called if we don't have at least one of appHost or appId,
+    // so the default case won't be called. But leaving this in for now (from old CLI code) just in case.
+    const {data} = await client.request<ApplicationsApiList>({
+      query: {
+        include: 'config.studio',
+        limit: 'none',
+        type: 'studio',
+        ...(appHost ? getHostFilter(appHost) : {}),
+      },
+      url: `/projects/${projectId}/applications`,
+    })
+
+    const application = appHost
+      ? data[0]
+      : data.find((candidate) => candidate.config?.studio?.isDefaultForDeployment)
+
+    return application ? toUserApplication(application) : null
   } catch (err) {
     if (err?.statusCode === 404) {
       return null
@@ -121,11 +181,7 @@ interface DeleteUserApplicationOptions {
 export async function deleteUserApplication({
   applicationId,
 }: DeleteUserApplicationOptions): Promise<void> {
-  const client = await getGlobalCliClient({
-    apiVersion: APPLICATIONS_API_VERSION,
-    ignoreWarnings: EXPERIMENTAL_API_WARNING,
-    requireUser: true,
-  })
+  const client = await getApplicationsClient()
 
   await client.request({
     method: 'DELETE',
@@ -184,26 +240,25 @@ export async function getUserApplications(
       },
 ): Promise<UserApplication[] | null> {
   const {appType} = options
-  const client = await getGlobalCliClient({
-    apiVersion: USER_APPLICATIONS_API_VERSION,
-    requireUser: true,
-  })
+  const client = await getApplicationsClient()
 
   if (appType === 'studio') {
     const {projectId} = options as {appType: 'studio'; projectId?: string}
-    return await client.request({
-      query: {appType: 'studio'},
-      url: `/projects/${projectId}/user-applications`,
+    const {data} = await client.request<ApplicationsApiList>({
+      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      url: `/projects/${projectId}/applications`,
     })
+    return data.map((application) => toUserApplication(application))
   }
 
   const {organizationId} = options as {appType: 'coreApp'; organizationId?: string}
 
   try {
-    return await client.request({
-      query: {appType: 'coreApp', organizationId: organizationId!},
-      url: `/user-applications`,
+    const {data} = await client.request<ApplicationsApiList>({
+      query: {limit: 'none', organizationId: organizationId!, type: 'coreApp'},
+      url: '/applications',
     })
+    return data.map((application) => toUserApplication(application))
   } catch (error) {
     // User doesn't have permission to view applications for the org,
     // or the organization ID doesn’t exist
