@@ -74,7 +74,8 @@ export class UndeployCommand extends SanityCommand<typeof UndeployCommand> {
       : projectConfig
 
     // Workbench apps and configs deploy through Brett, so they undeploy through
-    // it too; plain projects keep the user-applications backend.
+    // it too; plain projects look up via user-applications but delete via the
+    // applications API.
     const workbench = getWorkbench(cliConfig)
     const config = resolveWorkbenchConfig(cliConfig)
     if (args.appId && config) {

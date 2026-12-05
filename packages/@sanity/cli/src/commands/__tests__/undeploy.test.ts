@@ -39,10 +39,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -59,6 +58,37 @@ describe('#undeploy', () => {
     expect(stdout).toContain('Studio undeploy scheduled')
   })
 
+  test('surfaces an error when the applications API rejects the delete', async () => {
+    mockApi({
+      apiVersion: 'v2024-08-01',
+      query: {appHost: 'my-host', appType: 'studio'},
+      uri: '/projects/test/user-applications',
+    }).reply(200, {
+      appHost: 'my-host',
+      id: 'app-id',
+    })
+
+    mockApi({
+      apiVersion: 'vX',
+      method: 'delete',
+      uri: '/applications/app-id',
+    }).reply(404, {message: 'Not found'})
+
+    const {error} = await testCommand(UndeployCommand, ['--yes'], {
+      mocks: {
+        cliConfig: {
+          api: {projectId: 'test'},
+          studioHost: 'my-host',
+        },
+        isInteractive: true,
+        token: 'test-token',
+      },
+    })
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error?.message).toContain('Not found')
+  })
+
   test('undeploys application when app id is configured', async () => {
     mockApi({
       apiVersion: 'v2024-08-01',
@@ -70,10 +100,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      uri: '/applications/core-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -217,10 +246,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     vi.mocked(confirm).mockResolvedValueOnce(true)
@@ -251,10 +279,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      uri: '/applications/core-id',
     }).reply(200)
 
     vi.mocked(confirm).mockResolvedValueOnce(true)
@@ -292,10 +319,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      uri: '/applications/core-id',
     }).reply(200)
 
     vi.mocked(confirm).mockResolvedValueOnce(true)
@@ -353,10 +379,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -385,10 +410,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -549,10 +573,9 @@ describe('#undeploy', () => {
     })
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--json', '--yes'], {
@@ -1058,10 +1081,9 @@ describe('#undeploy', () => {
       }).reply(200, {appHost: 'arg-host', id: 'arg-id'})
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'studio'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {error, stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1086,10 +1108,9 @@ describe('#undeploy', () => {
       }).reply(200, {id: 'arg-id', title: 'Arg App'})
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1111,10 +1132,9 @@ describe('#undeploy', () => {
       }).reply(200, {id: 'arg-id'})
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1169,10 +1189,9 @@ describe('#undeploy', () => {
       }).reply(200, {appHost: 'arg-host', id: 'arg-id'})
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'studio'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--json', '--yes'], {

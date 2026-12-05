@@ -7,6 +7,12 @@ import {type StudioManifest} from 'sanity'
 
 export const USER_APPLICATIONS_API_VERSION = 'v2024-08-01'
 
+/** Undeploy deletes through the applications API, which is only on the experimental API version. */
+const APPLICATIONS_API_VERSION = 'vX'
+
+/** Matches both comma-separated clauses of the experimental API version warning header. */
+const EXPERIMENTAL_API_WARNING = /experimental API version|will change without warning/
+
 interface ActiveDeployment {
   createdAt: string
   deployedAt: string
@@ -103,22 +109,27 @@ export async function getUserApplication({
 
 interface DeleteUserApplicationOptions {
   applicationId: string
-  appType: 'coreApp' | 'studio'
 }
 
+/**
+ * Deletes a legacy or workbench application via the applications API.
+ *
+ * Kept separate from workbench-cli's `deleteApplication` so changes here can't affect workbench
+ * deploy or undeploy. Differences: a 404 fails here (the app was just found, so a 404 means
+ * something is wrong), and the experimental API warning is hidden only for this call.
+ */
 export async function deleteUserApplication({
   applicationId,
-  appType,
 }: DeleteUserApplicationOptions): Promise<void> {
   const client = await getGlobalCliClient({
-    apiVersion: USER_APPLICATIONS_API_VERSION,
+    apiVersion: APPLICATIONS_API_VERSION,
+    ignoreWarnings: EXPERIMENTAL_API_WARNING,
     requireUser: true,
   })
 
   await client.request({
     method: 'DELETE',
-    query: {appType},
-    url: `/user-applications/${applicationId}`,
+    url: `/applications/${applicationId}`,
   })
 }
 
