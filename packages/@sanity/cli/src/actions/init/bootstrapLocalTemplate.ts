@@ -6,7 +6,7 @@ import {styleText} from 'node:util'
 import {Output, subdebug} from '@sanity/cli-core'
 import {spinner} from '@sanity/cli-core/ux'
 import {toAppSlug} from '@sanity/workbench-cli/init'
-import {up as packageUp} from 'empathic/package'
+import {dir as findDir} from 'empathic/find'
 import deburr from 'lodash-es/deburr.js'
 
 import {copy} from '../../util/copy.js'
@@ -42,13 +42,13 @@ export async function bootstrapLocalTemplate(
   opts: BootstrapLocalOptions,
 ): Promise<ProjectTemplate> {
   const {output, outputPath, packageName, templateName, useTypeScript, variables} = opts
-  // Templates ship next to the nearest package.json: @sanity/cli's own, or the
-  // one create-sanity writes next to its bundled copy of this code.
-  const packageJsonPath = packageUp({cwd: import.meta.dirname})
-  if (!packageJsonPath) throw new Error('Could not find the Sanity CLI templates')
-  const templatesDir = path.join(path.dirname(packageJsonPath), 'templates')
+  // Templates live in @sanity/cli's root, or next to create-sanity's bundled
+  // copy of this code. `shared` tells them apart from the compiled template
+  // modules in dist/actions/init/templates.
+  const sharedDir = findDir(path.join('templates', 'shared'), {cwd: import.meta.dirname})
+  if (!sharedDir) throw new Error('Could not find the Sanity CLI templates')
+  const templatesDir = path.dirname(sharedDir)
   const sourceDir = path.join(templatesDir, templateName)
-  const sharedDir = path.join(templatesDir, 'shared')
   const isAppTemplate = determineAppTemplate(templateName)
   const isMediaLibraryTemplate = determineMediaLibraryTemplate(templateName)
   // Media Library config apps bring their own dependency set: neither the
