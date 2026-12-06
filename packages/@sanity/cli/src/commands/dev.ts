@@ -3,10 +3,12 @@ import {styleText} from 'node:util'
 import {Flags} from '@oclif/core'
 import {type CliConfig, exitCodes, SanityCommand} from '@sanity/cli-core'
 import {isWorkbenchApp} from '@sanity/workbench-cli'
+import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {toStderrOutput} from '../util/toStderrOutput.js'
 
 /**
  * Workbench apps never load in the Sanity dashboard, so `--load-in-dashboard`
@@ -23,10 +25,13 @@ export function shouldWarnDashboardFlagIgnored(
 export class DevCommand extends SanityCommand<typeof DevCommand> {
   static override description = 'Start a local development server with live reloading'
 
+  static override enableJsonFlag = true
+
   static override examples = [
     '<%= config.bin %> <%= command.id %> --host=0.0.0.0',
     '<%= config.bin %> <%= command.id %> --port=1942',
     '<%= config.bin %> <%= command.id %> --load-in-dashboard',
+    '<%= config.bin %> <%= command.id %> --json',
   ]
 
   static override flags = {
@@ -37,6 +42,11 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     host: Flags.string({
       description: 'Local network interface to listen on (default: localhost)',
     }),
+    json: Flags.boolean({
+      char: 'j',
+      default: false,
+      description: 'Output the result as JSON',
+    }),
     'load-in-dashboard': Flags.boolean({
       allowNo: true,
       description: 'Load the app/studio in the Sanity dashboard',
@@ -46,15 +56,16 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     }),
   }
 
-  public async run(): Promise<{close?: () => Promise<void>}> {
+  public async run(): Promise<{close?: () => Promise<void>; summary?: DevSummary}> {
     const {flags} = await this.parse(DevCommand)
+    const output = flags.json ? toStderrOutput(this.output) : this.output
 
     const workDir = (await this.getProjectRoot()).directory
     const cliConfig = await this.getCliConfig()
     const isApp = determineIsApp(cliConfig)
 
     if (shouldWarnDashboardFlagIgnored(cliConfig, flags['load-in-dashboard'])) {
-      this.output.warn(
+      output.warn(
         'Apps using `defineApplication` always run in the local Dashboard. Remove the --load-in-dashboard flag from your command.',
       )
     }
@@ -72,7 +83,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
         cliConfig,
         flags,
         isApp,
-        output: this.output,
+        output,
         workDir,
       })
       return result
@@ -85,5 +96,9 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
         },
       )
     }
+  }
+
+  protected override toSuccessJson(result: {summary?: DevSummary}): DevSummary | undefined {
+    return result.summary
   }
 }

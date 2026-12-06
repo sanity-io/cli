@@ -5,7 +5,12 @@ import {createServerLifecycle, toDisplayHost} from '../../util/serverOrchestrati
 import {formatSummary} from '../summary.js'
 import {type AppServerResult, startAppServerSupervisor} from './appServerSupervisor.js'
 import {bindDevShortcuts} from './bindDevShortcuts.js'
-import {fetchDevSummaryDetails, formatLocalVersion, waitForDevSummaryDetails} from './devSummary.js'
+import {
+  type DevSummary,
+  fetchDevSummaryDetails,
+  formatLocalVersion,
+  waitForDevSummaryDetails,
+} from './devSummary.js'
 import {type DevServerManifest} from './registry.js'
 import {startDevServerRegistration} from './startDevServerRegistration.js'
 import {
@@ -54,7 +59,7 @@ export interface StartWorkbenchDevOptions {
  */
 export async function startWorkbenchDev(
   options: StartWorkbenchDevOptions,
-): Promise<{close: () => Promise<void>}> {
+): Promise<{close: () => Promise<void>; summary?: DevSummary}> {
   const {
     cacheDir,
     checkForDeprecatedAppId,
@@ -82,6 +87,7 @@ export async function startWorkbenchDev(
         await coordinator.close()
         await remote.close()
       },
+      summary: remote.summary,
     }
   }
 
@@ -163,24 +169,33 @@ export async function startWorkbenchDev(
 
   installSignalHandlers()
 
-  if (workbench.workbenchAvailable) {
-    const url = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
+  if (!workbench.workbenchAvailable) return {close, summary: supervised.summary}
 
-    output.log(
-      formatSummary({
-        durationMs,
-        heading: 'Sanity Dashboard ready',
-        isApp,
-        organization: organizationName ?? organizationId,
-        title: app && resolveAppTitle(app),
-        url,
-        version: formatLocalVersion('local preview', deployment),
-      }),
-    )
-
-    const quit = () => void close().then(() => process.exit(0))
-    closers.push(bindDevShortcuts({output, quit, url}))
+  const summary: DevSummary = {
+    deployment,
+    durationMs,
+    organizationId: organizationId ?? null,
+    organizationName: organizationName ?? null,
+    serverUrl: supervised.summary.serverUrl,
+    title: (app && resolveAppTitle(app)) ?? null,
+    type: isApp ? 'coreApp' : 'studio',
+    url: `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`,
   }
 
-  return {close}
+  output.log(
+    formatSummary({
+      durationMs: summary.durationMs,
+      heading: 'Sanity Dashboard ready',
+      isApp,
+      organization: summary.organizationName ?? summary.organizationId ?? undefined,
+      title: summary.title ?? undefined,
+      url: summary.url,
+      version: formatLocalVersion('local preview', summary.deployment),
+    }),
+  )
+
+  const quit = () => void close().then(() => process.exit(0))
+  closers.push(bindDevShortcuts({output, quit, url: summary.url}))
+
+  return {close, summary}
 }

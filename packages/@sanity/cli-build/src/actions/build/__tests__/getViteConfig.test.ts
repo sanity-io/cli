@@ -49,7 +49,8 @@ vi.mock('@vitejs/plugin-react', () => ({
   reactCompilerPreset: vi.fn(() => ({name: 'react-compiler-preset'})),
 }))
 
-vi.mock('vite', () => ({
+vi.mock('vite', async (importOriginal) => ({
+  createLogger: (await importOriginal<typeof import('vite')>()).createLogger,
   mergeConfig: vi.fn((base: InlineConfig, override: InlineConfig) => ({...base, ...override})),
 }))
 
@@ -595,6 +596,24 @@ describe('#getViteConfig', () => {
       }),
     )
     expect(schemaPlugin).toBeDefined()
+  })
+
+  test('sends Vite and schema extraction logs to the given logger', async () => {
+    const logger = {error: vi.fn(), info: vi.fn(), log: vi.fn(), warn: vi.fn()}
+
+    const config = await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      logger: logger as unknown as Console,
+      mode: 'development',
+      reactCompiler: undefined,
+      schemaExtraction: {enabled: true, path: 'schema.json'},
+    })
+    config.customLogger?.info('page reload src/App.tsx')
+
+    expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('page reload src/App.tsx'))
+    expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(expect.objectContaining({output: logger}))
   })
 
   test('should not include schema extraction plugin when disabled', async () => {
