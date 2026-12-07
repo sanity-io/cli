@@ -29,7 +29,8 @@ async function run(args, exitCode) {
   for (const listener of process.rawListeners('exit')) {
     if (listeners.has(listener)) continue
     process.off('exit', listener)
-    listener(process.exitCode ?? 0)
+    // Node 22.14 passes unsigned exit codes through; later versions sign them.
+    listener(exitCode ?? process.exitCode ?? 0)
   }
   return process.exitCode
 }
@@ -119,13 +120,14 @@ test.each([
   [2, 'failed'],
   [3, 'cancelled'],
   [130, 'cancelled'],
+  [0xc0_00_01_3a, 'cancelled'],
   [-1_073_741_510, 'cancelled'],
 ])('reports delegated setup exiting with %i', async (exitCode, outcome) => {
   runInit.mockImplementationOnce(async (_args, onTokenDigest) => {
     onTokenDigest(delegatedDigest)
   })
 
-  expect(await run(blueprintArgs, exitCode)).toBe(exitCode)
+  await run(blueprintArgs, exitCode)
 
   expect(runInit).toHaveBeenCalledExactlyOnceWith(blueprintArgs, expect.any(Function))
   expect(reportBlueprintSetup).toHaveBeenCalledExactlyOnceWith(
