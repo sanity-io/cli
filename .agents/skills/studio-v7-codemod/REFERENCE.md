@@ -114,6 +114,7 @@ export const unstableTasks: ConfigMigration = {
 - Be idempotent: running the codemod twice changes nothing the second time.
 - `workspaces` includes the objects a local factory or a `.map` callback returns. One such object can stand for several workspaces (`isTemplate` from `../config`), so a change that differs per workspace needs every workspace it stands for to agree, as `scheduledPublishing.ts` does with `studioWorkspaces`.
 - Give a workspace migration an `outside` hook. The codemod loads the config to see every workspace, including ones built in another module or by code it can't follow, and reports what each hook returns for those. Without a hook, such a workspace gets no finding at all.
+- A migration that takes the last use of a removed export, as `createAuthStore.ts` does, needs nothing more: the codemod then drops the import and reports it as unused.
 - A migration that only edits plugin calls (`pluginCalls` in `helpers.ts`) uses `appliesTo: 'anyFile'`, since plugins are often configured in a module the config imports.
 - Test it in `src/actions/codemods/__tests__/studioV7.config.test.ts` with inline snapshots. Use the pull request's own before and after as the first test, then the edge cases: missing key, a variable value, several workspaces, already migrated.
 

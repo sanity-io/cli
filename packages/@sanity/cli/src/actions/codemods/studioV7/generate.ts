@@ -131,11 +131,30 @@ const exportKey = (from: string, name: string) => `${from}:${name}`
  * Builds the codemod's data from the manifest and the reviewed migration steps. Returns the
  * problems that make the steps disagree with the manifest; the data is only valid without any.
  */
+/** The import paths a `sanity` manifest's `exports` map provides, such as `sanity/desk`. */
+function entriesOf(manifest: {exports?: Record<string, unknown>}): Set<string> {
+  return new Set(
+    Object.keys(manifest.exports ?? {})
+      .filter((key) => key.startsWith('.') && !/\.(?:css|json)$/.test(key) && !key.includes('*'))
+      .map((key) => (key === '.' ? 'sanity' : `sanity/${key.slice(2)}`)),
+  )
+}
+
+/** The import paths `sanity` has on the base branch and no longer has on the v7 branch. */
+export function removedEntries(
+  base: {exports?: Record<string, unknown>},
+  next: {exports?: Record<string, unknown>},
+): string[] {
+  const kept = entriesOf(next)
+  return [...entriesOf(base)].filter((entry) => !kept.has(entry)).toSorted(compare)
+}
+
 export function buildData(
   manifest: Manifest,
   steps: Pick<MigrationSteps, 'exports'>,
   source: DataSource,
   pinned: Record<string, string> = {},
+  removedEntryPaths: string[] = [],
 ): {data: StudioV7Data; problems: string[]} {
   const problems: string[] = []
   const moved: MovedExport[] = []
@@ -197,6 +216,7 @@ export function buildData(
       moved: moved.toSorted(byPathAndName),
       packages: {pinned},
       removed: removed.toSorted(byPathAndName),
+      ...(removedEntryPaths.length > 0 ? {removedEntries: removedEntryPaths} : {}),
       source,
     },
     problems,

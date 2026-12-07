@@ -4,6 +4,7 @@ import {
   buildData,
   type Manifest,
   pinnedVersions,
+  removedEntries,
   unexplainedRemovals,
 } from '../studioV7/generate.js'
 
@@ -72,6 +73,25 @@ describe('pinnedVersions', () => {
       sanity: '^7',
       'styled-components': '^6.7.0',
     })
+  })
+})
+
+describe('removedEntries', () => {
+  test('lists the import paths v7 drops, ignoring patterns and files', () => {
+    expect(
+      removedEntries(
+        {
+          exports: {
+            '.': './lib/index.js',
+            './desk': './lib/desk.js',
+            './package.json': './package.json',
+            './structure': './lib/structure.js',
+            './styles/*.css': './lib/styles/*.css',
+          },
+        },
+        {exports: {'.': './lib/index.js', './structure': './lib/structure.js'}},
+      ),
+    ).toEqual(['sanity/desk'])
   })
 })
 

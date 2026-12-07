@@ -7123,6 +7123,7 @@
       "pr": 16582
     }
   ],
+  "removedEntries": ["sanity/desk"],
   "source": {
     "generatedAt": "2026-12-07T16:49:36Z",
     "manifestCommit": "05f5abe620bb30dc994c4b8293c39064cbeb92f1",

@@ -1,27 +1,68 @@
-import {lineOf, optionAt} from '../config'
+import {configObject, findProperty, lineOf, optionAt, topLevelValues, valueOf} from '../config'
+import {type MigrationFinding, removeNested} from './helpers'
 import {type ConfigMigration} from './types'
 
-/** The Comments API is the default in Studio v7, which ignores `beta.comments` (sanity#15817). */
+const MANUAL =
+  'Studio v7 ignores `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace only if you need to keep the legacy comments.'
+
+/**
+ * The Comments API is the default in Studio v7, which ignores `beta.comments` (sanity#15817). In
+ * v6, `beta.comments.v2` chose it and anything else kept the legacy comments, so a workspace that
+ * set `beta.comments` without `v2: true` keeps them with `comments: {legacy: true}`.
+ */
 export const betaComments: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'beta-comments',
   migrate: ({j, root, workspaces}) =>
-    workspaces.flatMap((workspace) => {
-      const property = optionAt(j, root, workspace, ['beta', 'comments'])?.property
-      return property
-        ? [
-            {
-              action: 'manual',
-              line: lineOf(property),
-              message:
-                'Studio v7 ignores `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace only if you need to keep the legacy comments.',
-            },
-          ]
-        : []
+    workspaces.flatMap((workspace): MigrationFinding[] => {
+      const topLevel = topLevelValues(j, root)
+      const found = optionAt(j, root, workspace, ['beta', 'comments'], topLevel)
+      if (!found) return []
+      const line = lineOf(found.property)
+      const options = configObject(j, root, valueOf(found.property), topLevel)
+      const v2 = options && valueOf(findProperty(options, 'v2'))
+      // Only `{v2: <boolean>}` or `{}` says for sure which comments the workspace used
+      const readable =
+        options &&
+        options.properties.every((property) => 'key' in property && valueOf(property) === v2) &&
+        (v2 === undefined || j.BooleanLiteral.check(v2))
+      if (!readable) return [{action: 'manual', line, message: MANUAL}]
+
+      if (j.BooleanLiteral.check(v2) && v2.value) {
+        removeNested(j, root, workspace, ['beta', 'comments'])
+        return [
+          {
+            action: 'applied',
+            line,
+            message:
+              'Removed `beta.comments`: the workspace already used the Comments API, the default in Studio v7.',
+          },
+        ]
+      }
+      if (optionAt(j, root, workspace, ['comments'], topLevel)) {
+        return [{action: 'manual', line, message: MANUAL}]
+      }
+      // Next to `beta`, where that's written: a const several workspaces share, say
+      const holder = optionAt(j, root, workspace, ['beta'], topLevel)?.holder ?? workspace
+      removeNested(j, root, workspace, ['beta', 'comments'])
+      holder.properties.push(
+        j.objectProperty(
+          j.identifier('comments'),
+          j.objectExpression([j.objectProperty(j.identifier('legacy'), j.booleanLiteral(true))]),
+        ),
+      )
+      return [
+        {
+          action: 'applied',
+          line,
+          message:
+            'Replaced `beta.comments` with `comments: {legacy: true}`, which keeps the legacy comments the workspace used. Remove it to switch to the Comments API, the default in Studio v7.',
+        },
+      ]
     }),
   outside: ({paths}) =>
     paths.includes('beta.comments')
-      ? 'Studio v7 ignores its `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace only if you need to keep the legacy comments.'
+      ? "Studio v7 ignores its `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace if `beta.comments.v2` wasn't `true`, to keep the legacy comments it used."
       : undefined,
   pr: 15_817,
 }

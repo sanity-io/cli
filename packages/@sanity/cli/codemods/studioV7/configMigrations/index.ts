@@ -16,6 +16,7 @@ import {
 import {type ConfigFinding} from '../types'
 import {betaComments} from './betaComments'
 import {betaFormCreate} from './betaFormCreate'
+import {createAuthStore} from './createAuthStore'
 import {documentComments} from './documentComments'
 import {eventsApiDocuments} from './eventsApiDocuments'
 import {graphqlSource} from './graphqlSource'
@@ -41,6 +42,7 @@ export const configMigrations: ConfigMigration[] = [
   visionBeta,
   presentationPreviewUrl,
   graphqlSource,
+  createAuthStore,
 ]
 
 /**

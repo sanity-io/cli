@@ -13,7 +13,14 @@ import {type ConfigFinding, type Finding} from '../../../../codemods/studioV7/ty
 const index = indexExports({
   moved: [],
   packages: {pinned: {}},
-  removed: [],
+  removed: [
+    {
+      from: 'sanity',
+      kind: 'runtime',
+      name: 'createAuthStore',
+      note: 'Pass its options to `auth` instead.',
+    },
+  ],
   source: {generatedAt: '', manifestCommit: '', range: ''},
 })
 
@@ -186,13 +193,34 @@ export default defineConfig({
     expect(findings).toEqual(['manual react-activity-mode:6'])
   })
 
-  test('leaves beta.comments for the user (sanity#15817)', () => {
+  test('removes beta.comments that chose the Comments API (sanity#15817)', () => {
     const {findings, output} = run(`import {defineConfig} from 'sanity'
 
 export default defineConfig({name: 'default', beta: {comments: {v2: true}}})
 `)
 
-    expect(output).toBeUndefined()
+    expect(output).not.toContain('comments')
+    expect(findings).toEqual(['applied beta-comments:3'])
+  })
+
+  test('keeps the legacy comments beta.comments chose otherwise (sanity#15817)', () => {
+    const {findings, messages, output} = run(`import {defineConfig} from 'sanity'
+
+export default defineConfig({name: 'default', beta: {comments: {v2: false}, form: {}}})
+`)
+
+    expect(output?.replaceAll(/\s+/g, ' ')).toContain('comments: { legacy: true }')
+    expect(output).not.toContain('v2')
+    expect(findings).toEqual(['applied beta-form-create:3', 'applied beta-comments:3'])
+    expect(messages[1]).toContain('Remove it to switch to the Comments API')
+  })
+
+  test('leaves beta.comments it cannot read for the user (sanity#15817)', () => {
+    const {findings} = run(`import {defineConfig} from 'sanity'
+
+export default defineConfig({name: 'default', beta: {comments: {v2: useV2}}})
+`)
+
     expect(findings).toEqual(['manual beta-comments:3'])
   })
 })
@@ -473,8 +501,10 @@ const beta = {form: {enabled: true}, comments: {v2: false}}
 export default defineConfig({name: 'default', plugins: [], beta})
 `)
 
-    expect(output?.replaceAll(/\s+/g, ' ')).toContain('const beta = { comments: {v2: false} }')
-    expect(findings).toEqual(['applied beta-form-create:3', 'manual beta-comments:3'])
+    // Both left `beta` empty, so it goes, and the workspace keeps the legacy comments
+    expect(output).not.toContain('const beta')
+    expect(output?.replaceAll(/\s+/g, ' ')).toContain('comments: { legacy: true }')
+    expect(findings).toEqual(['applied beta-form-create:3', 'applied beta-comments:3'])
   })
 
   test('renames a document option a const holds', () => {
@@ -551,5 +581,76 @@ export default defineConfig({...defaults, name: 'default', plugins: []})
     expect(messages[0]).toBe(
       "The `default` workspace gets options from code the codemod can't follow, such as a spread, an import or a function call. Rename `unstable_tasks` to `tasks`.",
     )
+  })
+})
+
+describe('createAuthStore (sanity#16046)', () => {
+  test('passes its options to auth, and drops the import', () => {
+    const {findings, output} = run(`import {createAuthStore, defineConfig} from 'sanity'
+
+export default defineConfig({
+  name: 'default',
+  projectId: 'p',
+  dataset: 'd',
+  auth: createAuthStore({projectId: 'p', dataset: 'd', loginMethod: 'token', redirectOnSingle: true}),
+})
+`)
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {defineConfig} from 'sanity'
+
+      export default defineConfig({
+        name: 'default',
+        projectId: 'p',
+        dataset: 'd',
+        auth: {
+          loginMethod: 'token',
+          redirectOnSingle: true,
+        },
+      })
+      "
+    `)
+    expect(findings).toEqual(['applied create-auth-store:7'])
+  })
+
+  test('leaves options auth may not take for the user', () => {
+    const {findings, output} = run(`import {createAuthStore, defineConfig} from 'sanity'
+
+export default defineConfig({name: 'default', auth: createAuthStore({clientFactory: makeClient})})
+`)
+
+    expect(output).toBeUndefined()
+    expect(findings).toEqual(['manual create-auth-store:3'])
+  })
+})
+
+describe('presentation previewUrl by name (sanity#16575)', () => {
+  test('reports a function the file declares, and one it cannot see', () => {
+    const {findings, messages} = run(`import {defineConfig} from 'sanity'
+import {presentationTool} from '@sanity/presentation'
+import {resolveUrl} from './urls'
+
+const previewUrl = ({client}: {client: unknown}) => '/preview'
+function draftUrl() {
+  return '/draft'
+}
+
+export default defineConfig({
+  name: 'default',
+  plugins: [
+    presentationTool({previewUrl}),
+    presentationTool({previewUrl: draftUrl}),
+    presentationTool({previewUrl: resolveUrl}),
+    presentationTool({previewUrl: '/static'}),
+  ],
+})
+`)
+
+    expect(findings).toEqual([
+      'manual presentation-preview-url:13',
+      'manual presentation-preview-url:14',
+      'manual presentation-preview-url:15',
+    ])
+    expect(messages[2]).toContain("comes from code the codemod can't see")
   })
 })

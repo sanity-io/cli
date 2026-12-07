@@ -15,7 +15,9 @@ import {
   optionObject,
   removeProperty,
   topLevelValues,
+  valueOf,
 } from '../config'
+import {isReference} from '../imports'
 import {type ConfigMigration} from './types'
 
 export type MigrationFinding = ReturnType<ConfigMigration['migrate']>[number]
@@ -41,9 +43,39 @@ export function removeNested(
     const child = optionObject(j, root, object, path.slice(0, depth), topLevel)
     const holder = optionAt(j, root, object, path.slice(0, depth), topLevel)?.holder
     if (!child || !holder || child.properties.length > 0) break
-    removeProperty(holder, path[depth - 1]!)
+    const removed = removeProperty(holder, path[depth - 1]!)
+    const value = valueOf(removed)
+    if (j.Identifier.check(value)) dropEmptyConst(j, root, value.name)
   }
   return lineOf(found.property)
+}
+
+/**
+ * Removes `const name = {}` once nothing reads it: what's left of a binding that only held options
+ * the codemod removed, such as `const beta = {form: {enabled: true}}`.
+ */
+function dropEmptyConst(j: JSCodeshift, root: Collection, name: string) {
+  const declarations = root
+    .find(j.VariableDeclaration, {kind: 'const'})
+    .filter(
+      (path) =>
+        j.Program.check(path.parent?.node) &&
+        path.node.declarations.length === 1 &&
+        j.VariableDeclarator.check(path.node.declarations[0]) &&
+        j.Identifier.check(path.node.declarations[0].id) &&
+        path.node.declarations[0].id.name === name &&
+        j.ObjectExpression.check(path.node.declarations[0].init) &&
+        path.node.declarations[0].init.properties.length === 0,
+    )
+  if (declarations.length !== 1) return
+  const read = root
+    .find(j.Identifier, {name})
+    .some(
+      (path) =>
+        !(j.VariableDeclarator.check(path.parent?.node) && path.parent.node.id === path.node) &&
+        isReference(j, path),
+    )
+  if (!read) declarations.remove()
 }
 
 /** Renames a key where it's written, so its value, comments and position stay. */

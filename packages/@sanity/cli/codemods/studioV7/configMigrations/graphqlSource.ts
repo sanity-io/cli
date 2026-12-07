@@ -42,7 +42,7 @@ export const graphqlSource: ConfigMigration = {
             action: 'manual',
             line: lineOf(source),
             message:
-              'Studio v7 has no workspace sources, so a GraphQL API that names a `source` fails. Configure that source as its own workspace, select it with `workspace`, and remove `source`.',
+              'Studio v7 has no workspace sources, so a GraphQL API that names a `source` fails. Select the workspace that source belongs to now with `workspace`, and remove `source`: the workspace itself if the codemod folded its only source into it, or the workspace you made of the source otherwise.',
           })
         }
       }

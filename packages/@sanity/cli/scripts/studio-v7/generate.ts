@@ -24,6 +24,7 @@ import {
   type Manifest,
   type MigrationSteps,
   pinnedVersions,
+  removedEntries,
   type RepoPackage,
   unexplainedRemovals,
 } from '../../src/actions/codemods/studioV7/generate.ts'
@@ -55,10 +56,11 @@ const base = values.base ?? (jj ? 'main@origin' : 'origin/main')
 const run = (command: string, args: string[]) =>
   execFileSync(command, args, {cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024})
 
-const show = (file: string) =>
+const showAt = (at: string, file: string) =>
   jj
-    ? run('jj', ['--no-pager', 'file', 'show', '-r', ref, file])
-    : run('git', ['show', `${ref}:${file}`])
+    ? run('jj', ['--no-pager', 'file', 'show', '-r', at, file])
+    : run('git', ['show', `${at}:${file}`])
+const show = (file: string) => showAt(ref, file)
 const list = (dir: string) =>
   (jj
     ? run('jj', ['--no-pager', 'file', 'list', '-r', ref, dir])
@@ -93,6 +95,10 @@ const {data, problems} = buildData(
   steps,
   {generatedAt, manifestCommit, range: `${base}..${ref}`},
   pinnedVersions(repoPackages, Number(values.major)),
+  removedEntries(
+    JSON.parse(showAt(base, 'packages/sanity/package.json')),
+    JSON.parse(show('packages/sanity/package.json')),
+  ),
 )
 if (problems.length > 0) {
   console.error(`migration-steps.json disagrees with the manifest:\n- ${problems.join('\n- ')}`)
@@ -102,7 +108,9 @@ if (problems.length > 0) {
 const json = `${JSON.stringify(data, null, 2)}\n`
 const relative = path.relative(PACKAGE_ROOT, DATA_PATH)
 if (values.check) {
-  if (readFileSync(DATA_PATH, 'utf8') !== json) {
+  // Compare the data, not the text: the formatter may lay the committed file out differently
+  const committed = `${JSON.stringify(JSON.parse(readFileSync(DATA_PATH, 'utf8')), null, 2)}\n`
+  if (committed !== json) {
     console.error(`${relative} is out of date. Regenerate it.`)
     process.exit(1)
   }

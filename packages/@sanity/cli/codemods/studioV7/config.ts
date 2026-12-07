@@ -26,6 +26,7 @@ export function configFileOf(file: string): ConfigFile | undefined {
 type Property = ObjectExpression['properties'][number]
 
 /** The name of a property's key, or `undefined` for computed keys and spreads. */
+/** A property's key as a string, or `undefined` for computed keys and spreads. */
 export function keyName(property: Property): string | undefined {
   if (!('key' in property) || ('computed' in property && property.computed)) return undefined
   const {key} = property
