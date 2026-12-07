@@ -209,6 +209,59 @@ export function keySource(
   return {kind: 'none'}
 }
 
+function stringValue(j: JSCodeshift, node: unknown): string | undefined {
+  return (j.StringLiteral.check(node) || j.Literal.check(node)) && typeof node.value === 'string'
+    ? node.value
+    : undefined
+}
+
+/** A workspace's `name`: a string literal, or a top-level `const` holding one, own or spread in. */
+export function workspaceName(
+  j: JSCodeshift,
+  workspace: ObjectExpression,
+  topLevel: TopLevel,
+): string | undefined {
+  const source = keySource(j, workspace, 'name', topLevel)
+  const property =
+    source.kind === 'own'
+      ? source.property
+      : source.kind === 'spread'
+        ? findProperty(source.object, 'name')
+        : undefined
+  const value = valueOf(property)
+  const literal = stringValue(j, value)
+  // In a template, a name that isn't a literal is usually the function's parameter
+  if (literal !== undefined || isTemplate(workspace)) return literal
+  return j.Identifier.check(value) ? stringValue(j, topLevel.values.get(value.name)) : undefined
+}
+
+/**
+ * The object each loaded workspace comes from: by name first; then, with one workspace on each
+ * side, that one; then by position, when the config spells out every workspace. A template can
+ * be the object of several. Workspaces it can't place have no object.
+ */
+export function matchWorkspaces<W extends {index: number; name: string}>(
+  j: JSCodeshift,
+  root: Collection,
+  loaded: W[],
+  workspaces: ObjectExpression[],
+): {object?: ObjectExpression; workspace: W}[] {
+  const topLevel = topLevelValues(j, root)
+  const byName = new Map<string, ObjectExpression>()
+  for (const workspace of workspaces) {
+    const name = workspaceName(j, workspace, topLevel)
+    if (name !== undefined) byName.set(name, workspace)
+  }
+  const ordered = orderedWorkspaces(j, root)
+  return loaded.map((workspace) => {
+    const object =
+      byName.get(workspace.name) ??
+      (loaded.length === 1 && workspaces.length === 1 ? workspaces[0] : undefined) ??
+      (ordered?.length === loaded.length ? ordered[workspace.index] : undefined)
+    return object ? {object, workspace} : {workspace}
+  })
+}
+
 /** Object literals a function returns, each standing for every workspace its calls produce. */
 const templates = new WeakSet<ObjectExpression>()
 

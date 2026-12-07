@@ -6,17 +6,16 @@ import {
   ensureImport,
   findProperty,
   importedNames,
-  isTemplate,
   keySource,
   lineOf,
-  orderedWorkspaces,
   removeProperty,
   resolveObject,
   topLevelValues,
   valueOf,
+  workspaceName,
 } from '../config'
 import {isNameUsed, isRead} from '../imports'
-import {type ConfigMigration} from './types'
+import {type ConfigMigration, type StudioWorkspace} from './types'
 
 const PLUGIN_PACKAGE = '@sanity/scheduled-publishing'
 const PLUGIN = 'scheduledPublishing'
@@ -25,23 +24,6 @@ type Findings = ReturnType<ConfigMigration['migrate']>
 
 /** `all`, `none`, or the names of the workspaces that use scheduled publishing. */
 type Answer = {kind: 'all'} | {kind: 'names'; names: Set<string>} | {kind: 'none'}
-
-/**
- * What `prepare` decided for one workspace of the loaded config, in the config's order. `name` is
- * the workspace's name at runtime, which may come from a variable the transform can't read.
- */
-export interface WorkspaceDecision {
-  index: number
-  install: boolean
-  name: string
-}
-
-/** The decisions `prepare` passes as the `scheduledPublishingWorkspaces` option, if any. */
-export function parseDecisions(value: unknown): WorkspaceDecision[] | undefined {
-  if (typeof value !== 'string' || !value) return undefined
-  const parsed: unknown = JSON.parse(value)
-  return Array.isArray(parsed) ? (parsed as WorkspaceDecision[]) : undefined
-}
 
 export function parseAnswer(value: unknown): Answer {
   const text = typeof value === 'string' ? value.trim() : ''
@@ -58,81 +40,12 @@ export function parseAnswer(value: unknown): Answer {
   }
 }
 
-function stringValue(j: JSCodeshift, node: unknown): string | undefined {
-  return j.StringLiteral.check(node) || j.Literal.check(node)
-    ? typeof node.value === 'string'
-      ? node.value
-      : undefined
-    : undefined
-}
-
-/** A workspace's `name`: a string literal, or a top-level `const` holding one, own or spread in. */
-function workspaceName(
-  j: JSCodeshift,
-  workspace: ObjectExpression,
-  topLevel: ReturnType<typeof topLevelValues>,
-): string | undefined {
-  const source = keySource(j, workspace, 'name', topLevel)
-  const property =
-    source.kind === 'own'
-      ? source.property
-      : source.kind === 'spread'
-        ? findProperty(source.object, 'name')
-        : undefined
-  const value = valueOf(property)
-  // In a template, a name that isn't a literal is usually the function's parameter
-  if (isTemplate(workspace) && !stringValue(j, value)) return undefined
-  return (
-    stringValue(j, value) ??
-    (j.Identifier.check(value) ? stringValue(j, topLevel.values.get(value.name)) : undefined)
-  )
-}
-
-/**
- * Finds the object each decision is about. By name first; then, with one workspace on each side,
- * that one; then by position, when the config spells out every workspace. A template object
- * stands for several workspaces, and gets the plugin only when every one of them does. Returns
- * the objects that get the plugin, and the decisions to install that it can't apply, with why.
- */
-function matchDecisions(
-  j: JSCodeshift,
-  decisions: WorkspaceDecision[],
-  workspaces: ObjectExpression[],
-  ordered: ObjectExpression[] | undefined,
-  topLevel: ReturnType<typeof topLevelValues>,
-): {
-  unmatched: {decision: WorkspaceDecision; shared: boolean}[]
-  wanted: Set<ObjectExpression>
-} {
-  const byName = new Map<string, ObjectExpression>()
-  for (const workspace of workspaces) {
-    const name = workspaceName(j, workspace, topLevel)
-    if (name !== undefined) byName.set(name, workspace)
-  }
-  const objectOf = (decision: WorkspaceDecision) =>
-    byName.get(decision.name) ??
-    (decisions.length === 1 && workspaces.length === 1 ? workspaces[0] : undefined) ??
-    (ordered?.length === decisions.length ? ordered[decision.index] : undefined)
-
-  const decided = new Map<ObjectExpression, WorkspaceDecision[]>()
-  for (const decision of decisions) {
-    const object = objectOf(decision)
-    if (object) decided.set(object, [...(decided.get(object) ?? []), decision])
-  }
-  const wanted = new Set<ObjectExpression>()
-  const unmatched: {decision: WorkspaceDecision; shared: boolean}[] = []
-  for (const decision of decisions) {
-    if (!decision.install) continue
-    const object = objectOf(decision)
-    if (!object) {
-      unmatched.push({decision, shared: false})
-    } else if (decided.get(object)!.every((other) => other.install)) {
-      wanted.add(object)
-    } else {
-      unmatched.push({decision, shared: true})
-    }
-  }
-  return {unmatched, wanted}
+/** How to add the plugin to a workspace by hand, with the date format it had. */
+function addPlugin({scheduledPublishing}: StudioWorkspace): string {
+  const options = scheduledPublishing.format
+    ? `{inputDateTimeFormat: ${JSON.stringify(scheduledPublishing.format)}}`
+    : ''
+  return `Add \`${PLUGIN}(${options})\` from \`${PLUGIN_PACKAGE}\` to its \`plugins\`, and set \`scheduledDrafts: {enabled: false}\` on it.`
 }
 
 /** Whether a plugins array already calls the plugin under its local name. */
@@ -152,19 +65,20 @@ function callsPlugin(j: JSCodeshift, plugins: unknown, local: string): boolean {
  * Studio v7 drops legacy scheduled publishing and ignores the `scheduledPublishing` workspace
  * option (sanity#16702, sanity#17102), so the option goes from every workspace. Workspaces that
  * used it get the plugin, which `finalize` installs. `prepare` decides which, per workspace of the
- * loaded config (`scheduledPublishingWorkspaces`), or takes the user's answer as given
- * (`scheduledPublishing`: `all`, `none`, or workspace names). A workspace that gets the plugin
+ * loaded config (`studioWorkspaces`), or, when it couldn't load the config, takes the user's
+ * answer as given (`scheduledPublishing`: `all`, `none`, or workspace names). A workspace that
+ * gets the plugin
  * keeps its `inputDateTimeFormat`, and has scheduled drafts turned off so the plugin's Schedule
  * action is the one the studio shows.
  */
 export const scheduledPublishing: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'scheduled-publishing',
-  migrate: ({j, options, root, workspaces}) => {
+  migrate: ({j, options, root, studioWorkspaces, workspaces}) => {
     const findings: Findings = []
-    const decisions = parseDecisions(options.scheduledPublishingWorkspaces)
-    const answer: Answer = decisions
-      ? decisions.some((decision) => decision.install)
+    const decided = studioWorkspaces.length > 0
+    const answer: Answer = decided
+      ? studioWorkspaces.some(({workspace}) => workspace.scheduledPublishing.install)
         ? {kind: 'names', names: new Set()}
         : {kind: 'none'}
       : parseAnswer(options.scheduledPublishing)
@@ -232,8 +146,8 @@ export const scheduledPublishing: ConfigMigration = {
       return `${local}(${format ? `{inputDateTimeFormat: ${j(format as never).toSource()}}` : ''})`
     }
 
-    // With decisions, each workspace that matches no object gets a finding of its own, below
-    if (workspaces.length === 0 && !decisions) {
+    // A loaded workspace the codemod couldn't find gets a finding from `outside`, below
+    if (workspaces.length === 0 && !decided) {
       return [
         ...findings,
         {
@@ -246,20 +160,26 @@ export const scheduledPublishing: ConfigMigration = {
 
     // Decide every workspace first: one can spread in another, and inherits its plugins
     const named = new Set<string>()
-    let wanted = new Set<ObjectExpression>()
+    const wanted = new Set<ObjectExpression>()
     const undecided = new Set<ObjectExpression>()
-    if (decisions) {
-      const matched = matchDecisions(j, decisions, workspaces, orderedWorkspaces(j, root), topLevel)
-      wanted = matched.wanted
-      for (const {decision, shared} of matched.unmatched) {
+    if (decided) {
+      // A template stands for several workspaces, and gets the plugin only when all of them do
+      const installs = new Map<ObjectExpression, boolean[]>()
+      for (const {object, workspace} of studioWorkspaces) {
+        if (object) {
+          installs.set(object, [
+            ...(installs.get(object) ?? []),
+            workspace.scheduledPublishing.install,
+          ])
+        }
+      }
+      for (const [object, values] of installs) if (values.every(Boolean)) wanted.add(object)
+      for (const {object, workspace} of studioWorkspaces) {
+        if (!object || !workspace.scheduledPublishing.install || wanted.has(object)) continue
         findings.push({
           action: 'manual',
-          line: 0,
-          message: `${
-            shared
-              ? `The \`${decision.name}\` workspace comes from code it shares with workspaces that don't keep scheduled publishing, so the codemod didn't add the plugin there.`
-              : `The codemod couldn't find the \`${decision.name}\` workspace in this file.`
-          } Add \`${PLUGIN}()\` from \`${PLUGIN_PACKAGE}\` to its \`plugins\`, keeping its \`inputDateTimeFormat\` if it set one, and set \`scheduledDrafts: {enabled: false}\` on it.`,
+          line: lineOf(object),
+          message: `The \`${workspace.name}\` workspace comes from code it shares with workspaces that don't keep scheduled publishing, so the codemod didn't add the plugin there. ${addPlugin(workspace)}`,
         })
       }
     } else {
@@ -370,7 +290,7 @@ export const scheduledPublishing: ConfigMigration = {
       })
     }
 
-    if (answer.kind === 'names' && !decisions) {
+    if (answer.kind === 'names' && !decided) {
       for (const name of answer.names) {
         if (named.has(name)) continue
         findings.push({
@@ -382,6 +302,13 @@ export const scheduledPublishing: ConfigMigration = {
     }
 
     return findings
+  },
+  outside: (workspace) => {
+    const removeOption = workspace.paths.includes(PLUGIN)
+      ? 'Remove its `scheduledPublishing` option, which Studio v7 ignores.'
+      : undefined
+    const add = workspace.scheduledPublishing.install ? addPlugin(workspace) : undefined
+    return [removeOption, add].filter(Boolean).join(' ') || undefined
   },
   pr: 17_102,
 }

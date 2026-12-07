@@ -69,7 +69,7 @@ interface ScheduledPublishingResult {
 }
 
 export interface ScheduledPublishingDecision {
-  /** For the transform: `scheduledPublishingWorkspaces`, or `scheduledPublishing` as a fallback. */
+  /** For the transform: `studioWorkspaces`, or `scheduledPublishing` when the config didn't load. */
   options: Record<string, string>
   result: ScheduledPublishingResult
 
@@ -109,9 +109,11 @@ function canonical(answer: Answer): string {
 
 /** Whether the run needs the plugin installed, from the options `prepare` returned. */
 export function needsPlugin(options: Record<string, string>): boolean {
-  const decisions = options.scheduledPublishingWorkspaces
-  if (decisions) {
-    return (JSON.parse(decisions) as {install: boolean}[]).some((decision) => decision.install)
+  const loaded = options.studioWorkspaces
+  if (loaded) {
+    return (JSON.parse(loaded) as {scheduledPublishing: {install: boolean}}[]).some(
+      (workspace) => workspace.scheduledPublishing.install,
+    )
   }
   return parseAnswer(options.scheduledPublishing ?? 'none').kind !== 'none'
 }
@@ -346,11 +348,46 @@ export async function decideScheduledPublishing({
 
   return {
     options: {
-      scheduledPublishingWorkspaces: JSON.stringify(
-        workspaces.map(({index, install, name}) => ({index, install: install === true, name})),
+      studioWorkspaces: JSON.stringify(
+        workspaces.map(({index, install, name}) => {
+          const option = raw[index]!.scheduledPublishing
+          const format =
+            option && typeof option === 'object' && 'inputDateTimeFormat' in option
+              ? option.inputDateTimeFormat
+              : undefined
+          return {
+            index,
+            name,
+            paths: optionPaths(raw[index]!),
+            scheduledPublishing: {
+              install: install === true,
+              ...(typeof format === 'string' ? {format} : {}),
+            },
+          }
+        }),
       ),
     },
     result,
     ...(stop ? {stop} : {}),
   }
+}
+
+/** Options too large or too dynamic to list, and that no migration reads. */
+const UNLISTED = new Set(['plugins', 'schema', 'theme', 'tools'])
+
+/**
+ * The options a loaded workspace sets, as dotted paths (`beta.comments`), so the transform can say
+ * what applies to a workspace it can't find. Keys only: values can hold anything, and the list
+ * travels on the transform's command line.
+ */
+function optionPaths(workspace: object, prefix = '', depth = 0): string[] {
+  return Object.entries(workspace).flatMap(([key, value]) => {
+    if (depth === 0 && UNLISTED.has(key)) return []
+    const path = `${prefix}${key}`
+    const nested =
+      value && typeof value === 'object' && !Array.isArray(value) && depth < 3
+        ? optionPaths(value, `${path}.`, depth + 1)
+        : []
+    return [path, ...nested]
+  })
 }

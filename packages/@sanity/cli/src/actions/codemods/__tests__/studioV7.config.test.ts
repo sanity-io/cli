@@ -7,7 +7,6 @@ import {describe, expect, test} from 'vitest'
 
 import {migrate} from '../../../../codemods/studioV7.js'
 import {configFileOf} from '../../../../codemods/studioV7/config.js'
-import {type WorkspaceDecision} from '../../../../codemods/studioV7/configMigrations/scheduledPublishing.js'
 import {indexExports} from '../../../../codemods/studioV7/imports.js'
 import {type Finding} from '../../../../codemods/studioV7/types.js'
 
@@ -17,14 +16,34 @@ const index = indexExports({
   source: {generatedAt: '', manifestCommit: '', range: ''},
 })
 
-/** Runs the transform with an answer (`all`, `none`, names), or with per-workspace decisions. */
+/** A loaded workspace, as `prepare` describes it: whether it gets the plugin, and its options. */
+interface WorkspaceDecision {
+  index: number
+  install: boolean
+  name: string
+
+  format?: string
+  paths?: string[]
+}
+
+/** Runs the transform with an answer (`all`, `none`, names), or with the loaded workspaces. */
 function run(source: string, answer: string | WorkspaceDecision[], file = '/p/sanity.config.ts') {
   const reportPath = path.join(mkdtempSync(path.join(tmpdir(), 'studio-v7-')), 'report.jsonl')
   const api = {j: jscodeshift, jscodeshift, report: () => {}, stats: () => {}}
   const options =
     typeof answer === 'string'
       ? {reportPath, scheduledPublishing: answer}
-      : {reportPath, scheduledPublishingWorkspaces: JSON.stringify(answer)}
+      : {
+          reportPath,
+          studioWorkspaces: JSON.stringify(
+            answer.map(({format, index, install, name, paths = []}) => ({
+              index,
+              name,
+              paths,
+              scheduledPublishing: {install, ...(format ? {format} : {})},
+            })),
+          ),
+        }
   const output = migrate({path: file, source}, api, options, index)
   let findings: Finding[] = []
   try {
@@ -613,6 +632,32 @@ export default defineConfig([
       expect(
         findings.filter((finding) => 'action' in finding && finding.action === 'manual'),
       ).toEqual([])
+    })
+
+    test('tells what to do for a workspace another module builds', () => {
+      const {findings} = run(
+        `import {defineConfig} from 'sanity'
+import {workspaces} from './workspaces'
+
+export default defineConfig(workspaces)
+`,
+        [
+          {
+            format: 'dd/MM/yyyy',
+            index: 0,
+            install: true,
+            name: 'main',
+            paths: ['name', 'scheduledPublishing', 'scheduledPublishing.enabled'],
+          },
+          {index: 1, install: false, name: 'blog', paths: ['name', 'scheduledPublishing']},
+          {index: 2, install: false, name: 'docs', paths: ['name']},
+        ],
+      )
+
+      expect(findings.map((finding) => 'message' in finding && finding.message)).toEqual([
+        'The codemod couldn\'t find the `main` workspace in this file: another module or code it can\'t follow builds it. Remove its `scheduledPublishing` option, which Studio v7 ignores. Add `scheduledPublishing({inputDateTimeFormat: "dd/MM/yyyy"})` from `@sanity/scheduled-publishing` to its `plugins`, and set `scheduledDrafts: {enabled: false}` on it.',
+        "The codemod couldn't find the `blog` workspace in this file: another module or code it can't follow builds it. Remove its `scheduledPublishing` option, which Studio v7 ignores.",
+      ])
     })
 
     test('does not follow a function with several returns', () => {

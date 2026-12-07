@@ -5,13 +5,28 @@ import {type Collection, type JSCodeshift, type ObjectExpression} from 'jscodesh
 import {type ConfigFile} from '../config'
 import {type ConfigFinding} from '../types'
 
+/**
+ * A workspace as Studio loads it, from the config `prepare` ran. It sees every workspace, however
+ * the config builds it, but no functions.
+ */
+export interface StudioWorkspace {
+  index: number
+  name: string
+  /** The options it sets, as dotted paths (`beta.comments`), without their values. */
+  paths: string[]
+  /** What `prepare` decided about the `@sanity/scheduled-publishing` plugin. */
+  scheduledPublishing: {format?: string; install: boolean}
+}
+
 export interface ConfigMigrationContext {
   file: string
   j: JSCodeshift
   /** The options `prepare` passed to the transform. */
   options: Record<string, unknown>
   root: Collection
-  /** For a studio config, the workspace objects it declares. Empty for a CLI config. */
+  /** For a studio config, the object each loaded workspace comes from, when the codemod found it. */
+  studioWorkspaces: {object?: ObjectExpression; workspace: StudioWorkspace}[]
+  /** For a studio config, the workspace objects it declares. Empty for other files. */
   workspaces: ObjectExpression[]
 }
 
@@ -20,7 +35,11 @@ export interface ConfigMigrationContext {
  * lives in its own file in this directory, with tests that copy the pull request's before and after.
  */
 export interface ConfigMigration {
-  appliesTo: ConfigFile
+  /**
+   * The files it runs on: a studio or CLI config, or `anyFile` for a migration that only edits
+   * plugin calls, which can be configured in any module.
+   */
+  appliesTo: 'anyFile' | ConfigFile
   /** Stable id, used in the report and in `scripts/studio-v7/migration-steps.json`. */
   id: string
   migrate: (
@@ -28,4 +47,11 @@ export interface ConfigMigration {
   ) => Omit<ConfigFinding, 'file' | 'migration' | 'pr' | 'type'>[]
   /** The `sanity` pull request whose notes describe it. */
   pr: number
+
+  /**
+   * What to tell the user about a loaded workspace that the codemod couldn't find in the studio
+   * config (built in another module, or by code it can't follow), from the options it sets.
+   * `undefined` when nothing applies.
+   */
+  outside?: (workspace: StudioWorkspace) => string | undefined
 }

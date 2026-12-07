@@ -179,11 +179,17 @@ const decide = ({
   decideScheduledPublishing({answers, dry, interactive, output, workDir: '/studio'})
 
 const decisions = (options: Record<string, string>) =>
-  JSON.parse(options.scheduledPublishingWorkspaces!) as {
-    index: number
-    install: boolean
-    name: string
-  }[]
+  (
+    JSON.parse(options.studioWorkspaces!) as {
+      index: number
+      name: string
+      scheduledPublishing: {install: boolean}
+    }[]
+  ).map(({index, name, scheduledPublishing}) => ({
+    index,
+    install: scheduledPublishing.install,
+    name,
+  }))
 
 describe('scheduled publishing per workspace', () => {
   beforeEach(() => {
@@ -391,9 +397,43 @@ describe('scheduled publishing per workspace', () => {
     })
   })
 
+  test('lists the options each workspace sets, for workspaces the transform cannot find', async () => {
+    workspaces({
+      beta: {comments: {v2: false}},
+      name: 'main',
+      plugins: [{name: 'x'}],
+      scheduledPublishing: {enabled: true, inputDateTimeFormat: 'dd/MM/yyyy'},
+      schema: {types: []},
+      unstable_tasks: {enabled: false},
+    })
+
+    const {options} = await decide()
+
+    expect(JSON.parse(options.studioWorkspaces!)).toEqual([
+      {
+        index: 0,
+        name: 'main',
+        paths: [
+          'dataset',
+          'projectId',
+          'beta',
+          'beta.comments',
+          'beta.comments.v2',
+          'name',
+          'scheduledPublishing',
+          'scheduledPublishing.enabled',
+          'scheduledPublishing.inputDateTimeFormat',
+          'unstable_tasks',
+          'unstable_tasks.enabled',
+        ],
+        scheduledPublishing: {format: 'dd/MM/yyyy', install: true},
+      },
+    ])
+  })
+
   test.each([
-    [{scheduledPublishingWorkspaces: '[{"index":0,"install":false,"name":"a"}]'}, false],
-    [{scheduledPublishingWorkspaces: '[{"index":0,"install":true,"name":"a"}]'}, true],
+    [{studioWorkspaces: '[{"scheduledPublishing":{"install":false}}]'}, false],
+    [{studioWorkspaces: '[{"scheduledPublishing":{"install":true}}]'}, true],
     [{scheduledPublishing: 'none'}, false],
     [{scheduledPublishing: 'blog'}, true],
   ])('needsPlugin(%j) is %s', (options, expected) => {
@@ -452,7 +492,20 @@ describe('studio-v7 codemod', () => {
     expect(prepared).toEqual({
       options: {
         reportPath: expect.stringMatching(/report\.jsonl$/),
-        scheduledPublishingWorkspaces: '[{"index":0,"install":true,"name":"main"}]',
+        studioWorkspaces: JSON.stringify([
+          {
+            index: 0,
+            name: 'main',
+            paths: [
+              'dataset',
+              'projectId',
+              'name',
+              'scheduledPublishing',
+              'scheduledPublishing.enabled',
+            ],
+            scheduledPublishing: {install: true},
+          },
+        ]),
       },
       paths: [workDir],
       result: {
