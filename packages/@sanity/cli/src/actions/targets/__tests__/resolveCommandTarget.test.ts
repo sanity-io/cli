@@ -101,6 +101,15 @@ test('uses deployed Blueprint targets for a query with missing inputs', async ()
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStack)
 })
 
+test('tells the user to update an incomplete Stack link', async () => {
+  checkout.mockReturnValue({incompleteLink: true})
+
+  await expect(resolveCommandTarget(blueprintQuery)).rejects.toThrow(
+    'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it. Try again with `--project <project-id> --dataset <name>`.',
+  )
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
 test('stops Blueprint targeting when the required Stack cannot be read', async () => {
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockRejectedValue(new Error('Forbidden'))
