@@ -668,6 +668,51 @@ export default defineConfig({
     expect(findings).toEqual(['applied create-auth-store:7'])
   })
 
+  test('reports a project or dataset that differs from the workspace', () => {
+    const {findings, messages, output} = run(`import {createAuthStore, defineConfig} from 'sanity'
+
+export default defineConfig({
+  name: 'default',
+  projectId: 'abc12345',
+  dataset: 'staging',
+  auth: createAuthStore({projectId: 'zzz99999', dataset: 'production', loginMethod: 'token'}),
+})
+`)
+
+    expect(output).not.toContain('zzz99999')
+    expect(findings).toEqual(['applied create-auth-store:7', 'manual create-auth-store:7'])
+    expect(messages[1]).toBe(
+      "`createAuthStore` was given a different project or dataset than the workspace: `projectId` is `'zzz99999'`, where the workspace has `'abc12345'`; `dataset` is `'production'`, where the workspace has `'staging'`. Studio v7 signs in to the workspace's project and dataset, and `auth` can't name another, so sign-in now uses the workspace's. Check that's the project and dataset editors should sign in to.",
+    )
+  })
+
+  test.each([
+    ['the same strings', "'abc12345'", "'abc12345'"],
+    ['a const both read', 'projectId', 'projectId'],
+    ['the same expression', 'process.env.PROJECT_ID!', 'process.env.PROJECT_ID!'],
+  ])('reports nothing more when both have %s', (_, workspace, given) => {
+    const {findings} = run(`import {createAuthStore, defineConfig} from 'sanity'
+
+const projectId = 'abc12345'
+
+export default defineConfig({name: 'default', projectId: ${workspace}, dataset: 'd', auth: createAuthStore({projectId: ${given}, dataset: 'd'})})
+`)
+
+    expect(findings).toEqual(['applied create-auth-store:5'])
+  })
+
+  test("says when it can't tell whether they match", () => {
+    const {findings, messages} = run(`import {createAuthStore, defineConfig} from 'sanity'
+
+export default defineConfig({name: 'default', projectId: process.env.PROJECT_ID!, dataset: 'd', auth: createAuthStore({projectId: process.env.AUTH_PROJECT_ID!, dataset: 'd'})})
+`)
+
+    expect(findings).toEqual(['applied create-auth-store:3', 'manual create-auth-store:3'])
+    expect(messages[1]).toContain(
+      "couldn't tell whether the `projectId` given to `createAuthStore` is the workspace's",
+    )
+  })
+
   test('leaves options auth may not take for the user', () => {
     const {findings, output} = run(`import {createAuthStore, defineConfig} from 'sanity'
 
