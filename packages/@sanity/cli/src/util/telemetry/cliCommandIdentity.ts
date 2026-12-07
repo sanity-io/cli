@@ -187,6 +187,7 @@ const commandPaths = new Set([
   'workflows start',
   'workflows tail',
   'workflows whoami',
+  'workflows write-roles',
 ])
 
 const knownRoots = new Set([...commandPaths].map((path) => path.split(' ')[0]))

@@ -26,6 +26,7 @@ describe('CLI intake sanitation', () => {
     ['blueprints', ['add', 'private-resource'], ['add']],
     ['workflows', ['list', 'private-workflow'], ['list']],
     ['workflows', ['definition', 'show', 'private-definition'], ['definition', 'show']],
+    ['workflows', ['write-roles'], ['write-roles']],
     ['exec', ['script.ts', '--', 'private'], []],
     ['whoami', ['private'], []],
   ])('retains the recognized %s path, excluding positional input', (group, args, expected) => {
