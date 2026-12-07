@@ -8,7 +8,7 @@ import {beforeEach, describe, expect, test, vi} from 'vitest'
 import {type Finding} from '../../../../codemods/studioV7/types.js'
 import {studioV7} from '../studioV7.js'
 import {upgradePackages} from '../studioV7/packages.js'
-import {renderReport, REPORT_FILE, writeReportFile} from '../studioV7/report.js'
+import {GENERAL_STEPS, renderReport, REPORT_FILE, writeReportFile} from '../studioV7/report.js'
 
 vi.mock('../studioV7/packages.js', () => ({upgradePackages: vi.fn()}))
 
@@ -172,6 +172,15 @@ describe('renderReport', () => {
         src/b.tsx:1: imports \`structureTool\` as \`deskTool\`, because the file already uses \`structureTool\`
 
       The codemod reprints the lines it changes, so run your formatter (for example \`prettier --write .\`).
+
+      Also check, for every studio (the codemod can't detect these):
+        Node.js 24.11 or later, locally, in CI and wherever the studio builds (sanity#16505).
+        Browsers in Baseline 2026: editors on older browsers need to update (sanity#16518).
+        A custom \`_document\` component is ignored: move it into a Vite plugin, or set \`unstable_documentComponent: true\` in \`sanity.cli\` for now (sanity#16114).
+        A \`<Studio>\` rendered by your own app suspends while it loads, so wrap it in \`<Suspense>\`; it no longer takes \`unstable_noAuthBoundary\` (sanity#16659, sanity#16787).
+        Validation and permission hooks see saved changes only, unless you pass \`{listener: 'document'}\` (sanity#16066, sanity#16102).
+        \`CurrentUser.role\` is optional: read \`roles\` instead (sanity#15617).
+        i18next 27 and react-i18next 18, if the project depends on them directly; empty translations now fall back to English (sanity#16749).
       The full list is in sanity-v7-migration.json."
     `)
   })
@@ -192,7 +201,16 @@ describe('renderReport', () => {
   test('says when nothing needed changing', () => {
     expect(renderReport([], workDir)).toMatchInlineSnapshot(`
       "Studio v7 migration
-      No code changes were needed."
+      No code changes were needed.
+
+      Also check, for every studio (the codemod can't detect these):
+        Node.js 24.11 or later, locally, in CI and wherever the studio builds (sanity#16505).
+        Browsers in Baseline 2026: editors on older browsers need to update (sanity#16518).
+        A custom \`_document\` component is ignored: move it into a Vite plugin, or set \`unstable_documentComponent: true\` in \`sanity.cli\` for now (sanity#16114).
+        A \`<Studio>\` rendered by your own app suspends while it loads, so wrap it in \`<Suspense>\`; it no longer takes \`unstable_noAuthBoundary\` (sanity#16659, sanity#16787).
+        Validation and permission hooks see saved changes only, unless you pass \`{listener: 'document'}\` (sanity#16066, sanity#16102).
+        \`CurrentUser.role\` is optional: read \`roles\` instead (sanity#15617).
+        i18next 27 and react-i18next 18, if the project depends on them directly; empty translations now fall back to English (sanity#16749)."
     `)
   })
 })
@@ -217,6 +235,7 @@ describe('report file', () => {
     expect(file).toBe(path.join(dir, REPORT_FILE))
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
       findings: [{file: 'src/a.tsx', from: 'sanity', line: 5, name: 'X', type: 'removed-unused'}],
+      generalSteps: GENERAL_STEPS,
       summary: {configChanges: 0, files: 1, moved: 0, renamed: 0, replaced: 0, unusedRemoved: 1},
       version: 1,
     })

@@ -12,6 +12,20 @@ import {
 
 export const REPORT_FILE = 'sanity-v7-migration.json'
 
+/**
+ * v7 changes no code search can tell apply, for every studio to check. The agent skill that
+ * finishes the migration has the details for each (`references/undetected-changes.md`).
+ */
+export const GENERAL_STEPS = [
+  'Node.js 24.11 or later, locally, in CI and wherever the studio builds (sanity#16505).',
+  'Browsers in Baseline 2026: editors on older browsers need to update (sanity#16518).',
+  'A custom `_document` component is ignored: move it into a Vite plugin, or set `unstable_documentComponent: true` in `sanity.cli` for now (sanity#16114).',
+  'A `<Studio>` rendered by your own app suspends while it loads, so wrap it in `<Suspense>`; it no longer takes `unstable_noAuthBoundary` (sanity#16659, sanity#16787).',
+  "Validation and permission hooks see saved changes only, unless you pass `{listener: 'document'}` (sanity#16066, sanity#16102).",
+  '`CurrentUser.role` is optional: read `roles` instead (sanity#15617).',
+  'i18next 27 and react-i18next 18, if the project depends on them directly; empty translations now fall back to English (sanity#16749).',
+]
+
 /** Bump when the shape of `REPORT_FILE` changes, so a skill reading it can tell. */
 const REPORT_VERSION = 1
 
@@ -183,6 +197,10 @@ export function renderReport(
       `Packages to look at (${packages.length}):`,
       packages.map((note) => `  ${note}`),
     ),
+    ...section(
+      "Also check, for every studio (the codemod can't detect these):",
+      GENERAL_STEPS.map((step) => `  ${step}`),
+    ),
     dry
       ? `This was a dry run, so nothing changed. Run it without --dry to apply the changes${followUps ? ` and write the full list to ${REPORT_FILE}` : ''}.`
       : followUps
@@ -199,6 +217,7 @@ export function renderReport(
 export function reportDocument(findings: Finding[], workDir: string) {
   return {
     findings: findings.map((finding) => ({...finding, file: path.relative(workDir, finding.file)})),
+    generalSteps: GENERAL_STEPS,
     summary: summarize(findings),
     version: REPORT_VERSION,
   }

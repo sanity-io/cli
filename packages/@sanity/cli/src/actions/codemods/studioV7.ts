@@ -13,6 +13,7 @@ import {
   SCHEDULED_PUBLISHING_OPTION,
   SCHEDULED_PUBLISHING_PACKAGE,
 } from './studioV7/scheduledPublishing.js'
+import {unparsedFiles} from './studioV7/unparsed.js'
 import {type CodeMod} from './types.js'
 
 const purpose = 'Migrate a Studio to v7'
@@ -56,11 +57,19 @@ export const studioV7: CodeMod = {
     }
 
     // Without the loaded config, workspaces the codemod can't see in the source weren't checked
-    const notices = options.configError
-      ? [
-          `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.`,
-        ]
-      : []
+    const unparsed = await unparsedFiles(workDir)
+    const notices = [
+      ...(options.configError
+        ? [
+            `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.`,
+          ]
+        : []),
+      ...(unparsed.length > 0
+        ? [
+            `The codemod can't parse these files, which import from Sanity: ${unparsed.join(', ')}. Check their imports against the list of changed exports by hand.`,
+          ]
+        : []),
+    ]
     output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
     const reportFile =
       !dry && findings.length > 0 ? await writeReportFile(findings, workDir) : undefined
