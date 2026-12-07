@@ -85,7 +85,7 @@ catalog:
   '@swc/core': ^1.16.22
   '@swc/cli': ^0.8.2
   rimraf: ^6.0.1
-  '@sanity/pkg-utils': ^12.3.4
+  '@sanity/pkg-utils': ^13.0.20
   oxfmt: ^0.79.0
   oxlint: ^1.94.0
 
