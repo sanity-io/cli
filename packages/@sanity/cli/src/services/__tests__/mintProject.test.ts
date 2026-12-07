@@ -13,7 +13,8 @@ vi.mock('@sanity/cli-core/config', () => ({
   getCliToken: mockGetCliToken,
 }))
 
-const PROVISION_URL = `https://api.sanity.io/${PROVISION_API_VERSION}/provision?tag=${MINT_REQUEST_TAG}`
+// Pinned to the literal version so a change to PROVISION_API_VERSION fails here instead of passing silently.
+const PROVISION_URL = `https://api.sanity.io/v2026-12-01/provision?tag=${MINT_REQUEST_TAG}`
 
 const provisionResponse = {
   apiHost: 'https://abc123.api.sanity.io',
