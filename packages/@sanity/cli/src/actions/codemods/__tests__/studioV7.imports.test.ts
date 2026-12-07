@@ -46,6 +46,15 @@ const data: StudioV7Data = {
       note: 'Moved to `@sanity/types`.',
       to: '@sanity/types',
     },
+    {
+      from: 'sanity/desk',
+      internal: false,
+      kind: 'type',
+      name: 'DeskToolOptions',
+      note: 'Moved to `sanity/structure` as `StructureToolOptions`.',
+      to: 'sanity/structure',
+      toName: 'StructureToolOptions',
+    },
   ],
   removed: [
     {
@@ -280,6 +289,53 @@ export const workspace: Source | Workspace = useSource()
       export const workspace: Workspace | Workspace = useWorkspace()
       "
     `)
+  })
+
+  // A re-exported type that loses `type` is TS1205 under `isolatedModules`, and a value re-export
+  // a bundler keeps, of a name the module doesn't have at runtime
+  test.each([
+    [
+      'a moved type',
+      `export {type SanityDocument} from 'sanity'\n`,
+      `export {type SanityDocument} from '@sanity/types'\n`,
+    ],
+    [
+      'a moved and renamed type',
+      `export {type DeskToolOptions} from 'sanity/desk'\n`,
+      `export {type StructureToolOptions as DeskToolOptions} from 'sanity/structure'\n`,
+    ],
+    [
+      'a replaced type',
+      `export {type Source} from 'sanity'\n`,
+      `export {type Workspace as Source} from 'sanity'\n`,
+    ],
+    [
+      'a runtime export re-exported as a type',
+      `export {type ChangeIndicator} from 'sanity'\n`,
+      `export {type ChangeIndicator} from '${LAZY}'\n`,
+    ],
+    [
+      'a type and a value moving to the same path',
+      `export {type StructureBuilder, deskTool} from 'sanity/desk'\n`,
+      `export {type StructureBuilder, structureTool as deskTool} from 'sanity/structure'\n`,
+    ],
+    [
+      'a type-only re-export, without adding inline modifiers',
+      `export type {SanityDocument} from 'sanity'\n`,
+      `export type {SanityDocument} from '@sanity/types'\n`,
+    ],
+    [
+      'a local re-export of a renamed import',
+      `import {type DeskToolOptions} from 'sanity/desk'\n\nexport {type DeskToolOptions}\n`,
+      `import {type StructureToolOptions} from 'sanity/structure'\n\nexport {type StructureToolOptions as DeskToolOptions}\n`,
+    ],
+    [
+      'a local re-export of a replaced import',
+      `import {type Source} from 'sanity'\n\nexport {type Source}\n`,
+      `import {type Workspace} from 'sanity'\n\nexport {type Workspace as Source}\n`,
+    ],
+  ])('keeps `type` on %s', (_, source, expected) => {
+    expect(run(source).output).toBe(expected)
   })
 
   test('drops imports of removed exports the file does not use', () => {

@@ -120,6 +120,23 @@ function inlineImportKind(specifier: object): unknown {
   return 'importKind' in specifier ? specifier.importKind : undefined
 }
 
+/** The same for `export {type X}`. */
+function inlineExportKind(specifier: object): unknown {
+  return 'exportKind' in specifier ? specifier.exportKind : undefined
+}
+
+/** An `export {local as exported}` specifier, keeping the `type` modifier it had. */
+function exportSpecifier(j: JSCodeshift, local: string, exported: string, inlineType: boolean) {
+  const specifier = j.exportSpecifier.from({
+    exported: j.identifier(exported),
+    local: j.identifier(local),
+  })
+  // Without it, a re-exported type becomes a value re-export: TS1205 under `isolatedModules`,
+  // and a module that fails to load once a bundler can't tell it was a type
+  if (inlineType) Object.assign(specifier, {exportKind: 'type'})
+  return specifier
+}
+
 export function isReferenced(j: JSCodeshift, root: Collection, name: string): boolean {
   return root.find(j.Identifier, {name}).some((path) => isReference(j, path))
 }
@@ -166,9 +183,7 @@ function renameReferences(
     }
     if (j.ExportSpecifier.check(parent) && nameOf(parent.exported) === from) {
       // A new node: recast would otherwise patch the one name `{from}` spans for both
-      path.parent.replace(
-        j.exportSpecifier.from({exported: j.identifier(from), local: j.identifier(to)}),
-      )
+      path.parent.replace(exportSpecifier(j, to, from, inlineExportKind(parent) === 'type'))
       continue
     }
     path.node.name = to
@@ -240,8 +255,8 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
 
 function addReexports(j: JSCodeshift, additions: Addition[]) {
   for (const {anchor, names, to, typeOnly} of additions) {
-    const specifiers = names.map(({inner, outer}) =>
-      j.exportSpecifier.from({exported: j.identifier(outer), local: j.identifier(inner)}),
+    const specifiers = names.map(({inlineType = false, inner, outer}) =>
+      exportSpecifier(j, inner, outer, inlineType && !typeOnly),
     )
     const declaration = j.exportNamedDeclaration(null, specifiers, j.stringLiteral(to))
     declaration.exportKind = typeOnly ? 'type' : 'value'
@@ -647,13 +662,14 @@ export function rewriteImports(
       if (!name) return true
       const exported = nameOf(specifier.exported) ?? name
       const line = specifier.loc?.start.line ?? declaration.loc?.start.line ?? 0
+      const inlineType = !typeOnly && inlineExportKind(specifier) === 'type'
 
       const moved = index.moved.get(key(from, name))
       if (moved) {
         collect(
           reexportAdditions,
           {anchor: path, to: moved.to, typeOnly},
-          {inner: moved.toName ?? name, outer: exported},
+          {inlineType, inner: moved.toName ?? name, outer: exported},
         )
         findings.push({
           file,
@@ -676,7 +692,7 @@ export function rewriteImports(
         collect(
           reexportAdditions,
           {anchor: path, to: replacement.from, typeOnly},
-          {inner: replacement.name, outer: exported},
+          {inlineType, inner: replacement.name, outer: exported},
         )
         findings.push({
           file,
