@@ -678,6 +678,57 @@ export default defineConfig([workspace('a')])
     })
   })
 
+  describe('what it can only partly decide', () => {
+    test('flags an `enabled` it cannot evaluate for every environment', () => {
+      const {findings} = run(
+        `import {defineConfig} from 'sanity'
+
+const isProd = process.env.NODE_ENV === 'production'
+
+export default defineConfig({name: 'a', plugins: [], scheduledPublishing: {enabled: isProd}})
+`,
+        [{index: 0, install: false, name: 'a'}],
+      )
+
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          action: 'manual',
+          line: 5,
+          message: expect.stringContaining('`enabled: isProd`'),
+        }),
+      )
+    })
+
+    test('says drafts were turned off only when it turned them off', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+
+export default defineConfig([
+  {name: 'on', plugins: [], scheduledDrafts: {enabled: true}},
+  {name: 'off', plugins: [], scheduledDrafts: {enabled: false}},
+  {name: 'unset', plugins: []},
+])
+`,
+        [
+          {index: 0, install: true, name: 'on'},
+          {index: 1, install: true, name: 'off'},
+          {index: 2, install: true, name: 'unset'},
+        ],
+      )
+
+      const messages = findings.map((finding) => 'message' in finding && finding.message)
+      expect(output).toContain(
+        "{name: 'on', plugins: [scheduledPublishing()], scheduledDrafts: {enabled: true}}",
+      )
+      expect(messages).toEqual([
+        "Added `scheduledPublishing()` from `@sanity/scheduled-publishing` to the workspace's plugins.",
+        'This workspace sets `scheduledDrafts` without turning it off, so it shows two Schedule actions: scheduled drafts and the plugin. Set `scheduledDrafts: {enabled: false}` unless editors need both.',
+        "Added `scheduledPublishing()` from `@sanity/scheduled-publishing` to the workspace's plugins. Scheduled drafts were already off, so the plugin's Schedule action is the only one.",
+        "Added `scheduledPublishing()` from `@sanity/scheduled-publishing` to the workspace's plugins, and turned scheduled drafts off so the plugin's Schedule action is the only one.",
+      ])
+    })
+  })
+
   describe('options written in a binding', () => {
     test('removes the option where a shared const sets it, keeping each workspace its format', () => {
       const {findings, output} = run(

@@ -91,6 +91,7 @@ export const scheduledPublishing: ConfigMigration = {
     // Read every workspace's option before removing any: workspaces can share one, through a
     // const they spread in, and each keeps its date format
     const written = new Map<ObjectExpression['properties'][number], ObjectExpression>()
+    const conditional = new Map<ObjectExpression['properties'][number], string>()
     for (const workspace of workspaces) {
       const found = optionAt(j, root, workspace, [PLUGIN], topLevel)
       if (!found) continue
@@ -101,6 +102,12 @@ export const scheduledPublishing: ConfigMigration = {
       if (object) {
         const format = valueOf(findProperty(object, 'inputDateTimeFormat'))
         if (format) formats.set(workspace, format)
+        // `prepare` decided from the value `enabled` had when the codemod ran, which may differ
+        // where the studio runs (`enabled: isProduction`)
+        const enabled = valueOf(findProperty(object, 'enabled'))
+        if (enabled && !j.BooleanLiteral.check(enabled) && !conditional.has(found.property)) {
+          conditional.set(found.property, j(enabled as never).toSource())
+        }
       }
     }
     for (const [property, holder] of written) {
@@ -112,6 +119,14 @@ export const scheduledPublishing: ConfigMigration = {
         line: lineOf(property),
         message: 'Removed the `scheduledPublishing` option, which Studio v7 ignores.',
       })
+      const condition = conditional.get(property)
+      if (condition) {
+        findings.push({
+          action: 'manual',
+          line: lineOf(property),
+          message: `This workspace switched scheduled publishing on or off with \`enabled: ${condition}\`, which the codemod can't evaluate for every environment. It decided from the value \`${condition}\` had when it ran. Check that \`${PLUGIN}()\` from \`${PLUGIN_PACKAGE}\` is in the workspace's \`plugins\` exactly where it should be, adding it conditionally if needed.`,
+        })
+      }
     }
 
     for (const [name, line] of readBindings) {
@@ -282,7 +297,14 @@ export const scheduledPublishing: ConfigMigration = {
       }
 
       // Scheduled drafts would show a second Schedule action next to the plugin's
-      if (!findProperty(workspace, 'scheduledDrafts')) {
+      const drafts = optionAt(j, root, workspace, ['scheduledDrafts'], topLevel)
+      const draftsEnabled =
+        drafts && optionAt(j, root, workspace, ['scheduledDrafts', 'enabled'], topLevel)
+      const draftsOff =
+        draftsEnabled &&
+        j.BooleanLiteral.check(valueOf(draftsEnabled.property)) &&
+        !(valueOf(draftsEnabled.property) as {value: boolean}).value
+      if (!drafts) {
         workspace.properties.push(
           j.objectProperty(
             j.identifier('scheduledDrafts'),
@@ -292,11 +314,28 @@ export const scheduledPublishing: ConfigMigration = {
           ),
         )
       }
+      const aliasNote = aliased
+        ? ` The file already uses the name \`${PLUGIN}\`, so the plugin is imported as \`${local}\`.`
+        : ''
       findings.push({
         action: 'applied',
         line: lineOf(workspace),
-        message: `Added \`${callText(workspace)}\` from \`${PLUGIN_PACKAGE}\` to the workspace's plugins, and turned scheduled drafts off so the plugin's Schedule action is the only one.${aliased ? ` The file already uses the name \`${PLUGIN}\`, so the plugin is imported as \`${local}\`.` : ''}`,
+        message: `Added \`${callText(workspace)}\` from \`${PLUGIN_PACKAGE}\` to the workspace's plugins${
+          drafts
+            ? draftsOff
+              ? ". Scheduled drafts were already off, so the plugin's Schedule action is the only one."
+              : '.'
+            : ", and turned scheduled drafts off so the plugin's Schedule action is the only one."
+        }${aliasNote}`,
       })
+      if (drafts && !draftsOff) {
+        findings.push({
+          action: 'manual',
+          line: lineOf(drafts.property),
+          message:
+            'This workspace sets `scheduledDrafts` without turning it off, so it shows two Schedule actions: scheduled drafts and the plugin. Set `scheduledDrafts: {enabled: false}` unless editors need both.',
+        })
+      }
     }
 
     if (answer.kind === 'names' && !decided) {
