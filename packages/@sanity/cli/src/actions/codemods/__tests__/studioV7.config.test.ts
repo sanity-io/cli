@@ -468,6 +468,171 @@ export default defineConfig({...workspace(true), name: 'default', plugins: []})
     })
   })
 
+  describe('workspaces built by a local function or .map', () => {
+    const FACTORY = `import {defineConfig} from 'sanity'
+
+function workspace(name: string, dataset: string) {
+  return {
+    name,
+    dataset,
+    plugins: [],
+    scheduledPublishing: {inputDateTimeFormat: 'dd/MM/yyyy'},
+  }
+}
+
+export default defineConfig([workspace('main', 'production'), workspace('blog', 'blog')])
+`
+
+    test('migrates the object a factory returns, for every workspace it builds', () => {
+      const {findings, output} = run(FACTORY, [
+        {index: 0, install: true, name: 'main'},
+        {index: 1, install: true, name: 'blog'},
+      ])
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig} from 'sanity'
+        import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+        function workspace(name: string, dataset: string) {
+          return {
+            name,
+            dataset,
+            plugins: [scheduledPublishing({
+              inputDateTimeFormat: 'dd/MM/yyyy',
+            })],
+            scheduledDrafts: {
+              enabled: false,
+            },
+          };
+        }
+
+        export default defineConfig([workspace('main', 'production'), workspace('blog', 'blog')])
+        "
+      `)
+      expect(
+        findings.filter((finding) => 'action' in finding && finding.action === 'manual'),
+      ).toEqual([])
+    })
+
+    test('leaves the plugin out of a factory whose workspaces disagree, and says so', () => {
+      const {findings, output} = run(FACTORY, [
+        {index: 0, install: true, name: 'main'},
+        {index: 1, install: false, name: 'blog'},
+      ])
+
+      // The option goes either way: v7 ignores it
+      expect(output).not.toContain('scheduledPublishing')
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          action: 'manual',
+          message: expect.stringContaining('comes from code it shares'),
+        }),
+      )
+    })
+
+    test('migrates the object a .map callback returns, by position over a spelled-out list', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+const datasets = ['production', 'staging']
+
+export default defineConfig(
+  datasets.map((dataset) => ({
+    name: dataset,
+    dataset,
+    plugins: [],
+    scheduledPublishing: {enabled: true},
+  })),
+)
+`,
+        [
+          {index: 0, install: true, name: 'production'},
+          {index: 1, install: true, name: 'staging'},
+        ],
+      )
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig} from 'sanity'
+        import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+        const datasets = ['production', 'staging']
+
+        export default defineConfig(
+          datasets.map((dataset) => ({
+            name: dataset,
+            dataset,
+            plugins: [scheduledPublishing()],
+            scheduledDrafts: {
+              enabled: false,
+            },
+          })),
+        )
+        "
+      `)
+    })
+
+    test('still removes the option in a .map over a list it cannot see, and reports the plugin', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+import {datasets} from './datasets'
+
+export default defineConfig(datasets.map((dataset) => ({name: dataset, dataset, plugins: [], scheduledPublishing: {}})))
+`,
+        [
+          {index: 0, install: true, name: 'production'},
+          {index: 1, install: false, name: 'staging'},
+        ],
+      )
+
+      expect(output).not.toContain('scheduledPublishing')
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          action: 'manual',
+          message: expect.stringContaining("couldn't find the `production` workspace"),
+        }),
+      )
+    })
+
+    test('places the workspaces of a spread list by position', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+
+export default defineConfig([
+  {name: 'main', plugins: []},
+  ...['a', 'b'].map((name) => ({name, plugins: [], scheduledPublishing: {enabled: true}})),
+])
+`,
+        [
+          {index: 0, install: false, name: 'main'},
+          {index: 1, install: true, name: 'a'},
+          {index: 2, install: true, name: 'b'},
+        ],
+      )
+
+      expect(output).toContain('plugins: [scheduledPublishing()]')
+      expect(
+        findings.filter((finding) => 'action' in finding && finding.action === 'manual'),
+      ).toEqual([])
+    })
+
+    test('does not follow a function with several returns', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+function workspace(name: string) {
+  if (name === 'a') return {name, plugins: [], scheduledPublishing: {}}
+  return {name, plugins: []}
+}
+
+export default defineConfig([workspace('a')])
+`,
+        [{index: 0, install: false, name: 'a'}],
+      )
+
+      expect(output).toBeUndefined()
+    })
+  })
+
   describe('per-workspace decisions', () => {
     test('finds workspaces by name, including a top-level const', () => {
       const {findings, output} = run(

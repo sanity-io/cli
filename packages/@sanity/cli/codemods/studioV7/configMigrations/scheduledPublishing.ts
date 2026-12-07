@@ -6,6 +6,7 @@ import {
   ensureImport,
   findProperty,
   importedNames,
+  isTemplate,
   keySource,
   lineOf,
   orderedWorkspaces,
@@ -79,6 +80,8 @@ function workspaceName(
         ? findProperty(source.object, 'name')
         : undefined
   const value = valueOf(property)
+  // In a template, a name that isn't a literal is usually the function's parameter
+  if (isTemplate(workspace) && !stringValue(j, value)) return undefined
   return (
     stringValue(j, value) ??
     (j.Identifier.check(value) ? stringValue(j, topLevel.values.get(value.name)) : undefined)
@@ -87,8 +90,9 @@ function workspaceName(
 
 /**
  * Finds the object each decision is about. By name first; then, with one workspace on each side,
- * that one; then by position, when the config is a plain list of the same length. Returns the
- * objects that get the plugin, and the decisions to install that match no object.
+ * that one; then by position, when the config spells out every workspace. A template object
+ * stands for several workspaces, and gets the plugin only when every one of them does. Returns
+ * the objects that get the plugin, and the decisions to install that it can't apply, with why.
  */
 function matchDecisions(
   j: JSCodeshift,
@@ -96,22 +100,37 @@ function matchDecisions(
   workspaces: ObjectExpression[],
   ordered: ObjectExpression[] | undefined,
   topLevel: ReturnType<typeof topLevelValues>,
-): {unmatched: WorkspaceDecision[]; wanted: Set<ObjectExpression>} {
+): {
+  unmatched: {decision: WorkspaceDecision; shared: boolean}[]
+  wanted: Set<ObjectExpression>
+} {
   const byName = new Map<string, ObjectExpression>()
   for (const workspace of workspaces) {
     const name = workspaceName(j, workspace, topLevel)
     if (name !== undefined) byName.set(name, workspace)
   }
+  const objectOf = (decision: WorkspaceDecision) =>
+    byName.get(decision.name) ??
+    (decisions.length === 1 && workspaces.length === 1 ? workspaces[0] : undefined) ??
+    (ordered?.length === decisions.length ? ordered[decision.index] : undefined)
+
+  const decided = new Map<ObjectExpression, WorkspaceDecision[]>()
+  for (const decision of decisions) {
+    const object = objectOf(decision)
+    if (object) decided.set(object, [...(decided.get(object) ?? []), decision])
+  }
   const wanted = new Set<ObjectExpression>()
-  const unmatched: WorkspaceDecision[] = []
+  const unmatched: {decision: WorkspaceDecision; shared: boolean}[] = []
   for (const decision of decisions) {
     if (!decision.install) continue
-    const workspace =
-      byName.get(decision.name) ??
-      (decisions.length === 1 && workspaces.length === 1 ? workspaces[0] : undefined) ??
-      (ordered?.length === decisions.length ? ordered[decision.index] : undefined)
-    if (workspace) wanted.add(workspace)
-    else unmatched.push(decision)
+    const object = objectOf(decision)
+    if (!object) {
+      unmatched.push({decision, shared: false})
+    } else if (decided.get(object)!.every((other) => other.install)) {
+      wanted.add(object)
+    } else {
+      unmatched.push({decision, shared: true})
+    }
   }
   return {unmatched, wanted}
 }
@@ -232,11 +251,15 @@ export const scheduledPublishing: ConfigMigration = {
     if (decisions) {
       const matched = matchDecisions(j, decisions, workspaces, orderedWorkspaces(j, root), topLevel)
       wanted = matched.wanted
-      for (const decision of matched.unmatched) {
+      for (const {decision, shared} of matched.unmatched) {
         findings.push({
           action: 'manual',
           line: 0,
-          message: `The codemod couldn't find the \`${decision.name}\` workspace in this file. Add \`${PLUGIN}()\` from \`${PLUGIN_PACKAGE}\` to its \`plugins\`, keeping its \`inputDateTimeFormat\` if it set one, and set \`scheduledDrafts: {enabled: false}\` on it.`,
+          message: `${
+            shared
+              ? `The \`${decision.name}\` workspace comes from code it shares with workspaces that don't keep scheduled publishing, so the codemod didn't add the plugin there.`
+              : `The codemod couldn't find the \`${decision.name}\` workspace in this file.`
+          } Add \`${PLUGIN}()\` from \`${PLUGIN_PACKAGE}\` to its \`plugins\`, keeping its \`inputDateTimeFormat\` if it set one, and set \`scheduledDrafts: {enabled: false}\` on it.`,
         })
       }
     } else {

@@ -209,29 +209,129 @@ export function keySource(
   return {kind: 'none'}
 }
 
+/** Object literals a function returns, each standing for every workspace its calls produce. */
+const templates = new WeakSet<ObjectExpression>()
+
+/**
+ * Whether a workspace object is a template: returned by a local function or a `.map` callback, so
+ * it may produce several workspaces, and its identifiers may be the function's parameters.
+ */
+export function isTemplate(object: ObjectExpression): boolean {
+  return templates.has(object)
+}
+
+/** The value a function returns, when it has one `return` (or is an arrow with an expression). */
+function returnedValue(j: JSCodeshift, fn: unknown): unknown {
+  if (
+    !j.FunctionDeclaration.check(fn) &&
+    !j.FunctionExpression.check(fn) &&
+    !j.ArrowFunctionExpression.check(fn)
+  ) {
+    return undefined
+  }
+  if (!j.BlockStatement.check(fn.body)) return fn.body
+  const returns: unknown[] = []
+  const visit = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child)
+      return
+    }
+    // A nested function's returns are its own
+    if (
+      j.FunctionDeclaration.check(node) ||
+      j.FunctionExpression.check(node) ||
+      j.ArrowFunctionExpression.check(node)
+    ) {
+      return
+    }
+    if (j.ReturnStatement.check(node)) returns.push(node.argument)
+    for (const [key, child] of Object.entries(node)) {
+      if (key !== 'loc' && key !== 'comments' && key !== 'tokens') visit(child)
+    }
+  }
+  visit(fn.body.body)
+  return returns.length === 1 ? returns[0] : undefined
+}
+
+/** A function declared at the top level of the file, by `function` or as a `const`. */
+function localFunction(
+  j: JSCodeshift,
+  root: Collection,
+  values: Map<string, unknown>,
+  name: string,
+): unknown {
+  const value = unwrap(values.get(name))
+  if (j.FunctionExpression.check(value) || j.ArrowFunctionExpression.check(value)) return value
+  const program = root.get().node.program as {body: unknown[]}
+  return program.body
+    .map((statement) =>
+      j.ExportNamedDeclaration.check(statement) ? statement.declaration : statement,
+    )
+    .find(
+      (statement) =>
+        j.FunctionDeclaration.check(statement) &&
+        j.Identifier.check(statement.id) &&
+        statement.id.name === name,
+    )
+}
+
+/** A call that builds workspaces from a template: a local function, or `.map` with a callback. */
+function templateCall(
+  j: JSCodeshift,
+  root: Collection,
+  values: Map<string, unknown>,
+  value: unknown,
+  seen: Set<string>,
+): {array?: unknown; name?: string; returned: unknown} | undefined {
+  if (!j.CallExpression.check(value)) return undefined
+  const {callee} = value
+  if (j.Identifier.check(callee) && !seen.has(callee.name)) {
+    const returned = returnedValue(j, localFunction(j, root, values, callee.name))
+    return returned === undefined ? undefined : {name: callee.name, returned}
+  }
+  if (
+    j.MemberExpression.check(callee) &&
+    !callee.computed &&
+    j.Identifier.check(callee.property) &&
+    callee.property.name === 'map'
+  ) {
+    const returned = returnedValue(j, value.arguments[0])
+    return returned === undefined ? undefined : {array: callee.object, returned}
+  }
+  return undefined
+}
+
 /**
  * The workspace objects a studio config declares: the objects passed to `defineConfig`, or
- * exported by default, alone or in an array, directly or through a top-level `const`.
+ * exported by default, alone or in an array, directly, through a top-level `const`, or returned
+ * by a local function or a `.map` callback (a template, see `isTemplate`).
  */
 export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpression[] {
   const found = new Set<ObjectExpression>()
   const topLevel = topLevelValues(j, root).values
 
   const defineConfig = new Set(importedNames(j, root, 'sanity', 'defineConfig'))
-  const resolve = (node: unknown, seen: Set<string>): void => {
+  const resolve = (node: unknown, seen: Set<string>, template = false): void => {
     const value = unwrap(node)
     if (j.ObjectExpression.check(value)) {
       found.add(value)
+      if (template) templates.add(value)
     } else if (j.ArrayExpression.check(value)) {
-      for (const element of value.elements) resolve(element, seen)
+      for (const element of value.elements) resolve(element, seen, template)
+    } else if (j.SpreadElement.check(value)) {
+      resolve(value.argument, seen, template)
     } else if (j.Identifier.check(value) && !seen.has(value.name)) {
-      resolve(topLevel.get(value.name), new Set([...seen, value.name]))
+      resolve(topLevel.get(value.name), new Set([...seen, value.name]), template)
     } else if (
       j.CallExpression.check(value) &&
       j.Identifier.check(value.callee) &&
       defineConfig.has(value.callee.name)
     ) {
-      resolve(value.arguments[0], seen)
+      resolve(value.arguments[0], seen, template)
+    } else {
+      const call = templateCall(j, root, topLevel, value, seen)
+      if (call) resolve(call.returned, call.name ? new Set([...seen, call.name]) : seen, true)
     }
   }
 
@@ -250,8 +350,10 @@ export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpressi
 /**
  * The workspace objects of the default export in the order Studio loads them, when the file
  * spells out every one: one object, or a list whose every element is an object, directly or
- * through a top-level `const` or `defineConfig`. `undefined` when any element is something else
- * (a spread, a call), since the positions after it can't be known.
+ * through a top-level `const` or `defineConfig`, or returned by a local function. A `.map` over a
+ * list the file spells out repeats its callback's object once per element. A template object can
+ * so stand at several positions. `undefined` when any element is something else (a spread, a
+ * call to an import), since the positions after it can't be known.
  */
 export function orderedWorkspaces(
   j: JSCodeshift,
@@ -270,7 +372,10 @@ export function orderedWorkspaces(
     if (j.ArrayExpression.check(value) && !nested) {
       const objects: ObjectExpression[] = []
       for (const element of value.elements) {
-        const resolved = resolve(element, seen, true)
+        // A spread adds the workspaces of a list, when that list is spelled out too
+        const resolved = j.SpreadElement.check(element)
+          ? resolve(element.argument, seen, false)
+          : resolve(element, seen, true)
         if (!resolved) return undefined
         objects.push(...resolved)
       }
@@ -285,6 +390,19 @@ export function orderedWorkspaces(
       defineConfig.has(value.callee.name)
     ) {
       return resolve(value.arguments[0], seen, nested)
+    }
+    const call = templateCall(j, root, topLevel, value, seen)
+    if (call?.name) return resolve(call.returned, new Set([...seen, call.name]), nested)
+    if (call && !nested) {
+      const list = unwrap(
+        j.Identifier.check(call.array) ? topLevel.get(call.array.name) : call.array,
+      )
+      const one = resolve(call.returned, seen, true)
+      if (!j.ArrayExpression.check(list) || one?.length !== 1) return undefined
+      if (list.elements.some((element) => !element || element.type === 'SpreadElement')) {
+        return undefined
+      }
+      return list.elements.map(() => one[0]!)
     }
     return undefined
   }
