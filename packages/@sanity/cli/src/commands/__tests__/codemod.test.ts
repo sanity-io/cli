@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
+import {CodemodRunTrace} from '../../telemetry/codemod.telemetry.js'
 import {CodemodCommand, gitIgnorePatterns, JSCODESHIFT, parseAnswers} from '../codemod.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
@@ -73,6 +74,12 @@ const setupBasicMocks = (options = {}) => {
   mockExecSync.mockReturnValue(config.npxOutput)
 
   return createSpawnMock(config.exitCode)
+}
+
+/** A telemetry `trace` mock, and the spies of the trace it returns. */
+function mockTrace() {
+  const run = {complete: vi.fn(), error: vi.fn(), log: vi.fn(), start: vi.fn()}
+  return {run, trace: vi.fn().mockReturnValue({...run, newContext: vi.fn()})}
 }
 
 describe('#codemod', () => {
@@ -494,6 +501,63 @@ describe('#codemod', () => {
         error: expect.stringContaining('The transform failed on at least one file (exit code 1)'),
         status: 'failed',
       })
+    })
+  })
+
+  describe('telemetry', () => {
+    let exitCode: typeof process.exitCode
+    beforeEach(() => {
+      exitCode = process.exitCode
+    })
+    afterEach(() => {
+      process.exitCode = exitCode
+    })
+
+    test('logs a completed run by its registered name, and how it was run', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      const {run, trace} = mockTrace()
+
+      await testCommand(CodemodCommand, ['DASHBOARD', '--dry', '--json'], {mocks: {trace}})
+
+      expect(trace).toHaveBeenCalledWith(CodemodRunTrace)
+      expect(run.log).toHaveBeenCalledWith({
+        codemod: 'dashboard',
+        dry: true,
+        durationSeconds: expect.any(Number),
+        mode: 'json',
+        outcome: 'completed',
+        stage: 'finalize',
+      })
+      expect(run.complete).toHaveBeenCalledOnce()
+      expect(run.error).not.toHaveBeenCalled()
+    })
+
+    test('logs a run that stopped for answers as needing input', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: [], stop: 'Pass --option slug.'})
+      const {run, trace} = mockTrace()
+
+      await testCommand(CodemodCommand, ['dashboard', '--json'], {mocks: {trace}})
+
+      expect(run.log).toHaveBeenCalledWith(
+        expect.objectContaining({outcome: 'needs-input', stage: 'prepare'}),
+      )
+      expect(run.complete).toHaveBeenCalledOnce()
+    })
+
+    test('logs a failed transform as an error', async () => {
+      setupBasicMocks({exitCode: 1})
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      const {run, trace} = mockTrace()
+
+      await testCommand(CodemodCommand, ['dashboard', '--json'], {mocks: {trace}})
+
+      expect(run.log).toHaveBeenCalledWith(
+        expect.objectContaining({outcome: 'failed', stage: 'transform'}),
+      )
+      expect(run.error).toHaveBeenCalledOnce()
+      expect(run.complete).not.toHaveBeenCalled()
     })
   })
 
