@@ -200,6 +200,51 @@ describe('extractValidationManifest', () => {
     expect(notEvaluatedRulePaths).toEqual([])
   })
 
+  test('marks a rule comparing against another field, and keeps the rest of its chain', () => {
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest({
+      fields: [
+        {name: 'lowest', type: 'number'},
+        {
+          name: 'highest',
+          type: 'number',
+          validation: (rule: Rule) =>
+            rule.min(rule.valueOfField('lowest')).max(100).warning('Too hot'),
+        },
+      ],
+      name: 'temperature',
+      type: 'object',
+    })
+
+    expect(manifest.field.fields).toEqual([
+      {name: 'lowest', type: 'number'},
+      {
+        name: 'highest',
+        type: 'number',
+        validation: [
+          {
+            level: 'warning',
+            message: 'Too hot',
+            rules: [{flag: 'custom'}, {constraint: 100, flag: 'max'}],
+          },
+        ],
+      },
+    ])
+    expect(notEvaluatedRulePaths).toEqual(['temperature.highest'])
+  })
+
+  test('marks an either() group with a member comparing against another field', () => {
+    const {manifest, notEvaluatedRulePaths} = extractValidationManifest({
+      ...description,
+      validation: (rule: Rule) =>
+        rule.required().either([rule.max(rule.valueOfField('limit')), rule.max(5)]),
+    })
+
+    expect(manifest.field.validation).toEqual([
+      {level: 'error', rules: [{constraint: 'required', flag: 'presence'}, {flag: 'custom'}]},
+    ])
+    expect(notEvaluatedRulePaths).toEqual(['description'])
+  })
+
   test('throws when a validation callback throws', () => {
     expect(() =>
       extractValidationManifest({
