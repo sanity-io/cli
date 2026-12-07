@@ -211,6 +211,8 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       '--extensions',
       exts.join(','),
       dryRun && '--dry',
+      // Without it, a file the transform can't parse is skipped and the run still succeeds
+      '--fail-on-error',
       ...transformOptions,
       ...(prepared?.paths ?? [workDir]),
     ].filter((item): item is string => typeof item === 'string')
@@ -236,11 +238,11 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
 
     // A failed or interrupted transform leaves files half-migrated, so don't build on it
     if (code || interrupted) {
-      report({
-        error: interrupted ? 'Interrupted.' : `The transform exited with code ${code}.`,
-        prepare: prepared?.result,
-        status: 'failed',
-      })
+      const error = interrupted
+        ? 'Interrupted.'
+        : `The transform failed on at least one file (exit code ${code}): its error above names the file. Fix it, or pass --extensions to leave that kind of file out, then run the codemod again. Nothing after the transform ran${mod.finalize ? ', such as installing packages' : ''}.`
+      report({error, prepare: prepared?.result, status: 'failed'})
+      if (!json && !interrupted) this.warn(error)
       this.exit(code || undefined)
     }
 
