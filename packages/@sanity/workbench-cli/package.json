@@ -78,7 +78,7 @@
   },
   "dependencies": {
     "@module-federation/runtime": "2.9.5",
-    "@module-federation/vite": "1.25.2",
+    "@module-federation/vite": "1.25.3",
     "@sanity/cli-core": "workspace:^",
     "@sanity/sdk": "catalog:",
     "@sanity/types": "catalog:",
