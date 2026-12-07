@@ -2,6 +2,9 @@ import {configObject, findProperty, lineOf, optionAt, topLevelValues, valueOf} f
 import {type MigrationFinding, removeNested} from './helpers'
 import {type ConfigMigration} from './types'
 
+const PLUGIN_MANUAL =
+  "Studio v7 ignores `beta.comments`: the Comments API is the default, and a plugin can't set `comments`. Unless this sets `v2: true`, the workspaces that use the plugin and don't set `beta.comments` themselves used the legacy comments: set `comments: {legacy: true}` on each one to keep them. Then remove `beta.comments` here."
+
 const MANUAL =
   'Studio v7 ignores `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace only if you need to keep the legacy comments.'
 
@@ -13,7 +16,7 @@ const MANUAL =
 export const betaComments: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'beta-comments',
-  migrate: ({j, root, workspaces}) =>
+  migrate: ({j, root, target, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
       const topLevel = topLevelValues(j, root)
       const found = optionAt(j, root, workspace, ['beta', 'comments'], topLevel)
@@ -26,7 +29,8 @@ export const betaComments: ConfigMigration = {
         options &&
         options.properties.every((property) => 'key' in property && valueOf(property) === v2) &&
         (v2 === undefined || j.BooleanLiteral.check(v2))
-      if (!readable) return [{action: 'manual', line, message: MANUAL}]
+      const manual = target === 'plugin' ? PLUGIN_MANUAL : MANUAL
+      if (!readable) return [{action: 'manual', line, message: manual}]
 
       if (j.BooleanLiteral.check(v2) && v2.value) {
         removeNested(j, root, workspace, ['beta', 'comments'])
@@ -34,11 +38,12 @@ export const betaComments: ConfigMigration = {
           {
             action: 'applied',
             line,
-            message:
-              'Removed `beta.comments`: the workspace already used the Comments API, the default in Studio v7.',
+            message: `Removed \`beta.comments\`: the ${target === 'plugin' ? 'workspaces that use the plugin' : 'workspace'} already used the Comments API, the default in Studio v7.`,
           },
         ]
       }
+      // A plugin can't set `comments`, so keeping the legacy comments is up to each workspace
+      if (target === 'plugin') return [{action: 'manual', line, message: PLUGIN_MANUAL}]
       if (optionAt(j, root, workspace, ['comments'], topLevel)) {
         return [{action: 'manual', line, message: MANUAL}]
       }
@@ -60,9 +65,12 @@ export const betaComments: ConfigMigration = {
         },
       ]
     }),
-  outside: ({paths}) =>
+  outside: ({paths}, {plugin}) =>
     paths.includes('beta.comments')
-      ? "Studio v7 ignores its `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace if `beta.comments.v2` wasn't `true`, to keep the legacy comments it used."
+      ? plugin
+        ? "Studio v7 ignores its `beta.comments`: the Comments API is the default. Unless it sets `v2: true`, each of these workspaces that doesn't set `beta.comments` itself used the legacy comments: set `comments: {legacy: true}` on it to keep them. If the plugin is your code, also remove `beta.comments` from it."
+        : "Studio v7 ignores its `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace if `beta.comments.v2` wasn't `true`, to keep the legacy comments it used."
       : undefined,
+  plugins: true,
   pr: 15_817,
 }

@@ -19,9 +19,11 @@ export const eventsApiDocuments: ConfigMigration = {
             },
           ]
     }),
-  outside: ({paths}) =>
-    paths.includes('beta.eventsAPI.documents')
+  // A plugin's goes unreported: Studio v7 ignores it, and always does what it switched on
+  outside: ({paths}, {plugin}) =>
+    !plugin && paths.includes('beta.eventsAPI.documents')
       ? 'Remove `beta.eventsAPI.documents`: document history always uses the events API in Studio v7.'
       : undefined,
+  plugins: true,
   pr: 13_545,
 }

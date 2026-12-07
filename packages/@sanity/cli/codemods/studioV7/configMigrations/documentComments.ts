@@ -6,7 +6,7 @@ import {type ConfigMigration} from './types'
 export const documentComments: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'document-comments',
-  migrate: ({j, root, workspaces}) =>
+  migrate: ({j, root, target, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
       const property = optionAt(j, root, workspace, ['document', 'unstable_comments'])?.property
       if (!property) return []
@@ -16,8 +16,7 @@ export const documentComments: ConfigMigration = {
           {
             action: 'manual',
             line,
-            message:
-              'This workspace sets both `document.unstable_comments` and `document.comments`. Keep the setting you want under `document.comments` and remove `document.unstable_comments`, which Studio v7 ignores.',
+            message: `This ${target} sets both \`document.unstable_comments\` and \`document.comments\`. Keep the setting you want under \`document.comments\` and remove \`document.unstable_comments\`, which Studio v7 ignores.`,
           },
         ]
       }
@@ -30,11 +29,14 @@ export const documentComments: ConfigMigration = {
         },
       ]
     }),
-  outside: ({paths}) =>
+  outside: ({paths}, {plugin}) =>
     paths.includes('document.unstable_comments')
-      ? paths.includes('document.comments')
-        ? 'It sets both `document.unstable_comments` and `document.comments`. Keep the setting you want under `document.comments` and remove `document.unstable_comments`, which Studio v7 ignores.'
-        : 'Rename `document.unstable_comments` to `document.comments`.'
+      ? plugin
+        ? 'Studio v7 ignores its `document.unstable_comments`. If the plugin is your code, rename it to `document.comments`. If it comes from a package, update the package, or set `document.comments` on the workspace, which wins over a plugin.'
+        : paths.includes('document.comments')
+          ? 'It sets both `document.unstable_comments` and `document.comments`. Keep the setting you want under `document.comments` and remove `document.unstable_comments`, which Studio v7 ignores.'
+          : 'Rename `document.unstable_comments` to `document.comments`.'
       : undefined,
+  plugins: true,
   pr: 14_508,
 }

@@ -20,11 +20,13 @@ export const betaFormCreate: ConfigMigration = {
             ]
       }),
     ),
-  outside: ({paths}) => {
+  // A plugin's go unreported: Studio v7 ignores them, and they did nothing before either
+  outside: ({paths}, {plugin}) => {
     const set = ['form', 'create'].filter((key) => paths.includes(`beta.${key}`))
-    return set.length > 0
+    return !plugin && set.length > 0
       ? `Remove ${set.map((key) => `\`beta.${key}\``).join(' and ')}, which Studio v7 doesn't read.`
       : undefined
   },
+  plugins: true,
   pr: 16_297,
 }

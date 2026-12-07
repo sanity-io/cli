@@ -654,3 +654,109 @@ export default defineConfig({
     expect(messages[2]).toContain("comes from code the codemod can't see")
   })
 })
+
+describe('options plugins set', () => {
+  test('migrates the options a plugin module sets, and reports what a plugin cannot set', () => {
+    const {findings, messages, output} = run(
+      `import {definePlugin} from 'sanity'
+
+export const shared = definePlugin({
+  name: 'shared-settings',
+  beta: {comments: {v2: false}, eventsAPI: {documents: true}, reactActivityMode: {enabled: false}},
+  document: {unstable_comments: {enabled: false}},
+  scheduledDrafts: {enabled: true},
+})
+`,
+      '/p/plugins/shared.ts',
+    )
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {definePlugin} from 'sanity'
+
+      export const shared = definePlugin({
+        name: 'shared-settings',
+        beta: {
+          comments: {v2: false},
+        },
+        document: {comments: {enabled: false}},
+        scheduledDrafts: {enabled: true},
+        reactActivityMode: {enabled: false},
+      })
+      "
+    `)
+    expect(findings).toEqual([
+      'applied document-comments:6',
+      'applied events-api-documents:5',
+      'applied react-activity-mode:5',
+      'manual beta-comments:5',
+    ])
+    expect(messages[3]).toContain('set `comments: {legacy: true}` on each one')
+  })
+
+  test('removes beta.comments from a plugin that used the Comments API', () => {
+    const {findings, output} = run(
+      `import {definePlugin} from 'sanity'
+
+export const shared = definePlugin(() => ({name: 'shared', beta: {comments: {v2: true}}}))
+`,
+      '/p/plugins/shared.ts',
+    )
+
+    expect(output?.replaceAll(/\s+/g, ' ')).toContain("definePlugin(() => ({ name: 'shared' }))")
+    expect(findings).toEqual(['applied beta-comments:3'])
+  })
+
+  test('migrates a plugin the studio config builds next to the workspace', () => {
+    const {findings, output} = run(`import {defineConfig, definePlugin} from 'sanity'
+
+const inline = definePlugin({name: 'inline', beta: {reactActivityMode: {enabled: false}}})
+
+export default defineConfig({name: 'default', plugins: [inline()]})
+`)
+
+    expect(output).toContain("definePlugin({name: 'inline', reactActivityMode: {enabled: false}})")
+    expect(findings).toEqual(['applied react-activity-mode:3'])
+  })
+
+  test('reports the options a plugin from elsewhere sets, by what changes for editors', () => {
+    const {findings, messages} = run(
+      `import {defineConfig} from 'sanity'
+import {settings} from 'sanity-plugin-settings'
+
+export default defineConfig([
+  {name: 'a', plugins: [settings()]},
+  {name: 'b', plugins: [settings()]},
+])
+`,
+      '/p/sanity.config.ts',
+      [
+        {
+          ...loaded('a', ['name', 'plugins']),
+          plugins: [
+            {
+              name: 'settings',
+              paths: [
+                'beta.comments',
+                'beta.comments.v2',
+                'beta.form',
+                'document.unstable_comments',
+                'document.unstable_comments.enabled',
+              ],
+            },
+          ],
+        },
+        {
+          ...loaded('b', ['name', 'plugins'], 1),
+          plugins: [{name: 'settings', paths: ['document.unstable_comments']}],
+        },
+      ],
+    )
+
+    // `beta.form` changes nothing for editors, so it goes unreported
+    expect(findings).toEqual(['manual document-comments:5', 'manual beta-comments:5'])
+    expect(messages).toEqual([
+      'The `settings` plugin, which the `a` and `b` workspaces use, sets options Studio v7 changes. Studio v7 ignores its `document.unstable_comments`. If the plugin is your code, rename it to `document.comments`. If it comes from a package, update the package, or set `document.comments` on the workspace, which wins over a plugin.',
+      "The `settings` plugin, which the `a` workspace uses, sets options Studio v7 changes. Studio v7 ignores its `beta.comments`: the Comments API is the default. Unless it sets `v2: true`, each of these workspaces that doesn't set `beta.comments` itself used the legacy comments: set `comments: {legacy: true}` on it to keep them. If the plugin is your code, also remove `beta.comments` from it.",
+    ])
+  })
+})

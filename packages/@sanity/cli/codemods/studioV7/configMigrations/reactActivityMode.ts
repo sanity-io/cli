@@ -6,7 +6,7 @@ import {type ConfigMigration} from './types'
 export const reactActivityMode: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'react-activity-mode',
-  migrate: ({j, root, workspaces}) =>
+  migrate: ({j, root, target, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
       const property = optionAt(j, root, workspace, ['beta', 'reactActivityMode'])?.property
       // Move it next to `beta`, where that's written: a const several workspaces share, say
@@ -18,8 +18,7 @@ export const reactActivityMode: ConfigMigration = {
           {
             action: 'manual',
             line,
-            message:
-              'This workspace sets both `beta.reactActivityMode` and `reactActivityMode`. Keep the setting you want in `reactActivityMode` and remove `beta.reactActivityMode`, which Studio v7 ignores.',
+            message: `This ${target} sets both \`beta.reactActivityMode\` and \`reactActivityMode\`. Keep the setting you want in \`reactActivityMode\` and remove \`beta.reactActivityMode\`, which Studio v7 ignores.`,
           },
         ]
       }
@@ -29,15 +28,18 @@ export const reactActivityMode: ConfigMigration = {
         {
           action: 'applied',
           line,
-          message: 'Moved `beta.reactActivityMode` to `reactActivityMode` on the workspace.',
+          message: `Moved \`beta.reactActivityMode\` to \`reactActivityMode\` on the ${target}.`,
         },
       ]
     }),
-  outside: ({paths}) =>
+  outside: ({paths}, {plugin}) =>
     paths.includes('beta.reactActivityMode')
-      ? paths.includes('reactActivityMode')
-        ? 'It sets both `beta.reactActivityMode` and `reactActivityMode`. Keep the setting you want in `reactActivityMode` and remove `beta.reactActivityMode`, which Studio v7 ignores.'
-        : 'Move `beta.reactActivityMode` to `reactActivityMode` on the workspace.'
+      ? plugin
+        ? 'Studio v7 ignores its `beta.reactActivityMode`. If the plugin is your code, move it to `reactActivityMode` on the plugin. If it comes from a package, update the package, or set `reactActivityMode` on the workspace, which wins over a plugin.'
+        : paths.includes('reactActivityMode')
+          ? 'It sets both `beta.reactActivityMode` and `reactActivityMode`. Keep the setting you want in `reactActivityMode` and remove `beta.reactActivityMode`, which Studio v7 ignores.'
+          : 'Move `beta.reactActivityMode` to `reactActivityMode` on the workspace.'
       : undefined,
+  plugins: true,
   pr: 16_209,
 }
