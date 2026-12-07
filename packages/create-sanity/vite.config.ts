@@ -1,5 +1,6 @@
 // Bundles `sanity init` from @sanity/cli into dist/, so create-sanity runs it
 // without installing the full CLI.
+import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 
 import {defineConfig, normalizePath, type Plugin} from 'vite'
@@ -7,6 +8,7 @@ import {viteStaticCopy} from 'vite-plugin-static-copy'
 
 const cli = (path: string) =>
   fileURLToPath(new URL(path, import.meta.resolve('@sanity/cli/package.json')))
+const cliVersion: string = JSON.parse(readFileSync(cli('package.json'), 'utf8')).version
 
 /**
  * Leaves imports of `packages` out of the bundle when they resolve to the copy
@@ -45,6 +47,8 @@ export default defineConfig({
     },
     ssr: true,
   },
+  // Telemetry reports this as the CLI version.
+  define: {__SANITY_CLI_VERSION__: JSON.stringify(cliVersion)},
   plugins: [
     shareInstalled(['get-it', 'rxjs']),
     // bootstrapLocalTemplate looks for templates next to the bundle.
