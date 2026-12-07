@@ -11,6 +11,7 @@ import {
   optionAt,
   removeProperty,
   resolveObject,
+  type TopLevel,
   topLevelValues,
   valueOf,
   workspaceName,
@@ -50,16 +51,74 @@ function addPlugin({scheduledPublishing}: StudioWorkspace): string {
 }
 
 /** Whether a plugins array already calls the plugin under its local name. */
-function callsPlugin(j: JSCodeshift, plugins: unknown, local: string): boolean {
-  return (
-    j.ArrayExpression.check(plugins) &&
-    plugins.elements.some(
-      (element) =>
-        j.CallExpression.check(element) &&
-        j.Identifier.check(element.callee) &&
-        element.callee.name === local,
+/**
+ * Whether a `plugins` list calls the plugin, following what it spreads in: a literal list, a
+ * top-level `const`, or the `plugins` of an object one holds (`...base.plugins`). `maybe` when it
+ * spreads in something the codemod can't read, such as an import or a call.
+ */
+function callsPlugin(
+  j: JSCodeshift,
+  plugins: unknown,
+  local: string,
+  topLevel: TopLevel,
+  seen = new Set<string>(),
+): 'maybe' | 'no' | 'yes' {
+  if (j.Identifier.check(plugins)) {
+    if (seen.has(plugins.name) || !topLevel.values.has(plugins.name)) return 'maybe'
+    return callsPlugin(
+      j,
+      topLevel.values.get(plugins.name),
+      local,
+      topLevel,
+      new Set([...seen, plugins.name]),
     )
-  )
+  }
+  if (
+    j.MemberExpression.check(plugins) &&
+    !plugins.computed &&
+    keyOf(plugins.property) === 'plugins'
+  ) {
+    // `base.plugins`: where `base` gets its `plugins`, own or from what it spreads in
+    const holder = resolveObject(j, plugins.object, topLevel)
+    const list = holder ? pluginsOf(j, holder, topLevel) : 'unknown'
+    if (list === 'none') return 'no'
+    return list === 'unknown' ? 'maybe' : callsPlugin(j, list, local, topLevel, seen)
+  }
+  if (!j.ArrayExpression.check(plugins)) return 'maybe'
+
+  let answer: 'maybe' | 'no' = 'no'
+  for (const element of plugins.elements) {
+    if (
+      j.CallExpression.check(element) &&
+      j.Identifier.check(element.callee) &&
+      element.callee.name === local
+    ) {
+      return 'yes'
+    }
+    if (j.SpreadElement.check(element)) {
+      const spread = callsPlugin(j, element.argument, local, topLevel, seen)
+      if (spread === 'yes') return 'yes'
+      if (spread === 'maybe') answer = 'maybe'
+    }
+  }
+  return answer
+}
+
+/**
+ * The value an object's `plugins` has, followed through the objects it spreads in to where it's
+ * written. `none` when nothing sets it, `unknown` when a spread the codemod can't read may.
+ */
+function pluginsOf(j: JSCodeshift, object: ObjectExpression, topLevel: TopLevel): unknown {
+  const source = keySource(j, object, 'plugins', topLevel)
+  if (source.kind === 'own') return valueOf(source.property)
+  if (source.kind === 'spread') return pluginsOf(j, source.object, topLevel)
+  return source.kind
+}
+
+function keyOf(node: unknown): string | undefined {
+  return node && typeof node === 'object' && 'name' in node && typeof node.name === 'string'
+    ? node.name
+    : undefined
 }
 
 /**
@@ -250,6 +309,8 @@ export const scheduledPublishing: ConfigMigration = {
 
       const unreadable = `Add \`${callText(workspace)}\` to this workspace's \`plugins\`, and set \`scheduledDrafts: {enabled: false}\``
       let manual: string | undefined
+      // Whether the plugins it already has include this one, where a spread hides that
+      let presence: 'maybe' | 'no' | 'yes' = 'no'
       switch (plugins.kind) {
         case 'none': {
           workspace.properties.push(
@@ -259,13 +320,15 @@ export const scheduledPublishing: ConfigMigration = {
         }
         case 'own': {
           const value = valueOf(plugins.property)
-          if (callsPlugin(j, value, local)) continue
+          presence = callsPlugin(j, value, local, topLevel)
+          if (presence === 'yes') continue
           if (j.ArrayExpression.check(value)) value.elements.push(callFor(workspace))
           else manual = `${unreadable}: the codemod only edits a plain array.`
           break
         }
         case 'spread': {
-          if (callsPlugin(j, valueOf(findProperty(plugins.object, 'plugins')), local)) continue
+          presence = callsPlugin(j, pluginsOf(j, plugins.object, topLevel), local, topLevel)
+          if (presence === 'yes') continue
           // Keep the plugins the workspace spreads in, and add this one after them
           const spread = j.spreadElement(
             j.memberExpression(j.identifier(plugins.spread), j.identifier('plugins')),
@@ -329,6 +392,14 @@ export const scheduledPublishing: ConfigMigration = {
             : ", and turned scheduled drafts off so the plugin's Schedule action is the only one."
         }${aliasNote}`,
       })
+      // The loaded config would have shown a plugin a spread brings in, and skipped the workspace
+      if (presence === 'maybe' && !decided) {
+        findings.push({
+          action: 'manual',
+          line: lineOf(plugins.kind === 'own' ? plugins.property : workspace),
+          message: `This workspace's \`plugins\` spread in a list the codemod can't read. If that list already has \`${PLUGIN}()\`, remove one of the two.`,
+        })
+      }
       if (drafts && !draftsOff) {
         findings.push({
           action: 'manual',

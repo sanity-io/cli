@@ -67,6 +67,10 @@ export type Plugin = ReturnType<typeof scheduledPublishing>
 export default defineConfig({name: 'default', plugins: [], scheduledPublishing: {enabled: true}})
 `
 
+/** How many times the output calls the plugin. */
+const pluginCalls = (output: string | undefined) =>
+  output?.match(/scheduledPublishing\(\)/g)?.length
+
 const SINGLE = `import {defineConfig} from 'sanity'
 import {structureTool} from 'sanity/structure'
 
@@ -386,6 +390,60 @@ export default defineConfig([
       ])
       "
     `)
+  })
+
+  describe('plugins spread in from elsewhere', () => {
+    test.each([
+      [
+        'a const list',
+        `const shared = [scheduledPublishing()]\n\nexport default defineConfig({name: 'default', plugins: [...shared, x()], scheduledPublishing: {enabled: true}})`,
+      ],
+      [
+        'the plugins of a spread object',
+        `const base = {plugins: [...[scheduledPublishing()], x()]}\n\nexport default defineConfig({...base, name: 'default', scheduledPublishing: {enabled: true}})`,
+      ],
+    ])('adds nothing when %s already has the plugin', (_, body) => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'\nimport {scheduledPublishing} from '@sanity/scheduled-publishing'\n\n${body}\n`,
+        'all',
+      )
+
+      expect(pluginCalls(output)).toBe(1)
+    })
+
+    test('adds the plugin next to a list it cannot read, and says to check for a second one', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+import {sharedPlugins} from './plugins'
+
+export default defineConfig({name: 'default', plugins: [...sharedPlugins, x()], scheduledPublishing: {enabled: true}})
+`,
+        'all',
+      )
+
+      expect(output).toContain('plugins: [...sharedPlugins, x(), scheduledPublishing()]')
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          action: 'manual',
+          message: expect.stringContaining("spread in a list the codemod can't read"),
+        }),
+      )
+    })
+
+    test('trusts the loaded config about a list it cannot read', () => {
+      const {findings} = run(
+        `import {defineConfig} from 'sanity'
+import {sharedPlugins} from './plugins'
+
+export default defineConfig({name: 'default', plugins: [...sharedPlugins, x()]})
+`,
+        [{index: 0, install: true, name: 'default'}],
+      )
+
+      expect(findings).not.toContainEqual(
+        expect.objectContaining({message: expect.stringContaining("can't read")}),
+      )
+    })
   })
 
   describe('a file that imports from the plugin as types only', () => {
