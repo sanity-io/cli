@@ -58,6 +58,15 @@ function run(source: string, answer: string | WorkspaceDecision[], file = '/p/sa
   return {findings, output}
 }
 
+/** A studio config that imports from the scheduled publishing plugin with `imports`. */
+const withPluginImports = (imports: string) => `import {defineConfig} from 'sanity'
+${imports}
+
+export type Plugin = ReturnType<typeof scheduledPublishing>
+
+export default defineConfig({name: 'default', plugins: [], scheduledPublishing: {enabled: true}})
+`
+
 const SINGLE = `import {defineConfig} from 'sanity'
 import {structureTool} from 'sanity/structure'
 
@@ -377,6 +386,53 @@ export default defineConfig([
       ])
       "
     `)
+  })
+
+  describe('a file that imports from the plugin as types only', () => {
+    test.each([
+      ['import type', "import type {scheduledPublishing} from '@sanity/scheduled-publishing'"],
+      ['an inline type', "import {type scheduledPublishing} from '@sanity/scheduled-publishing'"],
+    ])('makes %s import of the plugin a value import, which the call needs', (_, imports) => {
+      const {output} = run(withPluginImports(imports), 'all')
+
+      expect(output).toContain("import {scheduledPublishing} from '@sanity/scheduled-publishing'\n")
+      expect(output).toContain('plugins: [scheduledPublishing()]')
+      const bindings = topLevelBindings(output!)
+      expect(new Set(bindings).size).toBe(bindings.length)
+    })
+
+    test('moves the plugin out of an import type with other names, under its alias', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+import type {Options, scheduledPublishing as sp} from '@sanity/scheduled-publishing'
+
+export type Plugin = ReturnType<typeof sp>
+export const options: Options = {}
+
+export default defineConfig({name: 'default', plugins: [], scheduledPublishing: {enabled: true}})
+`,
+        'all',
+      )
+
+      expect(output).toContain(`import type {Options} from '@sanity/scheduled-publishing'
+import {scheduledPublishing as sp} from '@sanity/scheduled-publishing'`)
+      expect(output).toContain('plugins: [sp()]')
+    })
+
+    test('adds the plugin to an import of its types, as a value', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+import {type Options} from '@sanity/scheduled-publishing'
+
+export default defineConfig({name: 'default', plugins: [], scheduledPublishing: {enabled: true}})
+`,
+        'all',
+      )
+
+      expect(output).toContain(
+        "import {type Options, scheduledPublishing} from '@sanity/scheduled-publishing'",
+      )
+    })
   })
 
   describe('a file that already uses the name `scheduledPublishing`', () => {

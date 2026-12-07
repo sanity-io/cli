@@ -2,7 +2,13 @@
 /* oxlint-disable n-js/no-unpublished-import, unicorn/no-array-callback-reference, unicorn/no-array-method-this-argument */
 import path from 'node:path'
 
-import {type Collection, type JSCodeshift, type ObjectExpression} from 'jscodeshift'
+import {
+  type Collection,
+  type ImportDeclaration,
+  type ImportSpecifier,
+  type JSCodeshift,
+  type ObjectExpression,
+} from 'jscodeshift'
 
 import {isReference} from './imports'
 
@@ -64,18 +70,78 @@ export function lineOf(node: unknown): number {
   return loc?.start.line ?? 0
 }
 
-/** The local names `name` is imported under from `source`. */
+/** Whether an import specifier binds a type only: `import type {X}` or `import {type X}`. */
+function isTypeOnly(declaration: ImportDeclaration, specifier: object): boolean {
+  return (
+    declaration.importKind === 'type' ||
+    ('importKind' in specifier && specifier.importKind === 'type')
+  )
+}
+
+/**
+ * The local names `name` is imported under from `source` as a value, which the file can call.
+ * `import type {X}` and `import {type X}` bind a type only, so they're left out, unless `types`.
+ */
 export function importedNames(
   j: JSCodeshift,
   root: Collection,
   source: string,
   name: string,
+  {types = false}: {types?: boolean} = {},
 ): string[] {
   return root
     .find(j.ImportDeclaration, {source: {value: source}})
-    .find(j.ImportSpecifier, {imported: {name}})
     .nodes()
-    .map((specifier) => (typeof specifier.local?.name === 'string' ? specifier.local.name : name))
+    .flatMap((declaration) =>
+      (declaration.specifiers ?? []).flatMap((specifier) =>
+        j.ImportSpecifier.check(specifier) &&
+        specifier.imported.name === name &&
+        (types || !isTypeOnly(declaration, specifier))
+          ? [typeof specifier.local?.name === 'string' ? specifier.local.name : name]
+          : [],
+      ),
+    )
+}
+
+/**
+ * Makes a type-only import of `name` from `source` a value import, and returns its local name, or
+ * `undefined` when there's none. A value binding still works in every type position, so the file
+ * keeps its one import: `import {type X}` loses `type`, and so does `import type {X}` when it
+ * imports nothing else. Otherwise `X` moves to an import of its own, so the rest stay type-only.
+ */
+function valueFromTypeImport(
+  j: JSCodeshift,
+  root: Collection,
+  source: string,
+  name: string,
+): string | undefined {
+  for (const path of root.find(j.ImportDeclaration, {source: {value: source}}).paths()) {
+    const declaration = path.node
+    const specifier = (declaration.specifiers ?? []).find(
+      (candidate): candidate is ImportSpecifier =>
+        j.ImportSpecifier.check(candidate) && candidate.imported.name === name,
+    )
+    if (!specifier) continue
+    const local = typeof specifier.local?.name === 'string' ? specifier.local.name : name
+    if (declaration.importKind !== 'type') {
+      // `import {type X}`
+      delete (specifier as {importKind?: unknown}).importKind
+      return local
+    }
+    if (declaration.specifiers?.length === 1) {
+      declaration.importKind = 'value'
+      return local
+    }
+    declaration.specifiers = declaration.specifiers?.filter((other) => other !== specifier)
+    path.insertAfter(
+      j.importDeclaration(
+        [j.importSpecifier(j.identifier(name), local === name ? null : j.identifier(local))],
+        j.stringLiteral(source),
+      ),
+    )
+    return local
+  }
+  return undefined
 }
 
 /**
@@ -91,6 +157,8 @@ export function ensureImport(
 ): string {
   const [existing] = importedNames(j, root, source, name)
   if (existing) return existing
+  const fromType = valueFromTypeImport(j, root, source, name)
+  if (fromType) return fromType
 
   const specifier = j.importSpecifier(
     j.identifier(name),

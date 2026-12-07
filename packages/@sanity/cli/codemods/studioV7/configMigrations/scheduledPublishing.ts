@@ -143,7 +143,8 @@ export const scheduledPublishing: ConfigMigration = {
 
     // The name the plugin has in this file, imported only once a workspace gets the plugin. A
     // file that already uses the name, say for a const that held the old option, gets an alias.
-    const existing = importedNames(j, root, PLUGIN_PACKAGE, PLUGIN)[0]
+    // A type-only import of the plugin keeps its name: `ensureImport` makes it a value import.
+    const existing = importedNames(j, root, PLUGIN_PACKAGE, PLUGIN, {types: true})[0]
     let local = existing ?? PLUGIN
     if (!existing && isNameUsed(j, root, PLUGIN)) {
       local = `${PLUGIN}Plugin`
