@@ -139,12 +139,30 @@ export function restyleNewImports(source: string, output: string): string {
   return lines.join('\n')
 }
 
+/**
+ * Drops the semicolons recast ends the statements it reprints with, in a file that has none. Only
+ * lines the source doesn't have change, and a line that is only `;` stays.
+ */
+export function withoutAddedSemicolons(source: string, output: string): string {
+  if (/;[ \t]*$/m.test(source)) return output
+  const existing = new Set(source.split('\n').map((line) => line.trim()))
+  return output
+    .split('\n')
+    .map((line) =>
+      existing.has(line.trim()) || line.trim() === ';' ? line : line.replace(/;([ \t]*)$/, '$1'),
+    )
+    .join('\n')
+}
+
 /** Prints the file in the source's own style where recast reprints it. */
 export function printLikeSource(root: Collection, source: string): string {
   const quote = /\bfrom\s+"/.test(source) && !/\bfrom\s+'/.test(source) ? 'double' : 'single'
   const trailingComma = /,[ \t]*\r?\n[ \t]*[}\])]/.test(source)
   return restyleNewImports(
     source,
-    withoutAddedBlankLines(source, root.toSource({quote, trailingComma})),
+    withoutAddedSemicolons(
+      source,
+      withoutAddedBlankLines(source, root.toSource({quote, trailingComma})),
+    ),
   )
 }

@@ -1,6 +1,10 @@
 import {describe, expect, test} from 'vitest'
 
-import {restyleNewImports, withoutAddedBlankLines} from '../../../../codemods/studioV7/print.js'
+import {
+  restyleNewImports,
+  withoutAddedBlankLines,
+  withoutAddedSemicolons,
+} from '../../../../codemods/studioV7/print.js'
 
 describe('withoutAddedBlankLines', () => {
   test('drops blank lines recast adds between reprinted properties', () => {
@@ -129,5 +133,23 @@ export default defineConfig({})
     const output = `import { a } from 'a';\nimport { c } from 'c';\n\nexport const b = a;\n`
 
     expect(restyleNewImports(source, output)).toBe(output)
+  })
+})
+
+describe('withoutAddedSemicolons', () => {
+  test('drops the semicolons recast adds in a file that has none', () => {
+    const source = `export function useIt() {\n  return useSource()\n}\n`
+    const output = `export function useIt() {\n  return useWorkspace();\n}\n`
+
+    expect(withoutAddedSemicolons(source, output)).toBe(
+      `export function useIt() {\n  return useWorkspace()\n}\n`,
+    )
+  })
+
+  test('leaves files that use semicolons, and lines the source has', () => {
+    expect(withoutAddedSemicolons('const a = 1;\n', 'const b = 2;\n')).toBe('const b = 2;\n')
+    expect(withoutAddedSemicolons('const a = 1\n;[a].map(f)\n', 'const a = 1\n;\n')).toBe(
+      'const a = 1\n;\n',
+    )
   })
 })

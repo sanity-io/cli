@@ -522,7 +522,7 @@ export default defineConfig([workspace('main', 'production'), workspace('blog', 
             scheduledDrafts: {
               enabled: false,
             },
-          };
+          }
         }
 
         export default defineConfig([workspace('main', 'production'), workspace('blog', 'blog')])

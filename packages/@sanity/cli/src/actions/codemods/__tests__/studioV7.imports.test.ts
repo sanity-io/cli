@@ -269,7 +269,7 @@ export default defineConfig({})
       "import {defineConfig, type Workspace, useWorkspace} from 'sanity'
 
       export function useIt(): Workspace {
-        return useWorkspace();
+        return useWorkspace()
       }
       export default defineConfig({})
       "
@@ -456,7 +456,7 @@ export function useProjectId() {
         "import {defineConfig, useWorkspace} from 'sanity'
 
         export function useProjectId() {
-          return useWorkspace().projectId;
+          return useWorkspace().projectId
         }
         "
       `)
@@ -552,7 +552,7 @@ export const types = [defineArrayMember, defineField, defineType]
         import {ChangeIndicator} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
 
         export function useIt(options: AuthConfig | AuthConfig): Workspace {
-          return useContext(useWorkspace(), ChangeIndicator);
+          return useContext(useWorkspace(), ChangeIndicator)
         }
         export const types = [defineArrayMember, defineField, defineType]
         "
@@ -597,7 +597,7 @@ export const theme = sanity.buildLegacyTheme({})
         export function Badge() {
           const workspace = sanity.useWorkspace()
           const props: sanity.Workspace = workspace
-          return <ChangeIndicator path={[]} />;
+          return <ChangeIndicator path={[]} />
         }
         export const config = sanity.defineConfig({})
         export const theme = sanity.buildLegacyTheme({})
