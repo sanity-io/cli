@@ -1123,12 +1123,12 @@ importers:
       lodash-es:
         specifier: 'catalog:'
         version: 4.18.1
-      node-html-parser:
-        specifier: ^7.1.0
-        version: 7.1.0
       oneline:
         specifier: ^2.0.0
         version: 2.0.0
+      parse5:
+        specifier: ^8.1.1
+        version: 8.1.1
       picomatch:
         specifier: ^4.0.7
         version: 4.0.7
