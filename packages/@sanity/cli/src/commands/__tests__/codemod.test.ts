@@ -116,6 +116,14 @@ describe('#codemod', () => {
     )
   })
 
+  test('makes jscodeshift fail on a file it cannot transform', async () => {
+    const {spawnMock} = setupBasicMocks()
+
+    await testCommand(CodemodCommand, ['reactIconsV3'])
+
+    expect(spawnMock.mock.calls[0][1]).toContain('--fail-on-error')
+  })
+
   test('runs codemod with dry flag', async () => {
     const {spawnMock} = setupBasicMocks()
 
@@ -483,7 +491,7 @@ describe('#codemod', () => {
 
       expect(process.exitCode).toBe(1)
       expect(JSON.parse(stdout)).toMatchObject({
-        error: 'The transform exited with code 1.',
+        error: expect.stringContaining('The transform failed on at least one file (exit code 1)'),
         status: 'failed',
       })
     })
