@@ -6,7 +6,7 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {codemods} from '../actions/codemods/index.js'
-import {type CodeMod} from '../actions/codemods/types.js'
+import {type CodeMod, type CodeModContext} from '../actions/codemods/types.js'
 
 const codemodeDebug = subdebug('codemod')
 
@@ -47,6 +47,21 @@ export function gitIgnorePatterns(content: string): string[] {
 /** The jscodeshift major the transforms in `codemods/` are tested with (its devDependency). */
 export const JSCODESHIFT = 'jscodeshift@17'
 
+/** The document `--json` prints, the run's only output on stdout. */
+export interface CodemodJsonResult {
+  codemod: string
+  dry: boolean
+  /** `needs-input`: `prepare` stopped the run before the transform, and nothing changed. */
+  status: 'completed' | 'failed' | 'needs-input'
+
+  /** Why the run failed, for `failed`. */
+  error?: string
+  /** What `finalize` returned. */
+  finalize?: unknown
+  /** What `prepare` returned. */
+  prepare?: unknown
+}
+
 export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
   static override args = {
     codemodName: Args.string({
@@ -57,6 +72,8 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
 
   static override description = 'Updates Sanity Studio codebase with a code modification script'
 
+  static override enableJsonFlag = true
+
   static override examples = [
     {
       command: '<%= config.bin %> <%= command.id %>',
@@ -65,6 +82,11 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     {
       command: '<%= config.bin %> <%= command.id %> reactIconsV3 --dry',
       description: 'Run codemod to transform react-icons imports (dry run)',
+    },
+    {
+      command: '<%= config.bin %> <%= command.id %> dashboard --dry --json',
+      description:
+        'Print what a codemod would do, and the answers it needs, as JSON for an agent or script',
     },
   ]
 
@@ -140,7 +162,26 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       })
     }
 
-    const prepared = await mod.prepare?.({answers, dry: dryRun, output: this.output, workDir})
+    const json = this.jsonEnabled()
+    const context: CodeModContext = {
+      dry: dryRun,
+      interactive: !this.isUnattended(),
+      json,
+      output: this.output,
+      workDir,
+    }
+    const report = (result: Omit<CodemodJsonResult, 'codemod' | 'dry'>) => {
+      if (json) this.logJson({codemod: codemodName, dry: dryRun, ...result})
+    }
+
+    const prepared = await mod.prepare?.({...context, answers})
+    if (prepared?.stop) {
+      if (json) {
+        report({error: prepared.stop, prepare: prepared.result, status: 'needs-input'})
+        this.exit(exitCodes.USAGE_ERROR)
+      }
+      this.error(prepared.stop, {exit: exitCodes.USAGE_ERROR})
+    }
     // jscodeshift JSON-parses option values, so encode them to keep strings like "2024" as strings
     const transformOptions = Object.entries(prepared?.options ?? {}).map(
       ([key, value]) => `--${key}=${JSON.stringify(value)}`,
@@ -175,7 +216,8 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     ].filter((item): item is string => typeof item === 'string')
 
     const child = spawn('npx', cmdArgs, {
-      stdio: 'inherit',
+      // With --json, stdout carries only the JSON document, so jscodeshift reports on stderr
+      stdio: json ? ['inherit', process.stderr, process.stderr] : 'inherit',
     })
 
     let interrupted = false
@@ -193,22 +235,29 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     process.removeListener('SIGINT', handleSigint)
 
     // A failed or interrupted transform leaves files half-migrated, so don't build on it
-    if (!code && !interrupted && mod.finalize) {
-      try {
-        await mod.finalize({
-          dry: dryRun,
-          options: prepared?.options ?? {},
-          output: this.output,
-          workDir,
-        })
-      } catch (error) {
-        const err = error instanceof Error ? error : new Error(String(error))
-        codemodeDebug('Finalize failed: %s', err.message)
-        this.error(err.message, {exit: exitCodes.RUNTIME_ERROR})
-      }
+    if (code || interrupted) {
+      report({
+        error: interrupted ? 'Interrupted.' : `The transform exited with code ${code}.`,
+        prepare: prepared?.result,
+        status: 'failed',
+      })
+      this.exit(code || undefined)
     }
 
-    this.exit(code || undefined)
+    let finalized: {result?: unknown} | void
+    try {
+      finalized = await mod.finalize?.({...context, options: prepared?.options ?? {}})
+    } catch (error) {
+      const err = error instanceof Error ? error : new Error(String(error))
+      codemodeDebug('Finalize failed: %s', err.message)
+      if (json) {
+        report({error: err.message, prepare: prepared?.result, status: 'failed'})
+        this.exit(exitCodes.RUNTIME_ERROR)
+      }
+      this.error(err.message, {exit: exitCodes.RUNTIME_ERROR})
+    }
+
+    report({finalize: finalized?.result, prepare: prepared?.result, status: 'completed'})
   }
 
   private ensureNpx(): void {
