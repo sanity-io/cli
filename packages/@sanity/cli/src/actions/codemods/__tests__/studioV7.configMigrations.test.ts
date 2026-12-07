@@ -463,3 +463,93 @@ export const plugins = [visionTool({beta: {redesign: true}})]
     expect(findings).toEqual(['applied vision-beta:3'])
   })
 })
+
+describe('options written in bindings', () => {
+  test('removes beta options a const holds', () => {
+    const {findings, output} = run(`import {defineConfig} from 'sanity'
+
+const beta = {form: {enabled: true}, comments: {v2: false}}
+
+export default defineConfig({name: 'default', plugins: [], beta})
+`)
+
+    expect(output?.replaceAll(/\s+/g, ' ')).toContain('const beta = { comments: {v2: false} }')
+    expect(findings).toEqual(['applied beta-form-create:3', 'manual beta-comments:3'])
+  })
+
+  test('renames a document option a const holds', () => {
+    const {output} = run(`import {defineConfig} from 'sanity'
+
+const document = {unstable_comments: {enabled: false}}
+
+export default defineConfig({name: 'default', plugins: [], document})
+`)
+
+    expect(output).toContain('const document = {comments: {enabled: false}}')
+  })
+
+  test('migrates a const several workspaces spread in, once', () => {
+    const {findings, output} = run(`import {defineConfig} from 'sanity'
+
+const shared = {plugins: [], unstable_tasks: {enabled: false}, beta: {reactActivityMode: 'off', form: {}}}
+
+export default defineConfig([{...shared, name: 'a'}, {...shared, name: 'b'}])
+`)
+
+    expect(output).toContain(
+      "const shared = {plugins: [], tasks: {enabled: false}, reactActivityMode: 'off'}",
+    )
+    expect(findings).toEqual([
+      'applied unstable-tasks:3',
+      'applied beta-form-create:3',
+      'applied react-activity-mode:3',
+    ])
+  })
+
+  test('removes plugin options a const holds', () => {
+    const {output} = run(`import {defineConfig} from 'sanity'
+import {visionTool} from '@sanity/vision'
+
+const visionOptions = {defaultApiVersion: '2024-01-01', beta: {redesign: true}}
+
+export default defineConfig({name: 'default', plugins: [visionTool(visionOptions)]})
+`)
+
+    expect(output?.replaceAll(/\s+/g, ' ')).toContain(
+      "const visionOptions = { defaultApiVersion: '2024-01-01' }",
+    )
+  })
+
+  test('leaves a const other code reads, and the loaded config says what to change', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+
+export const beta = {form: {enabled: true}}
+
+export default defineConfig({name: 'default', plugins: [], beta})
+`,
+      '/p/sanity.config.ts',
+      [loaded('default', ['name', 'plugins', 'beta', 'beta.form', 'beta.form.enabled'])],
+    )
+
+    expect(output).toBeUndefined()
+    expect(findings).toEqual(['manual beta-form-create:5'])
+  })
+
+  test('reports an option an imported object spreads in', () => {
+    const {findings, messages} = run(
+      `import {defineConfig} from 'sanity'
+import {defaults} from './defaults'
+
+export default defineConfig({...defaults, name: 'default', plugins: []})
+`,
+      '/p/sanity.config.ts',
+      [loaded('default', ['name', 'plugins', 'unstable_tasks', 'unstable_tasks.enabled'])],
+    )
+
+    expect(findings).toEqual(['manual unstable-tasks:4'])
+    expect(messages[0]).toBe(
+      "The `default` workspace gets options from code the codemod can't follow, such as a spread, an import or a function call. Rename `unstable_tasks` to `tasks`.",
+    )
+  })
+})

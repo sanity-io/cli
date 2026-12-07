@@ -5,10 +5,10 @@ import {type ConfigMigration} from './types'
 export const betaFormCreate: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'beta-form-create',
-  migrate: ({j, workspaces}) =>
+  migrate: ({j, root, workspaces}) =>
     workspaces.flatMap((workspace) =>
       ['form', 'create'].flatMap((key) => {
-        const line = removeNested(j, workspace, ['beta', key])
+        const line = removeNested(j, root, workspace, ['beta', key])
         return line === undefined
           ? []
           : [

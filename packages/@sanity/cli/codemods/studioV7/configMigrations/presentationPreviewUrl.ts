@@ -9,7 +9,7 @@ export const presentationPreviewUrl: ConfigMigration = {
   id: 'presentation-preview-url',
   migrate: ({j, root}) =>
     pluginCalls(j, root, 'sanity/presentation', 'presentationTool').flatMap((call) => {
-      const options = optionsOf(j, call)
+      const options = optionsOf(j, root, call)
       const property = options && findProperty(options, 'previewUrl')
       const value = valueOf(property)
       const isFunction = j.ArrowFunctionExpression.check(value) || j.FunctionExpression.check(value)

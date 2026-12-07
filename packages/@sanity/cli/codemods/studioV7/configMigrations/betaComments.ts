@@ -1,15 +1,13 @@
-import {findProperty, lineOf} from '../config'
-import {objectAt} from './helpers'
+import {lineOf, optionAt} from '../config'
 import {type ConfigMigration} from './types'
 
 /** The Comments API is the default in Studio v7, which ignores `beta.comments` (sanity#15817). */
 export const betaComments: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'beta-comments',
-  migrate: ({j, workspaces}) =>
+  migrate: ({j, root, workspaces}) =>
     workspaces.flatMap((workspace) => {
-      const beta = objectAt(j, workspace, ['beta'])
-      const property = beta && findProperty(beta, 'comments')
+      const property = optionAt(j, root, workspace, ['beta', 'comments'])?.property
       return property
         ? [
             {

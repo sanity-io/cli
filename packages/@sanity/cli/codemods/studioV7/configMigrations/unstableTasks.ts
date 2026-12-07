@@ -1,4 +1,4 @@
-import {findProperty, lineOf} from '../config'
+import {lineOf, optionAt} from '../config'
 import {type MigrationFinding, renameKey} from './helpers'
 import {type ConfigMigration} from './types'
 
@@ -6,12 +6,12 @@ import {type ConfigMigration} from './types'
 export const unstableTasks: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'unstable-tasks',
-  migrate: ({j, workspaces}) =>
+  migrate: ({j, root, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
-      const property = findProperty(workspace, 'unstable_tasks')
+      const property = optionAt(j, root, workspace, ['unstable_tasks'])?.property
       if (!property) return []
       const line = lineOf(property)
-      if (findProperty(workspace, 'tasks')) {
+      if (optionAt(j, root, workspace, ['tasks'])) {
         return [
           {
             action: 'manual',
@@ -21,7 +21,7 @@ export const unstableTasks: ConfigMigration = {
           },
         ]
       }
-      renameKey(j, workspace, 'unstable_tasks', 'tasks')
+      renameKey(j, root, workspace, ['unstable_tasks'], 'tasks')
       return [{action: 'applied', line, message: 'Renamed `unstable_tasks` to `tasks`.'}]
     }),
   outside: ({paths}) =>

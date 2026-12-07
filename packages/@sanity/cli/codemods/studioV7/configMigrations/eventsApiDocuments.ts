@@ -5,9 +5,9 @@ import {type ConfigMigration} from './types'
 export const eventsApiDocuments: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'events-api-documents',
-  migrate: ({j, workspaces}) =>
+  migrate: ({j, root, workspaces}) =>
     workspaces.flatMap((workspace) => {
-      const line = removeNested(j, workspace, ['beta', 'eventsAPI', 'documents'])
+      const line = removeNested(j, root, workspace, ['beta', 'eventsAPI', 'documents'])
       return line === undefined
         ? []
         : [

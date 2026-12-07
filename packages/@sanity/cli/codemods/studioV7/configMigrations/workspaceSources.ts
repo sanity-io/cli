@@ -2,7 +2,15 @@
 /* oxlint-disable n-js/no-unpublished-import */
 import {type JSCodeshift, type ObjectExpression} from 'jscodeshift'
 
-import {findProperty, hasSpread, keyName, lineOf, removeProperty, valueOf} from '../config'
+import {
+  findProperty,
+  hasSpread,
+  keyName,
+  lineOf,
+  optionAt,
+  removeProperty,
+  valueOf,
+} from '../config'
 import {type MigrationFinding, optionsOf, pluginCalls} from './helpers'
 import {type ConfigMigration} from './types'
 
@@ -59,10 +67,13 @@ export const workspaceSources: ConfigMigration = {
     const findings: MigrationFinding[] = []
 
     for (const workspace of workspaces) {
-      const property = findProperty(workspace, 'unstable_sources')
-      if (!property) continue
+      const found = optionAt(j, root, workspace, ['unstable_sources'])
+      if (!found) continue
+      const {property} = found
       const line = lineOf(property)
-      const problem = flatten(j, workspace, valueOf(property))
+      // Sources written in a const the workspace spreads in can't move onto the workspace from there
+      const problem =
+        found.holder === workspace ? flatten(j, workspace, valueOf(property)) : 'a spread workspace'
       findings.push(
         problem
           ? {action: 'manual', line, message: MANUAL_SOURCES}
@@ -75,7 +86,7 @@ export const workspaceSources: ConfigMigration = {
     }
 
     for (const call of pluginCalls(j, root, 'sanity/structure', 'structureTool')) {
-      const options = optionsOf(j, call)
+      const options = optionsOf(j, root, call)
       const removed = options && removeProperty(options, 'source')
       if (removed) {
         if (options.properties.length === 0) call.arguments = []

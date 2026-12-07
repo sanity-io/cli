@@ -1,18 +1,19 @@
-import {findProperty, lineOf} from '../config'
-import {type MigrationFinding, objectAt, removeNested} from './helpers'
+import {lineOf, optionAt} from '../config'
+import {type MigrationFinding, removeNested} from './helpers'
 import {type ConfigMigration} from './types'
 
 /** `reactActivityMode` moved out of `beta` to the workspace in Studio v7 (sanity#16209). */
 export const reactActivityMode: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'react-activity-mode',
-  migrate: ({j, workspaces}) =>
+  migrate: ({j, root, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
-      const beta = objectAt(j, workspace, ['beta'])
-      const property = beta && findProperty(beta, 'reactActivityMode')
-      if (!property) return []
+      const property = optionAt(j, root, workspace, ['beta', 'reactActivityMode'])?.property
+      // Move it next to `beta`, where that's written: a const several workspaces share, say
+      const betaHolder = optionAt(j, root, workspace, ['beta'])?.holder
+      if (!property || !betaHolder) return []
       const line = lineOf(property)
-      if (findProperty(workspace, 'reactActivityMode')) {
+      if (optionAt(j, root, workspace, ['reactActivityMode'])) {
         return [
           {
             action: 'manual',
@@ -22,8 +23,8 @@ export const reactActivityMode: ConfigMigration = {
           },
         ]
       }
-      removeNested(j, workspace, ['beta', 'reactActivityMode'])
-      workspace.properties.push(property)
+      removeNested(j, root, workspace, ['beta', 'reactActivityMode'])
+      betaHolder.properties.push(property)
       return [
         {
           action: 'applied',

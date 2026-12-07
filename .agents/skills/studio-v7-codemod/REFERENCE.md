@@ -77,43 +77,38 @@ For each removal the generator counts as unexplained:
 
 ## Writing a config migration
 
-One file per migration in `codemods/studioV7/configMigrations/`, added to the list in `configMigrations/index.ts`. Copy `scheduledPublishing.ts`:
+One file per migration in `codemods/studioV7/configMigrations/`, added to the list in `configMigrations/index.ts`. Copy `unstableTasks.ts`:
 
 ```ts
-import {findProperty, lineOf, valueOf} from '../config'
+import {lineOf, optionAt} from '../config'
+import {type MigrationFinding, renameKey} from './helpers'
 import {type ConfigMigration} from './types'
 
-/** Studio v7 replaces `unstable_tasks` with `tasks` (sanity#17102). */
+/** Studio v7 reads `tasks` instead of the deprecated `unstable_tasks` alias (sanity#16302). */
 export const unstableTasks: ConfigMigration = {
   appliesTo: 'studioConfig', // 'cliConfig' for sanity.cli.*, 'anyFile' for plugin options
   id: 'unstable-tasks',
-  migrate: ({j, workspaces}) =>
-    workspaces.flatMap((workspace) => {
-      const property = findProperty(workspace, 'unstable_tasks')
+  migrate: ({j, root, workspaces}) =>
+    workspaces.flatMap((workspace): MigrationFinding[] => {
+      // Finds the option where it's written: the workspace, a `const` it names, or a spread
+      const property = optionAt(j, root, workspace, ['unstable_tasks'])?.property
       if (!property) return []
-      const value = valueOf(property)
-      if (!j.ObjectExpression.check(value) || findProperty(workspace, 'tasks')) {
-        return [
-          {action: 'manual', line: lineOf(property), message: 'Move `unstable_tasks` to `tasks`.'},
-        ]
+      const line = lineOf(property)
+      if (optionAt(j, root, workspace, ['tasks'])) {
+        return [{action: 'manual', line, message: 'Keep one of `unstable_tasks` and `tasks`.'}]
       }
-      // Rename the key in place, so comments and position stay
-      if ('key' in property) property.key = j.identifier('tasks')
-      return [
-        {
-          action: 'applied',
-          line: lineOf(property),
-          message: 'Renamed `unstable_tasks` to `tasks`.',
-        },
-      ]
+      // Renames the key where it's written, so comments and position stay
+      renameKey(j, root, workspace, ['unstable_tasks'], 'tasks')
+      return [{action: 'applied', line, message: 'Renamed `unstable_tasks` to `tasks`.'}]
     }),
   // For a loaded workspace the codemod couldn't find in the config (`paths` lists the options it sets)
   outside: ({paths}) =>
     paths.includes('unstable_tasks') ? 'Rename `unstable_tasks` to `tasks`.' : undefined,
-  pr: 17_102,
+  pr: 16_302,
 }
 ```
 
+- Read and edit options through `optionAt`, `optionObject`, `configObject`, `renameKey` and `removeNested`, not `findProperty` on the workspace: they follow a `const` the file only uses to build config, and spreads of one, and leave anything other code reads alone.
 - Return `applied` findings for changes you made and `manual` findings for cases you detect but can't change safely. The report lists the manual ones with the pull request link.
 - Leave values you can't read statically (variables, spreads, function calls) alone and report them as `manual`.
 - Be idempotent: running the codemod twice changes nothing the second time.

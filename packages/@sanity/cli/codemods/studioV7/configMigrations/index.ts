@@ -91,6 +91,8 @@ export function runConfigMigrations(
     if (unseen.length > 0) hidden.set(workspace, unseen)
   }
 
+  // Workspaces that share an option through a binding report it once
+  const seen = new Set<string>()
   const findings = [
     ...migrations
       .filter((migration) => applies(migration))
@@ -103,7 +105,12 @@ export function runConfigMigrations(
       ...tag(migration)(finding),
       ...(plugin ? {plugin} : {}),
     })),
-  ]
+  ].filter((finding) => {
+    const id = `${finding.migration}\0${finding.line}\0${finding.message}\0${'plugin' in finding ? finding.plugin : ''}`
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
 
   // What the migrations couldn't reach: a loaded workspace the codemod couldn't find, or options
   // of one it found that come from where it can't see. Each migration says what applies.

@@ -1,18 +1,17 @@
-import {findProperty, lineOf} from '../config'
-import {type MigrationFinding, objectAt, renameKey} from './helpers'
+import {lineOf, optionAt} from '../config'
+import {type MigrationFinding, renameKey} from './helpers'
 import {type ConfigMigration} from './types'
 
 /** Studio v7 reads `document.comments` instead of `document.unstable_comments` (sanity#14508). */
 export const documentComments: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'document-comments',
-  migrate: ({j, workspaces}) =>
+  migrate: ({j, root, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
-      const document = objectAt(j, workspace, ['document'])
-      const property = document && findProperty(document, 'unstable_comments')
-      if (!document || !property) return []
+      const property = optionAt(j, root, workspace, ['document', 'unstable_comments'])?.property
+      if (!property) return []
       const line = lineOf(property)
-      if (findProperty(document, 'comments')) {
+      if (optionAt(j, root, workspace, ['document', 'comments'])) {
         return [
           {
             action: 'manual',
@@ -22,7 +21,7 @@ export const documentComments: ConfigMigration = {
           },
         ]
       }
-      renameKey(j, document, 'unstable_comments', 'comments')
+      renameKey(j, root, workspace, ['document', 'unstable_comments'], 'comments')
       return [
         {
           action: 'applied',
