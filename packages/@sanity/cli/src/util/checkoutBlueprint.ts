@@ -17,7 +17,9 @@ export interface CheckoutStack {
   stackId: string
 }
 
-export function getCheckoutBlueprint(cwd = process.cwd()): CheckoutStack | undefined {
+export function getCheckoutBlueprint(
+  cwd = process.cwd(),
+): CheckoutStack | {incompleteLink: true} | undefined {
   if (getCliExecutionContext()) return
 
   for (const directory of checkoutDirectories(cwd)) {
@@ -34,8 +36,10 @@ export function getCheckoutBlueprint(cwd = process.cwd()): CheckoutStack | undef
       }
     }
 
+    if (link) return {incompleteLink: true}
+
     // An unlinked Blueprint must not inherit a parent's Stack.
-    if (link || hasBlueprintManifest(directory)) return
+    if (hasBlueprintManifest(directory)) return
   }
 }
 
@@ -51,10 +55,6 @@ export function hasBlueprintConfig(cwd = process.cwd()): boolean {
     }
   }
   return false
-}
-
-export function getCheckoutManifest({directory}: CheckoutStack): string | undefined {
-  return BLUEPRINT_FILE_NAMES.map((name) => join(directory, name)).find((path) => existsSync(path))
 }
 
 function hasBlueprintManifest(directory: string): boolean {

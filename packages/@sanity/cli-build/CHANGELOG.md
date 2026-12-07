@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.7.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.1...cli-build-v7.7.2)
+
+_2026-12-07_
+
+### Bug Fixes
+
+- **cli-build:** add missing changeset for #2402 ([#2428](https://github.com/sanity-io/cli/pull/2428)) ([7bac805](https://github.com/sanity-io/cli/commit/7bac805f0406493b931d4a1ed71b22618aab63d2))
+
 ## 7.7.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.0...cli-build-v7.7.1)

@@ -3,9 +3,10 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {formatFailure} from '../../actions/hook/formatFailure.js'
 import {type DeliveryAttempt} from '../../actions/hook/types.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {getHookAttempt} from '../../services/hooks.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const attemptDebug = subdebug('hook:attempt')
 
@@ -30,6 +31,7 @@ export class AttemptHookCommand extends SanityCommand<typeof AttemptHookCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to view webhook attempt for',
       semantics: 'override',
@@ -39,15 +41,15 @@ export class AttemptHookCommand extends SanityCommand<typeof AttemptHookCommand>
   static override hiddenAliases: string[] = ['hook:attempt']
 
   public async run() {
-    const {args} = await this.parse(AttemptHookCommand)
+    const {args, flags} = await this.parse(AttemptHookCommand)
     const {attemptId} = args
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.webhooks'}],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [{grant: 'read', permission: 'sanity.project.webhooks'}],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     let attempt: DeliveryAttempt
     try {

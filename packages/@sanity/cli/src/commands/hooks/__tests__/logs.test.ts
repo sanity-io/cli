@@ -15,6 +15,12 @@ vi.mock('@sanity/cli-core/ux', async () => {
   }
 })
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -51,13 +57,25 @@ describe('#hook:logs', () => {
     expect(error?.oclif?.exit).toBe(1)
   })
 
-  test('displays error when no hooks are registered', async () => {
+  test.each([
+    {flags: [], projectId: testProjectId},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('reports when $projectId has no hooks with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     mockApi({
       apiVersion: HOOK_API_VERSION,
-      uri: '/hooks/projects/test-project',
+      uri: `/hooks/projects/${projectId}`,
     }).reply(200, [])
 
-    const {error} = await testCommand(LogsHookCommand, [], {mocks: defaultMocks})
+    const {error} = await testCommand(LogsHookCommand, flags, {mocks: defaultMocks})
 
     expect(error).toBeInstanceOf(Error)
     expect(error?.message).toContain('No hooks currently registered')

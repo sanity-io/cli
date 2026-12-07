@@ -1,4 +1,4 @@
-import {NonInteractiveError} from '@sanity/cli-core'
+import {getProjectCliClient, NonInteractiveError} from '@sanity/cli-core'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {testCommand} from '@sanity/cli-test'
 import {afterEach, describe, expect, test, vi} from 'vitest'
@@ -23,6 +23,12 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
   }
 })
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -40,14 +46,32 @@ describe('#dataset:visibility:get', () => {
     vi.clearAllMocks()
   })
 
-  test('gets dataset visibility successfully', async () => {
+  test.each([
+    {flags: [], projectId: testProjectId},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('gets dataset visibility from $projectId with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     mockListDatasets.mockResolvedValue([{aclMode: 'private', name: 'my-dataset'}] as never)
 
-    const {stdout} = await testCommand(DatasetVisibilityGetCommand, ['my-dataset'], {
-      mocks: defaultMocks,
-    })
+    const {error, stdout} = await testCommand(
+      DatasetVisibilityGetCommand,
+      ['my-dataset', ...flags],
+      {
+        mocks: defaultMocks,
+      },
+    )
 
+    expect(error).toBeUndefined()
     expect(stdout).toContain('private')
+    expect(getProjectCliClient).toHaveBeenCalledWith(expect.objectContaining({projectId}))
   })
 
   test('shows error when dataset is not found', async () => {

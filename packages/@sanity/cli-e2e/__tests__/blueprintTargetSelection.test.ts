@@ -11,13 +11,19 @@ import {runCli} from '../helpers/runCli.js'
 test('discovers a Stack from a subdirectory and handles an ambiguous dataset', async () => {
   const root = await mkdtemp(join(tmpdir(), 'cli-blueprint-target-'))
   const nested = join(root, 'src')
-  const requests: Array<{path: string | undefined; scope: unknown; scopeType: unknown}> = []
+  const requests: Array<{
+    host: string | undefined
+    path: string | undefined
+    scope: unknown
+    scopeType: unknown
+  }> = []
   const server = createServer((request, response) => {
     if (request.url === '/') {
       response.end('pong')
       return
     }
     requests.push({
+      host: request.headers.host?.split(':')[0],
       path: request.url,
       scope: request.headers['x-sanity-scope-id'],
       scopeType: request.headers['x-sanity-scope-type'],
@@ -47,7 +53,7 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
     )
     await writeFile(
       join(root, 'sanity.cli.js'),
-      'export default {api: {projectId: "test-project", dataset: "classic"}}\n',
+      'export default {api: {projectId: "studio-project", dataset: "classic"}}\n',
     )
     const loopbackLookup = join(root, 'loopback.cjs')
     await writeFile(
@@ -55,7 +61,7 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
       `const dns = require('node:dns')
 const lookup = dns.lookup
 dns.lookup = (hostname, ...args) => {
-  const host = hostname === 'blueprints.test' || hostname === 'test-project.blueprints.test'
+  const host = ['blueprints.test', 'test-project.blueprints.test', 'studio-project.blueprints.test'].includes(hostname)
     ? '127.0.0.1'
     : hostname
   return lookup(host, ...args)
@@ -78,21 +84,43 @@ require('node:module').syncBuiltinESMExports()
       SANITY_INTERNAL_ENV: `http://blueprints.test:${address.port}`,
       TERM: 'xterm-256color',
     }
-    const classic = await runCli({args: [...args, '--no-blueprints'], cwd: nested, env})
-    expect(classic.exitCode, classic.stderr).toBe(0)
-    expect(requests.splice(0)).toEqual([
-      expect.objectContaining({path: expect.stringContaining('/data/query/classic')}),
-    ])
+    for (const modeFlags of [[], ['--no-blueprints']]) {
+      const classic = await runCli({args: [...args, ...modeFlags], cwd: nested, env})
+      expect(classic.exitCode, classic.stderr).toBe(0)
+      expect(JSON.parse(classic.stdout)).toEqual([])
+      expect(requests.splice(0)).toEqual([
+        expect.objectContaining({
+          host: 'studio-project.blueprints.test',
+          path: expect.stringContaining('/data/query/classic'),
+        }),
+      ])
+    }
 
     const blueprintArgs = [...args, '--blueprints']
+    const linked = await runCli({
+      args: [...blueprintArgs, '--dataset', 'preview'],
+      cwd: nested,
+      env,
+    })
+    expect(linked.exitCode, linked.stderr).toBe(0)
+    expect(requests.splice(0)).toEqual([
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/data/query/preview'),
+      }),
+    ])
+
     const explicit = await runCli({
-      args: [...blueprintArgs, '--project', 'test-project', '--dataset', 'explicit'],
+      args: [...blueprintArgs, '--project', 'studio-project', '--dataset', 'explicit'],
       cwd: nested,
       env,
     })
     expect(explicit.exitCode, explicit.stderr).toBe(0)
     expect(requests.splice(0)).toEqual([
-      expect.objectContaining({path: expect.stringContaining('/data/query/explicit')}),
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/explicit'),
+      }),
     ])
 
     const unattended = await runCli({args: blueprintArgs, cwd: nested, env})
@@ -110,11 +138,28 @@ require('node:module').syncBuiltinESMExports()
     await terminal.waitForExit('any')
 
     const expected = {
+      host: 'blueprints.test',
       path: expect.stringContaining('/blueprints/stacks/ST-1234567890'),
       scope: 'test-project',
       scopeType: 'project',
     }
     expect(requests, JSON.stringify(requests)).toEqual([expected, expected])
+
+    requests.length = 0
+    const deleteArgs = ['datasets', 'delete', 'preview', '--project', 'test-project', '--force']
+    for (const writeArgs of [['datasets', 'create'], deleteArgs]) {
+      const blocked = await runCli({args: [...writeArgs, '--blueprints'], cwd: nested, env})
+      expect(blocked.exitCode, blocked.stderr).toBe(2)
+      expect(blocked.stderr).toContain('`--no-blueprints`')
+      expect(requests).toEqual([])
+    }
+
+    const retry = await runCli({args: [...deleteArgs, '--no-blueprints'], cwd: nested, env})
+    expect(retry.exitCode, retry.stderr).toBe(0)
+    expect(retry.stdout).toContain('Dataset deleted successfully')
+    expect(requests).toEqual([
+      expect.objectContaining({path: expect.stringContaining('/datasets/preview')}),
+    ])
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

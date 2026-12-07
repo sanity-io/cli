@@ -12,7 +12,7 @@ export function resolveBlueprintMode(blueprints: boolean | undefined): Blueprint
 export function assertDirectResourceWriteAllowed(mode: BlueprintMode): void {
   if (mode === 'blueprints') {
     throw new CLIError(
-      'Blueprint mode is active. To change this resource directly, rerun the command with `--without-blueprints`.',
+      'Blueprints mode is active. To change this resource directly, rerun the command with `--no-blueprints`.',
       {exit: exitCodes.USAGE_ERROR},
     )
   }

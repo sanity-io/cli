@@ -1,9 +1,10 @@
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {type Hook} from '../../actions/hook/types'
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {listHooksForProject} from '../../services/hooks.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const listHookDebug = subdebug('hook:list')
 
@@ -21,6 +22,7 @@ export class List extends SanityCommand<typeof List> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list webhooks for',
       semantics: 'override',
@@ -30,13 +32,13 @@ export class List extends SanityCommand<typeof List> {
   static override hiddenAliases: string[] = ['hook:list']
 
   public async run() {
-    // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.webhooks'}],
-        }),
-    })
+    const {flags} = await this.parse(List)
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [{grant: 'read', permission: 'sanity.project.webhooks'}],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     let hooks: Hook[]
     try {
