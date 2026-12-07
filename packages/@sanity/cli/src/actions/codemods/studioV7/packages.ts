@@ -7,10 +7,24 @@ import {intersects, minVersion, satisfies, validRange} from 'semver'
 
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
-import {getAddCommand, installNewPackages} from '../../../util/packageManager/installPackages.js'
+import {
+  getAddCommand,
+  getInstallCommand,
+  installDeclaredPackages,
+  installNewPackages,
+} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
+import {
+  catalogName,
+  type Catalogs,
+  type CatalogUpdate,
+  readCatalogs,
+  resolveCatalog,
+  updateCatalogs,
+} from './catalog.js'
 import {projectPath} from './findings.js'
 import {PRERELEASE_TAG, withPrerelease} from './prerelease.js'
+import {latestVersion} from './registry.js'
 
 const DATA_PATH = path.resolve(
   import.meta.dirname,
@@ -68,6 +82,7 @@ export function planPackages(
   manifest: Manifest,
   required: string[],
   pinned: Readonly<Record<string, string>> = pinnedVersions(),
+  inCatalog: ReadonlyMap<string, string> = new Map(),
 ): PackagePlan {
   const plan: PackagePlan = {catalog: [], dev: [], prod: []}
   const target = (name: string) => `${name}@${pinned[name] ?? 'latest'}`
@@ -81,7 +96,7 @@ export function planPackages(
       const upgraded = isSanityPackage(name) || pin !== undefined
       if (!upgraded || LOCAL_SPECIFIER.test(specifier)) continue
       if (pin !== undefined && meets(specifier, pin)) continue
-      if (specifier.startsWith('catalog:')) plan.catalog.push(target(name))
+      if (inCatalog.has(name) || specifier.startsWith('catalog:')) plan.catalog.push(target(name))
       else plan[group].push(target(name))
     }
   }
@@ -95,6 +110,103 @@ export function planPackages(
   }
 
   return plan
+}
+
+/**
+ * The manifest with each `catalog:` range replaced by the range its catalog sets, so versions can
+ * be compared, and the catalog each such package comes from. One no catalog defines stays as is.
+ */
+function withCatalogRanges(
+  manifest: Manifest,
+  catalogs: Catalogs | undefined,
+): {inCatalog: Map<string, string>; manifest: Manifest} {
+  const inCatalog = new Map<string, string>()
+  const resolve = (dependencies: Record<string, string> | undefined) =>
+    dependencies &&
+    Object.fromEntries(
+      Object.entries(dependencies).map(([name, specifier]) => {
+        const catalog = catalogName(specifier)
+        if (catalog === undefined) return [name, specifier]
+        inCatalog.set(name, catalog)
+        return [name, resolveCatalog(specifier, name, catalogs) ?? specifier]
+      }),
+    )
+  return {
+    inCatalog,
+    manifest: {
+      ...manifest,
+      dependencies: resolve(manifest.dependencies),
+      devDependencies: resolve(manifest.devDependencies),
+    },
+  }
+}
+
+/** Reads the studio's `package.json`, with `catalog:` ranges resolved. */
+async function readManifest(workDir: string) {
+  const raw: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
+  const catalogs = await readCatalogs(workDir)
+  return {catalogs, ...withCatalogRanges(raw, catalogs)}
+}
+
+/**
+ * Sets the catalog entries the plan upgrades, in the file that defines them, or on a dry run says
+ * what it would set. `latest` becomes the latest version's caret range, since a catalog entry
+ * needs a range. Returns notes for the report, and whether it changed the file.
+ */
+async function upgradeCatalog(
+  targets: string[],
+  {
+    catalogs,
+    dry,
+    inCatalog,
+    manifest,
+    workDir,
+  }: {
+    catalogs: Catalogs | undefined
+    dry: boolean
+    inCatalog: ReadonlyMap<string, string>
+    manifest: Manifest
+    workDir: string
+  },
+): Promise<{changed: boolean; notes: string[]}> {
+  if (targets.length === 0) return {changed: false, notes: []}
+  const declared = {...manifest.devDependencies, ...manifest.dependencies}
+  const updates: CatalogUpdate[] = []
+  const unresolved: string[] = []
+  for (const target of targets) {
+    const name = nameOf(target)
+    const range = target.slice(name.length + 1)
+    const latest = range === 'latest' ? await latestVersion(name) : ''
+    const to = range === 'latest' ? (latest ? `^${latest}` : '') : range
+    const from = declared[name] ?? ''
+    if (!catalogs || !to || from.startsWith('catalog:')) unresolved.push(target)
+    else updates.push({catalog: inCatalog.get(name) ?? 'default', from, name, to})
+  }
+
+  const failed = dry || updates.length === 0 ? [] : await updateCatalogs(catalogs!, updates)
+  const made = updates.filter((update) => !failed.includes(update))
+  const where = catalogs ? projectPath(workDir, catalogs.file.path) || catalogs.file.path : ''
+  const list = (entries: CatalogUpdate[]) =>
+    entries
+      .map(
+        ({catalog, from, name, to}) =>
+          `\`${name}\` ${from} → ${to}${catalog === 'default' ? '' : ` (catalog \`${catalog}\`)`}`,
+      )
+      .join(', ')
+  const left = [...unresolved, ...failed.map(({name, to}) => `${name}@${to}`)]
+  const notes = [
+    ...(made.length > 0
+      ? [
+          `${dry ? 'Would update' : 'Updated'} the catalog in ${where}: ${list(made)}. Every package in the workspace that uses ${made.length === 1 ? 'it' : 'these'} from the catalog gets the new ${made.length === 1 ? 'version' : 'versions'}.`,
+        ]
+      : []),
+    ...(left.length > 0
+      ? [
+          `Update these in your package manager's catalog, then run its install command: ${left.join(', ')}`,
+        ]
+      : []),
+  ]
+  return {changed: !dry && made.length > 0, notes}
 }
 
 /** Whether a peer range admits a version in `range`, prereleases included. */
@@ -222,8 +334,9 @@ async function prereleasePins(
   required: string[],
   pinned: Readonly<Record<string, string>>,
   output: Output,
+  inCatalog: ReadonlyMap<string, string>,
 ): Promise<Readonly<Record<string, string>>> {
-  const {catalog, dev, prod} = planPackages(manifest, required, pinned)
+  const {catalog, dev, prod} = planPackages(manifest, required, pinned, inCatalog)
   const installing = [...prod, ...dev, ...catalog].map((target) => nameOf(target))
   try {
     const withPre = await withPrerelease(pinned, installing)
@@ -252,22 +365,22 @@ export async function upgradePackages(
     workDir,
   }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
 ): Promise<string[]> {
-  const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
-  const pins = await prereleasePins(manifest, required, pinned, output)
-  const checked = await checkPeers(planPackages(manifest, required, pins), manifest, {
+  const {catalogs, inCatalog, manifest} = await readManifest(workDir)
+  const pins = await prereleasePins(manifest, required, pinned, output, inCatalog)
+  const checked = await checkPeers(planPackages(manifest, required, pins, inCatalog), manifest, {
     pinned: pins,
     required,
     workDir,
   })
-  const notes = [...checked.held, ...(await localPackagesToUpdate(manifest, pins, workDir))]
   const {plan} = checked
-
-  if (plan.catalog.length > 0) {
-    output.log(
-      `Update these in your package manager's catalog, then run its install command: ${plan.catalog.join(', ')}`,
-    )
-  }
-  if (plan.prod.length === 0 && plan.dev.length === 0) return notes
+  // The catalog first: the packages installed next may need what it upgrades, `sanity` above all
+  const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
+  const notes = [
+    ...catalog.notes,
+    ...checked.held,
+    ...(await localPackagesToUpdate(manifest, pins, workDir)),
+  ]
+  if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return notes
 
   const {chosen} = await getPackageManagerChoice(workDir, {interactive: false})
   const workspaceRoot = chosen === 'pnpm' && (await isPnpmWorkspaceRoot(workDir))
@@ -280,6 +393,15 @@ export async function upgradePackages(
     for (const {dev, packages} of groups) {
       output.log(`Run \`${getAddCommand(chosen, packages, {dev, workspaceRoot})}\``)
     }
+    if (groups.length === 0 && catalog.changed) {
+      notes.push(`Run \`${getInstallCommand(chosen)}\` to install the catalog's new versions.`)
+    }
+    return notes
+  }
+
+  // Adding packages installs the catalog's new versions too, so install only when nothing's added
+  if (groups.length === 0) {
+    await installDeclaredPackages(workDir, chosen, {output, workDir})
     return notes
   }
 
@@ -300,12 +422,16 @@ export async function upgradePackages(
 export async function packagesGoingToLatest(
   workDir: string,
 ): Promise<{name: string; specifier: string}[]> {
-  const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
-  const {plan} = await checkPeers(planPackages(manifest, []), manifest, {
-    pinned: pinnedVersions(),
-    required: [],
-    workDir,
-  })
+  const {inCatalog, manifest} = await readManifest(workDir)
+  const {plan} = await checkPeers(
+    planPackages(manifest, [], pinnedVersions(), inCatalog),
+    manifest,
+    {
+      pinned: pinnedVersions(),
+      required: [],
+      workDir,
+    },
+  )
   const declared = {...manifest.devDependencies, ...manifest.dependencies}
   return [...plan.prod, ...plan.dev, ...plan.catalog]
     .filter((spec) => spec.endsWith('@latest'))

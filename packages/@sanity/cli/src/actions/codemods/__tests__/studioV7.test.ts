@@ -13,7 +13,10 @@ import {getLatestVersion} from 'get-latest-version'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
-import {installNewPackages} from '../../../util/packageManager/installPackages.js'
+import {
+  installDeclaredPackages,
+  installNewPackages,
+} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {studioV7} from '../studioV7.js'
 import {packageOf, packagesImportedFrom, readFindings} from '../studioV7/findings.js'
@@ -38,6 +41,7 @@ vi.mock('@sanity/cli-core/ux', async (importOriginal) => ({
 }))
 vi.mock('../../../util/packageManager/installPackages.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../util/packageManager/installPackages.js')>()),
+  installDeclaredPackages: vi.fn(),
   installNewPackages: vi.fn(),
 }))
 vi.mock('../../../util/packageManager/getPeerDependencies.js', () => ({
@@ -290,14 +294,87 @@ describe('upgradePackages', () => {
     )
   })
 
-  test('asks the user to update catalog entries', async () => {
+  test('updates catalog entries where the catalog is defined, then installs', async () => {
+    const workDir = project({
+      'package.json': manifest({
+        '@sanity/vision': 'catalog:',
+        sanity: 'catalog:',
+        'sanity-plugin-media': 'catalog:plugins',
+      }),
+      'pnpm-workspace.yaml': `packages:
+  - '.'
+catalog:
+  # Studio
+  sanity: '^6.27.0'
+  '@sanity/vision': ^6.27.0
+catalogs:
+  plugins:
+    sanity-plugin-media: "^4.0.0"
+`,
+    })
+    vi.mocked(getLatestVersion as (name: string) => Promise<string | undefined>).mockResolvedValue(
+      '4.2.0',
+    )
+
+    const notes = await upgradePackages([], {
+      dry: false,
+      output,
+      pinned: {...pinned, '@sanity/vision': '^7'},
+      workDir,
+    })
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(`packages:
+  - '.'
+catalog:
+  # Studio
+  sanity: '^7'
+  '@sanity/vision': ^7
+catalogs:
+  plugins:
+    sanity-plugin-media: "^4.2.0"
+`)
+    expect(notes).toEqual([
+      'Updated the catalog in pnpm-workspace.yaml: `@sanity/vision` ^6.27.0 → ^7, `sanity` ^6.27.0 → ^7, `sanity-plugin-media` ^4.0.0 → ^4.2.0 (catalog `plugins`). Every package in the workspace that uses these from the catalog gets the new versions.',
+    ])
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).toHaveBeenCalledWith(workDir, 'pnpm', {output, workDir})
+  })
+
+  test('leaves a catalog that already has what v7 needs', async () => {
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': `catalog:\n  sanity: ^7.0.0\n`,
+    })
+
+    expect(await upgradePackages([], {dry: false, output, pinned, workDir})).toEqual([])
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('says what it would change on a dry run, and changes nothing', async () => {
+    const yaml = `catalog:\n  sanity: ^6.27.0\n`
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': yaml,
+    })
+
+    const notes = await upgradePackages([], {dry: true, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(yaml)
+    expect(notes[0]).toMatch(
+      /^Would update the catalog in pnpm-workspace.yaml: `sanity` \^6.27.0 → \^7/,
+    )
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('lists catalog entries it cannot find, for the user to update', async () => {
     const workDir = project({'package.json': manifest({sanity: 'catalog:'})})
 
-    await upgradePackages([], {dry: false, output, pinned, workDir})
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('catalog'))
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('sanity@^7'))
+    expect(notes).toEqual([
+      "Update these in your package manager's catalog, then run its install command: sanity@^7",
+    ])
   })
 })
 
