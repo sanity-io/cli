@@ -1,5 +1,7 @@
 // jscodeshift runs transforms from its own install
 /* oxlint-disable n-js/no-unpublished-import */
+import {readFileSync} from 'node:fs'
+
 import {type Collection, type JSCodeshift} from 'jscodeshift'
 
 import {configFileOf, findWorkspaces, lineOf, matchWorkspaces, optionAt} from '../config'
@@ -10,8 +12,18 @@ import {type ConfigMigration, type StudioWorkspace} from './types'
 /** Every config migration, in the order they run. The generator skill adds to this list. */
 export const configMigrations: ConfigMigration[] = [scheduledPublishing]
 
-/** The loaded workspaces `prepare` passes as the `studioWorkspaces` option, if any. */
-export function parseStudioWorkspaces(value: unknown): StudioWorkspace[] | undefined {
+/**
+ * The loaded workspaces `prepare` passes, if any: in the file `studioWorkspacesPath` names, or
+ * inline as `studioWorkspaces`.
+ */
+export function parseStudioWorkspaces(
+  options: Record<string, unknown>,
+): StudioWorkspace[] | undefined {
+  const {studioWorkspaces, studioWorkspacesPath} = options
+  const value =
+    typeof studioWorkspacesPath === 'string' && studioWorkspacesPath
+      ? readFileSync(studioWorkspacesPath, 'utf8')
+      : studioWorkspaces
   if (typeof value !== 'string' || !value) return undefined
   const parsed: unknown = JSON.parse(value)
   return Array.isArray(parsed) ? (parsed as StudioWorkspace[]) : undefined
@@ -37,8 +49,7 @@ export function runConfigMigrations(
     })
 
   const workspaces = kind === 'studioConfig' ? findWorkspaces(j, root) : []
-  const loaded =
-    kind === 'studioConfig' ? parseStudioWorkspaces(options.studioWorkspaces) : undefined
+  const loaded = kind === 'studioConfig' ? parseStudioWorkspaces(options) : undefined
   const studioWorkspaces = loaded ? matchWorkspaces(j, root, loaded, workspaces) : []
 
   // The options each found workspace sets where the codemod can't see them, before any edit

@@ -84,7 +84,11 @@ function section(title: string, lines: string[]): string[] {
 }
 
 /** The summary printed after the codemod: what it did, then everything left for the user. */
-export function renderReport(findings: Finding[], workDir: string): string {
+export function renderReport(
+  findings: Finding[],
+  workDir: string,
+  {dry = false, notices = []}: {dry?: boolean; notices?: string[]} = {},
+): string {
   const where = (finding: {file: string; line: number}) =>
     `${path.relative(workDir, finding.file)}${finding.line ? `:${finding.line}` : ''}`
   const summary = summarize(findings)
@@ -167,7 +171,15 @@ export function renderReport(findings: Finding[], workDir: string): string {
     changes.length > 0
       ? 'The codemod reprints the lines it changes, so run your formatter (for example `prettier --write .`).'
       : '',
-    followUps ? `The full list is in ${REPORT_FILE}.` : '',
+    ...section(
+      `Not checked (${notices.length}):`,
+      notices.map((notice) => `  ${notice}`),
+    ),
+    dry
+      ? `This was a dry run, so nothing changed. Run it without --dry to apply the changes${followUps ? ` and write the full list to ${REPORT_FILE}` : ''}.`
+      : followUps
+        ? `The full list is in ${REPORT_FILE}.`
+        : '',
   ]
     .filter((line, index, lines) => line !== '' || (index > 0 && lines[index - 1] !== ''))
     .join('\n')

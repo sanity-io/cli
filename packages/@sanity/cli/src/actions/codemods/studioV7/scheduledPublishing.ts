@@ -1,3 +1,5 @@
+import {readFile} from 'node:fs/promises'
+
 import {getProjectCliClient, getStudioConfig, type Output, subdebug} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
@@ -108,8 +110,12 @@ function canonical(answer: Answer): string {
 }
 
 /** Whether the run needs the plugin installed, from the options `prepare` returned. */
-export function needsPlugin(options: Record<string, string>): boolean {
-  const loaded = options.studioWorkspaces
+export async function needsPlugin(options: Record<string, string>): Promise<boolean> {
+  const loaded =
+    options.studioWorkspaces ??
+    (options.studioWorkspacesPath
+      ? await readFile(options.studioWorkspacesPath, 'utf8').catch(() => '')
+      : '')
   if (loaded) {
     return (JSON.parse(loaded) as {scheduledPublishing: {install: boolean}}[]).some(
       (workspace) => workspace.scheduledPublishing.install,

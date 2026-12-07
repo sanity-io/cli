@@ -176,6 +176,19 @@ describe('renderReport', () => {
     `)
   })
 
+  test('says a dry run changed nothing, and lists what it could not check', () => {
+    const text = renderReport(findings, workDir, {
+      dry: true,
+      notices: ['A workspace was not checked.'],
+    })
+
+    expect(text).toContain('Not checked (1):\n  A workspace was not checked.')
+    expect(text).toContain(
+      'This was a dry run, so nothing changed. Run it without --dry to apply the changes and write the full list to sanity-v7-migration.json.',
+    )
+    expect(text).not.toContain('The full list is in')
+  })
+
   test('says when nothing needed changing', () => {
     expect(renderReport([], workDir)).toMatchInlineSnapshot(`
       "Studio v7 migration

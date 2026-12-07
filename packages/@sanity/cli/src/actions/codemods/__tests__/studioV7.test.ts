@@ -1,4 +1,4 @@
-import {mkdtempSync, writeFileSync} from 'node:fs'
+import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -436,8 +436,8 @@ describe('scheduled publishing per workspace', () => {
     [{studioWorkspaces: '[{"scheduledPublishing":{"install":true}}]'}, true],
     [{scheduledPublishing: 'none'}, false],
     [{scheduledPublishing: 'blog'}, true],
-  ])('needsPlugin(%j) is %s', (options, expected) => {
-    expect(needsPlugin(options)).toBe(expected)
+  ])('needsPlugin(%j) is %s', async (options, expected) => {
+    expect(await needsPlugin(options)).toBe(expected)
   })
 })
 
@@ -492,20 +492,7 @@ describe('studio-v7 codemod', () => {
     expect(prepared).toEqual({
       options: {
         reportPath: expect.stringMatching(/report\.jsonl$/),
-        studioWorkspaces: JSON.stringify([
-          {
-            index: 0,
-            name: 'main',
-            paths: [
-              'dataset',
-              'projectId',
-              'name',
-              'scheduledPublishing',
-              'scheduledPublishing.enabled',
-            ],
-            scheduledPublishing: {install: true},
-          },
-        ]),
+        studioWorkspacesPath: expect.stringMatching(/workspaces\.json$/),
       },
       paths: [workDir],
       result: {
@@ -514,6 +501,38 @@ describe('studio-v7 codemod', () => {
         }),
       },
     })
+    // The loaded workspaces travel in a file, not on the transform's command line
+    expect(readFileSync(prepared.options.studioWorkspacesPath!, 'utf8')).toBe(
+      JSON.stringify([
+        {
+          index: 0,
+          name: 'main',
+          paths: [
+            'dataset',
+            'projectId',
+            'name',
+            'scheduledPublishing',
+            'scheduledPublishing.enabled',
+          ],
+          scheduledPublishing: {install: true},
+        },
+      ]),
+    )
+  })
+
+  test('tells the report which workspaces it could not check when the config does not load', async () => {
+    getStudioConfigMock.mockRejectedValue(new Error('Cannot find module'))
+
+    const prepared = await studioV7.prepare!({
+      answers: {'scheduled-publishing': 'none'},
+      dry: true,
+      interactive: false,
+      json: false,
+      output,
+      workDir: project({'package.json': '{}'}),
+    })
+
+    expect(prepared.options.configError).toBe('Cannot find module')
   })
 
   test('stops before changing anything when it cannot decide and cannot ask', async () => {

@@ -181,7 +181,7 @@ export function resolveObject(
 /**
  * Whether a top-level binding only builds config, so editing it changes the config and nothing
  * else: a `const` the file doesn't export, read only as a property value, a spread, a list
- * element, a call argument, or through a member (`shared.plugins`).
+ * element, an argument of a plain call (not a method), or through a member (`shared.plugins`).
  */
 export function isConfigBinding(j: JSCodeshift, root: Collection, name: string): boolean {
   let declared = false
@@ -212,7 +212,10 @@ export function isConfigBinding(j: JSCodeshift, root: Collection, name: string):
       j.SpreadElement.check(parent) ||
       parent?.type === 'SpreadProperty' ||
       j.ArrayExpression.check(parent) ||
-      (j.CallExpression.check(parent) && parent.arguments.includes(path.node as never)) ||
+      // `defineConfig(shared)`, `visionTool(options)`, `workspace(shared)`; not `console.log(shared)`
+      (j.CallExpression.check(parent) &&
+        j.Identifier.check(parent.callee) &&
+        parent.arguments.includes(path.node as never)) ||
       (j.MemberExpression.check(parent) && parent.object === path.node) ||
       j.TSAsExpression.check(parent) ||
       j.TSSatisfiesExpression.check(parent)

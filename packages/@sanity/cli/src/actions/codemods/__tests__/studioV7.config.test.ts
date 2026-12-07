@@ -1,4 +1,4 @@
-import {mkdtempSync, readFileSync} from 'node:fs'
+import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -678,6 +678,24 @@ export default defineConfig([workspace('a')])
     })
   })
 
+  test('reads the loaded workspaces from the file prepare writes', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-'))
+    const workspacesPath = path.join(dir, 'workspaces.json')
+    writeFileSync(
+      workspacesPath,
+      JSON.stringify([{index: 0, name: 'a', paths: [], scheduledPublishing: {install: true}}]),
+    )
+    const api = {j: jscodeshift, jscodeshift, report: () => {}, stats: () => {}}
+    const output = migrate(
+      {path: '/p/sanity.config.ts', source: SINGLE},
+      api,
+      {reportPath: path.join(dir, 'report.jsonl'), studioWorkspacesPath: workspacesPath},
+      index,
+    )
+
+    expect(output).toContain('scheduledPublishing({')
+  })
+
   describe('what it can only partly decide', () => {
     test('flags an `enabled` it cannot evaluate for every environment', () => {
       const {findings} = run(
@@ -775,6 +793,21 @@ export default defineConfig([{...shared, name: 'a'}, {...shared, name: 'b'}])
       expect(
         findings.filter((finding) => 'message' in finding && finding.message.startsWith('Removed')),
       ).toHaveLength(1)
+    })
+
+    test('leaves a const a method call reads, such as a log', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+const shared = {plugins: [], scheduledPublishing: {enabled: true}}
+console.log(shared)
+
+export default defineConfig({...shared, name: 'a'})
+`,
+        [{index: 0, install: false, name: 'a'}],
+      )
+
+      expect(output).toBeUndefined()
     })
 
     test('leaves a const that other code reads too, and says what to change', () => {

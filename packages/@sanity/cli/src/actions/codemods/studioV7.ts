@@ -1,4 +1,4 @@
-import {mkdtemp} from 'node:fs/promises'
+import {mkdtemp, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -43,7 +43,7 @@ export const studioV7: CodeMod = {
   finalize: async ({dry, options, output, workDir}) => {
     const findings = await readFindings(options.reportPath)
     const required = [
-      ...(needsPlugin(options) ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
+      ...((await needsPlugin(options)) ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
       ...packagesImportedFrom(findings),
     ]
     // The report says what's left to do, so print it even when the upgrade fails
@@ -54,13 +54,20 @@ export const studioV7: CodeMod = {
       upgradeError = error
     }
 
-    output.log(`\n${renderReport(findings, workDir)}`)
+    // Without the loaded config, workspaces the codemod can't see in the source weren't checked
+    const notices = options.configError
+      ? [
+          `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.`,
+        ]
+      : []
+    output.log(`\n${renderReport(findings, workDir, {dry, notices})}`)
     const reportFile =
       !dry && findings.length > 0 ? await writeReportFile(findings, workDir) : undefined
     if (upgradeError) throw upgradeError
     return {
       result: {
         ...reportDocument(findings, workDir),
+        ...(notices.length > 0 ? {notices} : {}),
         ...(reportFile ? {reportFile: path.relative(workDir, reportFile)} : {}),
       },
     }
@@ -68,9 +75,18 @@ export const studioV7: CodeMod = {
   prepare: async ({answers, dry, interactive, output, workDir}) => {
     const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
     const reportDir = await mkdtemp(path.join(tmpdir(), 'sanity-studio-v7-'))
+    // The loaded workspaces go in a file: a large config would overflow the transform's command line
+    const {studioWorkspaces, ...rest} = decided.options
+    const workspacesPath = path.join(reportDir, 'workspaces.json')
+    if (studioWorkspaces) await writeFile(workspacesPath, studioWorkspaces)
 
     return {
-      options: {reportPath: path.join(reportDir, 'report.jsonl'), ...decided.options},
+      options: {
+        reportPath: path.join(reportDir, 'report.jsonl'),
+        ...rest,
+        ...(studioWorkspaces ? {studioWorkspacesPath: workspacesPath} : {}),
+        ...(decided.result.configError ? {configError: decided.result.configError} : {}),
+      },
       paths: [workDir],
       result: {scheduledPublishing: decided.result},
       ...(decided.stop ? {stop: decided.stop} : {}),
