@@ -11,7 +11,7 @@ import {
 const debug = subdebug('new:provision')
 
 /** Provision API version for minting unclaimed projects. */
-export const PROVISION_API_VERSION = 'v2026-06-23'
+export const PROVISION_API_VERSION = 'v2026-12-01'
 
 /**
  * Request tag identifying the caller to the provisioning funnel, using the same `?tag=` convention
