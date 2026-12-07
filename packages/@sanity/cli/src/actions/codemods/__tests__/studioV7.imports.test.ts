@@ -687,6 +687,18 @@ export const d = desk
       )
     })
 
+    test.each([
+      ['before', `import * as sanity from 'sanity'\nimport * as desk from 'sanity/desk'\n`],
+      ['after', `import * as desk from 'sanity/desk'\nimport * as sanity from 'sanity'\n`],
+    ])('keeps a namespace import the file never reads, %s one it rewrites', (_, imports) => {
+      // An import nothing reads may be there for what loading the module does, such as styles
+      const {output} = run(`${imports}\nexport const tool = desk.deskTool()\n`, '/project/a.js')
+
+      expect(output).toContain("import * as sanity from 'sanity'")
+      expect(output).not.toContain('sanity/desk')
+      expect(output).toContain("import { structureTool } from 'sanity/structure'")
+    })
+
     test('reports other uses of a namespace import', () => {
       const {findings, output} = run(`import * as sanity from 'sanity'
 

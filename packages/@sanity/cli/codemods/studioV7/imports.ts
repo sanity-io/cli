@@ -485,6 +485,8 @@ function rewriteNamespaces(
         return !declaring || declaring === programScope
       })
 
+    // Whether this rewrite moved any read off the namespace, which makes the import its to drop
+    let rewritten = false
     for (const reference of references().paths()) {
       const parentPath = reference.parent
       const parent = parentPath?.node
@@ -560,6 +562,7 @@ function rewriteNamespaces(
         parentPath.replace(
           j.JSXMemberExpression.check(parent) ? j.jsxIdentifier(outer) : j.identifier(outer),
         )
+        rewritten = true
       }
 
       report(
@@ -591,10 +594,9 @@ function rewriteNamespaces(
     for (const {inner, outer, to, typeOnly} of pending.values()) {
       collect(imports, {anchor: declaration, to, typeOnly}, {inner, outer})
     }
-    if (
-      references().size() === 0 &&
-      findings.some((finding) => finding.type !== 'removed-in-use')
-    ) {
+    // Only an import this rewrite emptied goes: one the file never read may be there on purpose,
+    // for the stylesheets `sanity` loads, say
+    if (rewritten && references().size() === 0) {
       declaration.node.specifiers = (declaration.node.specifiers ?? []).filter(
         (specifier) => specifier !== path.node,
       )
