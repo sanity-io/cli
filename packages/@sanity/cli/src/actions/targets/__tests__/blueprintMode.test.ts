@@ -29,7 +29,7 @@ test('stops a direct write in Blueprint mode and explains how to retry', () => {
   expect(runWrite).toThrow(
     expect.objectContaining({
       message:
-        'Blueprint mode is active. To change this resource directly, rerun the command with `--without-blueprints`.',
+        'Blueprints mode is active. To change this resource directly, rerun the command with `--no-blueprints`.',
       oclif: {exit: exitCodes.USAGE_ERROR},
     }),
   )

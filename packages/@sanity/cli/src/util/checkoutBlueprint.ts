@@ -53,10 +53,6 @@ export function hasBlueprintConfig(cwd = process.cwd()): boolean {
   return false
 }
 
-export function getCheckoutManifest({directory}: CheckoutStack): string | undefined {
-  return BLUEPRINT_FILE_NAMES.map((name) => join(directory, name)).find((path) => existsSync(path))
-}
-
 function hasBlueprintManifest(directory: string): boolean {
   return BLUEPRINT_FILE_NAMES.some((name) => existsSync(join(directory, name)))
 }
