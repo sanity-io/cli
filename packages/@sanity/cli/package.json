@@ -136,7 +136,7 @@
     "promise-props-recursive": "^2.0.2",
     "rxjs": "catalog:",
     "semver": "catalog:",
-    "skills": "^1.9.1",
+    "skills": "^1.10.1",
     "smol-toml": "^1.9.1",
     "string-argv": "^0.3.2",
     "string-width": "^7.2.0",
