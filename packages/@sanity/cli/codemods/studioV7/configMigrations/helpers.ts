@@ -78,6 +78,62 @@ function dropEmptyConst(j: JSCodeshift, root: Collection, name: string) {
   if (!read) declarations.remove()
 }
 
+/**
+ * The objects that hold `key` for every workspace whose `key` is the same object as this one's:
+ * the workspaces themselves when each names a shared `const` (`beta: sharedBeta`), or the one
+ * object they spread in (`{...shared}`). An option moved out of that object goes on each of
+ * these, so every workspace that read it keeps it.
+ */
+export function sharingHolders(
+  j: JSCodeshift,
+  root: Collection,
+  object: ObjectExpression,
+  workspaces: ObjectExpression[],
+  key: string,
+): ObjectExpression[] {
+  const shared = optionObject(j, root, object, [key])
+  const holders = new Set<ObjectExpression>()
+  for (const workspace of workspaces.includes(object) ? workspaces : [object, ...workspaces]) {
+    if (workspace !== object && (!shared || optionObject(j, root, workspace, [key]) !== shared)) {
+      continue
+    }
+    const holder = optionAt(j, root, workspace, [key])?.holder
+    if (holder) holders.add(holder)
+  }
+  return [...holders]
+}
+
+/**
+ * Removes the key at the end of `path` (`['beta', 'comments']`) for every holder of `path[0]`
+ * that shares it, then `path[0]` from each holder, and a `const` only it read, once it's empty.
+ */
+export function removeShared(
+  j: JSCodeshift,
+  root: Collection,
+  object: ObjectExpression,
+  holders: ObjectExpression[],
+  path: [string, string],
+): void {
+  const [key] = path
+  const shared = optionObject(j, root, object, [key])
+  removeNested(j, root, object, path)
+  if (!shared || shared.properties.length > 0) return
+  for (const holder of holders) {
+    const removed = removeProperty(holder, key)
+    const value = valueOf(removed)
+    if (j.Identifier.check(value)) dropEmptyConst(j, root, value.name)
+  }
+}
+
+/** A copy of an AST node, without its position, for printing a second time elsewhere. */
+export function copyNode<T>(node: T): T {
+  return JSON.parse(
+    JSON.stringify(node, (key, value: unknown) =>
+      ['end', 'loc', 'original', 'start', 'tokens'].includes(key) ? undefined : value,
+    ),
+  ) as T
+}
+
 /** Renames a key where it's written, so its value, comments and position stay. */
 export function renameKey(
   j: JSCodeshift,

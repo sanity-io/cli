@@ -1,5 +1,5 @@
 import {configObject, findProperty, lineOf, optionAt, topLevelValues, valueOf} from '../config'
-import {type MigrationFinding, removeNested} from './helpers'
+import {type MigrationFinding, removeShared, sharingHolders} from './helpers'
 import {type ConfigMigration} from './types'
 
 const PLUGIN_MANUAL =
@@ -32,8 +32,9 @@ export const betaComments: ConfigMigration = {
       const manual = target === 'plugin' ? PLUGIN_MANUAL : MANUAL
       if (!readable) return [{action: 'manual', line, message: manual}]
 
+      const holders = sharingHolders(j, root, workspace, workspaces, 'beta')
       if (j.BooleanLiteral.check(v2) && v2.value) {
-        removeNested(j, root, workspace, ['beta', 'comments'])
+        removeShared(j, root, workspace, holders, ['beta', 'comments'])
         return [
           {
             action: 'applied',
@@ -44,24 +45,37 @@ export const betaComments: ConfigMigration = {
       }
       // A plugin can't set `comments`, so keeping the legacy comments is up to each workspace
       if (target === 'plugin') return [{action: 'manual', line, message: PLUGIN_MANUAL}]
-      if (optionAt(j, root, workspace, ['comments'], topLevel)) {
-        return [{action: 'manual', line, message: MANUAL}]
+      if (
+        optionAt(j, root, workspace, ['comments'], topLevel) ||
+        holders.some((holder) => optionAt(j, root, holder, ['comments'], topLevel))
+      ) {
+        return [
+          {
+            action: 'manual',
+            line,
+            message:
+              holders.length > 1
+                ? `Studio v7 ignores \`beta.comments\`, which ${holders.length} workspaces share, and one of them already sets \`comments\`. Remove \`beta.comments\`, and set \`comments: {legacy: true}\` on each of them that should keep the legacy comments, merged into any \`comments\` it sets.`
+                : MANUAL,
+          },
+        ]
       }
-      // Next to `beta`, where that's written: a const several workspaces share, say
-      const holder = optionAt(j, root, workspace, ['beta'], topLevel)?.holder ?? workspace
-      removeNested(j, root, workspace, ['beta', 'comments'])
-      holder.properties.push(
-        j.objectProperty(
-          j.identifier('comments'),
-          j.objectExpression([j.objectProperty(j.identifier('legacy'), j.booleanLiteral(true))]),
-        ),
-      )
+      // Next to `beta`, where each workspace that shares it writes it: on each workspace that
+      // names a shared `const`, or once on the object they all spread in
+      removeShared(j, root, workspace, holders, ['beta', 'comments'])
+      for (const holder of holders) {
+        holder.properties.push(
+          j.objectProperty(
+            j.identifier('comments'),
+            j.objectExpression([j.objectProperty(j.identifier('legacy'), j.booleanLiteral(true))]),
+          ),
+        )
+      }
       return [
         {
           action: 'applied',
           line,
-          message:
-            'Replaced `beta.comments` with `comments: {legacy: true}`, which keeps the legacy comments the workspace used. Remove it to switch to the Comments API, the default in Studio v7.',
+          message: `Replaced \`beta.comments\` with \`comments: {legacy: true}\`${holders.length > 1 ? ` on each of the ${holders.length} workspaces that share it` : ''}, which keeps the legacy comments ${holders.length > 1 ? 'they' : 'the workspace'} used. Remove it to switch to the Comments API, the default in Studio v7.`,
         },
       ]
     }),

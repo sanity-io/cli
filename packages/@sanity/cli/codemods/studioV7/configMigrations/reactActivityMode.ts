@@ -1,5 +1,5 @@
 import {lineOf, optionAt} from '../config'
-import {type MigrationFinding, removeNested} from './helpers'
+import {copyNode, type MigrationFinding, removeShared, sharingHolders} from './helpers'
 import {type ConfigMigration} from './types'
 
 /** `reactActivityMode` moved out of `beta` to the workspace in Studio v7 (sanity#16209). */
@@ -9,26 +9,37 @@ export const reactActivityMode: ConfigMigration = {
   migrate: ({j, root, target, workspaces}) =>
     workspaces.flatMap((workspace): MigrationFinding[] => {
       const property = optionAt(j, root, workspace, ['beta', 'reactActivityMode'])?.property
-      // Move it next to `beta`, where that's written: a const several workspaces share, say
-      const betaHolder = optionAt(j, root, workspace, ['beta'])?.holder
-      if (!property || !betaHolder) return []
+      // Next to `beta`, where each workspace that shares it writes it: on each workspace that
+      // names a shared `const`, or once on the object they all spread in
+      const holders = sharingHolders(j, root, workspace, workspaces, 'beta')
+      if (!property || holders.length === 0) return []
       const line = lineOf(property)
-      if (optionAt(j, root, workspace, ['reactActivityMode'])) {
+      const shared = holders.length > 1
+      if (
+        optionAt(j, root, workspace, ['reactActivityMode']) ||
+        holders.some((holder) => optionAt(j, root, holder, ['reactActivityMode']))
+      ) {
         return [
           {
             action: 'manual',
             line,
-            message: `This ${target} sets both \`beta.reactActivityMode\` and \`reactActivityMode\`. Keep the setting you want in \`reactActivityMode\` and remove \`beta.reactActivityMode\`, which Studio v7 ignores.`,
+            message: shared
+              ? 'A workspace that shares this `beta` already sets `reactActivityMode`. Set `reactActivityMode` on each workspace that shares it, keeping the setting each one needs, and remove `beta.reactActivityMode`, which Studio v7 ignores.'
+              : `This ${target} sets both \`beta.reactActivityMode\` and \`reactActivityMode\`. Keep the setting you want in \`reactActivityMode\` and remove \`beta.reactActivityMode\`, which Studio v7 ignores.`,
           },
         ]
       }
-      removeNested(j, root, workspace, ['beta', 'reactActivityMode'])
-      betaHolder.properties.push(property)
+      removeShared(j, root, workspace, holders, ['beta', 'reactActivityMode'])
+      for (const [index, holder] of holders.entries()) {
+        holder.properties.push(index === 0 ? property : copyNode(property))
+      }
       return [
         {
           action: 'applied',
           line,
-          message: `Moved \`beta.reactActivityMode\` to \`reactActivityMode\` on the ${target}.`,
+          message: shared
+            ? `Moved \`beta.reactActivityMode\` to \`reactActivityMode\` on each of the ${holders.length} workspaces that share it.`
+            : `Moved \`beta.reactActivityMode\` to \`reactActivityMode\` on the ${target}.`,
         },
       ]
     }),

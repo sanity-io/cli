@@ -584,6 +584,61 @@ export default defineConfig({...defaults, name: 'default', plugins: []})
   })
 })
 
+describe('beta options several workspaces share', () => {
+  test('moves them to every workspace that names the shared beta, and drops it', () => {
+    const {findings, output} = run(`import {defineConfig} from 'sanity'
+
+const sharedBeta = {comments: {v2: false}, reactActivityMode: {enabled: false}}
+
+export default defineConfig([
+  {name: 'a', plugins: [], beta: sharedBeta},
+  {name: 'b', plugins: [], beta: sharedBeta},
+  {name: 'c', plugins: []},
+])
+`)
+
+    expect(output).not.toContain('sharedBeta')
+    expect(output).not.toContain('beta')
+    // One of each per workspace that shared it, and none for the workspace that didn't
+    expect(output?.match(/reactActivityMode: \{\s*enabled: false,?\s*\}/g)).toHaveLength(2)
+    expect(output?.match(/comments: \{\s*legacy: true,?\s*\}/g)).toHaveLength(2)
+    expect(output).toContain("{name: 'c', plugins: []}")
+    expect(findings).toEqual(['applied react-activity-mode:3', 'applied beta-comments:3'])
+  })
+
+  test('removes beta.comments from every workspace that shares it, when they used the Comments API', () => {
+    const {output} = run(`import {defineConfig} from 'sanity'
+
+const sharedBeta = {comments: {v2: true}}
+
+export default defineConfig([
+  {name: 'a', plugins: [], beta: sharedBeta},
+  {name: 'b', plugins: [], beta: sharedBeta},
+])
+`)
+
+    expect(output).not.toContain('beta')
+    expect(output).not.toContain('comments')
+  })
+
+  test('leaves them when one of the workspaces already sets the option', () => {
+    const {findings, messages, output} = run(`import {defineConfig} from 'sanity'
+
+const sharedBeta = {comments: {v2: false}, reactActivityMode: {enabled: false}}
+
+export default defineConfig([
+  {name: 'a', plugins: [], beta: sharedBeta},
+  {name: 'b', plugins: [], beta: sharedBeta, comments: {enabled: false}, reactActivityMode: {enabled: true}},
+])
+`)
+
+    expect(output).toBeUndefined()
+    expect(findings).toEqual(['manual react-activity-mode:3', 'manual beta-comments:3'])
+    expect(messages[0]).toContain('A workspace that shares this `beta` already sets')
+    expect(messages[1]).toContain('which 2 workspaces share')
+  })
+})
+
 describe('createAuthStore (sanity#16046)', () => {
   test('passes its options to auth, and drops the import', () => {
     const {findings, output} = run(`import {createAuthStore, defineConfig} from 'sanity'
