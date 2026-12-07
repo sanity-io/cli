@@ -10,9 +10,11 @@ import {
   lineOf,
   orderedWorkspaces,
   removeProperty,
+  resolveObject,
   topLevelValues,
   valueOf,
 } from '../config'
+import {isNameUsed, isRead} from '../imports'
 import {type ConfigMigration} from './types'
 
 const PLUGIN_PACKAGE = '@sanity/scheduled-publishing'
@@ -149,15 +151,20 @@ export const scheduledPublishing: ConfigMigration = {
       : parseAnswer(options.scheduledPublishing)
     const topLevel = topLevelValues(j, root)
     const formats = new Map<ObjectExpression, unknown>()
+    // Bindings the removed options read (a const, an import), which may have no other use now
+    const readBindings = new Map<string, number>()
 
     for (const workspace of workspaces) {
       const removed = removeProperty(workspace, PLUGIN)
       if (!removed) continue
       const value = valueOf(removed)
-      if (j.ObjectExpression.check(value)) {
-        const format = valueOf(findProperty(value, 'inputDateTimeFormat'))
+      // The option may be written inline, or name a top-level const (`scheduledPublishing,`)
+      const object = resolveObject(j, value, topLevel)
+      if (object) {
+        const format = valueOf(findProperty(object, 'inputDateTimeFormat'))
         if (format) formats.set(workspace, format)
       }
+      if (j.Identifier.check(value)) readBindings.set(value.name, lineOf(removed))
       findings.push({
         action: 'applied',
         line: lineOf(removed),
@@ -165,10 +172,27 @@ export const scheduledPublishing: ConfigMigration = {
       })
     }
 
+    for (const [name, line] of readBindings) {
+      if (!isRead(j, root, name)) {
+        findings.push({
+          action: 'manual',
+          line,
+          message: `Nothing reads \`${name}\` now that the \`scheduledPublishing\` option is gone. Delete it if nothing else needs it.`,
+        })
+      }
+    }
+
     if (answer.kind === 'none') return findings
 
-    // The name the plugin has in this file, imported only once a workspace gets the plugin
-    const local = importedNames(j, root, PLUGIN_PACKAGE, PLUGIN)[0] ?? PLUGIN
+    // The name the plugin has in this file, imported only once a workspace gets the plugin. A
+    // file that already uses the name, say for a const that held the old option, gets an alias.
+    const existing = importedNames(j, root, PLUGIN_PACKAGE, PLUGIN)[0]
+    let local = existing ?? PLUGIN
+    if (!existing && isNameUsed(j, root, PLUGIN)) {
+      local = `${PLUGIN}Plugin`
+      for (let index = 2; isNameUsed(j, root, local); index++) local = `${PLUGIN}Plugin${index}`
+    }
+    const aliased = local !== PLUGIN && !existing
     let imported = false
     const callFor = (workspace?: ObjectExpression): CallExpression => {
       const format = workspace && formats.get(workspace)
@@ -301,7 +325,7 @@ export const scheduledPublishing: ConfigMigration = {
       }
 
       if (!imported) {
-        ensureImport(j, root, PLUGIN_PACKAGE, PLUGIN)
+        ensureImport(j, root, PLUGIN_PACKAGE, PLUGIN, local)
         imported = true
       }
 
@@ -319,7 +343,7 @@ export const scheduledPublishing: ConfigMigration = {
       findings.push({
         action: 'applied',
         line: lineOf(workspace),
-        message: `Added \`${callText(workspace)}\` from \`${PLUGIN_PACKAGE}\` to the workspace's plugins, and turned scheduled drafts off so the plugin's Schedule action is the only one.`,
+        message: `Added \`${callText(workspace)}\` from \`${PLUGIN_PACKAGE}\` to the workspace's plugins, and turned scheduled drafts off so the plugin's Schedule action is the only one.${aliased ? ` The file already uses the name \`${PLUGIN}\`, so the plugin is imported as \`${local}\`.` : ''}`,
       })
     }
 

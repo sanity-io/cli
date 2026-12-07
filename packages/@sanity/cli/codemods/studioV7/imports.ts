@@ -68,7 +68,7 @@ function isShorthandProperty(node: unknown): boolean {
  * Whether the identifier at `path` reads a binding, rather than naming a property, a key or the
  * import itself. Anything unclear counts as a read, so a removed export is never dropped in use.
  */
-function isReference(j: JSCodeshift, path: ASTPath): boolean {
+export function isReference(j: JSCodeshift, path: ASTPath): boolean {
   const node = path.node
   const parent = path.parent?.node
   if (!parent) return true
@@ -122,6 +122,14 @@ function inlineImportKind(specifier: object): unknown {
 
 export function isReferenced(j: JSCodeshift, root: Collection, name: string): boolean {
   return root.find(j.Identifier, {name}).some((path) => isReference(j, path))
+}
+
+/** Whether anything reads `name`, not counting the `const` or `let` that declares it. */
+export function isRead(j: JSCodeshift, root: Collection, name: string): boolean {
+  return root.find(j.Identifier, {name}).some((path) => {
+    const parent = path.parent?.node
+    return !(j.VariableDeclarator.check(parent) && parent.id === path.node) && isReference(j, path)
+  })
 }
 
 /** Whether `name` already exists in the file as anything but an import of `inner` from `to`. */
@@ -310,19 +318,25 @@ function findUnsupported(
   return findings
 }
 
+/**
+ * Whether `name` is in use anywhere in the file: declared or read, in any scope, or imported. A
+ * property name (`sanity.useSource`, `{useSource: 1}`) doesn't take a name; a binding does.
+ */
+export function isNameUsed(j: JSCodeshift, root: Collection, name: string): boolean {
+  return root
+    .find(j.Identifier, {name})
+    .some(
+      (path) =>
+        isReference(j, path) ||
+        j.ImportSpecifier.check(path.parent?.node) ||
+        j.ImportDefaultSpecifier.check(path.parent?.node) ||
+        j.ImportNamespaceSpecifier.check(path.parent?.node),
+    )
+}
+
 /** A name for a new binding that nothing in the file uses yet. */
 function freeName(j: JSCodeshift, root: Collection, base: string, prefix: string): string {
-  // A property name (`sanity.useSource`, `{useSource: 1}`) doesn't take a name; a binding does
-  const taken = (name: string) =>
-    root
-      .find(j.Identifier, {name})
-      .some(
-        (path) =>
-          isReference(j, path) ||
-          j.ImportSpecifier.check(path.parent?.node) ||
-          j.ImportDefaultSpecifier.check(path.parent?.node) ||
-          j.ImportNamespaceSpecifier.check(path.parent?.node),
-      )
+  const taken = (name: string) => isNameUsed(j, root, name)
   if (!taken(base)) return base
   const prefixed = `${prefix}${base[0]!.toUpperCase()}${base.slice(1)}`
   let name = prefixed

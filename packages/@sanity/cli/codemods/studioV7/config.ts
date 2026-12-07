@@ -76,21 +76,28 @@ export function importedNames(
     .map((specifier) => (typeof specifier.local?.name === 'string' ? specifier.local.name : name))
 }
 
-/** Imports `name` from `source` unless the file already does, and returns its local name. */
+/**
+ * Imports `name` from `source` as `local` unless the file already imports it, and returns the
+ * local name it has.
+ */
 export function ensureImport(
   j: JSCodeshift,
   root: Collection,
   source: string,
   name: string,
+  local = name,
 ): string {
   const [existing] = importedNames(j, root, source, name)
   if (existing) return existing
 
-  const specifier = j.importSpecifier(j.identifier(name))
+  const specifier = j.importSpecifier(
+    j.identifier(name),
+    local === name ? null : j.identifier(local),
+  )
   const declaration = root.find(j.ImportDeclaration, {source: {value: source}}).paths()[0]
   if (declaration && declaration.node.importKind !== 'type') {
     declaration.node.specifiers = [...(declaration.node.specifiers ?? []), specifier]
-    return name
+    return local
   }
 
   const created = j.importDeclaration([specifier], j.stringLiteral(source))
@@ -98,7 +105,7 @@ export function ensureImport(
   const last = imports.at(-1)
   if (last) last.insertAfter(created)
   else root.get().node.program.body.unshift(created)
-  return name
+  return local
 }
 
 function unwrap(node: unknown): unknown {
@@ -143,7 +150,7 @@ export function topLevelValues(j: JSCodeshift, root: Collection): TopLevel {
  * The object literal a value stands for: itself, the top-level `const` it names, or the argument
  * of a `defineConfig` call.
  */
-function resolveObject(
+export function resolveObject(
   j: JSCodeshift,
   node: unknown,
   topLevel: TopLevel,

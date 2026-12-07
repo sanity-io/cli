@@ -2,7 +2,7 @@ import {mkdtempSync, readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
-import jscodeshift from 'jscodeshift'
+import jscodeshift, {type Program} from 'jscodeshift'
 import {describe, expect, test} from 'vitest'
 
 import {migrate} from '../../../../codemods/studioV7.js'
@@ -48,6 +48,22 @@ export default defineConfig({
   plugins: [structureTool()],
 })
 `
+
+/** Every name the file binds at the top level, to catch a duplicate the parser lets through. */
+function topLevelBindings(source: string): string[] {
+  const program = jscodeshift.withParser('ts')(source).get().node.program as Program
+  return program.body.flatMap((statement) => {
+    if (statement.type === 'ImportDeclaration') {
+      return (statement.specifiers ?? []).map((specifier) => String(specifier.local?.name))
+    }
+    if (statement.type === 'VariableDeclaration') {
+      return statement.declarations.flatMap((declarator) =>
+        'id' in declarator && declarator.id.type === 'Identifier' ? [declarator.id.name] : [],
+      )
+    }
+    return []
+  })
+}
 
 describe('configFileOf', () => {
   test.each([
@@ -342,6 +358,114 @@ export default defineConfig([
       ])
       "
     `)
+  })
+
+  describe('a file that already uses the name `scheduledPublishing`', () => {
+    const install = [{index: 0, install: true, name: 'default'}]
+
+    test('imports the plugin under another name, and keeps the format the const held', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+
+const scheduledPublishing = {enabled: true, inputDateTimeFormat: 'dd/MM/yyyy'}
+
+export default defineConfig({name: 'default', plugins: [], scheduledPublishing})
+`,
+        install,
+      )
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig} from 'sanity'
+        import {scheduledPublishing as scheduledPublishingPlugin} from '@sanity/scheduled-publishing'
+
+        const scheduledPublishing = {enabled: true, inputDateTimeFormat: 'dd/MM/yyyy'}
+
+        export default defineConfig({name: 'default', plugins: [scheduledPublishingPlugin({
+          inputDateTimeFormat: 'dd/MM/yyyy'
+        })], scheduledDrafts: {
+          enabled: false
+        }})
+        "
+      `)
+      const bindings = topLevelBindings(output!)
+      expect(new Set(bindings).size).toBe(bindings.length)
+      expect(findings).toEqual([
+        expect.objectContaining({action: 'applied', message: expect.stringContaining('Removed')}),
+        expect.objectContaining({
+          action: 'manual',
+          message: expect.stringContaining('Nothing reads `scheduledPublishing`'),
+        }),
+        expect.objectContaining({
+          action: 'applied',
+          message: expect.stringContaining('imported as `scheduledPublishingPlugin`'),
+        }),
+      ])
+    })
+
+    test('does not clash with an import of the same name from elsewhere', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+import {scheduledPublishing} from './shared'
+
+export default defineConfig({name: 'default', plugins: [], scheduledPublishing})
+`,
+        install,
+      )
+
+      expect(output).toContain(
+        "import {scheduledPublishing as scheduledPublishingPlugin} from '@sanity/scheduled-publishing'",
+      )
+      expect(output).toContain('plugins: [scheduledPublishingPlugin()]')
+      const bindings = topLevelBindings(output!)
+      expect(new Set(bindings).size).toBe(bindings.length)
+    })
+
+    test('does not call a const the config still reads', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+
+const scheduledPublishing = process.env.SANITY_STUDIO_SCHEDULING === 'on'
+const scheduledPublishingPlugin = 'taken too'
+
+export default defineConfig({
+  name: 'default',
+  plugins: [],
+  title: scheduledPublishing ? scheduledPublishingPlugin : 'Studio',
+})
+`,
+        install,
+      )
+
+      expect(output).toContain('plugins: [scheduledPublishingPlugin2()]')
+      expect(output).toContain('title: scheduledPublishing ? scheduledPublishingPlugin :')
+      expect(
+        findings.some(
+          (finding) => 'message' in finding && finding.message.startsWith('Nothing reads'),
+        ),
+      ).toBe(false)
+    })
+
+    test('does not let a parameter shadow the import', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+function workspace(scheduledPublishing: boolean) {
+  return {name: scheduledPublishing ? 'on' : 'off'}
+}
+
+export default defineConfig({...workspace(true), name: 'default', plugins: []})
+`,
+        install,
+      )
+
+      expect(output).toContain('plugins: [scheduledPublishingPlugin()]')
+    })
+
+    test('keeps the plain name when nothing else uses it', () => {
+      const {output} = run(SINGLE, install)
+
+      expect(output).toContain("import {scheduledPublishing} from '@sanity/scheduled-publishing'")
+    })
   })
 
   describe('per-workspace decisions', () => {
