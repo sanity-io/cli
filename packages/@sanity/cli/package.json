@@ -114,7 +114,7 @@
     "@vercel/frameworks": "3.29.0",
     "chokidar": "^5.0.0",
     "console-table-printer": "^2.16.1",
-    "eventsource": "^5.1.5",
+    "eventsource": "^5.1.7",
     "execa": "catalog:",
     "form-data": "catalog:",
     "get-latest-version": "^6.0.1",
