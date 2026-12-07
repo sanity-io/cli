@@ -1,3 +1,4 @@
+import {StackReadError} from '@sanity/blueprints/resolve'
 import {beforeEach, expect, test, vi} from 'vitest'
 
 import {resolveCommandTarget} from '../resolveCommandTarget.js'
@@ -260,6 +261,26 @@ test('reports broken Stack access with a flag that skips the lookup', async () =
     projectId: 'linkedproject',
   })
   expect(getDeployedStack).toHaveBeenCalledTimes(1)
+})
+
+test.each([
+  [401, 'Run `sanity login` or check your token.'],
+  [403, 'Ask your project or organization admin for access.'],
+  [404, 'Check the link with `sanity blueprints config --edit`.'],
+  [429, 'Wait a moment and retry.'],
+  [500, 'Wait a moment and retry.'],
+  [501, 'Check your Stack access.'],
+  [502, 'Wait a moment and retry.'],
+  [503, 'Wait a moment and retry.'],
+  [504, 'Wait a moment and retry.'],
+])('gives recovery guidance for Stack lookup status %i', async (status, guidance) => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, status, 'Failed'))
+
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
+    `${guidance} Try again with \`--project <project-id> --dataset <name>\`.`,
+  )
+  expect(promptForProject).not.toHaveBeenCalled()
 })
 
 test('reports an unreadable link with flags that bypass the checkout', async () => {

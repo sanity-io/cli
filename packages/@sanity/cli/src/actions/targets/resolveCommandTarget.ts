@@ -1,4 +1,5 @@
 import {CLIError} from '@oclif/core/errors'
+import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
 import {select} from '@sanity/cli-core/ux'
@@ -155,8 +156,26 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, fl
     }
     return {datasets, defaultProjectId: stack.defaultProjectId, projects}
   } catch (cause) {
-    throw targetError(`Could not read Stack ${stackId}. Check your Stack access.`, flags, cause)
+    throw targetError(stackReadMessage(stackId, cause), flags, cause)
   }
+}
+
+function stackReadMessage(stackId: string, cause: unknown): string {
+  if (cause instanceof StackReadError) {
+    if (cause.status === 401) {
+      return `Could not authenticate to read Stack ${stackId}. Run \`sanity login\` or check your token.`
+    }
+    if (cause.status === 403) {
+      return `You do not have access to Stack ${stackId}. Ask your project or organization admin for access.`
+    }
+    if (cause.status === 404) {
+      return `Could not find Stack ${stackId}. Check the link with \`sanity blueprints config --edit\`.`
+    }
+    if ([429, 500, 502, 503, 504].includes(cause.status)) {
+      return `Stack ${stackId} is temporarily unavailable. Wait a moment and retry.`
+    }
+  }
+  return `Could not read Stack ${stackId}. Check your Stack access.`
 }
 
 async function selectStackTarget(
