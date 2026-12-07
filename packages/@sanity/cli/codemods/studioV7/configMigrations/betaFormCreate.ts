@@ -20,5 +20,11 @@ export const betaFormCreate: ConfigMigration = {
             ]
       }),
     ),
+  outside: ({paths}) => {
+    const set = ['form', 'create'].filter((key) => paths.includes(`beta.${key}`))
+    return set.length > 0
+      ? `Remove ${set.map((key) => `\`beta.${key}\``).join(' and ')}, which Studio v7 doesn't read.`
+      : undefined
+  },
   pr: 16_297,
 }

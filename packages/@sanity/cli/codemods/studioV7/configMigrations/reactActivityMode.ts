@@ -32,5 +32,11 @@ export const reactActivityMode: ConfigMigration = {
         },
       ]
     }),
+  outside: ({paths}) =>
+    paths.includes('beta.reactActivityMode')
+      ? paths.includes('reactActivityMode')
+        ? 'It sets both `beta.reactActivityMode` and `reactActivityMode`. Keep the setting you want in `reactActivityMode` and remove `beta.reactActivityMode`, which Studio v7 ignores.'
+        : 'Move `beta.reactActivityMode` to `reactActivityMode` on the workspace.'
+      : undefined,
   pr: 16_209,
 }

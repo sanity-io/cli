@@ -31,5 +31,11 @@ export const documentComments: ConfigMigration = {
         },
       ]
     }),
+  outside: ({paths}) =>
+    paths.includes('document.unstable_comments')
+      ? paths.includes('document.comments')
+        ? 'It sets both `document.unstable_comments` and `document.comments`. Keep the setting you want under `document.comments` and remove `document.unstable_comments`, which Studio v7 ignores.'
+        : 'Rename `document.unstable_comments` to `document.comments`.'
+      : undefined,
   pr: 14_508,
 }

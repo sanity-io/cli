@@ -19,5 +19,9 @@ export const eventsApiDocuments: ConfigMigration = {
             },
           ]
     }),
+  outside: ({paths}) =>
+    paths.includes('beta.eventsAPI.documents')
+      ? 'Remove `beta.eventsAPI.documents`: document history always uses the events API in Studio v7.'
+      : undefined,
   pr: 13_545,
 }

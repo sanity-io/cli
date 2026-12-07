@@ -6,6 +6,7 @@ import jscodeshift from 'jscodeshift'
 import {describe, expect, test} from 'vitest'
 
 import {migrate} from '../../../../codemods/studioV7.js'
+import {type StudioWorkspace} from '../../../../codemods/studioV7/configMigrations/types.js'
 import {indexExports} from '../../../../codemods/studioV7/imports.js'
 import {type ConfigFinding, type Finding} from '../../../../codemods/studioV7/types.js'
 
@@ -16,10 +17,13 @@ const index = indexExports({
   source: {generatedAt: '', manifestCommit: '', range: ''},
 })
 
-function run(source: string, file = '/p/sanity.config.ts') {
+function run(source: string, file = '/p/sanity.config.ts', loaded?: StudioWorkspace[]) {
   const reportPath = path.join(mkdtempSync(path.join(tmpdir(), 'studio-v7-')), 'report.jsonl')
   const api = {j: jscodeshift, jscodeshift, report: () => {}, stats: () => {}}
-  const output = migrate({path: file, source}, api, {reportPath, scheduledPublishing: 'no'}, index)
+  const options = loaded
+    ? {reportPath, studioWorkspaces: JSON.stringify(loaded)}
+    : {reportPath, scheduledPublishing: 'no'}
+  const output = migrate({path: file, source}, api, options, index)
   let findings: Finding[] = []
   try {
     findings = readFileSync(reportPath, 'utf8')
@@ -33,6 +37,7 @@ function run(source: string, file = '/p/sanity.config.ts') {
 
   return {
     findings: config.map(({action, line, migration}) => `${action} ${migration}:${line}`),
+    messages: config.map(({message}) => message),
     output,
   }
 }
@@ -374,4 +379,87 @@ export default defineConfig({
 
   expect(first).toBeDefined()
   expect(run(first!).output).toBeUndefined()
+})
+
+/** A workspace as `prepare` loads it, with the options it sets. */
+const loaded = (name: string, paths: string[], index = 0): StudioWorkspace => ({
+  index,
+  name,
+  paths,
+  scheduledPublishing: {install: false},
+})
+
+describe('workspaces the codemod cannot edit', () => {
+  test('lists what each migration says applies, from the options the workspace sets', () => {
+    const {findings, messages} = run(
+      `import {defineConfig} from 'sanity'
+import {workspaces} from './workspaces'
+
+export default defineConfig(workspaces)
+`,
+      '/p/sanity.config.ts',
+      [
+        loaded('main', [
+          'unstable_tasks',
+          'document.unstable_comments',
+          'beta.comments',
+          'beta.form',
+          'beta.eventsAPI.documents',
+          'beta.reactActivityMode',
+          'unstable_sources',
+        ]),
+        loaded('docs', ['name', 'tasks'], 1),
+      ],
+    )
+
+    expect(findings).toEqual([
+      'manual workspace-sources:0',
+      'manual unstable-tasks:0',
+      'manual document-comments:0',
+      'manual beta-form-create:0',
+      'manual events-api-documents:0',
+      'manual react-activity-mode:0',
+      'manual beta-comments:0',
+    ])
+    expect(messages.every((message) => message.includes('the `main` workspace'))).toBe(true)
+    expect(messages[1]).toContain('Rename `unstable_tasks` to `tasks`.')
+  })
+
+  test('applies its migrations to a factory and a .map callback', () => {
+    const {findings, output} = run(
+      `import {defineConfig} from 'sanity'
+
+const workspace = (name: string) => ({name, plugins: [], unstable_tasks: {enabled: false}})
+
+export default defineConfig([
+  workspace('main'),
+  ...['a', 'b'].map((name) => ({name, plugins: [], beta: {form: {enabled: true}}})),
+])
+`,
+      '/p/sanity.config.ts',
+      [
+        loaded('main', ['unstable_tasks']),
+        loaded('a', ['beta.form'], 1),
+        loaded('b', ['beta.form'], 2),
+      ],
+    )
+
+    expect(output).toContain('tasks: {enabled: false}')
+    expect(output).not.toContain('beta')
+    // Every workspace was placed, the spread one by position, so nothing is left to report
+    expect(findings.filter((finding) => finding.startsWith('manual'))).toEqual([])
+  })
+
+  test('migrates plugin options in a module that is not the studio config', () => {
+    const {findings, output} = run(
+      `import {visionTool} from '@sanity/vision'
+
+export const plugins = [visionTool({beta: {redesign: true}})]
+`,
+      '/p/plugins.ts',
+    )
+
+    expect(output).toContain('visionTool()')
+    expect(findings).toEqual(['applied vision-beta:3'])
+  })
 })

@@ -3,7 +3,8 @@ import {type ConfigMigration} from './types'
 
 /** The redesigned Vision is the only Vision in v7, so `beta.redesign` is gone (sanity#16020). */
 export const visionBeta: ConfigMigration = {
-  appliesTo: 'studioConfig',
+  // Plugin options can be set in any module the config imports
+  appliesTo: 'anyFile',
   id: 'vision-beta',
   migrate: ({j, root}) =>
     pluginCalls(j, root, '@sanity/vision', 'visionTool').flatMap((call) => {

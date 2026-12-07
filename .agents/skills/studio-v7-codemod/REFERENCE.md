@@ -85,7 +85,7 @@ import {type ConfigMigration} from './types'
 
 /** Studio v7 replaces `unstable_tasks` with `tasks` (sanity#17102). */
 export const unstableTasks: ConfigMigration = {
-  appliesTo: 'studioConfig', // or 'cliConfig' for sanity.cli.*
+  appliesTo: 'studioConfig', // 'cliConfig' for sanity.cli.*, 'anyFile' for plugin options
   id: 'unstable-tasks',
   migrate: ({j, workspaces}) =>
     workspaces.flatMap((workspace) => {
@@ -107,6 +107,9 @@ export const unstableTasks: ConfigMigration = {
         },
       ]
     }),
+  // For a loaded workspace the codemod couldn't find in the config (`paths` lists the options it sets)
+  outside: ({paths}) =>
+    paths.includes('unstable_tasks') ? 'Rename `unstable_tasks` to `tasks`.' : undefined,
   pr: 17_102,
 }
 ```
@@ -114,6 +117,9 @@ export const unstableTasks: ConfigMigration = {
 - Return `applied` findings for changes you made and `manual` findings for cases you detect but can't change safely. The report lists the manual ones with the pull request link.
 - Leave values you can't read statically (variables, spreads, function calls) alone and report them as `manual`.
 - Be idempotent: running the codemod twice changes nothing the second time.
+- `workspaces` includes the objects a local factory or a `.map` callback returns. One such object can stand for several workspaces (`isTemplate` from `../config`), so a change that differs per workspace needs every workspace it stands for to agree, as `scheduledPublishing.ts` does with `studioWorkspaces`.
+- Give a workspace migration an `outside` hook. The codemod loads the config to see every workspace, including ones built in another module or by code it can't follow, and reports what each hook returns for those. Without a hook, such a workspace gets no finding at all.
+- A migration that only edits plugin calls (`pluginCalls` in `helpers.ts`) uses `appliesTo: 'anyFile'`, since plugins are often configured in a module the config imports.
 - Test it in `src/actions/codemods/__tests__/studioV7.config.test.ts` with inline snapshots. Use the pull request's own before and after as the first test, then the edge cases: missing key, a variable value, several workspaces, already migrated.
 
 Package requirements need no migration: the generator pins every package released with `sanity` to the new major, and the peer dependencies of `sanity` (React, styled-components) to the ranges it declares on the branch. Classify such a step `covered-by-manifest`. The codemod upgrades a pinned package only when the project declares it and its range doesn't already meet the pin.

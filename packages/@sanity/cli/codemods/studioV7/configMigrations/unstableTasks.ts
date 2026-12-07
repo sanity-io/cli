@@ -24,5 +24,11 @@ export const unstableTasks: ConfigMigration = {
       renameKey(j, workspace, 'unstable_tasks', 'tasks')
       return [{action: 'applied', line, message: 'Renamed `unstable_tasks` to `tasks`.'}]
     }),
+  outside: ({paths}) =>
+    paths.includes('unstable_tasks')
+      ? paths.includes('tasks')
+        ? 'It sets both `unstable_tasks` and `tasks`. Keep the setting you want under `tasks` and remove `unstable_tasks`, which Studio v7 ignores.'
+        : 'Rename `unstable_tasks` to `tasks`.'
+      : undefined,
   pr: 16_302,
 }

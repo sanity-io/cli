@@ -21,5 +21,9 @@ export const betaComments: ConfigMigration = {
           ]
         : []
     }),
+  outside: ({paths}) =>
+    paths.includes('beta.comments')
+      ? 'Studio v7 ignores its `beta.comments`: the Comments API is the default. Remove it, and set `comments: {legacy: true}` on the workspace only if you need to keep the legacy comments.'
+      : undefined,
   pr: 15_817,
 }

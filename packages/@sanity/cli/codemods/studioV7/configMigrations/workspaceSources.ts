@@ -89,5 +89,6 @@ export const workspaceSources: ConfigMigration = {
 
     return findings
   },
+  outside: ({paths}) => (paths.includes('unstable_sources') ? MANUAL_SOURCES : undefined),
   pr: 17_028,
 }

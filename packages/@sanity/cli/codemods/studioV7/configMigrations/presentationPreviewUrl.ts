@@ -4,7 +4,8 @@ import {type ConfigMigration} from './types'
 
 /** Presentation's `previewUrl` no longer takes a function in Studio v7 (sanity#16575). */
 export const presentationPreviewUrl: ConfigMigration = {
-  appliesTo: 'studioConfig',
+  // Plugin options can be set in any module the config imports
+  appliesTo: 'anyFile',
   id: 'presentation-preview-url',
   migrate: ({j, root}) =>
     pluginCalls(j, root, 'sanity/presentation', 'presentationTool').flatMap((call) => {
