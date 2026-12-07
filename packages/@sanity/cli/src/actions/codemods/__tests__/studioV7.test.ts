@@ -461,11 +461,11 @@ describe('scheduled publishing per workspace', () => {
     })
   })
 
-  test('lists the options each workspace sets, for workspaces the transform cannot find', async () => {
+  test('lists the options each workspace and its plugins set, for workspaces the transform cannot find', async () => {
     workspaces({
       beta: {comments: {v2: false}},
       name: 'main',
-      plugins: [{name: 'x'}],
+      plugins: [{name: 'x'}, {document: {unstable_comments: {enabled: false}}, name: 'y'}],
       scheduledPublishing: {enabled: true, inputDateTimeFormat: 'dd/MM/yyyy'},
       schema: {types: []},
       unstable_tasks: {enabled: false},
@@ -489,6 +489,13 @@ describe('scheduled publishing per workspace', () => {
           'scheduledPublishing.inputDateTimeFormat',
           'unstable_tasks',
           'unstable_tasks.enabled',
+        ],
+        // A plugin that only sets its name has nothing to report
+        plugins: [
+          {
+            name: 'y',
+            paths: ['document', 'document.unstable_comments', 'document.unstable_comments.enabled'],
+          },
         ],
         scheduledPublishing: {format: 'dd/MM/yyyy', install: true},
       },
@@ -578,6 +585,7 @@ describe('studio-v7 codemod', () => {
             'scheduledPublishing',
             'scheduledPublishing.enabled',
           ],
+          plugins: [],
           scheduledPublishing: {install: true},
         },
       ]),

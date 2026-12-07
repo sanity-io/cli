@@ -132,6 +132,11 @@ export interface ConfigFinding {
   migration: string
   pr: number
   type: 'config'
+
+  /** Read from the loaded config, not the source: a source finding about its plugin supersedes it. */
+  loaded?: true
+  /** The `name` of the plugin it's about, when it's about options a plugin sets. */
+  plugin?: string
 }
 
 /** One line of the JSONL report the transform writes and `finalize` reads. */

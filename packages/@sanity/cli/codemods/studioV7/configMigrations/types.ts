@@ -16,6 +16,19 @@ export interface StudioWorkspace {
   paths: string[]
   /** What `prepare` decided about the `@sanity/scheduled-publishing` plugin. */
   scheduledPublishing: {format?: string; install: boolean}
+
+  /**
+   * The plugins it uses, nested ones included, with the options each sets as `paths` does. Studio
+   * applies a plugin's option when the workspace doesn't set it.
+   */
+  plugins?: LoadedPlugin[]
+}
+
+/** A plugin as a loaded workspace uses it. */
+export interface LoadedPlugin {
+  /** Its `name`, as `definePlugin` was given it. */
+  name: string
+  paths: string[]
 }
 
 export interface ConfigMigrationContext {
@@ -26,7 +39,12 @@ export interface ConfigMigrationContext {
   root: Collection
   /** For a studio config, the object each loaded workspace comes from, when the codemod found it. */
   studioWorkspaces: {object?: ObjectExpression; workspace: StudioWorkspace}[]
-  /** For a studio config, the workspace objects it declares. Empty for other files. */
+  /**
+   * What `workspaces` holds: the workspace objects of a studio config, or, for a migration that
+   * takes `plugins`, the objects `definePlugin` is given in any file.
+   */
+  target: 'plugin' | 'workspace'
+  /** The workspace or plugin objects to migrate. Empty for a file with none. */
   workspaces: ObjectExpression[]
 }
 
@@ -54,7 +72,18 @@ export interface ConfigMigration {
    * config at all (built in another module, or by code it can't follow), whose `paths` are all
    * its options. It's true for one it found, whose `paths` are then only the options it couldn't
    * see there (from a spread, an import or a call), which `migrate` so never reached.
-   * `undefined` when nothing applies.
+   * With `plugin`, `paths` are the options that plugin sets instead, and the codemod can't tell
+   * whether it's the project's own code or a package's. `undefined` when nothing applies.
    */
-  outside?: (workspace: StudioWorkspace, context: {located: boolean}) => string | undefined
+  outside?: (
+    workspace: StudioWorkspace,
+    context: {located: boolean; plugin?: string},
+  ) => string | undefined
+
+  /**
+   * Whether it also runs on plugins: on the objects `definePlugin` is given, in any file, with
+   * `target: 'plugin'`, and through `outside` on the options the loaded config shows a plugin
+   * setting. Plugins share the workspace options it migrates.
+   */
+  plugins?: true
 }

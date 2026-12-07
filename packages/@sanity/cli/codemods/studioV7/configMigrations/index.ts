@@ -4,10 +4,18 @@ import {readFileSync} from 'node:fs'
 
 import {type Collection, type JSCodeshift} from 'jscodeshift'
 
-import {configFileOf, findWorkspaces, lineOf, matchWorkspaces, optionAt} from '../config'
+import {
+  configFileOf,
+  findPlugins,
+  findProperty,
+  findWorkspaces,
+  lineOf,
+  matchWorkspaces,
+  optionAt,
+} from '../config'
 import {type ConfigFinding} from '../types'
 import {scheduledPublishing} from './scheduledPublishing'
-import {type ConfigMigration, type StudioWorkspace} from './types'
+import {type ConfigMigration, type ConfigMigrationContext, type StudioWorkspace} from './types'
 
 /** Every config migration, in the order they run. The generator skill adds to this list. */
 export const configMigrations: ConfigMigration[] = [scheduledPublishing]
@@ -60,11 +68,19 @@ export function runConfigMigrations(
     if (unseen.length > 0) hidden.set(workspace, unseen)
   }
 
-  const findings = migrations
-    .filter((migration) => applies(migration))
-    .flatMap((migration) =>
-      migration.migrate({file, j, options, root, studioWorkspaces, workspaces}).map(tag(migration)),
-    )
+  const findings = [
+    ...migrations
+      .filter((migration) => applies(migration))
+      .flatMap((migration) =>
+        migration
+          .migrate({file, j, options, root, studioWorkspaces, target: 'workspace', workspaces})
+          .map(tag(migration)),
+      ),
+    ...pluginFindings(j, root, file, options, migrations).map(({finding, migration, plugin}) => ({
+      ...tag(migration)(finding),
+      ...(plugin ? {plugin} : {}),
+    })),
+  ]
 
   // What the migrations couldn't reach: a loaded workspace the codemod couldn't find, or options
   // of one it found that come from where it can't see. Each migration says what applies.
@@ -85,5 +101,92 @@ export function runConfigMigrations(
       )
     }
   }
+  for (const {migration, plugin, ...finding} of loadedPluginFindings(
+    studioWorkspaces,
+    migrations,
+  )) {
+    findings.push({...tag(migration)(finding), loaded: true, plugin})
+  }
   return findings
+}
+
+/** What the migrations that take `plugins` do to the plugins this file builds, whatever the file. */
+function pluginFindings(
+  j: JSCodeshift,
+  root: Collection,
+  file: string,
+  options: Record<string, unknown>,
+  migrations: ConfigMigration[],
+) {
+  const plugins = findPlugins(j, root)
+  return migrations
+    .filter((migration) => migration.plugins)
+    .flatMap((migration) =>
+      plugins.flatMap(({name, object}) =>
+        migration
+          .migrate({
+            file,
+            j,
+            options,
+            root,
+            studioWorkspaces: [],
+            target: 'plugin',
+            workspaces: [object],
+          })
+          .map((finding) => ({finding, migration, plugin: name})),
+      ),
+    )
+}
+
+/**
+ * What applies to the options the loaded config shows each plugin setting: one finding per
+ * plugin and instruction, naming the workspaces that use it. A plugin from a package is out of
+ * the codemod's reach, and one in the project may be built where it can't see it, so this covers
+ * both. `finalize` drops one that a finding from the plugin's own source covers.
+ */
+function loadedPluginFindings(
+  studioWorkspaces: ConfigMigrationContext['studioWorkspaces'],
+  migrations: ConfigMigration[],
+) {
+  const groups = new Map<
+    string,
+    {
+      instruction: string
+      migration: ConfigMigration
+      plugin: string
+      users: ConfigMigrationContext['studioWorkspaces']
+    }
+  >()
+  for (const used of studioWorkspaces) {
+    for (const plugin of used.workspace.plugins ?? []) {
+      for (const migration of migrations.filter((migration) => migration.plugins)) {
+        const instruction = migration.outside?.(
+          {...used.workspace, paths: plugin.paths},
+          {located: Boolean(used.object), plugin: plugin.name},
+        )
+        if (!instruction) continue
+        const key = `${migration.id}\0${plugin.name}\0${instruction}`
+        const group = groups.get(key) ?? {instruction, migration, plugin: plugin.name, users: []}
+        group.users.push(used)
+        groups.set(key, group)
+      }
+    }
+  }
+
+  return [...groups.values()].map(({instruction, migration, plugin, users}) => {
+    const names = users.map(({workspace}) => `\`${workspace.name}\``)
+    const who =
+      names.length === 1
+        ? `the ${names[0]} workspace uses`
+        : `the ${names.slice(0, -1).join(', ')} and ${names.at(-1)} workspaces use`
+    // Point at the first `plugins` list the codemod found, or else the workspace
+    const object = users.find((user) => user.object)?.object
+    return {
+      action: 'manual' as const,
+      line: object ? lineOf(findProperty(object, 'plugins') ?? object) : 0,
+      message: `The \`${plugin}\` plugin, which ${who}, sets options Studio v7 changes. ${instruction}`,
+      migration,
+      plugin,
+    }
+  })
 }

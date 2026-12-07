@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises'
 import {getProjectCliClient, getStudioConfig, type Output, subdebug} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
+import {type LoadedPlugin} from '../../../../codemods/studioV7/configMigrations/types.js'
+
 const debug = subdebug('codemod:studio-v7:scheduled-publishing')
 
 export const SCHEDULED_PUBLISHING_PACKAGE = '@sanity/scheduled-publishing'
@@ -365,6 +367,7 @@ export async function decideScheduledPublishing({
             index,
             name,
             paths: optionPaths(raw[index]!),
+            plugins: pluginOptions(raw[index]!.plugins),
             scheduledPublishing: {
               install: install === true,
               ...(typeof format === 'string' ? {format} : {}),
@@ -376,6 +379,23 @@ export async function decideScheduledPublishing({
     result,
     ...(stop ? {stop} : {}),
   }
+}
+
+/**
+ * The plugins a loaded workspace uses, nested ones included, with the options each sets. Plugins
+ * that set nothing but their name are left out.
+ */
+export function pluginOptions(plugins: unknown): LoadedPlugin[] {
+  if (!Array.isArray(plugins)) return []
+  return plugins.flatMap((plugin: unknown): LoadedPlugin[] => {
+    if (!plugin || typeof plugin !== 'object') return []
+    const {name, plugins: nested} = plugin as {name?: unknown; plugins?: unknown}
+    const paths = optionPaths(plugin).filter((path) => path !== 'name')
+    return [
+      ...(paths.length > 0 ? [{name: typeof name === 'string' ? name : 'unnamed', paths}] : []),
+      ...pluginOptions(nested),
+    ]
+  })
 }
 
 /** Options too large or too dynamic to list, and that no migration reads. */

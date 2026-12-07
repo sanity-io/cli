@@ -527,6 +527,57 @@ export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpressi
   return [...found]
 }
 
+/** A plugin `definePlugin` builds from an object the codemod can edit. */
+export interface FoundPlugin {
+  object: ObjectExpression
+
+  /** Its `name`, when that's a string literal. */
+  name?: string
+}
+
+/**
+ * The plugins the file builds with `definePlugin` from `sanity`: the object it's given, directly
+ * or through a `const` that only builds config, or the object a function it's given returns
+ * (`definePlugin((options) => ({...}))`).
+ */
+export function findPlugins(j: JSCodeshift, root: Collection): FoundPlugin[] {
+  const names = new Set(importedNames(j, root, 'sanity', 'definePlugin'))
+  if (names.size === 0) return []
+  const topLevel = topLevelValues(j, root)
+
+  const returned = (node: unknown): unknown => {
+    const value = unwrap(node)
+    if (!j.ArrowFunctionExpression.check(value) && !j.FunctionExpression.check(value)) {
+      return value
+    }
+    if (!j.BlockStatement.check(value.body)) return value.body
+    const returns = value.body.body.filter((statement) => j.ReturnStatement.check(statement))
+    return returns.length === 1 && j.ReturnStatement.check(returns[0])
+      ? returns[0].argument
+      : undefined
+  }
+
+  return root
+    .find(j.CallExpression)
+    .nodes()
+    .filter((call) => j.Identifier.check(call.callee) && names.has(call.callee.name))
+    .flatMap((call) => {
+      const object = configObject(j, root, returned(call.arguments[0]), topLevel)
+      if (!object) return []
+      const name = valueOf(findProperty(object, 'name'))
+      return [
+        {
+          object,
+          ...(j.StringLiteral.check(name) || j.Literal.check(name)
+            ? typeof name.value === 'string'
+              ? {name: name.value}
+              : {}
+            : {}),
+        },
+      ]
+    })
+}
+
 /**
  * The workspace objects of the default export in the order Studio loads them, when the file
  * spells out every one: one object, or a list whose every element is an object, directly or

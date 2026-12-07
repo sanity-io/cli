@@ -6,10 +6,35 @@ import {type Finding} from '../../../../codemods/studioV7/types.js'
 export async function readFindings(reportPath: string | undefined): Promise<Finding[]> {
   if (!reportPath) return []
   const text = await readFile(reportPath, 'utf8').catch(() => '')
-  return text
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as Finding)
+  return withoutCoveredPluginFindings(
+    text
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Finding),
+  )
+}
+
+/**
+ * Drops what the loaded config says about a plugin's options when the plugin's own source, in a
+ * file the transform read, has a finding of the same migration: it migrated the options there,
+ * or says what's left.
+ */
+export function withoutCoveredPluginFindings(findings: Finding[]): Finding[] {
+  const covered = new Set(
+    findings.flatMap((finding) =>
+      finding.type === 'config' && finding.plugin && !finding.loaded
+        ? [`${finding.migration}\0${finding.plugin}`]
+        : [],
+    ),
+  )
+  return findings.filter(
+    (finding) =>
+      !(
+        finding.type === 'config' &&
+        finding.loaded &&
+        covered.has(`${finding.migration}\0${finding.plugin}`)
+      ),
+  )
 }
 
 /** The package an import path belongs to: `@sanity/client/csm` is in `@sanity/client`. */
