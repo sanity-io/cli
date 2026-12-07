@@ -2,8 +2,14 @@ import {mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync} from '
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
-import {getProjectCliClient, getStudioConfig, type Output} from '@sanity/cli-core'
+import {
+  getLocalPackageVersion,
+  getProjectCliClient,
+  getStudioConfig,
+  type Output,
+} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
+import {getLatestVersion} from 'get-latest-version'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
@@ -11,6 +17,7 @@ import {installNewPackages} from '../../../util/packageManager/installPackages.j
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {studioV7} from '../studioV7.js'
 import {packageOf, packagesImportedFrom, readFindings} from '../studioV7/findings.js'
+import {findMajorUpgrades, isBreaking, unaccepted} from '../studioV7/majorUpgrades.js'
 import {planPackages, upgradePackages} from '../studioV7/packages.js'
 import {
   CHECK_FAILED_MESSAGE,
@@ -20,6 +27,7 @@ import {
 
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
+  getLocalPackageVersion: vi.fn(async () => null),
   getProjectCliClient: vi.fn(),
   getStudioConfig: vi.fn(),
 }))
@@ -34,6 +42,7 @@ vi.mock('../../../util/packageManager/installPackages.js', async (importOriginal
 vi.mock('../../../util/packageManager/getPeerDependencies.js', () => ({
   getPeerDependencies: vi.fn(async () => []),
 }))
+vi.mock('get-latest-version', () => ({getLatestVersion: vi.fn()}))
 vi.mock('../../../util/packageManager/packageManagerChoice.js', () => ({
   getPackageManagerChoice: vi.fn(),
 }))
@@ -567,6 +576,7 @@ describe('studio-v7 codemod', () => {
       },
       paths: [workDir],
       result: {
+        majorUpgrades: {packages: [], unchecked: []},
         scheduledPublishing: expect.objectContaining({
           suggestedOption: 'scheduled-publishing=main',
         }),
@@ -652,5 +662,216 @@ describe('studio-v7 codemod', () => {
     await expect(studioV7.verify!({workDir: project({'package.json': '{}'})})).rejects.toThrow(
       'Could not find `sanity`',
     )
+  })
+})
+
+describe('major upgrades', () => {
+  // The overload the codemod calls, rather than the last one, which `vi.mocked` picks
+  const latestVersion = vi.mocked(getLatestVersion as (name: string) => Promise<string | undefined>)
+
+  beforeEach(() => {
+    vi.mocked(getLocalPackageVersion).mockResolvedValue(null)
+  })
+
+  test.each([
+    ['2.1.0', '3.0.1', true],
+    ['2.1.0', '2.9.0', false],
+    ['0.4.2', '0.5.0', true],
+    ['0.4.2', '0.4.9', false],
+    ['3.0.0', '2.0.0', false],
+    ['not a version', '3.0.0', false],
+  ])('%s to %s breaks: %s', (from, to, breaking) => {
+    expect(isBreaking(from, to)).toBe(breaking)
+  })
+
+  test('lists the packages going to latest across a major, from what is installed', async () => {
+    const workDir = project({
+      'package.json': manifest({
+        '@sanity/context': '^2.0.0',
+        sanity: '^6.27.0',
+        'sanity-plugin-media': '^4.0.0',
+      }),
+    })
+    vi.mocked(getLocalPackageVersion).mockImplementation(async (name) =>
+      name === '@sanity/context' ? '2.1.0' : null,
+    )
+    latestVersion.mockImplementation(
+      async (name) => ({'@sanity/context': '3.0.1', 'sanity-plugin-media': '4.2.0'})[name],
+    )
+
+    // `sanity` is pinned to ^7, the point of the upgrade, so it isn't looked up
+    expect(await findMajorUpgrades(workDir)).toEqual({
+      packages: [
+        {
+          from: '2.1.0',
+          name: '@sanity/context',
+          to: '3.0.1',
+          url: 'https://www.npmjs.com/package/@sanity/context',
+        },
+      ],
+      unchecked: [],
+    })
+    expect(getLatestVersion).not.toHaveBeenCalledWith('sanity')
+  })
+
+  test('counts a package it cannot look up as unchecked', async () => {
+    const workDir = project({'package.json': manifest({'sanity-plugin-media': '^4.0.0'})})
+    latestVersion.mockRejectedValue(new Error('offline'))
+
+    expect(await findMajorUpgrades(workDir)).toEqual({
+      packages: [],
+      unchecked: ['sanity-plugin-media'],
+    })
+  })
+
+  test('stops a real run before changing anything, and says what to update', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
+    const workDir = project({'package.json': manifest({'@sanity/context': '^2.0.0'})})
+    latestVersion.mockResolvedValue('3.0.1')
+
+    const prepared = await studioV7.prepare!({
+      answers: {},
+      dry: false,
+      interactive: false,
+      json: true,
+      output,
+      workDir,
+    })
+
+    expect(prepared.stop).toBe(
+      [
+        'Upgrading this package to its latest version crosses a major version, which can break more than Studio v7 compatibility:',
+        '  @sanity/context 2.0.0 → 3.0.1 (https://www.npmjs.com/package/@sanity/context)',
+        'Update it first, following its changelog, and install. Then run the codemod again.',
+        "If a new version needs Studio v7, so it can't be installed first, make the changes its changelog describes, then pass --option major-upgrades=@sanity/context to let the codemod upgrade it with the rest.",
+      ].join('\n'),
+    )
+    expect(prepared.result).toMatchObject({
+      majorUpgrades: {packages: [{from: '2.0.0', name: '@sanity/context', to: '3.0.1'}]},
+    })
+  })
+
+  test('upgrades the packages --option major-upgrades names', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
+    const workDir = project({'package.json': manifest({'@sanity/context': '^2.0.0'})})
+    latestVersion.mockResolvedValue('3.0.1')
+
+    const prepared = await studioV7.prepare!({
+      answers: {'major-upgrades': '@sanity/context'},
+      dry: false,
+      interactive: false,
+      json: true,
+      output,
+      workDir,
+    })
+
+    expect(prepared.stop).toBeUndefined()
+  })
+
+  test('accepts names, or all', () => {
+    const packages = [
+      {from: '2.0.0', name: 'a', to: '3.0.0', url: ''},
+      {from: '1.0.0', name: 'b', to: '2.0.0', url: ''},
+    ]
+
+    expect(unaccepted(packages, undefined)).toEqual(packages)
+    expect(unaccepted(packages, ' a , ')).toEqual([packages[1]])
+    expect(unaccepted(packages, 'all')).toEqual([])
+  })
+
+  test('asks someone at a terminal whether to upgrade anyway, and goes on if they say yes', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
+    const workDir = project({'package.json': manifest({'@sanity/context': '^2.0.0'})})
+    latestVersion.mockResolvedValue('3.0.1')
+    vi.mocked(confirm).mockResolvedValue(true)
+
+    const prepared = await studioV7.prepare!({
+      answers: {},
+      dry: false,
+      interactive: true,
+      json: false,
+      output,
+      workDir,
+    })
+
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        default: false,
+        message: 'Upgrade it anyway, to try the new version and see what breaks?',
+      }),
+    )
+    expect(prepared.stop).toBeUndefined()
+    expect(JSON.parse(prepared.options.untriedUpgrades!)).toEqual([
+      expect.objectContaining({name: '@sanity/context', to: '3.0.1'}),
+    ])
+  })
+
+  test('stops when someone at a terminal says no', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
+    const workDir = project({'package.json': manifest({'@sanity/context': '^2.0.0'})})
+    latestVersion.mockResolvedValue('3.0.1')
+    vi.mocked(confirm).mockResolvedValue(false)
+
+    const prepared = await studioV7.prepare!({
+      answers: {},
+      dry: false,
+      interactive: true,
+      json: false,
+      output,
+      workDir,
+    })
+
+    expect(prepared.stop).toContain('@sanity/context 2.0.0 → 3.0.1')
+    expect(prepared.options.untriedUpgrades).toBeUndefined()
+  })
+
+  test('says in the report which packages were upgraded anyway, to test', async () => {
+    const workDir = project({'package.json': manifest({'@sanity/context': '^2.0.0'})})
+
+    const finalized = await studioV7.finalize!({
+      dry: true,
+      interactive: true,
+      json: false,
+      options: {
+        reportPath: path.join(workDir, 'report.jsonl'),
+        scheduledPublishing: 'none',
+        untriedUpgrades: JSON.stringify([
+          {
+            from: '2.0.0',
+            name: '@sanity/context',
+            to: '3.0.1',
+            url: 'https://www.npmjs.com/package/@sanity/context',
+          },
+        ]),
+      },
+      output,
+      workDir,
+    })
+
+    expect(finalized).toMatchObject({
+      result: {
+        packages: [
+          'Upgraded `@sanity/context` from 2.0.0 to 3.0.1, a major version, without going through its changelog. Test what uses it, and check its changes at https://www.npmjs.com/package/@sanity/context.',
+        ],
+      },
+    })
+  })
+
+  test('lists them on a dry run without stopping', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
+    const workDir = project({'package.json': manifest({'@sanity/context': '^2.0.0'})})
+    latestVersion.mockResolvedValue('3.0.1')
+
+    const prepared = await studioV7.prepare!({
+      answers: {},
+      dry: true,
+      interactive: false,
+      json: true,
+      output,
+      workDir,
+    })
+
+    expect(prepared.stop).toBeUndefined()
+    expect(prepared.result).toMatchObject({majorUpgrades: {packages: [{name: '@sanity/context'}]}})
   })
 })

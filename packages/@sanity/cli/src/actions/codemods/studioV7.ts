@@ -3,8 +3,18 @@ import {tmpdir} from 'node:os'
 import path from 'node:path'
 
 import {getLocalPackageVersion} from '@sanity/cli-core'
+import {confirm} from '@sanity/cli-core/ux'
 
 import {packagesImportedFrom, readFindings} from './studioV7/findings.js'
+import {
+  findMajorUpgrades,
+  MAJOR_UPGRADES_OPTION,
+  type MajorUpgrade,
+  majorUpgradesList,
+  majorUpgradesMessage,
+  unaccepted,
+  untriedUpgradeNote,
+} from './studioV7/majorUpgrades.js'
 import {upgradePackages} from './studioV7/packages.js'
 import {renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
 import {
@@ -30,11 +40,17 @@ ${SCHEDULED_PUBLISHING_OPTION}=all, none, or workspace names to decide instead. 
 it prints what it found and what it still needs to know, without changing anything.
 
 Upgrades sanity to ^7, and every other @sanity package and package with "sanity" in its name to
-its latest version.
+its latest version. If that crosses a major version of a package, it stops before changing
+anything and lists those packages, for you to update first, or, at a terminal, asks whether to
+upgrade them anyway, to try the new versions. Pass --option
+${MAJOR_UPGRADES_OPTION}=<names>, or all, to let it upgrade them once you've made the changes their
+changelogs describe.
 `.trim()
 
 export const studioV7: CodeMod = {
   answers: {
+    [MAJOR_UPGRADES_OPTION]:
+      'Packages the codemod may upgrade across a major version, comma separated, or all: you have made the changes their changelogs describe',
     [SCHEDULED_PUBLISHING_OPTION]:
       'Which workspaces use scheduled publishing: all, none, or their names, comma separated',
   },
@@ -50,6 +66,10 @@ export const studioV7: CodeMod = {
     // The report says what's left to do, so print it even when the upgrade fails
     let upgradeError: unknown
     let packageNotes: string[] = []
+    // Packages the user chose at the prompt to upgrade across a major version, to test now
+    const untried: MajorUpgrade[] = options.untriedUpgrades
+      ? JSON.parse(options.untriedUpgrades)
+      : []
     try {
       packageNotes = (await upgradePackages(required, {dry, output, workDir})) ?? []
     } catch (error) {
@@ -70,6 +90,7 @@ export const studioV7: CodeMod = {
           ]
         : []),
     ]
+    packageNotes = [...untried.map((upgrade) => untriedUpgradeNote(upgrade)), ...packageNotes]
     output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
     const reportFile =
       !dry && findings.length > 0 ? await writeReportFile(findings, workDir) : undefined
@@ -85,6 +106,28 @@ export const studioV7: CodeMod = {
   },
   prepare: async ({answers, dry, interactive, output, workDir}) => {
     const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
+    // A major release can break more than v7 compatibility, so the user takes those first
+    const majorUpgrades = await findMajorUpgrades(workDir)
+    const blocking = unaccepted(majorUpgrades.packages, answers[MAJOR_UPGRADES_OPTION])
+    const majorStop = blocking.length > 0 ? majorUpgradesMessage(blocking) : undefined
+    if (majorStop && dry) output.log(`\n${majorStop}\n`)
+    if (majorUpgrades.unchecked.length > 0) {
+      output.warn(
+        `Could not look up the latest version of ${majorUpgrades.unchecked.join(', ')}, so the codemod didn't check whether upgrading crosses a major version.`,
+      )
+    }
+    // Someone at a terminal may just want to try the new versions and see what breaks
+    let upgradeAnyway = false
+    if (majorStop && !dry && interactive && !decided.stop) {
+      output.log(`\n${majorUpgradesList(blocking)}\n`)
+      upgradeAnyway = await confirm({
+        default: false,
+        message: `Upgrade ${blocking.length === 1 ? 'it' : 'them'} anyway, to try the new ${blocking.length === 1 ? 'version' : 'versions'} and see what breaks?`,
+      })
+    }
+    const stop = [decided.stop, dry || upgradeAnyway ? undefined : majorStop]
+      .filter(Boolean)
+      .join('\n\n')
     const reportDir = await mkdtemp(path.join(tmpdir(), 'sanity-studio-v7-'))
     // The loaded workspaces go in a file: a large config would overflow the transform's command line
     const {studioWorkspaces, ...rest} = decided.options
@@ -97,10 +140,11 @@ export const studioV7: CodeMod = {
         ...rest,
         ...(studioWorkspaces ? {studioWorkspacesPath: workspacesPath} : {}),
         ...(decided.result.configError ? {configError: decided.result.configError} : {}),
+        ...(upgradeAnyway ? {untriedUpgrades: JSON.stringify(blocking)} : {}),
       },
       paths: [workDir],
-      result: {scheduledPublishing: decided.result},
-      ...(decided.stop ? {stop: decided.stop} : {}),
+      result: {majorUpgrades, scheduledPublishing: decided.result},
+      ...(stop ? {stop} : {}),
     }
   },
   purpose,

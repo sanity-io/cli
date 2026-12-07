@@ -231,3 +231,24 @@ export async function upgradePackages(
   }
   return notes
 }
+
+/**
+ * The packages the project declares that the upgrade takes to their `latest` version, after the
+ * peer check holds some back, with what the project declares for each. Pinned packages, released
+ * with `sanity`, aren't among them.
+ */
+export async function packagesGoingToLatest(
+  workDir: string,
+): Promise<{name: string; specifier: string}[]> {
+  const manifest: Manifest = JSON.parse(await readFile(path.join(workDir, 'package.json'), 'utf8'))
+  const {plan} = await checkPeers(planPackages(manifest, []), manifest, {
+    pinned: PINNED_VERSIONS,
+    required: [],
+    workDir,
+  })
+  const declared = {...manifest.devDependencies, ...manifest.dependencies}
+  return [...plan.prod, ...plan.dev, ...plan.catalog]
+    .filter((spec) => spec.endsWith('@latest'))
+    .map((spec) => spec.slice(0, -'@latest'.length))
+    .map((name) => ({name, specifier: declared[name] ?? ''}))
+}
