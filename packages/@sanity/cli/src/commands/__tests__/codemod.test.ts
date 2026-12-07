@@ -2,7 +2,7 @@ import {execSync, spawn} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 
 import {testCommand} from '@sanity/cli-test'
-import {afterEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
@@ -405,6 +405,110 @@ describe('#codemod', () => {
       expect(error?.message).toContain('Could not upgrade sanity')
       expect(error?.oclif?.exit).toBe(1)
     })
+  })
+
+  describe('--json', () => {
+    let exitCode: typeof process.exitCode
+    beforeEach(() => {
+      exitCode = process.exitCode
+    })
+    afterEach(() => {
+      process.exitCode = exitCode
+    })
+
+    test('prints one JSON document with what prepare and finalize return', async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockImplementation(async ({output}) => {
+        output.log('For humans only')
+        return {options: {}, paths: ['/project/sanity.cli.ts'], result: {asked: 'nothing'}}
+      })
+      mockDashboardFinalize.mockResolvedValue({result: {changed: 1}})
+
+      const {error, stdout} = await testCommand(CodemodCommand, ['dashboard', '--dry', '--json'])
+
+      expect(error?.oclif?.exit ?? 0).toBe(0)
+      expect(JSON.parse(stdout)).toEqual({
+        codemod: 'dashboard',
+        dry: true,
+        finalize: {changed: 1},
+        prepare: {asked: 'nothing'},
+        status: 'completed',
+      })
+      // jscodeshift's own report goes to stderr, so stdout stays parseable
+      expect(spawnMock.mock.calls[0][2]).toEqual({
+        stdio: ['inherit', process.stderr, process.stderr],
+      })
+    })
+
+    test('tells the hooks not to prompt', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      for (const hook of [mockDashboardPrepare, mockDashboardFinalize]) {
+        expect(hook).toHaveBeenCalledWith(expect.objectContaining({interactive: false, json: true}))
+      }
+    })
+
+    test('reports a stop as needing input, and changes nothing', async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({
+        options: {},
+        paths: [],
+        result: {questions: ['slug']},
+        stop: 'Pass --option slug=<slug>.',
+      })
+
+      const {stdout} = await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      // In JSON mode the exit code is set rather than thrown, so the document is all stdout has
+      expect(process.exitCode).toBe(2)
+      expect(JSON.parse(stdout)).toEqual({
+        codemod: 'dashboard',
+        dry: false,
+        error: 'Pass --option slug=<slug>.',
+        prepare: {questions: ['slug']},
+        status: 'needs-input',
+      })
+      expect(spawnMock).not.toHaveBeenCalled()
+      expect(mockDashboardFinalize).not.toHaveBeenCalled()
+    })
+
+    test('reports a failed transform', async () => {
+      setupBasicMocks({exitCode: 1})
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      const {stdout} = await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      expect(process.exitCode).toBe(1)
+      expect(JSON.parse(stdout)).toMatchObject({
+        error: 'The transform exited with code 1.',
+        status: 'failed',
+      })
+    })
+  })
+
+  test('stops with a usage error when prepare stops the run', async () => {
+    const {spawnMock} = setupBasicMocks()
+    mockDashboardPrepare.mockResolvedValue({options: {}, paths: [], stop: 'Pass --option slug.'})
+
+    const {error} = await testCommand(CodemodCommand, ['dashboard'])
+
+    expect(error?.message).toContain('Pass --option slug.')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(spawnMock).not.toHaveBeenCalled()
+  })
+
+  test('tells the hooks whether they may prompt', async () => {
+    setupBasicMocks()
+    mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+    await testCommand(CodemodCommand, ['dashboard'])
+
+    expect(mockDashboardPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({interactive: expect.any(Boolean), json: false}),
+    )
   })
 
   describe('react-icons verification', () => {
