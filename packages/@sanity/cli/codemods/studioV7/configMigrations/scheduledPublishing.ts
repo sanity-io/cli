@@ -8,6 +8,7 @@ import {
   importedNames,
   keySource,
   lineOf,
+  optionAt,
   removeProperty,
   resolveObject,
   topLevelValues,
@@ -87,20 +88,28 @@ export const scheduledPublishing: ConfigMigration = {
     // Bindings the removed options read (a const, an import), which may have no other use now
     const readBindings = new Map<string, number>()
 
+    // Read every workspace's option before removing any: workspaces can share one, through a
+    // const they spread in, and each keeps its date format
+    const written = new Map<ObjectExpression['properties'][number], ObjectExpression>()
     for (const workspace of workspaces) {
-      const removed = removeProperty(workspace, PLUGIN)
-      if (!removed) continue
-      const value = valueOf(removed)
+      const found = optionAt(j, root, workspace, [PLUGIN], topLevel)
+      if (!found) continue
+      written.set(found.property, found.holder)
+      const value = valueOf(found.property)
       // The option may be written inline, or name a top-level const (`scheduledPublishing,`)
       const object = resolveObject(j, value, topLevel)
       if (object) {
         const format = valueOf(findProperty(object, 'inputDateTimeFormat'))
         if (format) formats.set(workspace, format)
       }
-      if (j.Identifier.check(value)) readBindings.set(value.name, lineOf(removed))
+    }
+    for (const [property, holder] of written) {
+      removeProperty(holder, PLUGIN)
+      const value = valueOf(property)
+      if (j.Identifier.check(value)) readBindings.set(value.name, lineOf(property))
       findings.push({
         action: 'applied',
-        line: lineOf(removed),
+        line: lineOf(property),
         message: 'Removed the `scheduledPublishing` option, which Studio v7 ignores.',
       })
     }

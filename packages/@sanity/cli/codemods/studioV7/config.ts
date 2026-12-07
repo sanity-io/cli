@@ -4,6 +4,8 @@ import path from 'node:path'
 
 import {type Collection, type JSCodeshift, type ObjectExpression} from 'jscodeshift'
 
+import {isReference} from './imports'
+
 export type ConfigFile = 'cliConfig' | 'studioConfig'
 
 const CONFIG_FILE = /^sanity\.(cli|config)\.[cm]?[jt]sx?$/
@@ -174,6 +176,128 @@ export function resolveObject(
     return resolveObject(j, value.arguments[0], topLevel, seen)
   }
   return undefined
+}
+
+/**
+ * Whether a top-level binding only builds config, so editing it changes the config and nothing
+ * else: a `const` the file doesn't export, read only as a property value, a spread, a list
+ * element, a call argument, or through a member (`shared.plugins`).
+ */
+export function isConfigBinding(j: JSCodeshift, root: Collection, name: string): boolean {
+  let declared = false
+  for (const path of root.find(j.VariableDeclarator).paths()) {
+    if (!j.Identifier.check(path.node.id) || path.node.id.name !== name) continue
+    const declaration = path.parent?.node
+    const container = path.parent?.parent?.node
+    if (!j.VariableDeclaration.check(declaration) || declaration.kind !== 'const') return false
+    if (!j.Program.check(container)) return false
+    declared = true
+  }
+  if (!declared) return false
+
+  return root.find(j.Identifier, {name}).every((path) => {
+    const parent = path.parent?.node
+    if (j.VariableDeclarator.check(parent) && parent.id === path.node) return true
+    if (!isReference(j, path)) return true
+    if (
+      j.ExportSpecifier.check(parent) ||
+      j.ExportDefaultDeclaration.check(parent) ||
+      j.AssignmentExpression.check(parent)
+    ) {
+      return false
+    }
+    return (
+      ((j.ObjectProperty.check(parent) || j.Property.check(parent)) &&
+        (parent.value === path.node || Boolean(parent.shorthand))) ||
+      j.SpreadElement.check(parent) ||
+      parent?.type === 'SpreadProperty' ||
+      j.ArrayExpression.check(parent) ||
+      (j.CallExpression.check(parent) && parent.arguments.includes(path.node as never)) ||
+      (j.MemberExpression.check(parent) && parent.object === path.node) ||
+      j.TSAsExpression.check(parent) ||
+      j.TSSatisfiesExpression.check(parent)
+    )
+  })
+}
+
+/** The object literal a value stands for, following only bindings that just build config. */
+export function configObject(
+  j: JSCodeshift,
+  root: Collection,
+  node: unknown,
+  topLevel: TopLevel,
+): ObjectExpression | undefined {
+  const value = unwrap(node)
+  if (j.ObjectExpression.check(value)) return value
+  if (j.Identifier.check(value) && isConfigBinding(j, root, value.name)) {
+    return resolveObject(j, value, topLevel)
+  }
+  return undefined
+}
+
+/** Where an option is written: the property, and the object literal that holds it. */
+export interface OptionLocation {
+  holder: ObjectExpression
+  property: Property
+}
+
+/** A key's property on an object, own or from what it spreads in. The last one wins. */
+function locateKey(
+  j: JSCodeshift,
+  root: Collection,
+  object: ObjectExpression,
+  key: string,
+  topLevel: TopLevel,
+): 'unknown' | OptionLocation | undefined {
+  for (const property of object.properties.toReversed()) {
+    if (property.type === 'SpreadElement' || property.type === 'SpreadProperty') {
+      const spread = configObject(j, root, property.argument, topLevel)
+      // A spread the codemod can't read may set the key
+      if (!spread) return 'unknown'
+      const found = locateKey(j, root, spread, key, topLevel)
+      if (found) return found
+    } else if (keyName(property) === key) {
+      return {holder: object, property}
+    }
+  }
+  return undefined
+}
+
+/**
+ * Where the option at `path` under `object` is written, following object literals, top-level
+ * `const`s that only build config (see `isConfigBinding`), and spreads of them. Edits there change
+ * every workspace that shares the binding. `undefined` when the option isn't set, or is set where
+ * the codemod can't see it.
+ */
+export function optionAt(
+  j: JSCodeshift,
+  root: Collection,
+  object: ObjectExpression,
+  path: string[],
+  topLevel: TopLevel = topLevelValues(j, root),
+): OptionLocation | undefined {
+  let current: ObjectExpression | undefined = object
+  for (const [depth, key] of path.entries()) {
+    const found = locateKey(j, root, current, key, topLevel)
+    if (!found || found === 'unknown') return undefined
+    if (depth === path.length - 1) return found
+    current = configObject(j, root, valueOf(found.property), topLevel)
+    if (!current) return undefined
+  }
+  return undefined
+}
+
+/** The object literal the option at `path` holds, found as `optionAt` finds it. */
+export function optionObject(
+  j: JSCodeshift,
+  root: Collection,
+  object: ObjectExpression,
+  path: string[],
+  topLevel: TopLevel = topLevelValues(j, root),
+): ObjectExpression | undefined {
+  if (path.length === 0) return object
+  const found = optionAt(j, root, object, path, topLevel)
+  return found ? configObject(j, root, valueOf(found.property), topLevel) : undefined
 }
 
 export type KeySource =

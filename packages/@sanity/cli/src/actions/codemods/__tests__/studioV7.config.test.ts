@@ -678,6 +678,69 @@ export default defineConfig([workspace('a')])
     })
   })
 
+  describe('options written in a binding', () => {
+    test('removes the option where a shared const sets it, keeping each workspace its format', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+
+const shared = {plugins: [], scheduledPublishing: {inputDateTimeFormat: 'dd/MM/yyyy'}}
+
+export default defineConfig([{...shared, name: 'a'}, {...shared, name: 'b'}])
+`,
+        [
+          {index: 0, install: true, name: 'a'},
+          {index: 1, install: true, name: 'b'},
+        ],
+      )
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig} from 'sanity'
+        import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+        const shared = {
+          plugins: []
+        }
+        export default defineConfig([{
+          ...shared,
+          name: 'a',
+          plugins: [...shared.plugins, scheduledPublishing({
+            inputDateTimeFormat: 'dd/MM/yyyy'
+          })],
+          scheduledDrafts: {
+            enabled: false
+          }
+        }, {
+          ...shared,
+          name: 'b',
+          plugins: [...shared.plugins, scheduledPublishing({
+            inputDateTimeFormat: 'dd/MM/yyyy'
+          })],
+          scheduledDrafts: {
+            enabled: false
+          }
+        }])
+        "
+      `)
+      expect(
+        findings.filter((finding) => 'message' in finding && finding.message.startsWith('Removed')),
+      ).toHaveLength(1)
+    })
+
+    test('leaves a const that other code reads too', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+export const shared = {plugins: [], scheduledPublishing: {enabled: true}}
+
+export default defineConfig({...shared, name: 'a'})
+`,
+        [{index: 0, install: false, name: 'a'}],
+      )
+
+      expect(output).toBeUndefined()
+    })
+  })
+
   describe('per-workspace decisions', () => {
     test('finds workspaces by name, including a top-level const', () => {
       const {findings, output} = run(
