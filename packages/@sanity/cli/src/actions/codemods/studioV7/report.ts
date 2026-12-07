@@ -18,10 +18,15 @@ const REPORT_VERSION = 1
 const pullRequest = (pr: number) => `https://github.com/sanity-io/sanity/pull/${pr}`
 
 const UNSUPPORTED: Record<UnsupportedFinding['reason'], string> = {
+  'declare-module': 'a `declare module` augmentation',
   'dynamic-import': 'a dynamic `import()`',
   'export-all': '`export * from`',
+  'import-equals': '`import … = require()`',
+  'import-type': 'an `import()` type',
+  'module-path': 'its path as a string (such as `vi.mock` or `require.resolve`)',
   namespace: 'a namespace import (`import * as …`)',
   require: '`require()`',
+  'side-effect': "a side-effect import (`import '…'`)",
 }
 
 interface Summary {
@@ -122,11 +127,14 @@ export function renderReport(findings: Finding[], workDir: string): string {
   const unsupported = findings.filter(
     (finding): finding is UnsupportedFinding => finding.type === 'unsupported',
   )
-  const unsupportedLines = unsupported.map((finding) =>
-    finding.name === '*'
-      ? `  ${where(finding)}: uses \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}. Check what it reads against the list of changed exports.`
-      : `  ${where(finding)}: reads \`${finding.name}\` from \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}`,
-  )
+  const unsupportedLines = unsupported.map((finding) => {
+    const gone = finding.removedEntry
+      ? ` Studio v7 has no \`${finding.from}\`, so this breaks: point it at the entry each name moved to.`
+      : ''
+    return finding.name === '*'
+      ? `  ${where(finding)}: uses \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}.${gone || ' Check what it reads against the list of changed exports.'}`
+      : `  ${where(finding)}: reads \`${finding.name}\` from \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}.${finding.note ? ` ${finding.note}` : gone}`
+  })
 
   const changes = [
     summary.moved && `moved ${plural(summary.moved, 'import')} (${summary.renamed} renamed)`,

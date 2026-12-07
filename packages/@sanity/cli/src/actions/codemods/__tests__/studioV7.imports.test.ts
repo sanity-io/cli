@@ -97,6 +97,7 @@ const data: StudioV7Data = {
     },
     {from: 'sanity', kind: 'runtime', name: 'buildLegacyTheme', note: 'Use `buildTheme`.'},
   ],
+  removedEntries: ['sanity/desk'],
   source: {generatedAt: '', manifestCommit: '', range: ''},
 }
 const index = indexExports(data)
@@ -640,6 +641,47 @@ export const plugins = [desk.deskTool(), structureTool()]
   })
 
   describe('uses it cannot rewrite', () => {
+    test('reports module references other than imports and exports', () => {
+      const {findings} = run(
+        `import 'sanity/desk'
+import desk = require('sanity/desk')
+
+export type Builder = import('sanity/desk').StructureBuilder
+export type Tool = typeof import('sanity/desk').deskTool
+declare module 'sanity/desk' {
+  interface Extra {
+    a: string
+  }
+}
+vi.mock('sanity/desk')
+vi.mock('sanity')
+export const where = require.resolve('sanity/desk')
+export const sanityPath = require.resolve('sanity')
+export const d = desk
+`,
+        '/project/src/refs.ts',
+      )
+
+      expect(unsupported(findings)).toEqual([
+        {line: 1, name: '*', reason: 'side-effect'},
+        {line: 2, name: '*', reason: 'import-equals'},
+        {line: 4, name: 'StructureBuilder', reason: 'import-type'},
+        {line: 5, name: 'deskTool', reason: 'import-type'},
+        {line: 6, name: '*', reason: 'declare-module'},
+        // One finding per module and form in a file: line 13 resolves the same path
+        {line: 11, name: '*', reason: 'module-path'},
+        {line: 12, name: '*', reason: 'module-path'},
+      ])
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          name: 'deskTool',
+          note: 'Moved to `sanity/structure` as `structureTool`.',
+          reason: 'import-type',
+          removedEntry: true,
+        }),
+      )
+    })
+
     test('reports other uses of a namespace import', () => {
       const {findings, output} = run(`import * as sanity from 'sanity'
 

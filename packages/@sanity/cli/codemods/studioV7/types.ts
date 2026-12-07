@@ -7,6 +7,9 @@ export interface StudioV7Data {
   removed: RemovedExport[]
   /** Where the data came from, for the report and for reviewing a regeneration. */
   source: {generatedAt: string; manifestCommit: string; range: string}
+
+  /** Import paths v7 no longer has at all, such as `sanity/desk`. */
+  removedEntries?: string[]
 }
 
 export type ExportKind = 'runtime' | 'type' | 'unknown'
@@ -100,8 +103,22 @@ export interface UnsupportedFinding {
   line: number
   /** A changed export the code reaches, or `*` when it can't tell which ones. */
   name: string
-  reason: 'dynamic-import' | 'export-all' | 'namespace' | 'require'
+  reason:
+    | 'declare-module'
+    | 'dynamic-import'
+    | 'export-all'
+    | 'import-equals'
+    | 'import-type'
+    | 'module-path'
+    | 'namespace'
+    | 'require'
+    | 'side-effect'
   type: 'unsupported'
+
+  /** The export's note, when `name` is one. */
+  note?: string
+  /** Whether v7 has no `from` entry at all, so every use of it breaks. */
+  removedEntry?: boolean
 }
 
 /** What a config migration did, or what it left for the user. */

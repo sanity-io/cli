@@ -19,6 +19,8 @@ import {
 export interface ExportIndex {
   moved: Map<string, MovedExport>
   removed: Map<string, RemovedExport>
+  /** Import paths v7 no longer has at all. */
+  removedEntries: Set<string>
   /** Every v6 import path the data mentions. */
   sources: Set<string>
 }
@@ -29,6 +31,7 @@ export function indexExports(data: StudioV7Data): ExportIndex {
   return {
     moved: new Map(data.moved.map((entry) => [key(entry.from, entry.name), entry])),
     removed: new Map(data.removed.map((entry) => [key(entry.from, entry.name), entry])),
+    removedEntries: new Set(data.removedEntries),
     sources: new Set([...data.moved, ...data.removed].map((entry) => entry.from)),
   }
 }
@@ -279,6 +282,16 @@ function collect(
  * Finds the uses of the data's modules that the codemod can't rewrite safely: `export * from`,
  * `require()` and dynamic `import()`. Namespace imports are `rewriteNamespaces`'.
  */
+/** Test helpers that take a module path and replace or load its exports. */
+const MOCKS = new Set([
+  'doMock',
+  'importActual',
+  'importMock',
+  'mock',
+  'requireActual',
+  'requireMock',
+])
+
 function findUnsupported(
   j: JSCodeshift,
   root: Collection,
@@ -289,7 +302,17 @@ function findUnsupported(
   const affects = (from: string, name: string) =>
     index.moved.has(key(from, name)) || index.removed.has(key(from, name))
   const add = (from: string, name: string, reason: UnsupportedFinding['reason'], path: ASTPath) => {
-    if (findings.some((finding) => finding.name === name && finding.from === from)) return
+    if (
+      findings.some(
+        (finding) => finding.name === name && finding.from === from && finding.reason === reason,
+      )
+    ) {
+      return
+    }
+    const note =
+      name === '*'
+        ? undefined
+        : (index.moved.get(key(from, name))?.note ?? index.removed.get(key(from, name))?.note)
     findings.push({
       file,
       from,
@@ -297,7 +320,51 @@ function findUnsupported(
       name,
       reason,
       type: 'unsupported',
+      ...(note ? {note} : {}),
+      ...(index.removedEntries.has(from) ? {removedEntry: true} : {}),
     })
+  }
+  /** A module path the data knows: one whose exports changed, or an entry v7 removed. */
+  const known = (from: string | undefined): from is string =>
+    from !== undefined && (index.sources.has(from) || index.removedEntries.has(from))
+
+  // `import 'sanity/desk'` loads a module v7 may not have
+  for (const path of root.find(j.ImportDeclaration).paths()) {
+    const from = nameOf(path.node.source)
+    if (
+      known(from) &&
+      (path.node.specifiers ?? []).length === 0 &&
+      index.removedEntries.has(from)
+    ) {
+      add(from, '*', 'side-effect', path)
+    }
+  }
+
+  // `import desk = require('sanity/desk')`
+  for (const path of root.find(j.TSImportEqualsDeclaration).paths()) {
+    const reference = path.node.moduleReference
+    const from = j.TSExternalModuleReference.check(reference)
+      ? nameOf(reference.expression)
+      : undefined
+    if (known(from)) add(from, '*', 'import-equals', path)
+  }
+
+  // `import('sanity/desk').StructureBuilder` and `typeof import('sanity/desk')` in types
+  for (const path of root.find(j.TSImportType).paths()) {
+    const from = nameOf(path.node.argument)
+    if (!known(from)) continue
+    const {qualifier} = path.node
+    const name = j.Identifier.check(qualifier) ? qualifier.name : undefined
+    if (name === undefined) add(from, '*', 'import-type', path)
+    else if (affects(from, name) || index.removedEntries.has(from)) {
+      add(from, name, 'import-type', path)
+    }
+  }
+
+  // `declare module 'sanity/desk' {…}` augments a module that may have moved or gone
+  for (const path of root.find(j.TSModuleDeclaration).paths()) {
+    const from = nameOf(path.node.id)
+    if (j.StringLiteral.check(path.node.id) && known(from)) add(from, '*', 'declare-module', path)
   }
 
   for (const path of root.find(j.ExportAllDeclaration).paths()) {
@@ -308,14 +375,24 @@ function findUnsupported(
   for (const path of root.find(j.CallExpression).paths()) {
     const {arguments: args, callee} = path.node
     const from = nameOf(args[0])
-    if (!from || !index.sources.has(from) || !j.StringLiteral.check(args[0])) continue
+    if (!known(from) || !j.StringLiteral.check(args[0])) continue
     const reason =
       j.Identifier.check(callee) && callee.name === 'require'
         ? 'require'
         : callee.type === 'Import'
           ? 'dynamic-import'
           : undefined
-    if (!reason) continue
+    if (!reason) {
+      // A path as a string: `vi.mock('sanity/desk')`, `require.resolve('sanity/desk')`
+      // A mock replaces the module's exports, so one of a changed module can go stale; any other
+      // use of the path only breaks when v7 removes the entry
+      const mocks =
+        j.MemberExpression.check(callee) &&
+        j.Identifier.check(callee.property) &&
+        MOCKS.has(callee.property.name)
+      if (mocks || index.removedEntries.has(from)) add(from, '*', 'module-path', path)
+      continue
+    }
 
     const awaited = j.AwaitExpression.check(path.parent?.node) ? path.parent : path
     const declarator = awaited.parent?.node

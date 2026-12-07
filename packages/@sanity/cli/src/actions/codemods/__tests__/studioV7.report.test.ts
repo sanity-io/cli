@@ -161,7 +161,7 @@ describe('renderReport', () => {
         sanity.config.ts:9: Add \`scheduledPublishing()\` to plugins. (https://github.com/sanity-io/sanity/pull/17102)
 
       Uses the codemod couldn't rewrite (2):
-        src/f.ts:3: reads \`useSource\` from \`sanity\` through a namespace import (\`import * as …\`)
+        src/f.ts:3: reads \`useSource\` from \`sanity\` through a namespace import (\`import * as …\`).
         src/f.ts:9: uses \`sanity\` through a dynamic \`import()\`. Check what it reads against the list of changed exports.
 
       Moved to internal entries, which can change in any release (1):
