@@ -33,7 +33,7 @@ export default defineConfig({
   ssr: {
     // Installed with create-sanity anyway, so the bundle shares them. Only
     // media aspect pulls use vite's native parser; init skips them without it.
-    external: ['@sanity/cli-setup', '@sanity/client', '@sanity/telemetry', 'vite'],
+    external: ['@sanity/cli-setup', '@sanity/client', '@sanity/telemetry', 'typescript', 'vite'],
     noExternal: true,
   },
 })
