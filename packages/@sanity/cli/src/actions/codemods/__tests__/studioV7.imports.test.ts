@@ -335,6 +335,11 @@ export const workspace: Source | Workspace = useSource()
       `import {type Source} from 'sanity'\n\nexport {type Source}\n`,
       `import {type Workspace} from 'sanity'\n\nexport {type Workspace as Source}\n`,
     ],
+    [
+      'a string-literal export name',
+      `export {deskTool as 'desk-tool'} from 'sanity/desk'\n`,
+      `export {structureTool as 'desk-tool'} from 'sanity/structure'\n`,
+    ],
   ])('keeps `type` on %s', (_, source, expected) => {
     expect(run(source).output).toBe(expected)
   })

@@ -128,12 +128,17 @@ function inlineExportKind(specifier: object): unknown {
   return 'exportKind' in specifier ? specifier.exportKind : undefined
 }
 
+const IDENTIFIER = /^[$_\p{ID_Start}][$\u200C\u200D\p{ID_Continue}]*$/u
+
 /** An `export {local as exported}` specifier, keeping the `type` modifier it had. */
 function exportSpecifier(j: JSCodeshift, local: string, exported: string, inlineType: boolean) {
   const specifier = j.exportSpecifier.from({
     exported: j.identifier(exported),
     local: j.identifier(local),
   })
+  // A name that isn't an identifier stays a string (`export {a as 'b-c'}`). The builder only
+  // takes an identifier, though the printer handles both
+  if (!IDENTIFIER.test(exported)) Object.assign(specifier, {exported: j.stringLiteral(exported)})
   // Without it, a re-exported type becomes a value re-export: TS1205 under `isolatedModules`,
   // and a module that fails to load once a bundler can't tell it was a type
   if (inlineType) Object.assign(specifier, {exportKind: 'type'})
