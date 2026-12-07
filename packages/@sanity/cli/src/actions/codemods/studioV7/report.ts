@@ -87,7 +87,11 @@ function section(title: string, lines: string[]): string[] {
 export function renderReport(
   findings: Finding[],
   workDir: string,
-  {dry = false, notices = []}: {dry?: boolean; notices?: string[]} = {},
+  {
+    dry = false,
+    notices = [],
+    packages = [],
+  }: {dry?: boolean; notices?: string[]; packages?: string[]} = {},
 ): string {
   const where = (finding: {file: string; line: number}) =>
     `${path.relative(workDir, finding.file)}${finding.line ? `:${finding.line}` : ''}`
@@ -174,6 +178,10 @@ export function renderReport(
     ...section(
       `Not checked (${notices.length}):`,
       notices.map((notice) => `  ${notice}`),
+    ),
+    ...section(
+      `Packages to look at (${packages.length}):`,
+      packages.map((note) => `  ${note}`),
     ),
     dry
       ? `This was a dry run, so nothing changed. Run it without --dry to apply the changes${followUps ? ` and write the full list to ${REPORT_FILE}` : ''}.`

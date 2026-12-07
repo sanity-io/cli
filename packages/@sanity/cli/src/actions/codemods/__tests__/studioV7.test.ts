@@ -1,4 +1,4 @@
-import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -6,6 +6,7 @@ import {getProjectCliClient, getStudioConfig, type Output} from '@sanity/cli-cor
 import {confirm} from '@sanity/cli-core/ux'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
 import {installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {studioV7} from '../studioV7.js'
@@ -29,6 +30,9 @@ vi.mock('@sanity/cli-core/ux', async (importOriginal) => ({
 vi.mock('../../../util/packageManager/installPackages.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../util/packageManager/installPackages.js')>()),
   installNewPackages: vi.fn(),
+}))
+vi.mock('../../../util/packageManager/getPeerDependencies.js', () => ({
+  getPeerDependencies: vi.fn(async () => []),
 }))
 vi.mock('../../../util/packageManager/packageManagerChoice.js', () => ({
   getPackageManagerChoice: vi.fn(),
@@ -116,6 +120,66 @@ describe('planPackages', () => {
 })
 
 describe('upgradePackages', () => {
+  test('holds back a package whose latest version needs peers the studio lacks', async () => {
+    vi.mocked(getPeerDependencies).mockImplementation(async (spec) =>
+      spec === 'next-sanity@latest' ? ['next@^16.0.0', 'sanity@^7.0.0'] : [],
+    )
+    const workDir = project({
+      'package.json': manifest({
+        '@sanity/presentation': '^1.0.0',
+        next: '^15.0.0',
+        'next-sanity': '^9.0.0',
+        sanity: '^6.0.0',
+        'sanity-plugin-media': '^3.0.0',
+      }),
+    })
+
+    const notes = await upgradePackages([], {dry: false, output, workDir})
+
+    expect(installNewPackages).toHaveBeenCalledWith(
+      {dev: false, packageManager: 'pnpm', packages: ['sanity@^7', 'sanity-plugin-media@latest']},
+      {output, workDir},
+    )
+    expect(notes).toEqual([
+      expect.stringContaining("`@sanity/presentation` isn't needed on Studio v7"),
+      expect.stringContaining(
+        'Kept `next-sanity` as it is: its latest version needs `next@^16.0.0`',
+      ),
+    ])
+  })
+
+  test('adds packages at the root of a pnpm workspace', async () => {
+    const workDir = project({
+      'package.json': manifest({sanity: '^6.0.0'}),
+      'pnpm-workspace.yaml': 'packages: []\n',
+    })
+
+    await upgradePackages([], {dry: false, output, workDir})
+
+    expect(installNewPackages).toHaveBeenCalledWith(
+      {dev: false, packageManager: 'pnpm', packages: ['sanity@^7'], workspaceRoot: true},
+      {output, workDir},
+    )
+  })
+
+  test('notes a locally linked package whose sanity peer range excludes v7', async () => {
+    const workDir = project({
+      'package.json': manifest({'my-plugin': 'workspace:*', sanity: '^6.0.0'}),
+    })
+    const plugin = mkdtempSync(path.join(tmpdir(), 'studio-v7-plugin-'))
+    writeFileSync(
+      path.join(plugin, 'package.json'),
+      JSON.stringify({name: 'my-plugin', peerDependencies: {sanity: '^6'}}),
+    )
+    mkdirSync(path.join(workDir, 'node_modules'))
+    symlinkSync(plugin, path.join(workDir, 'node_modules', 'my-plugin'))
+
+    const notes = await upgradePackages([], {dry: true, output, workDir})
+
+    expect(notes).toEqual([expect.stringContaining('`my-plugin`')])
+    expect(notes[0]).toContain('declares `sanity` `^6` as a peer')
+  })
+
   test('installs dependencies and dev dependencies separately', async () => {
     const workDir = project({
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),

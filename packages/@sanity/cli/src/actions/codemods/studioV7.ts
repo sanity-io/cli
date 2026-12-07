@@ -48,8 +48,9 @@ export const studioV7: CodeMod = {
     ]
     // The report says what's left to do, so print it even when the upgrade fails
     let upgradeError: unknown
+    let packageNotes: string[] = []
     try {
-      await upgradePackages(required, {dry, output, workDir})
+      packageNotes = (await upgradePackages(required, {dry, output, workDir})) ?? []
     } catch (error) {
       upgradeError = error
     }
@@ -60,7 +61,7 @@ export const studioV7: CodeMod = {
           `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.`,
         ]
       : []
-    output.log(`\n${renderReport(findings, workDir, {dry, notices})}`)
+    output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
     const reportFile =
       !dry && findings.length > 0 ? await writeReportFile(findings, workDir) : undefined
     if (upgradeError) throw upgradeError
@@ -68,6 +69,7 @@ export const studioV7: CodeMod = {
       result: {
         ...reportDocument(findings, workDir),
         ...(notices.length > 0 ? {notices} : {}),
+        ...(packageNotes.length > 0 ? {packages: packageNotes} : {}),
         ...(reportFile ? {reportFile: path.relative(workDir, reportFile)} : {}),
       },
     }

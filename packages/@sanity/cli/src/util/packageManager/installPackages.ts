@@ -16,6 +16,8 @@ interface InstallOptions {
 
   /** Add them to `devDependencies` instead of `dependencies`. */
   dev?: boolean
+  /** Add them at the root of a pnpm workspace, which pnpm refuses without `-w`. */
+  workspaceRoot?: boolean
 }
 
 interface PackageManagerCommands {
@@ -70,10 +72,19 @@ export function getInstallCommand(packageManager: PackageManager): string {
 export function getAddCommand(
   packageManager: PackageManager,
   packages: string[],
-  {dev = false}: {dev?: boolean} = {},
+  {dev = false, workspaceRoot = false}: {dev?: boolean; workspaceRoot?: boolean} = {},
 ): string {
   const lib = toLib(packageManager)
-  return `${lib} ${PACKAGE_MANAGER_COMMANDS[dev ? 'addDev' : 'add'][lib](packages).join(' ')}`
+  return `${lib} ${addArgs(lib, packages, {dev, workspaceRoot}).join(' ')}`
+}
+
+function addArgs(
+  lib: PackageManagerLibs,
+  packages: string[],
+  {dev, workspaceRoot}: {dev: boolean; workspaceRoot: boolean},
+): string[] {
+  const args = PACKAGE_MANAGER_COMMANDS[dev ? 'addDev' : 'add'][lib](packages)
+  return workspaceRoot && lib === 'pnpm' ? [...args, '--workspace-root'] : args
 }
 
 const IGNORED_BUILDS_NOTICE =
@@ -204,7 +215,7 @@ export async function installNewPackages(
   options: InstallOptions,
   context: {cancelSignal?: AbortSignal; output: Output; timeout?: number; workDir: string},
 ): Promise<void> {
-  const {dev = false, packageManager, packages} = options
+  const {dev = false, packageManager, packages, workspaceRoot = false} = options
   const {cancelSignal, output, timeout, workDir} = context
   const execOptions: Options = {
     cancelSignal,
@@ -218,10 +229,10 @@ export async function installNewPackages(
 
   if (packageManager === 'manual') {
     output.log(
-      `Manual installation selected - run '${getAddCommand('manual', packages, {dev})}' or equivalent`,
+      `Manual installation selected - run '${getAddCommand('manual', packages, {dev, workspaceRoot})}' or equivalent`,
     )
   } else {
-    const args = PACKAGE_MANAGER_COMMANDS[dev ? 'addDev' : 'add'][packageManager](packages)
+    const args = addArgs(packageManager, packages, {dev, workspaceRoot})
     await executePackageManagerCommand(
       packageManager,
       args,
