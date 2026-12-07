@@ -11,7 +11,17 @@ import {indexExports} from '../../../../codemods/studioV7/imports.js'
 import {type ConfigFinding, type Finding} from '../../../../codemods/studioV7/types.js'
 
 const index = indexExports({
-  moved: [],
+  moved: [
+    {
+      from: 'sanity/desk',
+      internal: false,
+      kind: 'runtime',
+      name: 'deskTool',
+      note: 'Moved to `sanity/structure` as `structureTool`.',
+      to: 'sanity/structure',
+      toName: 'structureTool',
+    },
+  ],
   packages: {pinned: {}},
   removed: [
     {
@@ -316,7 +326,44 @@ export default defineConfig({
       })
       "
     `)
-    expect(findings).toEqual(['applied workspace-sources:10', 'applied workspace-sources:16'])
+    expect(findings).toEqual(['applied workspace-sources:10', 'applied structure-tool-source:16'])
+  })
+
+  test('removes structureTool source where a plugin module configures it, and a renamed deskTool', () => {
+    const structure = run(
+      `import {structureTool} from 'sanity/structure'
+
+export const structure = structureTool({source: 'default', title: 'Content'})
+`,
+      '/p/plugins/structure.ts',
+    )
+    const desk = run(
+      `import {deskTool} from 'sanity/desk'
+
+export const desk = deskTool({source: 'default'})
+`,
+      '/p/plugins/desk.ts',
+    )
+
+    expect(structure.output?.replaceAll(/\s+/g, '')).toContain("structureTool({title:'Content'})")
+    expect(structure.findings).toEqual(['applied structure-tool-source:3'])
+    expect(desk.output).toContain('structureTool()')
+    expect(desk.output).not.toContain('source')
+    expect(desk.findings).toEqual(['applied structure-tool-source:3'])
+  })
+
+  test("says to check structureTool options it can't read", () => {
+    const {findings, output} = run(
+      `import {structureTool} from 'sanity/structure'
+import {options} from './options'
+
+export const structure = structureTool(options)
+`,
+      '/p/plugins/structure.ts',
+    )
+
+    expect(output).toBeUndefined()
+    expect(findings).toEqual(['manual structure-tool-source:4'])
   })
 
   test.each([

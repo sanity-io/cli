@@ -2597,7 +2597,7 @@
       "notesHash": "22cf16ab97dcfa44e93b63d18517565f8a53f006b3576aad98a79097ac6f16cf",
       "summary": "Workspace sources are removed. The codemod folds a single source that matches its workspace into it, removes structureTool's `source` option and redundant GraphQL `source` keys, and reports every other source for the user to turn into a workspace.",
       "title": "refactor!: remove workspace sources",
-      "migrations": ["workspace-sources", "graphql-source"]
+      "migrations": ["workspace-sources", "structure-tool-source", "graphql-source"]
     },
     "17029": {
       "classification": "no-user-impact",

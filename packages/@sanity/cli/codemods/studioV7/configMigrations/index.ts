@@ -23,6 +23,7 @@ import {graphqlSource} from './graphqlSource'
 import {presentationPreviewUrl} from './presentationPreviewUrl'
 import {reactActivityMode} from './reactActivityMode'
 import {scheduledPublishing} from './scheduledPublishing'
+import {structureToolSource} from './structureToolSource'
 import {type ConfigMigration, type ConfigMigrationContext, type StudioWorkspace} from './types'
 import {unstableTasks} from './unstableTasks'
 import {visionBeta} from './visionBeta'
@@ -32,6 +33,7 @@ import {workspaceSources} from './workspaceSources'
 export const configMigrations: ConfigMigration[] = [
   // Sources first: folding a source in can bring keys the other migrations rewrite
   workspaceSources,
+  structureToolSource,
   scheduledPublishing,
   unstableTasks,
   documentComments,

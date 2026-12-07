@@ -11,7 +11,7 @@ import {
   removeProperty,
   valueOf,
 } from '../config'
-import {type MigrationFinding, optionsOf, pluginCalls} from './helpers'
+import {type MigrationFinding} from './helpers'
 import {type ConfigMigration} from './types'
 
 const MANUAL_SOURCES =
@@ -83,19 +83,6 @@ export const workspaceSources: ConfigMigration = {
               message: "Moved the options of the workspace's only source onto the workspace.",
             },
       )
-    }
-
-    for (const call of pluginCalls(j, root, 'sanity/structure', 'structureTool')) {
-      const options = optionsOf(j, root, call)
-      const removed = options && removeProperty(options, 'source')
-      if (removed) {
-        if (options.properties.length === 0) call.arguments = []
-        findings.push({
-          action: 'applied',
-          line: lineOf(removed),
-          message: 'Removed `source` from `structureTool()`: panes always use the workspace in v7.',
-        })
-      }
     }
 
     return findings
