@@ -9,9 +9,13 @@ import {confirm, logSymbols} from '@sanity/cli-core/ux'
 import {oneline} from 'oneline'
 
 import {filterAndValidateOrigin} from '../../actions/cors/filterAndValidateOrigin.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {createCorsOrigin} from '../../services/cors.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const addCorsDebug = subdebug('cors:add')
 
@@ -45,6 +49,7 @@ export class Add extends SanityCommand<typeof Add> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to add CORS origin to',
       semantics: 'override',
@@ -63,6 +68,7 @@ export class Add extends SanityCommand<typeof Add> {
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(Add)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     const {origin} = args
 
     // Ensure we have project context
