@@ -114,8 +114,14 @@ function claimLookupUrl(project: ClaimableProject): string {
   return taggedUrl(url.toString())
 }
 
+function rateLimitBypassHeaders(): Record<string, string> {
+  const bypass = process.env.SANITY_INTERNAL_RATELIMIT_BYPASS
+
+  return bypass ? {'x-sanity-ratelimit-bypass': bypass} : {}
+}
+
 function authHeaders(token: string): Record<string, string> {
-  return {Authorization: `Bearer ${token}`}
+  return {Authorization: `Bearer ${token}`, ...rateLimitBypassHeaders()}
 }
 
 async function responseDiagnostic(
@@ -216,7 +222,9 @@ async function claimProject(
 }
 
 async function getClaimState(project: ClaimableProject): Promise<ClaimState> {
-  const response = await fetchWithRetry('Claim status lookup', claimLookupUrl(project))
+  const response = await fetchWithRetry('Claim status lookup', claimLookupUrl(project), {
+    headers: rateLimitBypassHeaders(),
+  })
   if (!response.ok) {
     throw new Error(
       failureMessage(
