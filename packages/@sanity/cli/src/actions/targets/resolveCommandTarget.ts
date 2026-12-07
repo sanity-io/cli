@@ -49,10 +49,10 @@ export async function resolveCommandTarget({
     return {dataset: datasetFlag, projectId: projectFlag}
   }
 
-  let checkout: CheckoutStack | undefined
+  let discovered: ReturnType<typeof getCheckoutBlueprint>
   if (mode !== 'classic') {
     try {
-      checkout = getCheckoutBlueprint()
+      discovered = getCheckoutBlueprint()
     } catch (cause) {
       throw targetError(
         'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
@@ -62,11 +62,12 @@ export async function resolveCommandTarget({
     }
   }
 
+  const checkout = discovered && 'scopeId' in discovered ? discovered : undefined
   if (mode === 'blueprints' && !checkout) {
-    throw targetError(
-      'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.',
-      retryFlags(projectFlag, datasetFlag, needsDataset),
-    )
+    const reason = discovered
+      ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
+      : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
+    throw targetError(reason, retryFlags(projectFlag, datasetFlag, needsDataset))
   }
 
   const studio = !checkout && loadCliConfig ? (await loadCliConfig()).api : undefined
