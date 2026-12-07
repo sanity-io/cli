@@ -6,9 +6,10 @@ import {getLocalPackageVersion} from '@sanity/cli-core'
 
 import {packagesImportedFrom, readFindings} from './studioV7/findings.js'
 import {upgradePackages} from './studioV7/packages.js'
-import {renderReport, writeReportFile} from './studioV7/report.js'
+import {renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
 import {
-  askScheduledPublishing,
+  decideScheduledPublishing,
+  needsPlugin,
   SCHEDULED_PUBLISHING_OPTION,
   SCHEDULED_PUBLISHING_PACKAGE,
 } from './studioV7/scheduledPublishing.js'
@@ -20,9 +21,12 @@ Moves imports of exports that Studio v7 moved, renames the ones it renamed, repl
 exports that have a direct replacement, and drops imports of removed exports the code doesn't use.
 Removed exports still in use are listed at the end, with what to do instead.
 
-Asks whether the studio uses scheduled publishing, which v7 moves into the
-${SCHEDULED_PUBLISHING_PACKAGE} plugin, and updates sanity.config.ts to match. Pass
---option ${SCHEDULED_PUBLISHING_OPTION}=all, none, or workspace names to answer without a prompt.
+Decides, per workspace, whether it keeps legacy scheduled publishing, which v7 moves into the
+${SCHEDULED_PUBLISHING_PACKAGE} plugin: yes when the workspace switched it on, or its dataset has
+scheduled content (looked up with your \`sanity login\`), and asks when it can't tell. Then it
+adds the plugin to those workspaces in sanity.config.ts. Pass --option
+${SCHEDULED_PUBLISHING_OPTION}=all, none, or workspace names to decide instead. With --dry --json,
+it prints what it found and what it still needs to know, without changing anything.
 
 Upgrades sanity to ^7, and every other @sanity package and package with "sanity" in its name to
 its latest version.
@@ -39,7 +43,7 @@ export const studioV7: CodeMod = {
   finalize: async ({dry, options, output, workDir}) => {
     const findings = await readFindings(options.reportPath)
     const required = [
-      ...(options.scheduledPublishing === 'none' ? [] : [SCHEDULED_PUBLISHING_PACKAGE]),
+      ...(needsPlugin(options) ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
       ...packagesImportedFrom(findings),
     ]
     // The report says what's left to do, so print it even when the upgrade fails
@@ -51,19 +55,25 @@ export const studioV7: CodeMod = {
     }
 
     output.log(`\n${renderReport(findings, workDir)}`)
-    if (!dry && findings.length > 0) await writeReportFile(findings, workDir)
+    const reportFile =
+      !dry && findings.length > 0 ? await writeReportFile(findings, workDir) : undefined
     if (upgradeError) throw upgradeError
+    return {
+      result: {
+        ...reportDocument(findings, workDir),
+        ...(reportFile ? {reportFile: path.relative(workDir, reportFile)} : {}),
+      },
+    }
   },
-  prepare: async ({answers, dry, output, workDir}) => {
-    const scheduledPublishing = await askScheduledPublishing({answers, dry, output, workDir})
+  prepare: async ({answers, dry, interactive, output, workDir}) => {
+    const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
     const reportDir = await mkdtemp(path.join(tmpdir(), 'sanity-studio-v7-'))
 
     return {
-      options: {
-        reportPath: path.join(reportDir, 'report.jsonl'),
-        scheduledPublishing,
-      },
+      options: {reportPath: path.join(reportDir, 'report.jsonl'), ...decided.options},
       paths: [workDir],
+      result: {scheduledPublishing: decided.result},
+      ...(decided.stop ? {stop: decided.stop} : {}),
     }
   },
   purpose,

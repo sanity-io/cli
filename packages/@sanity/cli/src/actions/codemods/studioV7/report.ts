@@ -167,13 +167,17 @@ export function renderReport(findings: Finding[], workDir: string): string {
 }
 
 /** Writes every finding, with paths relative to the project, for people and agents to work through. */
-export async function writeReportFile(findings: Finding[], workDir: string): Promise<string> {
-  const file = path.join(workDir, REPORT_FILE)
-  const report = {
+/** The report as data, with paths relative to the studio: the report file, and `--json`. */
+export function reportDocument(findings: Finding[], workDir: string) {
+  return {
     findings: findings.map((finding) => ({...finding, file: path.relative(workDir, finding.file)})),
     summary: summarize(findings),
     version: REPORT_VERSION,
   }
-  await writeFile(file, `${JSON.stringify(report, null, 2)}\n`)
+}
+
+export async function writeReportFile(findings: Finding[], workDir: string): Promise<string> {
+  const file = path.join(workDir, REPORT_FILE)
+  await writeFile(file, `${JSON.stringify(reportDocument(findings, workDir), null, 2)}\n`)
   return file
 }

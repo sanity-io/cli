@@ -2,7 +2,7 @@ import {mkdtempSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
-import {isInteractive, type Output} from '@sanity/cli-core'
+import {getProjectCliClient, getStudioConfig, type Output} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -11,11 +11,16 @@ import {getPackageManagerChoice} from '../../../util/packageManager/packageManag
 import {studioV7} from '../studioV7.js'
 import {packageOf, packagesImportedFrom, readFindings} from '../studioV7/findings.js'
 import {planPackages, upgradePackages} from '../studioV7/packages.js'
-import {askScheduledPublishing, usesScheduledPublishing} from '../studioV7/scheduledPublishing.js'
+import {
+  CHECK_FAILED_MESSAGE,
+  decideScheduledPublishing,
+  needsPlugin,
+} from '../studioV7/scheduledPublishing.js'
 
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
-  isInteractive: vi.fn(),
+  getProjectCliClient: vi.fn(),
+  getStudioConfig: vi.fn(),
 }))
 vi.mock('@sanity/cli-core/ux', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core/ux')>()),
@@ -157,80 +162,242 @@ describe('upgradePackages', () => {
   })
 })
 
-describe('scheduled publishing question', () => {
-  test.each([
-    [
-      'the plugin is installed',
-      {'package.json': manifest({'@sanity/scheduled-publishing': '^1'})},
-      true,
-    ],
-    [
-      'the config enables it',
-      {'sanity.config.ts': `export default {scheduledPublishing: {enabled: true}}`},
-      true,
-    ],
-    [
-      'the config configures it without `enabled`',
-      {'sanity.config.ts': `export default {scheduledPublishing: {inputDateTimeFormat: 'p'}}`},
-      true,
-    ],
-    [
-      'the config disables it',
-      {'sanity.config.ts': `export default {scheduledPublishing: {enabled: false}}`},
-      false,
-    ],
-    ['the config does not mention it', {'sanity.config.ts': `export default {}`}, false],
-    [
-      'an earlier run added the plugin',
-      {'sanity.config.ts': `import {scheduledPublishing} from '@sanity/scheduled-publishing'`},
-      true,
-    ],
-  ])('suggests %s → %s', async (_, files, expected) => {
-    expect(await usesScheduledPublishing(project({'package.json': '{}', ...files}))).toBe(expected)
+const getStudioConfigMock = vi.mocked(getStudioConfig)
+const requestMock = vi.fn()
+
+function workspaces(...list: Record<string, unknown>[]) {
+  getStudioConfigMock.mockResolvedValue(
+    list.map((workspace) => ({dataset: 'production', projectId: 'p1', ...workspace})) as never,
+  )
+}
+
+const decide = ({
+  answers = {},
+  dry = false,
+  interactive = false,
+}: {answers?: Record<string, string>; dry?: boolean; interactive?: boolean} = {}) =>
+  decideScheduledPublishing({answers, dry, interactive, output, workDir: '/studio'})
+
+const decisions = (options: Record<string, string>) =>
+  JSON.parse(options.scheduledPublishingWorkspaces!) as {
+    index: number
+    install: boolean
+    name: string
+  }[]
+
+describe('scheduled publishing per workspace', () => {
+  beforeEach(() => {
+    vi.mocked(getProjectCliClient).mockResolvedValue({request: requestMock} as never)
   })
 
-  test('asks with the suggestion as the default', async () => {
-    vi.mocked(isInteractive).mockReturnValue(true)
-    vi.mocked(confirm).mockResolvedValue(false)
-    const workDir = project({
-      'package.json': '{}',
-      'sanity.config.ts': `export default {scheduledPublishing: {enabled: true}}`,
-    })
+  test('settles what the config says without looking anything up', async () => {
+    workspaces(
+      {name: 'on', plugins: [{name: 'x'}], scheduledPublishing: {enabled: true}},
+      {name: 'off', plugins: [{name: 'x'}], scheduledPublishing: {enabled: false}},
+      {name: 'bare', plugins: []},
+      {name: 'plugin', plugins: [{name: 'x', plugins: [{name: '@sanity/scheduled-publishing'}]}]},
+    )
 
-    expect(await askScheduledPublishing({answers: {}, dry: false, output, workDir})).toBe('none')
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({default: true}))
+    const {options, result, stop} = await decide()
+
+    expect(result.workspaces.map(({install, name, reason}) => [name, install, reason])).toEqual([
+      ['on', true, 'explicit'],
+      ['off', false, 'switched-off'],
+      ['bare', false, 'no-plugins'],
+      ['plugin', false, 'has-plugin'],
+    ])
+    expect(decisions(options)).toEqual([
+      {index: 0, install: true, name: 'on'},
+      {index: 1, install: false, name: 'off'},
+      {index: 2, install: false, name: 'bare'},
+      {index: 3, install: false, name: 'plugin'},
+    ])
+    expect(result.suggestedOption).toBe('scheduled-publishing=on')
+    expect(stop).toBeUndefined()
+    expect(requestMock).not.toHaveBeenCalled()
   })
 
-  test.each([
-    ['a dry run', true, true],
-    ['a non-interactive run', false, false],
-  ])('takes the suggestion without asking on %s', async (_, dry, interactive) => {
-    vi.mocked(isInteractive).mockReturnValue(interactive)
-    const workDir = project({'package.json': manifest({'@sanity/scheduled-publishing': '^1'})})
+  test('looks up scheduled content once per project and dataset, as Studio does', async () => {
+    workspaces(
+      {name: 'a', plugins: [{name: 'x'}]},
+      {name: 'b', plugins: [{name: 'x'}]},
+      {dataset: 'staging', name: 'c', plugins: [{name: 'x'}]},
+    )
+    requestMock.mockImplementation(async ({url}: {url: string}) => ({
+      schedules: url.includes('/production') ? [{id: 's'}] : [],
+    }))
 
-    expect(await askScheduledPublishing({answers: {}, dry, output, workDir})).toBe('all')
-    expect(confirm).not.toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(
-      expect.stringContaining('--option scheduled-publishing='),
+    const {result} = await decide()
+
+    expect(result.workspaces.map(({install, reason}) => [install, reason])).toEqual([
+      [true, 'scheduled-content'],
+      [true, 'scheduled-content'],
+      [false, 'no-scheduled-content'],
+    ])
+    expect(requestMock).toHaveBeenCalledTimes(2)
+    expect(requestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tag: 'scheduled-publishing-used',
+        url: '/schedules/p1/production?limit=1',
+      }),
+    )
+    expect(getProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({apiVersion: '2025-02-19', projectId: 'p1', requireUser: true}),
     )
   })
 
-  test('takes the answer from --option without asking', async () => {
-    vi.mocked(isInteractive).mockReturnValue(true)
-    const workDir = project({'package.json': '{}'})
+  test('looks up a workspace on another environment through its API host', async () => {
+    workspaces({apiHost: 'https://api.sanity.work', name: 'staging', plugins: [{name: 'x'}]})
+    requestMock.mockResolvedValue({schedules: []})
 
-    expect(
-      await askScheduledPublishing({
-        answers: {'scheduled-publishing': 'main, preview'},
-        dry: false,
-        output,
-        workDir,
-      }),
-    ).toBe('main, preview')
+    await decide()
+
+    expect(getProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({apiHost: 'https://api.sanity.work'}),
+    )
+  })
+
+  test('prints a table of every workspace before anything changes', async () => {
+    workspaces({name: 'main', plugins: [{name: 'x'}], scheduledPublishing: {enabled: true}})
+
+    await decide()
+
+    const printed = vi.mocked(output.log).mock.calls.flat().join('\n')
+    expect(printed).toContain('Workspace  Project  Dataset     Install  Why')
+    expect(printed).toContain(
+      'main       p1       production  yes      already explicitly switched on',
+    )
+  })
+
+  test('asks per workspace when the lookup fails in an interactive run', async () => {
+    workspaces({name: 'a', plugins: [{name: 'x'}]}, {name: 'b', plugins: [{name: 'x'}]})
+    requestMock.mockRejectedValue(new Error('Unauthorized'))
+    vi.mocked(confirm).mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+
+    const {result, stop} = await decide({interactive: true})
+
+    expect(output.warn).toHaveBeenCalledWith(CHECK_FAILED_MESSAGE)
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(result.workspaces.map(({install, reason}) => [install, reason])).toEqual([
+      [true, 'user-yes'],
+      [false, 'user-no'],
+    ])
+    expect(result.checkError).toBe('Unauthorized')
+    expect(stop).toBeUndefined()
+  })
+
+  test('stops a real run that cannot ask, saying what to pass', async () => {
+    workspaces(
+      {name: 'on', plugins: [{name: 'x'}], scheduledPublishing: {enabled: true}},
+      {name: 'blog', plugins: [{name: 'x'}]},
+    )
+    requestMock.mockRejectedValue(new Error('offline'))
+
+    const {result, stop} = await decide()
+
+    expect(stop).toContain(CHECK_FAILED_MESSAGE)
+    expect(stop).toContain('--option scheduled-publishing=on')
+    expect(stop).toContain('`blog`')
+    expect(result.questions).toEqual([
+      {question: expect.stringContaining('`blog` workspace'), workspace: 'blog'},
+    ])
     expect(confirm).not.toHaveBeenCalled()
-    await expect(
-      askScheduledPublishing({answers: {'scheduled-publishing': ''}, dry: false, output, workDir}),
-    ).rejects.toThrow('needs a value')
+  })
+
+  test('reports undecided workspaces as questions on a dry run, and leaves them out', async () => {
+    workspaces({name: 'blog', plugins: [{name: 'x'}]})
+    requestMock.mockRejectedValue(new Error('offline'))
+
+    const {options, result, stop} = await decide({dry: true})
+
+    expect(stop).toBeUndefined()
+    expect(result.workspaces[0]).toMatchObject({install: null, reason: 'check-failed'})
+    expect(result.questions).toHaveLength(1)
+    expect(decisions(options)).toEqual([{index: 0, install: false, name: 'blog'}])
+  })
+
+  test.each([
+    ['all', [true, true]],
+    ['yes', [true, true]],
+    ['none', [false, false]],
+    ['no', [false, false]],
+    [' blog ', [false, true]],
+  ])(
+    'applies --option scheduled-publishing=%j as given, without looking anything up',
+    async (value, expected) => {
+      workspaces(
+        {name: 'main', plugins: [{name: 'x'}], scheduledPublishing: {enabled: false}},
+        {name: 'blog', plugins: []},
+      )
+
+      const {options, result} = await decide({answers: {'scheduled-publishing': value}})
+
+      expect(decisions(options).map(({install}) => install)).toEqual(expected)
+      expect(result.workspaces.every(({reason}) => reason === 'answer')).toBe(true)
+      expect(requestMock).not.toHaveBeenCalled()
+    },
+  )
+
+  test('warns about names no workspace has, and rejects an empty answer', async () => {
+    workspaces({name: 'main', plugins: []})
+
+    await decide({answers: {'scheduled-publishing': 'mian'}})
+
+    expect(output.warn).toHaveBeenCalledWith(
+      expect.stringContaining('No workspace is named `mian`'),
+    )
+    await expect(decide({answers: {'scheduled-publishing': ' '}})).rejects.toThrow('needs a value')
+  })
+
+  test('calls a lone unnamed workspace default, as Studio does', async () => {
+    getStudioConfigMock.mockResolvedValue({
+      dataset: 'production',
+      plugins: [],
+      projectId: 'p1',
+      scheduledPublishing: {enabled: true},
+    } as never)
+
+    const {options} = await decide()
+
+    expect(decisions(options)).toEqual([{index: 0, install: true, name: 'default'}])
+  })
+
+  describe('when the config cannot be loaded', () => {
+    beforeEach(() => {
+      getStudioConfigMock.mockRejectedValue(new Error('Cannot find module'))
+    })
+
+    test('takes the answer as given', async () => {
+      const {options, stop} = await decide({answers: {'scheduled-publishing': 'no'}})
+
+      expect(options).toEqual({scheduledPublishing: 'none'})
+      expect(stop).toBeUndefined()
+    })
+
+    test('asks once in an interactive run', async () => {
+      vi.mocked(confirm).mockResolvedValue(true)
+
+      const {options} = await decide({interactive: true})
+
+      expect(options).toEqual({scheduledPublishing: 'all'})
+    })
+
+    test('stops a real run that cannot ask', async () => {
+      const {result, stop} = await decide()
+
+      expect(stop).toContain('--option scheduled-publishing=')
+      expect(result.configError).toBe('Cannot find module')
+      expect(result.questions).toHaveLength(1)
+    })
+  })
+
+  test.each([
+    [{scheduledPublishingWorkspaces: '[{"index":0,"install":false,"name":"a"}]'}, false],
+    [{scheduledPublishingWorkspaces: '[{"index":0,"install":true,"name":"a"}]'}, true],
+    [{scheduledPublishing: 'none'}, false],
+    [{scheduledPublishing: 'blog'}, true],
+  ])('needsPlugin(%j) is %s', (options, expected) => {
+    expect(needsPlugin(options)).toBe(expected)
   })
 })
 
@@ -269,24 +436,47 @@ describe('findings', () => {
 })
 
 describe('studio-v7 codemod', () => {
-  test('passes the answer and a report path to the transform', async () => {
-    vi.mocked(isInteractive).mockReturnValue(true)
-    vi.mocked(confirm).mockResolvedValue(true)
+  test('passes the decisions and a report path to the transform', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
     const workDir = project({'package.json': '{}'})
 
     const prepared = await studioV7.prepare!({
       answers: {},
       dry: false,
-      interactive: true,
+      interactive: false,
       json: false,
       output,
       workDir,
     })
 
     expect(prepared).toEqual({
-      options: {reportPath: expect.stringMatching(/report\.jsonl$/), scheduledPublishing: 'all'},
+      options: {
+        reportPath: expect.stringMatching(/report\.jsonl$/),
+        scheduledPublishingWorkspaces: '[{"index":0,"install":true,"name":"main"}]',
+      },
       paths: [workDir],
+      result: {
+        scheduledPublishing: expect.objectContaining({
+          suggestedOption: 'scheduled-publishing=main',
+        }),
+      },
     })
+  })
+
+  test('stops before changing anything when it cannot decide and cannot ask', async () => {
+    workspaces({name: 'main', plugins: [{name: 'x'}]})
+    vi.mocked(getProjectCliClient).mockRejectedValue(new Error('You must login first'))
+
+    const prepared = await studioV7.prepare!({
+      answers: {},
+      dry: false,
+      interactive: false,
+      json: true,
+      output,
+      workDir: project({'package.json': '{}'}),
+    })
+
+    expect(prepared.stop).toContain(CHECK_FAILED_MESSAGE)
   })
 
   test('installs the plugin and the packages moved exports come from', async () => {
