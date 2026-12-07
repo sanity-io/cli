@@ -112,7 +112,10 @@ const baseConfig = {
       ignoreDependencies: ['react-dom'],
       project,
     },
-    'packages/create-sanity': {},
+    'packages/create-sanity': {
+      // The init bundle in dist/ imports these instead of inlining its own copies
+      ignoreDependencies: ['get-it', 'rxjs'],
+    },
   },
 } satisfies KnipConfig
 

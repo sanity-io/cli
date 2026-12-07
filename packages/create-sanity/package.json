@@ -40,7 +40,9 @@
     "@sanity/blueprints": "^0.35.0",
     "@sanity/cli-setup": "workspace:*",
     "@sanity/client": "catalog:",
-    "@sanity/telemetry": "catalog:"
+    "@sanity/telemetry": "catalog:",
+    "get-it": "catalog:",
+    "rxjs": "catalog:"
   },
   "devDependencies": {
     "@sanity/cli": "workspace:*",
@@ -54,7 +56,9 @@
     "@sanity/blueprints",
     "@sanity/cli-setup",
     "@sanity/client",
-    "@sanity/telemetry"
+    "@sanity/telemetry",
+    "get-it",
+    "rxjs"
   ],
   "oclif": {
     "bin": "sanity",

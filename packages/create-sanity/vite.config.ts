@@ -2,11 +2,35 @@
 // without installing the full CLI.
 import {fileURLToPath} from 'node:url'
 
-import {defineConfig, normalizePath} from 'vite'
+import {defineConfig, normalizePath, type Plugin} from 'vite'
 import {viteStaticCopy} from 'vite-plugin-static-copy'
 
 const cli = (path: string) =>
   fileURLToPath(new URL(path, import.meta.resolve('@sanity/cli/package.json')))
+
+/**
+ * Leaves imports of `packages` out of the bundle when they resolve to the copy
+ * create-sanity installs, so the bundle shares it instead of inlining another.
+ * Imports that resolve to another version (such as get-it 8 from
+ * get-latest-version) are still bundled.
+ */
+function shareInstalled(packages: string[]): Plugin {
+  const self = fileURLToPath(new URL('package.json', import.meta.url))
+  return {
+    enforce: 'pre',
+    name: 'create-sanity:share-installed',
+    async resolveId(source, importer, options) {
+      if (!importer || !packages.some((pkg) => source === pkg || source.startsWith(`${pkg}/`))) {
+        return null
+      }
+      const [fromImporter, fromSelf] = await Promise.all([
+        this.resolve(source, importer, {...options, skipSelf: true}),
+        this.resolve(source, self, {...options, skipSelf: true}),
+      ])
+      return fromImporter && fromImporter.id === fromSelf?.id ? {external: true, id: source} : null
+    },
+  }
+}
 
 export default defineConfig({
   build: {
@@ -22,6 +46,7 @@ export default defineConfig({
     ssr: true,
   },
   plugins: [
+    shareInstalled(['get-it', 'rxjs']),
     // bootstrapLocalTemplate looks for templates next to the bundle.
     viteStaticCopy({
       environment: 'ssr',
@@ -33,6 +58,8 @@ export default defineConfig({
   ssr: {
     // Installed with create-sanity anyway, so the bundle shares them. Only
     // media aspect pulls use vite's native parser; init skips them without it.
+    // @oclif/core requires typescript only to auto-transpile, which init turns
+    // off.
     external: ['@sanity/cli-setup', '@sanity/client', '@sanity/telemetry', 'typescript', 'vite'],
     noExternal: true,
   },
