@@ -8,6 +8,7 @@ import {
   importedNames,
   keySource,
   lineOf,
+  orderedWorkspaces,
   removeProperty,
   topLevelValues,
   valueOf,
@@ -21,6 +22,23 @@ type Findings = ReturnType<ConfigMigration['migrate']>
 
 /** `all`, `none`, or the names of the workspaces that use scheduled publishing. */
 type Answer = {kind: 'all'} | {kind: 'names'; names: Set<string>} | {kind: 'none'}
+
+/**
+ * What `prepare` decided for one workspace of the loaded config, in the config's order. `name` is
+ * the workspace's name at runtime, which may come from a variable the transform can't read.
+ */
+export interface WorkspaceDecision {
+  index: number
+  install: boolean
+  name: string
+}
+
+/** The decisions `prepare` passes as the `scheduledPublishingWorkspaces` option, if any. */
+export function parseDecisions(value: unknown): WorkspaceDecision[] | undefined {
+  if (typeof value !== 'string' || !value) return undefined
+  const parsed: unknown = JSON.parse(value)
+  return Array.isArray(parsed) ? (parsed as WorkspaceDecision[]) : undefined
+}
 
 export function parseAnswer(value: unknown): Answer {
   const text = typeof value === 'string' ? value.trim() : ''
@@ -45,6 +63,57 @@ function stringValue(j: JSCodeshift, node: unknown): string | undefined {
     : undefined
 }
 
+/** A workspace's `name`: a string literal, or a top-level `const` holding one, own or spread in. */
+function workspaceName(
+  j: JSCodeshift,
+  workspace: ObjectExpression,
+  topLevel: ReturnType<typeof topLevelValues>,
+): string | undefined {
+  const source = keySource(j, workspace, 'name', topLevel)
+  const property =
+    source.kind === 'own'
+      ? source.property
+      : source.kind === 'spread'
+        ? findProperty(source.object, 'name')
+        : undefined
+  const value = valueOf(property)
+  return (
+    stringValue(j, value) ??
+    (j.Identifier.check(value) ? stringValue(j, topLevel.values.get(value.name)) : undefined)
+  )
+}
+
+/**
+ * Finds the object each decision is about. By name first; then, with one workspace on each side,
+ * that one; then by position, when the config is a plain list of the same length. Returns the
+ * objects that get the plugin, and the decisions to install that match no object.
+ */
+function matchDecisions(
+  j: JSCodeshift,
+  decisions: WorkspaceDecision[],
+  workspaces: ObjectExpression[],
+  ordered: ObjectExpression[] | undefined,
+  topLevel: ReturnType<typeof topLevelValues>,
+): {unmatched: WorkspaceDecision[]; wanted: Set<ObjectExpression>} {
+  const byName = new Map<string, ObjectExpression>()
+  for (const workspace of workspaces) {
+    const name = workspaceName(j, workspace, topLevel)
+    if (name !== undefined) byName.set(name, workspace)
+  }
+  const wanted = new Set<ObjectExpression>()
+  const unmatched: WorkspaceDecision[] = []
+  for (const decision of decisions) {
+    if (!decision.install) continue
+    const workspace =
+      byName.get(decision.name) ??
+      (decisions.length === 1 && workspaces.length === 1 ? workspaces[0] : undefined) ??
+      (ordered?.length === decisions.length ? ordered[decision.index] : undefined)
+    if (workspace) wanted.add(workspace)
+    else unmatched.push(decision)
+  }
+  return {unmatched, wanted}
+}
+
 /** Whether a plugins array already calls the plugin under its local name. */
 function callsPlugin(j: JSCodeshift, plugins: unknown, local: string): boolean {
   return (
@@ -60,21 +129,26 @@ function callsPlugin(j: JSCodeshift, plugins: unknown, local: string): boolean {
 
 /**
  * Studio v7 drops legacy scheduled publishing and ignores the `scheduledPublishing` workspace
- * option (sanity#16702, sanity#17102). Studios that want it install the plugin, which `prepare`
- * asks about and `finalize` installs. The answer is `all` (every workspace that didn't turn it off,
- * since it was on by default in v6), `none`, or the names of the workspaces that use it. A
- * workspace that gets the plugin keeps its `inputDateTimeFormat`, and has scheduled drafts turned
- * off so the plugin's Schedule action is the one the studio shows.
+ * option (sanity#16702, sanity#17102), so the option goes from every workspace. Workspaces that
+ * used it get the plugin, which `finalize` installs. `prepare` decides which, per workspace of the
+ * loaded config (`scheduledPublishingWorkspaces`), or takes the user's answer as given
+ * (`scheduledPublishing`: `all`, `none`, or workspace names). A workspace that gets the plugin
+ * keeps its `inputDateTimeFormat`, and has scheduled drafts turned off so the plugin's Schedule
+ * action is the one the studio shows.
  */
 export const scheduledPublishing: ConfigMigration = {
   appliesTo: 'studioConfig',
   id: 'scheduled-publishing',
   migrate: ({j, options, root, workspaces}) => {
     const findings: Findings = []
-    const answer = parseAnswer(options.scheduledPublishing)
+    const decisions = parseDecisions(options.scheduledPublishingWorkspaces)
+    const answer: Answer = decisions
+      ? decisions.some((decision) => decision.install)
+        ? {kind: 'names', names: new Set()}
+        : {kind: 'none'}
+      : parseAnswer(options.scheduledPublishing)
     const topLevel = topLevelValues(j, root)
     const formats = new Map<ObjectExpression, unknown>()
-    const turnedOff = new Set<ObjectExpression>()
 
     for (const workspace of workspaces) {
       const removed = removeProperty(workspace, PLUGIN)
@@ -83,8 +157,6 @@ export const scheduledPublishing: ConfigMigration = {
       if (j.ObjectExpression.check(value)) {
         const format = valueOf(findProperty(value, 'inputDateTimeFormat'))
         if (format) formats.set(workspace, format)
-        const enabled = valueOf(findProperty(value, 'enabled'))
-        if (j.BooleanLiteral.check(enabled) && !enabled.value) turnedOff.add(workspace)
       }
       findings.push({
         action: 'applied',
@@ -117,7 +189,8 @@ export const scheduledPublishing: ConfigMigration = {
       return `${local}(${format ? `{inputDateTimeFormat: ${j(format as never).toSource()}}` : ''})`
     }
 
-    if (workspaces.length === 0) {
+    // With decisions, each workspace that matches no object gets a finding of its own, below
+    if (workspaces.length === 0 && !decisions) {
       return [
         ...findings,
         {
@@ -130,20 +203,24 @@ export const scheduledPublishing: ConfigMigration = {
 
     // Decide every workspace first: one can spread in another, and inherits its plugins
     const named = new Set<string>()
-    const wanted = new Set<ObjectExpression>()
+    let wanted = new Set<ObjectExpression>()
     const undecided = new Set<ObjectExpression>()
-    for (const workspace of workspaces) {
-      const nameSource = keySource(j, workspace, 'name', topLevel)
-      const name =
-        nameSource.kind === 'own'
-          ? stringValue(j, valueOf(nameSource.property))
-          : nameSource.kind === 'spread'
-            ? stringValue(j, valueOf(findProperty(nameSource.object, 'name')))
-            : undefined
-      if (name) named.add(name)
-      if (answer.kind === 'names' && name === undefined) undecided.add(workspace)
-      else if (answer.kind === 'all' ? !turnedOff.has(workspace) : answer.names.has(name ?? '')) {
-        wanted.add(workspace)
+    if (decisions) {
+      const matched = matchDecisions(j, decisions, workspaces, orderedWorkspaces(j, root), topLevel)
+      wanted = matched.wanted
+      for (const decision of matched.unmatched) {
+        findings.push({
+          action: 'manual',
+          line: 0,
+          message: `The codemod couldn't find the \`${decision.name}\` workspace in this file. Add \`${PLUGIN}()\` from \`${PLUGIN_PACKAGE}\` to its \`plugins\`, keeping its \`inputDateTimeFormat\` if it set one, and set \`scheduledDrafts: {enabled: false}\` on it.`,
+        })
+      }
+    } else {
+      for (const workspace of workspaces) {
+        const name = workspaceName(j, workspace, topLevel)
+        if (name) named.add(name)
+        if (answer.kind === 'names' && name === undefined) undecided.add(workspace)
+        else if (answer.kind === 'all' || answer.names.has(name ?? '')) wanted.add(workspace)
       }
     }
 
@@ -246,7 +323,7 @@ export const scheduledPublishing: ConfigMigration = {
       })
     }
 
-    if (answer.kind === 'names') {
+    if (answer.kind === 'names' && !decisions) {
       for (const name of answer.names) {
         if (named.has(name)) continue
         findings.push({

@@ -239,3 +239,49 @@ export function findWorkspaces(j: JSCodeshift, root: Collection): ObjectExpressi
 
   return [...found]
 }
+
+/**
+ * The workspace objects of the default export in the order Studio loads them, when the file
+ * spells out every one: one object, or a list whose every element is an object, directly or
+ * through a top-level `const` or `defineConfig`. `undefined` when any element is something else
+ * (a spread, a call), since the positions after it can't be known.
+ */
+export function orderedWorkspaces(
+  j: JSCodeshift,
+  root: Collection,
+): ObjectExpression[] | undefined {
+  const topLevel = topLevelValues(j, root).values
+  const defineConfig = new Set(importedNames(j, root, 'sanity', 'defineConfig'))
+
+  const resolve = (
+    node: unknown,
+    seen: Set<string>,
+    nested: boolean,
+  ): ObjectExpression[] | undefined => {
+    const value = unwrap(node)
+    if (j.ObjectExpression.check(value)) return [value]
+    if (j.ArrayExpression.check(value) && !nested) {
+      const objects: ObjectExpression[] = []
+      for (const element of value.elements) {
+        const resolved = resolve(element, seen, true)
+        if (!resolved) return undefined
+        objects.push(...resolved)
+      }
+      return objects
+    }
+    if (j.Identifier.check(value) && !seen.has(value.name) && topLevel.has(value.name)) {
+      return resolve(topLevel.get(value.name), new Set([...seen, value.name]), nested)
+    }
+    if (
+      j.CallExpression.check(value) &&
+      j.Identifier.check(value.callee) &&
+      defineConfig.has(value.callee.name)
+    ) {
+      return resolve(value.arguments[0], seen, nested)
+    }
+    return undefined
+  }
+
+  const exported = root.find(j.ExportDefaultDeclaration).nodes()
+  return exported.length === 1 ? resolve(exported[0]!.declaration, new Set(), false) : undefined
+}

@@ -7,6 +7,7 @@ import {describe, expect, test} from 'vitest'
 
 import {migrate} from '../../../../codemods/studioV7.js'
 import {configFileOf} from '../../../../codemods/studioV7/config.js'
+import {type WorkspaceDecision} from '../../../../codemods/studioV7/configMigrations/scheduledPublishing.js'
 import {indexExports} from '../../../../codemods/studioV7/imports.js'
 import {type Finding} from '../../../../codemods/studioV7/types.js'
 
@@ -16,10 +17,15 @@ const index = indexExports({
   source: {generatedAt: '', manifestCommit: '', range: ''},
 })
 
-function run(source: string, scheduledPublishing: string, file = '/p/sanity.config.ts') {
+/** Runs the transform with an answer (`all`, `none`, names), or with per-workspace decisions. */
+function run(source: string, answer: string | WorkspaceDecision[], file = '/p/sanity.config.ts') {
   const reportPath = path.join(mkdtempSync(path.join(tmpdir(), 'studio-v7-')), 'report.jsonl')
   const api = {j: jscodeshift, jscodeshift, report: () => {}, stats: () => {}}
-  const output = migrate({path: file, source}, api, {reportPath, scheduledPublishing}, index)
+  const options =
+    typeof answer === 'string'
+      ? {reportPath, scheduledPublishing: answer}
+      : {reportPath, scheduledPublishingWorkspaces: JSON.stringify(answer)}
+  const output = migrate({path: file, source}, api, options, index)
   let findings: Finding[] = []
   try {
     findings = readFileSync(reportPath, 'utf8')
@@ -306,7 +312,7 @@ export default defineConfig([
     ])
   })
 
-  test('leaves out workspaces that turned it off when the answer is all', () => {
+  test('adds the plugin to every workspace when the answer is all, as given', () => {
     const {output} = run(
       `import {defineConfig} from 'sanity'
 
@@ -330,13 +336,126 @@ export default defineConfig([
             enabled: false,
           },
         },
-        {
-          name: 'preview',
-          plugins: [],
-        },
+        {name: 'preview', plugins: [scheduledPublishing()], scheduledDrafts: {
+          enabled: false,
+        }},
       ])
       "
     `)
+  })
+
+  describe('per-workspace decisions', () => {
+    test('finds workspaces by name, including a top-level const', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+
+const MAIN = 'main'
+
+export default defineConfig([
+  {name: MAIN, plugins: [], scheduledPublishing: {enabled: true}},
+  {name: 'preview', plugins: []},
+])
+`,
+        [
+          {index: 0, install: true, name: 'main'},
+          {index: 1, install: false, name: 'preview'},
+        ],
+      )
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig} from 'sanity'
+        import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+        const MAIN = 'main'
+
+        export default defineConfig([
+          {name: MAIN, plugins: [scheduledPublishing()], scheduledDrafts: {
+            enabled: false,
+          }},
+          {name: 'preview', plugins: []},
+        ])
+        "
+      `)
+      expect(findings.map((finding) => finding.type === 'config' && finding.action)).toEqual([
+        'applied',
+        'applied',
+      ])
+    })
+
+    test('takes the only workspace for the only decision, even without a name', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+export default defineConfig({plugins: []})
+`,
+        [{index: 0, install: true, name: 'default'}],
+      )
+
+      expect(output).toContain('plugins: [scheduledPublishing()]')
+    })
+
+    test('finds workspaces by position when their names come from the environment', () => {
+      const {output} = run(
+        `import {defineConfig} from 'sanity'
+
+export default defineConfig([
+  {name: process.env.SANITY_STUDIO_A, plugins: []},
+  {name: process.env.SANITY_STUDIO_B, plugins: []},
+])
+`,
+        [
+          {index: 0, install: false, name: 'a'},
+          {index: 1, install: true, name: 'b'},
+        ],
+      )
+
+      expect(output).toMatchInlineSnapshot(`
+        "import {defineConfig} from 'sanity'
+        import {scheduledPublishing} from '@sanity/scheduled-publishing'
+
+        export default defineConfig([
+          {name: process.env.SANITY_STUDIO_A, plugins: []},
+          {
+            name: process.env.SANITY_STUDIO_B,
+            plugins: [scheduledPublishing()],
+            scheduledDrafts: {
+              enabled: false,
+            },
+          },
+        ])
+        "
+      `)
+    })
+
+    test('reports a workspace to install that it cannot find, and still removes the option', () => {
+      const {findings, output} = run(
+        `import {defineConfig} from 'sanity'
+import {others} from './workspaces'
+
+export default defineConfig([...others, {name: process.env.SANITY_STUDIO_NAME, plugins: [], scheduledPublishing: {}}])
+`,
+        [
+          {index: 0, install: false, name: 'shared'},
+          {index: 1, install: true, name: 'blog'},
+        ],
+      )
+
+      expect(output).not.toContain('scheduledPublishing')
+      expect(findings).toEqual([
+        expect.objectContaining({action: 'applied'}),
+        expect.objectContaining({
+          action: 'manual',
+          message: expect.stringContaining("couldn't find the `blog` workspace"),
+        }),
+      ])
+    })
+
+    test('only removes the option when no workspace gets the plugin', () => {
+      const {output} = run(SINGLE, [{index: 0, install: false, name: 'default'}])
+
+      expect(output).not.toContain('scheduledPublishing')
+      expect(output).not.toContain('@sanity/scheduled-publishing')
+    })
   })
 
   test('changes nothing on a second run', () => {
