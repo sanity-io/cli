@@ -49,9 +49,12 @@ export interface ConfigMigration {
   pr: number
 
   /**
-   * What to tell the user about a loaded workspace that the codemod couldn't find in the studio
-   * config (built in another module, or by code it can't follow), from the options it sets.
+   * What to tell the user about options of a loaded workspace that the codemod couldn't edit,
+   * from the options it sets. `located` is false for a workspace it couldn't find in the studio
+   * config at all (built in another module, or by code it can't follow), whose `paths` are all
+   * its options. It's true for one it found, whose `paths` are then only the options it couldn't
+   * see there (from a spread, an import or a call), which `migrate` so never reached.
    * `undefined` when nothing applies.
    */
-  outside?: (workspace: StudioWorkspace) => string | undefined
+  outside?: (workspace: StudioWorkspace, context: {located: boolean}) => string | undefined
 }

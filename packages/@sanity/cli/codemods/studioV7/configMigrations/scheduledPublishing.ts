@@ -312,11 +312,12 @@ export const scheduledPublishing: ConfigMigration = {
 
     return findings
   },
-  outside: (workspace) => {
+  outside: (workspace, {located}) => {
     const removeOption = workspace.paths.includes(PLUGIN)
       ? 'Remove its `scheduledPublishing` option, which Studio v7 ignores.'
       : undefined
-    const add = workspace.scheduledPublishing.install ? addPlugin(workspace) : undefined
+    // `migrate` adds the plugin to a workspace it found, or says why it couldn't
+    const add = workspace.scheduledPublishing.install && !located ? addPlugin(workspace) : undefined
     return [removeOption, add].filter(Boolean).join(' ') || undefined
   },
   pr: 17_102,

@@ -2,7 +2,7 @@
 /* oxlint-disable n-js/no-unpublished-import */
 import {type Collection, type JSCodeshift} from 'jscodeshift'
 
-import {configFileOf, findWorkspaces, matchWorkspaces} from '../config'
+import {configFileOf, findWorkspaces, lineOf, matchWorkspaces, optionAt} from '../config'
 import {type ConfigFinding} from '../types'
 import {scheduledPublishing} from './scheduledPublishing'
 import {type ConfigMigration, type StudioWorkspace} from './types'
@@ -41,23 +41,35 @@ export function runConfigMigrations(
     kind === 'studioConfig' ? parseStudioWorkspaces(options.studioWorkspaces) : undefined
   const studioWorkspaces = loaded ? matchWorkspaces(j, root, loaded, workspaces) : []
 
+  // The options each found workspace sets where the codemod can't see them, before any edit
+  const hidden = new Map<StudioWorkspace, string[]>()
+  for (const {object, workspace} of studioWorkspaces) {
+    if (!object) continue
+    const unseen = workspace.paths.filter((path) => !optionAt(j, root, object, path.split('.')))
+    if (unseen.length > 0) hidden.set(workspace, unseen)
+  }
+
   const findings = migrations
     .filter((migration) => applies(migration))
     .flatMap((migration) =>
       migration.migrate({file, j, options, root, studioWorkspaces, workspaces}).map(tag(migration)),
     )
 
-  // A loaded workspace the codemod couldn't find gets what each migration says applies to it
+  // What the migrations couldn't reach: a loaded workspace the codemod couldn't find, or options
+  // of one it found that come from where it can't see. Each migration says what applies.
   for (const {object, workspace} of studioWorkspaces) {
-    if (object) continue
+    const unseen = object ? hidden.get(workspace) : workspace.paths
+    if (!unseen) continue
     for (const migration of migrations.filter((migration) => applies(migration))) {
-      const instruction = migration.outside?.(workspace)
+      const instruction = migration.outside?.({...workspace, paths: unseen}, {located: !!object})
       if (!instruction) continue
       findings.push(
         tag(migration)({
           action: 'manual',
-          line: 0,
-          message: `The codemod couldn't find the \`${workspace.name}\` workspace in this file: another module or code it can't follow builds it. ${instruction}`,
+          line: object ? lineOf(object) : 0,
+          message: object
+            ? `The \`${workspace.name}\` workspace gets options from code the codemod can't follow, such as a spread, an import or a function call. ${instruction}`
+            : `The codemod couldn't find the \`${workspace.name}\` workspace in this file: another module or code it can't follow builds it. ${instruction}`,
         }),
       )
     }

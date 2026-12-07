@@ -726,18 +726,44 @@ export default defineConfig([{...shared, name: 'a'}, {...shared, name: 'b'}])
       ).toHaveLength(1)
     })
 
-    test('leaves a const that other code reads too', () => {
-      const {output} = run(
+    test('leaves a const that other code reads too, and says what to change', () => {
+      const {findings, output} = run(
         `import {defineConfig} from 'sanity'
 
 export const shared = {plugins: [], scheduledPublishing: {enabled: true}}
 
 export default defineConfig({...shared, name: 'a'})
 `,
-        [{index: 0, install: false, name: 'a'}],
+        [{index: 0, install: false, name: 'a', paths: ['plugins', 'scheduledPublishing']}],
       )
 
       expect(output).toBeUndefined()
+      expect(findings).toEqual([
+        expect.objectContaining({
+          action: 'manual',
+          line: 5,
+          message:
+            "The `a` workspace gets options from code the codemod can't follow, such as a spread, an import or a function call. Remove its `scheduledPublishing` option, which Studio v7 ignores.",
+        }),
+      ])
+    })
+
+    test('reports an option an imported object spreads in, and nothing it could see', () => {
+      const {findings} = run(
+        `import {defineConfig} from 'sanity'
+import {defaults} from './defaults'
+
+export default defineConfig({...defaults, name: 'a', plugins: []})
+`,
+        [{index: 0, install: false, name: 'a', paths: ['name', 'plugins', 'scheduledPublishing']}],
+      )
+
+      expect(findings).toEqual([
+        expect.objectContaining({
+          action: 'manual',
+          message: expect.stringContaining('Remove its `scheduledPublishing` option'),
+        }),
+      ])
     })
   })
 
