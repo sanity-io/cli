@@ -265,8 +265,8 @@ catalogs:
       specifier: ^9.7.0
       version: 9.7.0
     get-tsconfig:
-      specifier: ^4.14.3
-      version: 4.14.3
+      specifier: ^4.14.4
+      version: 4.14.4
     groq-js:
       specifier: ^2.0.4
       version: 2.0.4
@@ -1252,7 +1252,7 @@ importers:
         version: 9.7.0(vitest@5.1.1)
       get-tsconfig:
         specifier: 'catalog:'
-        version: 4.14.3
+        version: 4.14.4
       import-meta-resolve:
         specifier: 'catalog:'
         version: 4.2.0
@@ -7704,6 +7704,9 @@ packages:
   get-tsconfig@4.14.3:
     resolution: {integrity: sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA==}
 
+  get-tsconfig@4.14.4:
+    resolution: {integrity: sha512-4Iu8LtDLsJIvPG4IjvRK55uGLRk1AxQnGkdGI7IOUDIPqgrJ9ng6lNg3vd6536/i/SqNFIyzPxWge/VRshtSxg==}
+
   get-tsconfig@5.0.0-beta.5:
     resolution: {integrity: sha512-/6gFNr0N04nob252sTQxyFLi3eKFRqIg1I87YcqAMT1i6SQrSF6KujUEQrtrjMV0H/eejTCltLdDSTEMzHbnsQ==}
     engines: {node: '>=20.20.0'}
@@ -13936,7 +13939,7 @@ snapshots:
       boxen: 8.0.1
       empathic: 2.1.0
       get-it: 9.7.0(vitest@5.1.1)
-      get-tsconfig: 4.14.3
+      get-tsconfig: 4.14.4
       import-meta-resolve: 4.2.0
       jiti: 2.7.0
       jsdom: 29.1.1(@noble/hashes@2.4.0)
@@ -16413,7 +16416,7 @@ snapshots:
 
   eslint-import-context@0.1.9(unrs-resolver@1.12.2):
     dependencies:
-      get-tsconfig: 4.14.3
+      get-tsconfig: 4.14.4
       stable-hash-x: 0.2.0
     optionalDependencies:
       unrs-resolver: 1.12.2
@@ -16423,7 +16426,7 @@ snapshots:
       debug: 4.4.3(supports-color@8.1.1)
       eslint: 10.9.1(jiti@2.7.0)(supports-color@8.1.1)
       eslint-import-context: 0.1.9(unrs-resolver@1.12.2)
-      get-tsconfig: 4.14.3
+      get-tsconfig: 4.14.4
       is-bun-module: 2.0.0
       stable-hash-x: 0.2.0
       tinyglobby: 0.2.17
@@ -16463,7 +16466,7 @@ snapshots:
       enhanced-resolve: 5.24.5
       eslint: 10.9.1(jiti@2.7.0)(supports-color@8.1.1)
       eslint-plugin-es-x: 7.8.0(eslint@10.9.1(jiti@2.7.0)(supports-color@8.1.1))
-      get-tsconfig: 4.14.3
+      get-tsconfig: 4.14.4
       globals: 15.15.0
       globrex: 0.1.2
       ignore: 5.3.2
@@ -16906,6 +16909,10 @@ snapshots:
       is-stream: 4.0.1
 
   get-tsconfig@4.14.3:
+    dependencies:
+      resolve-pkg-maps: 1.0.0
+
+  get-tsconfig@4.14.4:
     dependencies:
       resolve-pkg-maps: 1.0.0
 
