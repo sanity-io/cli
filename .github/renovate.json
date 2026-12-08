@@ -126,6 +126,11 @@
         "@vitest/*"
       ],
       "minimumReleaseAge": "0 days"
+    },
+    {
+      "description": "pnpm-workspace.yaml does not exclude oxlint from minimumReleaseAge, so Renovate must wait too",
+      "matchPackageNames": ["oxlint", "@oxlint/*", "oxlint-tsgolint", "@oxlint-tsgolint/*"],
+      "minimumReleaseAge": "3 days"
     }
   ]
 }
