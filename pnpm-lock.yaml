@@ -262,8 +262,8 @@ catalogs:
       specifier: ^4.0.6
       version: 4.0.6
     get-it:
-      specifier: ^9.7.0
-      version: 9.7.0
+      specifier: ^9.8.0
+      version: 9.8.0
     get-tsconfig:
       specifier: ^4.14.4
       version: 4.14.4
@@ -1032,7 +1032,7 @@ importers:
         version: 1.0.0
       get-it:
         specifier: 'catalog:'
-        version: 9.7.0(vitest@5.1.1)
+        version: 9.8.0(vitest@5.1.1)
       jscodeshift:
         specifier: ^17.4.0
         version: 17.4.0(@babel/preset-env@7.29.7(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(supports-color@8.1.1)
@@ -1249,7 +1249,7 @@ importers:
         version: 2.1.0
       get-it:
         specifier: 'catalog:'
-        version: 9.7.0(vitest@5.1.1)
+        version: 9.8.0(vitest@5.1.1)
       get-tsconfig:
         specifier: 'catalog:'
         version: 4.14.4
@@ -1419,7 +1419,7 @@ importers:
         version: 0.28.2
       get-it:
         specifier: 'catalog:'
-        version: 9.7.0(vitest@5.1.1)
+        version: 9.8.0(vitest@5.1.1)
       nock:
         specifier: 'catalog:'
         version: 14.0.17
@@ -7489,8 +7489,8 @@ packages:
     resolution: {integrity: sha512-IfkbWqOGO2kd2Ccgiz/NIzk3bcwjtVqBm3RNa3j/veHg2q7c1DgS3EXrCrvIWH0jbNTbhkdblnxBP7Dm8CiH+A==}
     engines: {node: '>=14.0.0'}
 
-  get-it@9.7.0:
-    resolution: {integrity: sha512-kUpzj2TuBNzPMddmW/FdTwuBl3DQRTfF3TPt/r/9C0XnulD+EDoGOkAhyvlh6hOKJdddxSYhnLWe5c0RQrQByw==}
+  get-it@9.8.0:
+    resolution: {integrity: sha512-IjzZY9asivAcczqb/TFguiQoOke21R/RKb2WgPSoZ2KLDFPayR/58bjfTjkxsOcVAVzjiWFPVqYqKT08c4ihdw==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       vitest: '>=2.0.0'
@@ -9835,6 +9835,10 @@ packages:
 
   undici@7.30.1:
     resolution: {integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==}
+    engines: {node: '>=20.18.1'}
+
+  undici@7.30.5:
+    resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
     engines: {node: '>=20.18.1'}
 
   undici@8.13.1:
@@ -14409,7 +14413,7 @@ snapshots:
       '@sanity/client': 8.17.0(vitest@5.1.1)
       boxen: 8.0.1
       empathic: 2.1.0
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       get-tsconfig: 4.14.4
       import-meta-resolve: 4.2.0
       jiti: 2.7.0
@@ -14451,7 +14455,7 @@ snapshots:
   '@sanity/client@8.17.0(vitest@5.1.1)':
     dependencies:
       eventsource: 5.1.7
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       obug: 3.0.0
       rxjs: 7.8.2
     transitivePeerDependencies:
@@ -14554,7 +14558,7 @@ snapshots:
 
   '@sanity/export@7.1.1(vitest@5.1.1)':
     dependencies:
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       modern-tar: 0.8.6
       obug: 3.0.0
       p-queue: 9.3.3
@@ -14596,7 +14600,7 @@ snapshots:
       '@sanity/client': 8.17.0(vitest@5.1.1)
       '@sanity/generate-help-url': 4.0.0
       '@sanity/mutator': 6.26.0(@types/react@19.3.3)(vitest@5.1.1)
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       modern-tar: 0.8.6
       obug: 3.0.0
       p-map: 7.0.7
@@ -14633,7 +14637,7 @@ snapshots:
       '@sanity/types': 6.26.0(@types/react@19.3.3)(vitest@5.1.1)
       '@sanity/util': 6.26.0(@types/react@19.3.3)(vitest@5.1.1)
       arrify: 3.0.0
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       groq-js: 2.0.4
       modern-tar: 0.8.6
       obug: 3.0.0
@@ -14821,7 +14825,7 @@ snapshots:
       '@sanity/types': 6.26.0(@types/react@19.3.3)(vitest@5.1.1)
       arrify: 3.0.0
       dequal: 2.0.3
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       groq-js: 2.0.4
       humanize-list: 1.0.1
       leven: 4.1.0
@@ -15009,7 +15013,7 @@ snapshots:
       '@sanity/client': 8.17.0(vitest@5.1.1)
       '@sanity/types': 6.26.0(@types/react@19.3.3)(vitest@5.1.1)
       date-fns: 4.4.0
-      get-it: 9.7.0(vitest@5.1.1)
+      get-it: 9.8.0(vitest@5.1.1)
       rxjs: 7.8.2
     transitivePeerDependencies:
       - '@types/react'
@@ -17316,9 +17320,9 @@ snapshots:
       through2: 4.0.2
       tunnel-agent: 0.6.0
 
-  get-it@9.7.0(vitest@5.1.1):
+  get-it@9.8.0(vitest@5.1.1):
     dependencies:
-      undici: 7.30.1
+      undici: 7.30.5
     optionalDependencies:
       vitest: 5.1.1(@types/node@22.20.7)(@vitest/coverage-istanbul@5.1.1)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
@@ -19815,6 +19819,8 @@ snapshots:
   undici-types@7.29.0: {}
 
   undici@7.30.1: {}
+
+  undici@7.30.5: {}
 
   undici@8.13.1: {}
 
