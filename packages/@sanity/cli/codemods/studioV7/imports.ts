@@ -449,6 +449,42 @@ function findUnsupported(
 }
 
 /**
+ * Drops the imports of removed exports that a config migration stopped using (such as
+ * `createAuthStore` once its options moved onto `auth`), and reports them as unused instead.
+ */
+export function dropNowUnused(j: JSCodeshift, root: Collection, findings: Finding[]): Finding[] {
+  return findings.map((finding) => {
+    if (finding.type !== 'removed-in-use') return finding
+    const specifiers = root
+      .find(j.ImportSpecifier)
+      .filter(
+        (path) =>
+          nameOf(path.node.imported) === finding.name &&
+          nameOf(path.parent?.node.source) === finding.from,
+      )
+      .paths()
+    const unused = specifiers.filter(
+      (path) => !isReferenced(j, root, nameOf(path.node.local) ?? finding.name),
+    )
+    if (specifiers.length === 0 || unused.length < specifiers.length) return finding
+    for (const path of unused) {
+      const declaration: ASTPath<ImportDeclaration> = path.parent
+      declaration.node.specifiers = (declaration.node.specifiers ?? []).filter(
+        (specifier) => specifier !== path.node,
+      )
+      if (declaration.node.specifiers.length === 0) removeStatement(j, root, declaration)
+    }
+    return {
+      file: finding.file,
+      from: finding.from,
+      line: finding.line,
+      name: finding.name,
+      type: 'removed-unused',
+    }
+  })
+}
+
+/**
  * Whether `name` is in use anywhere in the file: declared or read, in any scope, or imported. A
  * property name (`sanity.useSource`, `{useSource: 1}`) doesn't take a name; a binding does.
  */

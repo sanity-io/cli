@@ -56,6 +56,7 @@ const data: StudioV7Data = {
       toName: 'StructureToolOptions',
     },
   ],
+  packages: {pinned: {}},
   removed: [
     {
       from: 'sanity',

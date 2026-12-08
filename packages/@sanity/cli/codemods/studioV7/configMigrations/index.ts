@@ -14,11 +14,38 @@ import {
   optionAt,
 } from '../config'
 import {type ConfigFinding} from '../types'
+import {betaComments} from './betaComments'
+import {betaFormCreate} from './betaFormCreate'
+import {createAuthStore} from './createAuthStore'
+import {documentComments} from './documentComments'
+import {eventsApiDocuments} from './eventsApiDocuments'
+import {graphqlSource} from './graphqlSource'
+import {presentationPreviewUrl} from './presentationPreviewUrl'
+import {reactActivityMode} from './reactActivityMode'
 import {scheduledPublishing} from './scheduledPublishing'
+import {structureToolSource} from './structureToolSource'
 import {type ConfigMigration, type ConfigMigrationContext, type StudioWorkspace} from './types'
+import {unstableTasks} from './unstableTasks'
+import {visionBeta} from './visionBeta'
+import {workspaceSources} from './workspaceSources'
 
 /** Every config migration, in the order they run. The generator skill adds to this list. */
-export const configMigrations: ConfigMigration[] = [scheduledPublishing]
+export const configMigrations: ConfigMigration[] = [
+  // Sources first: folding a source in can bring keys the other migrations rewrite
+  workspaceSources,
+  structureToolSource,
+  scheduledPublishing,
+  unstableTasks,
+  documentComments,
+  betaFormCreate,
+  eventsApiDocuments,
+  reactActivityMode,
+  betaComments,
+  visionBeta,
+  presentationPreviewUrl,
+  graphqlSource,
+  createAuthStore,
+]
 
 /**
  * The loaded workspaces `prepare` passes, if any: in the file `studioWorkspacesPath` names, or
@@ -68,6 +95,8 @@ export function runConfigMigrations(
     if (unseen.length > 0) hidden.set(workspace, unseen)
   }
 
+  // Workspaces that share an option through a binding report it once
+  const seen = new Set<string>()
   const findings = [
     ...migrations
       .filter((migration) => applies(migration))
@@ -80,7 +109,12 @@ export function runConfigMigrations(
       ...tag(migration)(finding),
       ...(plugin ? {plugin} : {}),
     })),
-  ]
+  ].filter((finding) => {
+    const id = `${finding.migration}\0${finding.line}\0${finding.message}\0${'plugin' in finding ? finding.plugin : ''}`
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
 
   // What the migrations couldn't reach: a loaded workspace the codemod couldn't find, or options
   // of one it found that come from where it can't see. Each migration says what applies.

@@ -1,16 +1,11 @@
-import {getLocalPackageVersion, subdebug} from '@sanity/cli-core'
-import {getLatestVersion} from 'get-latest-version'
+import {getLocalPackageVersion} from '@sanity/cli-core'
 import {major, minor, minVersion, valid} from 'semver'
 
 import {packagesGoingToLatest} from './packages.js'
-
-const debug = subdebug('codemod:studio-v7:major-upgrades')
+import {latestVersion} from './registry.js'
 
 /** The answer that lets the upgrade cross a major version: package names, or `all`. */
 export const MAJOR_UPGRADES_OPTION = 'major-upgrades'
-
-/** How long one registry lookup may take before the package counts as unchecked. */
-const LOOKUP_TIMEOUT_MS = 30_000
 
 /** A package the upgrade would take across a breaking version. */
 export interface MajorUpgrade {
@@ -50,21 +45,7 @@ export async function findMajorUpgrades(workDir: string): Promise<MajorUpgradesR
     going.map(async ({name, specifier}): Promise<MajorUpgrade[]> => {
       const installed = await getLocalPackageVersion(name, workDir)
       const from = installed ?? lowestOf(specifier)
-      let to: string | undefined
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        to = await Promise.race([
-          getLatestVersion(name),
-          // An empty version on timeout, which counts as not found
-          new Promise<string>((resolve) => {
-            timer = setTimeout(() => resolve(''), LOOKUP_TIMEOUT_MS)
-          }),
-        ])
-      } catch (error) {
-        debug('Could not look up the latest version of %s: %s', name, error)
-      } finally {
-        clearTimeout(timer)
-      }
+      const to = await latestVersion(name)
       if (!to) {
         unchecked.push(name)
         return []

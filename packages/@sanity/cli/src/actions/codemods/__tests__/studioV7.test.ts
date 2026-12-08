@@ -13,12 +13,16 @@ import {getLatestVersion} from 'get-latest-version'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
-import {installNewPackages} from '../../../util/packageManager/installPackages.js'
+import {
+  installDeclaredPackages,
+  installNewPackages,
+} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {studioV7} from '../studioV7.js'
 import {packageOf, packagesImportedFrom, readFindings} from '../studioV7/findings.js'
 import {findMajorUpgrades, isBreaking, unaccepted} from '../studioV7/majorUpgrades.js'
 import {planPackages, upgradePackages} from '../studioV7/packages.js'
+import {withPrerelease} from '../studioV7/prerelease.js'
 import {
   CHECK_FAILED_MESSAGE,
   decideScheduledPublishing,
@@ -37,6 +41,7 @@ vi.mock('@sanity/cli-core/ux', async (importOriginal) => ({
 }))
 vi.mock('../../../util/packageManager/installPackages.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../util/packageManager/installPackages.js')>()),
+  installDeclaredPackages: vi.fn(),
   installNewPackages: vi.fn(),
 }))
 vi.mock('../../../util/packageManager/getPeerDependencies.js', () => ({
@@ -46,6 +51,10 @@ vi.mock('get-latest-version', () => ({getLatestVersion: vi.fn()}))
 vi.mock('../../../util/packageManager/packageManagerChoice.js', () => ({
   getPackageManagerChoice: vi.fn(),
 }))
+vi.mock('../studioV7/prerelease.js', () => ({
+  PRERELEASE_TAG: 'next-major',
+  withPrerelease: vi.fn(async (pinned: Record<string, string>) => ({...pinned})),
+}))
 
 const output = {error: vi.fn(), log: vi.fn(), warn: vi.fn()} as unknown as Output
 
@@ -54,6 +63,8 @@ function project(files: Record<string, string>): string {
   for (const [name, content] of Object.entries(files)) writeFileSync(path.join(dir, name), content)
   return dir
 }
+
+const pinned = {sanity: '^7'}
 
 const manifest = (dependencies: Record<string, string>, devDependencies = {}) =>
   JSON.stringify({dependencies, devDependencies})
@@ -77,6 +88,7 @@ describe('planPackages', () => {
           devDependencies: {'@sanity/eslint-config-studio': '^5.0.0', typescript: '^5.9.0'},
         },
         [],
+        pinned,
       ),
     ).toEqual({
       catalog: [],
@@ -86,24 +98,39 @@ describe('planPackages', () => {
   })
 
   test('upgrades a pinned package that is not a sanity package only when declared', () => {
-    const pinned = {sanity: '^7', 'styled-components': '^6.7.0'}
+    const withPeer = {sanity: '^7', 'styled-components': '^6.7.0'}
 
     expect(
       planPackages(
         {dependencies: {react: '^19.2.0', sanity: '^6.0.0', 'styled-components': '^6.1.0'}},
         [],
-        pinned,
+        withPeer,
       ).prod,
     ).toEqual(['sanity@^7', 'styled-components@^6.7.0'])
-    expect(planPackages({dependencies: {sanity: '^6.0.0'}}, [], pinned).prod).toEqual(['sanity@^7'])
+    expect(planPackages({dependencies: {sanity: '^6.0.0'}}, [], withPeer).prod).toEqual([
+      'sanity@^7',
+    ])
+  })
+
+  test('pins packages released with sanity, and leaves ranges that already meet their pin', () => {
+    const lockstep = {'@sanity/vision': '^7', react: '^19.3.1', sanity: '^7'}
+
+    expect(
+      planPackages(
+        {dependencies: {'@sanity/vision': '^6.27.0', react: '^19.4.0', sanity: '^7.1.0'}},
+        [],
+        lockstep,
+      ),
+    ).toEqual({catalog: [], dev: [], prod: ['@sanity/vision@^7']})
   })
 
   test('adds required packages the project does not declare', () => {
     expect(
-      planPackages({dependencies: {'@sanity/types': '^6.0.0', sanity: '^6.0.0'}}, [
-        '@sanity/scheduled-publishing',
-        '@sanity/types',
-      ]),
+      planPackages(
+        {dependencies: {'@sanity/types': '^6.0.0', sanity: '^6.0.0'}},
+        ['@sanity/scheduled-publishing', '@sanity/types'],
+        pinned,
+      ),
     ).toEqual({
       catalog: [],
       dev: [],
@@ -123,8 +150,133 @@ describe('planPackages', () => {
           },
         },
         [],
+        pinned,
       ),
     ).toEqual({catalog: ['@sanity/vision@latest', 'sanity@^7'], dev: [], prod: []})
+  })
+})
+
+describe('the packages a project keeps', () => {
+  test('leaves @sanity/ui and @sanity/icons as the project declares them, catalog entries too', () => {
+    expect(
+      planPackages(
+        {
+          dependencies: {'@sanity/icons': '^3.0.0', '@sanity/ui': '^2.0.0', sanity: '^6.27.0'},
+          devDependencies: {'@sanity/ui': 'catalog:'},
+        },
+        [],
+        pinned,
+      ),
+    ).toEqual({catalog: [], dev: [], prod: ['sanity@^7']})
+  })
+
+  test('still adds @sanity/ui when the migrated code needs it and the project lacks it', () => {
+    expect(planPackages({dependencies: {sanity: '^6.27.0'}}, ['@sanity/ui'], pinned)).toEqual({
+      catalog: [],
+      dev: [],
+      prod: ['sanity@^7', '@sanity/ui@latest'],
+    })
+  })
+
+  test('says which version it keeps, and when the migrated code imports from it', async () => {
+    const workDir = project({
+      'package.json': manifest({'@sanity/icons': '^3.0.0', '@sanity/ui': '^2.0.0'}),
+    })
+    vi.mocked(getLocalPackageVersion).mockImplementation(async (name) =>
+      name === '@sanity/ui' ? '2.16.2' : null,
+    )
+
+    const notes = await upgradePackages(['@sanity/ui'], {dry: true, output, pinned, workDir})
+
+    expect(notes).toEqual([
+      "Kept `@sanity/icons` at the version this project uses (^3.0.0): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready.",
+      "Kept `@sanity/ui` at the version this project uses (2.16.2): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready. The migrated code now imports from `@sanity/ui`, so check that this version has what it imports.",
+    ])
+    expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('@sanity/ui@'))
+    vi.mocked(getLocalPackageVersion).mockResolvedValue(null)
+  })
+})
+
+/** A manifest that lists packages in both sections. */
+const both = (dependencies: Record<string, string>, devDependencies: Record<string, string>) =>
+  JSON.stringify({dependencies, devDependencies})
+
+describe('a package listed as both a dependency and a dev dependency', () => {
+  const workspace = `packages:
+  - '.'
+catalog:
+  sanity: ^6.27.0
+  react: ^19.3.1
+catalogs:
+  tools:
+    sanity: ^6.27.0
+`
+
+  test('updates a catalog entry both sections use once, and keeps the rest of the file', async () => {
+    const workDir = project({
+      'package.json': both({sanity: 'catalog:'}, {sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': workspace,
+    })
+
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(
+      workspace.replace('  sanity: ^6.27.0\n  react', '  sanity: ^7\n  react'),
+    )
+    expect(notes).toEqual([
+      'Updated the catalog in pnpm-workspace.yaml: `sanity` ^6.27.0 → ^7. Every package in the workspace that uses it from the catalog gets the new version.',
+    ])
+  })
+
+  test.each([
+    ['a plain range', '^6.27.0', '`^6.27.0`'],
+    ['another catalog', 'catalog:tools', '`^6.27.0` from the `tools` catalog'],
+  ])(
+    'upgrades the dependencies entry when the dev one is %s, and says to remove it',
+    async (_, dev, asks) => {
+      const workDir = project({
+        'package.json': both({sanity: 'catalog:'}, {sanity: dev}),
+        'pnpm-workspace.yaml': workspace,
+      })
+
+      const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+      const yaml = readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')
+      expect(yaml).toContain('catalog:\n  sanity: ^7\n  react: ^19.3.1\n')
+      // The dev entry's own catalog stays as it was
+      expect(yaml).toContain('  tools:\n    sanity: ^6.27.0\n')
+      expect(notes).toContain(
+        `\`sanity\` is listed in both \`dependencies\` and \`devDependencies\`. The codemod upgraded the \`dependencies\` entry and left \`devDependencies\`, which still asks for ${asks}: remove it from \`devDependencies\`.`,
+      )
+      expect(installNewPackages).not.toHaveBeenCalled()
+    },
+  )
+
+  test('adds plain ranges in both sections once, to dependencies, so nothing moves', async () => {
+    const workDir = project({'package.json': both({sanity: '^6.27.0'}, {sanity: '^6.27.0'})})
+
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(installNewPackages).toHaveBeenCalledOnce()
+    expect(installNewPackages).toHaveBeenCalledWith(
+      expect.objectContaining({dev: false, packages: ['sanity@^7']}),
+      expect.anything(),
+    )
+    expect(notes).toEqual([expect.stringContaining('is listed in both `dependencies` and')])
+  })
+
+  test('says nothing when the dev entry already has what v7 needs', () => {
+    expect(
+      planPackages(
+        {dependencies: {sanity: '^6.27.0'}, devDependencies: {sanity: '^7.0.0'}},
+        [],
+        pinned,
+      ),
+    ).toEqual({
+      catalog: [],
+      dev: [],
+      prod: ['sanity@^7'],
+    })
   })
 })
 
@@ -194,7 +346,7 @@ describe('upgradePackages', () => {
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),
     })
 
-    await upgradePackages(['@sanity/scheduled-publishing'], {dry: false, output, workDir})
+    await upgradePackages(['@sanity/scheduled-publishing'], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).toHaveBeenCalledWith(
       {
@@ -210,12 +362,54 @@ describe('upgradePackages', () => {
     )
   })
 
+  test('installs the packages released with sanity at the v7 prerelease', async () => {
+    const workDir = project({
+      'package.json': manifest({'@sanity/vision': '^6.0.0', sanity: '^6.0.0'}),
+    })
+    const version = '7.0.0-next-major.20261204171805'
+    vi.mocked(withPrerelease).mockResolvedValueOnce({'@sanity/vision': version, sanity: version})
+
+    await upgradePackages([], {
+      dry: false,
+      output,
+      pinned: {'@sanity/vision': '^7', sanity: '^7'},
+      workDir,
+    })
+
+    expect(withPrerelease).toHaveBeenCalledWith({'@sanity/vision': '^7', sanity: '^7'}, [
+      '@sanity/vision',
+      'sanity',
+    ])
+    expect(installNewPackages).toHaveBeenCalledWith(
+      {
+        dev: false,
+        packageManager: 'pnpm',
+        packages: [`@sanity/vision@${version}`, `sanity@${version}`],
+      },
+      {output, workDir},
+    )
+    expect(output.log).toHaveBeenCalledWith(expect.stringContaining(`prerelease, ${version}`))
+  })
+
+  test('installs ^7 and says why when the prerelease lookup fails', async () => {
+    const workDir = project({'package.json': manifest({sanity: '^6.0.0'})})
+    vi.mocked(withPrerelease).mockRejectedValueOnce(new Error('registry unreachable'))
+
+    await upgradePackages([], {dry: false, output, pinned: {sanity: '^7'}, workDir})
+
+    expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('registry unreachable'))
+    expect(installNewPackages).toHaveBeenCalledWith(
+      expect.objectContaining({packages: ['sanity@^7']}),
+      {output, workDir},
+    )
+  })
+
   test('lists the commands on a dry run', async () => {
     const workDir = project({
       'package.json': manifest({sanity: '^6.0.0'}, {'@sanity/eslint-config-studio': '^5.0.0'}),
     })
 
-    await upgradePackages([], {dry: true, output, workDir})
+    await upgradePackages([], {dry: true, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(output.log).toHaveBeenCalledWith('Run `pnpm add --save-prod sanity@^7`')
@@ -224,14 +418,87 @@ describe('upgradePackages', () => {
     )
   })
 
-  test('asks the user to update catalog entries', async () => {
+  test('updates catalog entries where the catalog is defined, then installs', async () => {
+    const workDir = project({
+      'package.json': manifest({
+        '@sanity/vision': 'catalog:',
+        sanity: 'catalog:',
+        'sanity-plugin-media': 'catalog:plugins',
+      }),
+      'pnpm-workspace.yaml': `packages:
+  - '.'
+catalog:
+  # Studio
+  sanity: '^6.27.0'
+  '@sanity/vision': ^6.27.0
+catalogs:
+  plugins:
+    sanity-plugin-media: "^4.0.0"
+`,
+    })
+    vi.mocked(getLatestVersion as (name: string) => Promise<string | undefined>).mockResolvedValue(
+      '4.2.0',
+    )
+
+    const notes = await upgradePackages([], {
+      dry: false,
+      output,
+      pinned: {...pinned, '@sanity/vision': '^7'},
+      workDir,
+    })
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(`packages:
+  - '.'
+catalog:
+  # Studio
+  sanity: '^7'
+  '@sanity/vision': ^7
+catalogs:
+  plugins:
+    sanity-plugin-media: "^4.2.0"
+`)
+    expect(notes).toEqual([
+      'Updated the catalog in pnpm-workspace.yaml: `@sanity/vision` ^6.27.0 → ^7, `sanity` ^6.27.0 → ^7, `sanity-plugin-media` ^4.0.0 → ^4.2.0 (catalog `plugins`). Every package in the workspace that uses these from the catalog gets the new versions.',
+    ])
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).toHaveBeenCalledWith(workDir, 'pnpm', {output, workDir})
+  })
+
+  test('leaves a catalog that already has what v7 needs', async () => {
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': `catalog:\n  sanity: ^7.0.0\n`,
+    })
+
+    expect(await upgradePackages([], {dry: false, output, pinned, workDir})).toEqual([])
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('says what it would change on a dry run, and changes nothing', async () => {
+    const yaml = `catalog:\n  sanity: ^6.27.0\n`
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': yaml,
+    })
+
+    const notes = await upgradePackages([], {dry: true, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(yaml)
+    expect(notes[0]).toMatch(
+      /^Would update the catalog in pnpm-workspace.yaml: `sanity` \^6.27.0 → \^7/,
+    )
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('lists catalog entries it cannot find, for the user to update', async () => {
     const workDir = project({'package.json': manifest({sanity: 'catalog:'})})
 
-    await upgradePackages([], {dry: false, output, workDir})
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('catalog'))
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('sanity@^7'))
+    expect(notes).toEqual([
+      "Update these in your package manager's catalog, then run its install command: sanity@^7",
+    ])
   })
 })
 
@@ -652,7 +919,11 @@ describe('studio-v7 codemod', () => {
       {
         dev: false,
         packageManager: 'pnpm',
-        packages: ['sanity@^7', '@sanity/scheduled-publishing@latest', '@sanity/types@latest'],
+        packages: [
+          'sanity@^7',
+          '@sanity/scheduled-publishing@latest',
+          expect.stringMatching(/^@sanity\/types@/),
+        ],
       },
       {output, workDir},
     )
