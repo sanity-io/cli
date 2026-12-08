@@ -105,6 +105,18 @@ describe('mintUnclaimedProject', () => {
     )
   })
 
+  test('sends x-sanity-ratelimit-bypass when SANITY_INTERNAL_RATELIMIT_BYPASS is set', async () => {
+    vi.stubEnv('SANITY_INTERNAL_RATELIMIT_BYPASS', 'bypass-secret')
+
+    await mintUnclaimedProject({displayName: 'My Project'})
+
+    expect(mockRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: expect.objectContaining({'x-sanity-ratelimit-bypass': 'bypass-secret'}),
+      }),
+    )
+  })
+
   test('uses the staging API host in the staging environment', async () => {
     vi.stubEnv('SANITY_INTERNAL_ENV', 'staging')
 

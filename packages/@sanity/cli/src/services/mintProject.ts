@@ -154,6 +154,9 @@ export async function mintUnclaimedProject(options: {displayName: string}): Prom
       headers: {
         'Content-Type': 'application/json',
         ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        ...(process.env.SANITY_INTERNAL_RATELIMIT_BYPASS
+          ? {'x-sanity-ratelimit-bypass': process.env.SANITY_INTERNAL_RATELIMIT_BYPASS}
+          : {}),
       },
       method: 'POST',
       url: url.toString(),
