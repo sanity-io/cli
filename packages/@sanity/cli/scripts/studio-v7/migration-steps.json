@@ -1344,7 +1344,7 @@
     "16505": {
       "classification": "manual",
       "notesHash": "af749b9f7f5ef02b6f8456dab36acda9b21e444ee4ddb9e55b3aa3efc1493ea8",
-      "summary": "Studio v7 requires Node.js 24.11 or later; make sure your development, CI and build/deploy environments run it.",
+      "summary": "Studio v7 requires Node.js 22.21 or later (v6 required 22.12); make sure your development, CI and build/deploy environments run it.",
       "title": "chore!: raise node baseline"
     },
     "16508": {
