@@ -1,6 +1,8 @@
 import {readdir, readFile} from 'node:fs/promises'
 import path from 'node:path'
 
+import {projectPath} from './findings.js'
+
 /** File types that can import from Sanity but that the transform can't parse. */
 const UNPARSED = /\.(?:astro|mdx|svelte|vue)$/
 
@@ -22,7 +24,7 @@ export async function unparsedFiles(workDir: string): Promise<string[]> {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) await visit(full)
       else if (UNPARSED.test(entry.name) && SANITY_IMPORT.test(await readFile(full, 'utf8'))) {
-        files.push(path.relative(workDir, full))
+        files.push(projectPath(workDir, full))
       }
     }
   }

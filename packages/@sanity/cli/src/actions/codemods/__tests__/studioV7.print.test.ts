@@ -1,10 +1,38 @@
+import jscodeshift, {type Program} from 'jscodeshift'
 import {describe, expect, test} from 'vitest'
 
 import {
+  printLikeSource,
   restyleNewImports,
   withoutAddedBlankLines,
   withoutAddedSemicolons,
 } from '../../../../codemods/studioV7/print.js'
+
+/** Reprints a file after editing its first import's path, the way the transform does. */
+function reprint(source: string): string {
+  const root = jscodeshift.withParser('ts')(source)
+  const [first] = (root.get().node.program as Program).body
+  if (first?.type === 'ImportDeclaration') first.source.value = 'sanity/structure'
+  return printLikeSource(root, source)
+}
+
+describe('printLikeSource', () => {
+  test.each([
+    ['LF', '\n'],
+    ['CRLF', '\r\n'],
+  ])("keeps a file's %s line endings, whatever the platform's", (_, eol) => {
+    const source = [
+      "import {deskTool} from 'sanity/desk'",
+      '',
+      'export const tool = deskTool({',
+      "  title: 'Content',",
+      '})',
+      '',
+    ].join(eol)
+
+    expect(reprint(source)).toBe(source.replace('sanity/desk', 'sanity/structure'))
+  })
+})
 
 describe('withoutAddedBlankLines', () => {
   test('drops blank lines recast adds between reprinted properties', () => {

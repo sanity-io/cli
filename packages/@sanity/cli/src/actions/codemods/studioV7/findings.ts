@@ -1,4 +1,5 @@
 import {readFile} from 'node:fs/promises'
+import path from 'node:path'
 
 import {type Finding} from '../../../../codemods/studioV7/types.js'
 
@@ -35,6 +36,18 @@ export function withoutCoveredPluginFindings(findings: Finding[]): Finding[] {
         covered.has(`${finding.migration}\0${finding.plugin}`)
       ),
   )
+}
+
+/**
+ * A file's path relative to the project, with forward slashes on every platform, as the report
+ * and `sanity-v7-migration.json` show it. `paths` is `node:path`, or `path.win32` in tests.
+ */
+export function projectPath(
+  workDir: string,
+  file: string,
+  paths: Pick<typeof path, 'relative'> = path,
+): string {
+  return paths.relative(workDir, file).replaceAll('\\', '/')
 }
 
 /** The package an import path belongs to: `@sanity/client/csm` is in `@sanity/client`. */

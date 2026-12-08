@@ -9,6 +9,7 @@ import {
   type ReplacedFinding,
   type UnsupportedFinding,
 } from '../../../../codemods/studioV7/types.js'
+import {projectPath} from './findings.js'
 
 export const REPORT_FILE = 'sanity-v7-migration.json'
 
@@ -84,7 +85,7 @@ function byNote<T extends {file: string; line: number; name: string; note: strin
   for (const finding of findings) {
     const names = groups.get(finding.note) ?? new Map<string, string[]>()
     const locations = names.get(finding.name) ?? []
-    locations.push(`${path.relative(workDir, finding.file)}:${finding.line}`)
+    locations.push(`${projectPath(workDir, finding.file)}:${finding.line}`)
     names.set(finding.name, locations)
     groups.set(finding.note, names)
   }
@@ -108,7 +109,7 @@ export function renderReport(
   }: {dry?: boolean; notices?: string[]; packages?: string[]} = {},
 ): string {
   const where = (finding: {file: string; line: number}) =>
-    `${path.relative(workDir, finding.file)}${finding.line ? `:${finding.line}` : ''}`
+    `${projectPath(workDir, finding.file)}${finding.line ? `:${finding.line}` : ''}`
   const summary = summarize(findings)
 
   const removedInUse = findings.filter(
@@ -216,7 +217,7 @@ export function renderReport(
 /** The report as data, with paths relative to the studio: the report file, and `--json`. */
 export function reportDocument(findings: Finding[], workDir: string) {
   return {
-    findings: findings.map((finding) => ({...finding, file: path.relative(workDir, finding.file)})),
+    findings: findings.map((finding) => ({...finding, file: projectPath(workDir, finding.file)})),
     generalSteps: GENERAL_STEPS,
     summary: summarize(findings),
     version: REPORT_VERSION,

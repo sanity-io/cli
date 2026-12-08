@@ -21,9 +21,7 @@ describe('unparsedFiles', () => {
       writeFileSync(path.join(dir, file), content)
     }
 
-    expect(await unparsedFiles(dir)).toEqual([
-      path.join('src', 'Docs.mdx'),
-      path.join('src', 'Studio.vue'),
-    ])
+    // Forward slashes on every platform, as the report shows paths
+    expect(await unparsedFiles(dir)).toEqual(['src/Docs.mdx', 'src/Studio.vue'])
   })
 })

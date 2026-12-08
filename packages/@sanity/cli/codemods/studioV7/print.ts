@@ -158,11 +158,13 @@ export function withoutAddedSemicolons(source: string, output: string): string {
 export function printLikeSource(root: Collection, source: string): string {
   const quote = /\bfrom\s+"/.test(source) && !/\bfrom\s+'/.test(source) ? 'double' : 'single'
   const trailingComma = /,[ \t]*\r?\n[ \t]*[}\])]/.test(source)
+  // The file's own line endings: recast's default is the platform's, CRLF on Windows
+  const lineTerminator = source.includes('\r\n') ? '\r\n' : '\n'
   return restyleNewImports(
     source,
     withoutAddedSemicolons(
       source,
-      withoutAddedBlankLines(source, root.toSource({quote, trailingComma})),
+      withoutAddedBlankLines(source, root.toSource({lineTerminator, quote, trailingComma})),
     ),
   )
 }

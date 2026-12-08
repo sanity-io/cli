@@ -7,6 +7,7 @@ import {intersects, validRange} from 'semver'
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
 import {getAddCommand, installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
+import {projectPath} from './findings.js'
 
 /** Versions the studio needs on v7, rather than whatever `latest` points at. */
 const PINNED_VERSIONS: Readonly<Record<string, string>> = {sanity: '^7'}
@@ -167,7 +168,7 @@ async function localPackagesToUpdate(
     const peer = local?.peerDependencies?.sanity
     if (!peer || admits(peer, studio)) continue
     notes.push(
-      `\`${name}\` (${path.relative(workDir, linked) || linked}) declares \`sanity\` \`${peer}\` as a peer. Run the codemod in that package too, and widen its \`sanity\` ranges to include 7.`,
+      `\`${name}\` (${projectPath(workDir, linked) || linked}) declares \`sanity\` \`${peer}\` as a peer. Run the codemod in that package too, and widen its \`sanity\` ranges to include 7.`,
     )
   }
   return notes

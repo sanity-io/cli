@@ -5,7 +5,7 @@ import path from 'node:path'
 import {getLocalPackageVersion} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
-import {packagesImportedFrom, readFindings} from './studioV7/findings.js'
+import {packagesImportedFrom, projectPath, readFindings} from './studioV7/findings.js'
 import {
   findMajorUpgrades,
   MAJOR_UPGRADES_OPTION,
@@ -100,7 +100,7 @@ export const studioV7: CodeMod = {
         ...reportDocument(findings, workDir),
         ...(notices.length > 0 ? {notices} : {}),
         ...(packageNotes.length > 0 ? {packages: packageNotes} : {}),
-        ...(reportFile ? {reportFile: path.relative(workDir, reportFile)} : {}),
+        ...(reportFile ? {reportFile: projectPath(workDir, reportFile)} : {}),
       },
     }
   },

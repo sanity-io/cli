@@ -7,6 +7,7 @@ import {beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {type Finding} from '../../../../codemods/studioV7/types.js'
 import {studioV7} from '../studioV7.js'
+import {projectPath} from '../studioV7/findings.js'
 import {upgradePackages} from '../studioV7/packages.js'
 import {GENERAL_STEPS, renderReport, REPORT_FILE, writeReportFile} from '../studioV7/report.js'
 
@@ -278,5 +279,14 @@ describe('finalize', () => {
       studioV7.finalize!({...context, dry: false, options, workDir: dir}),
     ).rejects.toThrow('Package installation failed')
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('Studio v7 migration'))
+  })
+})
+
+describe('projectPath', () => {
+  test('uses forward slashes on Windows too', () => {
+    expect(projectPath(String.raw`C:\studio`, String.raw`C:\studio\src\a.tsx`, path.win32)).toBe(
+      'src/a.tsx',
+    )
+    expect(projectPath('/studio', '/studio/src/a.tsx', path.posix)).toBe('src/a.tsx')
   })
 })
