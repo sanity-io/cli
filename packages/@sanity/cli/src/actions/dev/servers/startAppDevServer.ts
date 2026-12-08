@@ -1,3 +1,4 @@
+import {isIPv6} from 'node:net'
 import {styleText} from 'node:util'
 
 import {exitCodes} from '@sanity/cli-core'
@@ -19,7 +20,7 @@ function toDisplayHost(host: string | undefined): string {
   if (!host || host === '0.0.0.0' || host === '::' || host === '[::]') {
     return 'localhost'
   }
-  return host
+  return isIPv6(host) ? `[${host}]` : host
 }
 
 export async function startAppDevServer(options: DevActionOptions): Promise<StartDevServerResult> {

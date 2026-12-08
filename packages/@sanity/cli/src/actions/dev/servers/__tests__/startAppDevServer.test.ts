@@ -177,6 +177,17 @@ describe('startAppDevServer', () => {
     expect(mockGetDashboardAppURL).not.toHaveBeenCalled()
   })
 
+  test.each(['::1', '[::1]'])('announces a valid Workbench URL for %s', async (httpHost) => {
+    mockGetDevServerConfig.mockReturnValueOnce({...DEV_SERVER_CONFIG, httpHost})
+    mockStartDevServer.mockResolvedValueOnce(createMockDevServer({port: 3334}))
+    const output = createMockOutput()
+
+    await startAppDevServer(createOptions({cliConfig: workbenchCliConfig(), output}))
+
+    expect(mockStartDevServer).toHaveBeenCalledWith(expect.objectContaining({httpHost}))
+    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('http://[::1]:3334'))
+  })
+
   test('logs nothing for workbench apps when the workbench announces instead', async () => {
     mockStartDevServer.mockResolvedValue(createMockDevServer({port: 3334}))
     const output = createMockOutput()
