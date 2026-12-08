@@ -102,6 +102,64 @@ describe('#backup:disable', () => {
     expect(stdout).toContain('Disabled daily backups for dataset deployed')
   })
 
+  test('can retry with the project flag and dataset argument when no Stack is linked', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce(undefined)
+    const mocks = {...defaultMocks, isInteractive: false}
+
+    const {error} = await testCommand(DisableBackupCommand, ['--blueprints'], {mocks})
+
+    expect(error?.message).toContain('Try again with `--project <project-id> <dataset>`.')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+
+    mockListDatasets.mockResolvedValue([{name: 'production'}])
+    mockApi({
+      apiVersion: BACKUP_API_VERSION,
+      method: 'put',
+      uri: '/projects/explicit-project/datasets/production/settings/backups',
+    }).reply(200, {enabled: false})
+
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    const retry = await testCommand(
+      DisableBackupCommand,
+      ['--blueprints', '--project', 'explicit-project', 'production'],
+      {mocks},
+    )
+
+    expect(retry.error).toBeUndefined()
+    expect(retry.stdout).toContain('Disabled daily backups for dataset production')
+    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    {datasets: [], reason: 'No deployed dataset found in the linked Stack for this project.'},
+    {
+      datasets: ['production', 'staging'],
+      reason: 'Multiple deployed datasets match the linked Stack.',
+    },
+  ])('suggests the dataset argument when $reason', async ({datasets, reason}) => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValueOnce({
+      resources: datasets.map((dataset) => ({
+        externalId: `linked-project:${dataset}`,
+        type: 'sanity.project.dataset',
+      })),
+    })
+
+    const {error} = await testCommand(DisableBackupCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+  })
+
   test('should prompt for dataset when none specified', async () => {
     mockListDatasets.mockResolvedValue([{name: 'production'}, {name: 'staging'}])
 

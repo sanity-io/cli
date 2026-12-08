@@ -58,6 +58,7 @@ export class DisableBackupCommand extends SanityCommand<typeof DisableBackupComm
       mode === 'blueprints'
         ? await resolveCommandTarget({
             dataset: args.dataset,
+            datasetUsage: '<dataset>',
             mode,
             needsDataset: true,
             project: flags.project,
