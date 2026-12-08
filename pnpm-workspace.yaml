@@ -2,6 +2,30 @@ linkWorkspacePackages: true
 overrides:
   '@sanity/cli': 'workspace:*'
   '@types/node': 'catalog:'
+  # eslint-plugin-tsdoc pulls @typescript-eslint/*@8.56.1, whose typescript peer
+  # is <6. Drop that peer and depend on typescript 6 directly so a typescript 7
+  # workspace cannot bind this stack to 7 while ts-api-utils stays on 6.
+  '@typescript-eslint/project-service@8.56.1>typescript:peer': '-'
+  '@typescript-eslint/tsconfig-utils@8.56.1>typescript:peer': '-'
+  '@typescript-eslint/typescript-estree@8.56.1>typescript:peer': '-'
+  '@typescript-eslint/utils@8.56.1>typescript:peer': '-'
+  # utils@8.56.1 no longer has an unmet typescript peer, so import-x would
+  # newly adopt it. Keep import-x on its previous optional-peer resolution.
+  'eslint-plugin-import-x@4>@typescript-eslint/utils:peer': '-'
+
+packageExtensions:
+  '@typescript-eslint/project-service@8.56.1':
+    dependencies:
+      typescript: 6.0.3
+  '@typescript-eslint/tsconfig-utils@8.56.1':
+    dependencies:
+      typescript: 6.0.3
+  '@typescript-eslint/typescript-estree@8.56.1':
+    dependencies:
+      typescript: 6.0.3
+  '@typescript-eslint/utils@8.56.1':
+    dependencies:
+      typescript: 6.0.3
 
 packages:
   - 'packages/@repo/*'
