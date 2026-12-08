@@ -1,5 +1,7 @@
 import {readFile} from 'node:fs/promises'
 
+import {exportChangeHelp} from './exportChanges.js'
+
 const IDENTIFIER = String.raw`[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*`
 const DECLARATION = new RegExp(
   String.raw`(?:\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*)?(?:export\s+)?(?:declare\s+)?(?:const|let|var|function|class|type|interface)\s+(${IDENTIFIER})([^\n]*)`,
@@ -40,30 +42,41 @@ interface BuildLog {
 }
 
 /**
- * Adds the tombstone hint of each missing export to a failed build's error. Rolldown names the
- * module that should have exported the name, and the hint is read from that module's type
- * declarations, so a build with auto-updates and one without print the same hint.
+ * Adds a hint to each missing export of a failed build's error: what Studio v7 did with the export,
+ * from the list the installed `sanity` ships, otherwise the tombstone in the type declarations of
+ * the module Rolldown names as the exporter. That module is the installed one with and without
+ * auto-updates, so both print the same hint.
  */
 export async function addTombstoneHints(error: unknown): Promise<unknown> {
   const logs: unknown = (error as {errors?: unknown} | null)?.errors
   if (!(error instanceof Error) || !Array.isArray(logs)) return error
 
-  const hintsByFile = new Map<string, Promise<Map<string, string>>>()
+  const files = new Map<string, Promise<unknown>>()
+  const read = (file: string, parse: (text: string) => unknown) => {
+    if (!files.has(file)) {
+      files.set(
+        file,
+        readFile(file, 'utf8')
+          .then(parse)
+          .catch(() => {}),
+      )
+    }
+    return files.get(file)!
+  }
   for (const {code, exporter, message} of logs as BuildLog[]) {
     if (code !== 'MISSING_EXPORT' || typeof exporter !== 'string' || typeof message !== 'string') {
       continue
     }
     const name = MISSING_EXPORT.exec(message)?.[1]
+    if (!name) continue
+
     const dts = exporter.replace(/\.([cm]?)js$/, '.d.$1ts')
-    if (!hintsByFile.has(dts)) {
-      hintsByFile.set(
-        dts,
-        readFile(dts, 'utf8').then(parseTombstoneHints, () => new Map()),
-      )
-    }
-    const hint = name && (await hintsByFile.get(dts))?.get(name)
-    if (hint)
+    const hint =
+      (await exportChangeHelp(exporter, name, (file) => read(file, JSON.parse))) ??
+      ((await read(dts, parseTombstoneHints)) as Map<string, string> | undefined)?.get(name)
+    if (hint) {
       error.message = error.message.replace(message, `${message.trimEnd()}\nHelp: ${hint}\n`)
+    }
   }
   return error
 }
