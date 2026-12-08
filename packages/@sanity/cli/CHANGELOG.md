@@ -1,5 +1,22 @@
 # Change Log
 
+## 8.40.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.40.0...cli-v8.40.1)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.7.3
+    - @sanity/workbench-cli bumped to 2.23.1
+
 ## 8.40.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.39.1...cli-v8.40.0)
