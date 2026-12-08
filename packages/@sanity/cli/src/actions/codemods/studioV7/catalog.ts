@@ -140,7 +140,14 @@ async function updateYaml(
       continue
     }
     const [start, end] = node.range
-    edits.push({end, start, value: yamlScalar(update.to, text[start] ?? '')})
+    const value = yamlScalar(update.to, text[start] ?? '')
+    // One edit per value: a second at the same offsets would land in the text the first moved
+    const same = edits.find((edit) => edit.start === start)
+    if (same) {
+      if (same.value !== value) failed.push(update)
+      continue
+    }
+    edits.push({end, start, value})
   }
   // Edit from the end, so earlier offsets stay right
   let updated = text

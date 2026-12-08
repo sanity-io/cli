@@ -109,6 +109,20 @@ catalog:
 `)
   })
 
+  test('edits a value once, however many updates name it, and refuses conflicting ones', async () => {
+    const yaml = 'catalog:\n  sanity: ^6.27.0\n  react: ^19.3.1\n'
+    const dir = workspace({'package.json': '{}', 'pnpm-workspace.yaml': yaml})
+    const catalogs = (await readCatalogs(dir))!
+    const update = {catalog: 'default', from: '^6.27.0', name: 'sanity', to: '^7'}
+
+    const failed = await updateCatalogs(catalogs, [update, update, {...update, to: '^8'}])
+
+    expect(failed).toEqual([{...update, to: '^8'}])
+    expect(readFileSync(catalogs.file.path, 'utf8')).toBe(
+      'catalog:\n  sanity: ^7\n  react: ^19.3.1\n',
+    )
+  })
+
   test('changes the entry in package.json, keeping its indentation', async () => {
     const dir = workspace({
       'package.json': `{\n    "workspaces": {\n        "catalog": {"sanity": "^6.27.0"}\n    }\n}\n`,

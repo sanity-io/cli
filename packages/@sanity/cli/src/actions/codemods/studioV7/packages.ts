@@ -66,6 +66,25 @@ export interface PackagePlan {
   dev: string[]
   /** `name@range` to add or upgrade in `dependencies`. */
   prod: string[]
+
+  /**
+   * Packages listed in both `dependencies` and `devDependencies`, whose `devDependencies` entry
+   * the plan leaves as it is: upgrading both would make the package manager move the package, or
+   * update one catalog entry twice. The `dependencies` entry is the one upgraded.
+   */
+  inBoth?: {devCatalog?: string; devSpecifier: string; name: string}[]
+}
+
+type Section = 'dependencies' | 'devDependencies'
+
+/** Which catalog each `catalog:` dependency comes from, by section and name. */
+export type CatalogUses = ReadonlyMap<string, string>
+
+const useKey = (section: Section, name: string) => `${section}\0${name}`
+
+/** The catalog a dependency in `section` comes from, if it comes from one. */
+function catalogOf(uses: CatalogUses, section: Section, name: string): string | undefined {
+  return uses.get(useKey(section, name))
 }
 
 /**
@@ -88,24 +107,46 @@ export function planPackages(
   manifest: Manifest,
   required: string[],
   pinned: Readonly<Record<string, string>> = pinnedVersions(),
-  inCatalog: ReadonlyMap<string, string> = new Map(),
+  inCatalog: CatalogUses = new Map(),
 ): PackagePlan {
   const plan: PackagePlan = {catalog: [], dev: [], prod: []}
+  const inBoth: NonNullable<PackagePlan['inBoth']> = []
   const target = (name: string) => `${name}@${pinned[name] ?? 'latest'}`
+  const catalogFor = (section: Section, name: string, specifier: string) =>
+    catalogOf(inCatalog, section, name) ??
+    (specifier.startsWith('catalog:') ? specifier.slice('catalog:'.length) || 'default' : undefined)
+  // Each catalog entry once, however many sections use it
+  const plannedEntries = new Set<string>()
 
-  for (const [group, dependencies] of [
-    ['prod', manifest.dependencies],
-    ['dev', manifest.devDependencies],
+  for (const [group, section, dependencies] of [
+    ['prod', 'dependencies', manifest.dependencies],
+    ['dev', 'devDependencies', manifest.devDependencies],
   ] as const) {
     for (const [name, specifier] of Object.entries(dependencies ?? {})) {
       const pin = pinned[name]
       const upgraded = isSanityPackage(name) || pin !== undefined
       if (!upgraded || LOCAL_SPECIFIER.test(specifier) || KEPT_PACKAGES.includes(name)) continue
+      const catalog = catalogFor(section, name, specifier)
+      const prodSpecifier = manifest.dependencies?.[name]
+      if (section === 'devDependencies' && prodSpecifier !== undefined) {
+        // The same catalog entry needs no second update; anything else would conflict
+        const prodCatalog = catalogFor('dependencies', name, prodSpecifier)
+        const sameEntry = catalog !== undefined && catalog === prodCatalog
+        if (!sameEntry && (pin === undefined || !meets(specifier, pin))) {
+          inBoth.push({devSpecifier: specifier, name, ...(catalog ? {devCatalog: catalog} : {})})
+        }
+        continue
+      }
       if (pin !== undefined && meets(specifier, pin)) continue
-      if (inCatalog.has(name) || specifier.startsWith('catalog:')) plan.catalog.push(target(name))
-      else plan[group].push(target(name))
+      if (catalog === undefined) {
+        plan[group].push(target(name))
+      } else if (!plannedEntries.has(`${catalog}\0${name}`)) {
+        plannedEntries.add(`${catalog}\0${name}`)
+        plan.catalog.push(target(name))
+      }
     }
   }
+  if (inBoth.length > 0) plan.inBoth = inBoth
 
   const declared = new Set([
     ...Object.keys(manifest.dependencies ?? {}),
@@ -127,13 +168,13 @@ function withCatalogRanges(
   catalogs: Catalogs | undefined,
 ): {inCatalog: Map<string, string>; manifest: Manifest} {
   const inCatalog = new Map<string, string>()
-  const resolve = (dependencies: Record<string, string> | undefined) =>
+  const resolve = (section: Section, dependencies: Record<string, string> | undefined) =>
     dependencies &&
     Object.fromEntries(
       Object.entries(dependencies).map(([name, specifier]) => {
         const catalog = catalogName(specifier)
         if (catalog === undefined) return [name, specifier]
-        inCatalog.set(name, catalog)
+        inCatalog.set(useKey(section, name), catalog)
         return [name, resolveCatalog(specifier, name, catalogs) ?? specifier]
       }),
     )
@@ -141,8 +182,8 @@ function withCatalogRanges(
     inCatalog,
     manifest: {
       ...manifest,
-      dependencies: resolve(manifest.dependencies),
-      devDependencies: resolve(manifest.devDependencies),
+      dependencies: resolve('dependencies', manifest.dependencies),
+      devDependencies: resolve('devDependencies', manifest.devDependencies),
     },
   }
 }
@@ -170,7 +211,7 @@ async function upgradeCatalog(
   }: {
     catalogs: Catalogs | undefined
     dry: boolean
-    inCatalog: ReadonlyMap<string, string>
+    inCatalog: CatalogUses
     manifest: Manifest
     workDir: string
   },
@@ -186,7 +227,16 @@ async function upgradeCatalog(
     const to = range === 'latest' ? (latest ? `^${latest}` : '') : range
     const from = declared[name] ?? ''
     if (!catalogs || !to || from.startsWith('catalog:')) unresolved.push(target)
-    else updates.push({catalog: inCatalog.get(name) ?? 'default', from, name, to})
+    else {
+      // The entry the plan upgrades: the `dependencies` one when the package is in both
+      const catalog =
+        catalogOf(
+          inCatalog,
+          manifest.dependencies?.[name] === undefined ? 'devDependencies' : 'dependencies',
+          name,
+        ) ?? 'default'
+      updates.push({catalog, from, name, to})
+    }
   }
 
   const failed = dry || updates.length === 0 ? [] : await updateCatalogs(catalogs!, updates)
@@ -309,7 +359,7 @@ async function checkPeers(
   const keep = (specs: string[]) => specs.filter((spec) => !held.has(spec))
   return {
     held: [...held.values()],
-    plan: {catalog: keep(plan.catalog), dev: keep(plan.dev), prod: keep(plan.prod)},
+    plan: {...plan, catalog: keep(plan.catalog), dev: keep(plan.dev), prod: keep(plan.prod)},
   }
 }
 
@@ -366,7 +416,7 @@ async function prereleasePins(
   required: string[],
   pinned: Readonly<Record<string, string>>,
   output: Output,
-  inCatalog: ReadonlyMap<string, string>,
+  inCatalog: CatalogUses,
 ): Promise<Readonly<Record<string, string>>> {
   const {catalog, dev, prod} = planPackages(manifest, required, pinned, inCatalog)
   const installing = [...prod, ...dev, ...catalog].map((target) => nameOf(target))
@@ -409,6 +459,10 @@ export async function upgradePackages(
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
   const notes = [
     ...(await keptPackageNotes(manifest, required, workDir)),
+    ...(plan.inBoth ?? []).map(
+      ({devCatalog, devSpecifier, name}) =>
+        `\`${name}\` is listed in both \`dependencies\` and \`devDependencies\`. The codemod upgraded the \`dependencies\` entry and left \`devDependencies\`, which still asks for \`${devSpecifier}\`${devCatalog ? ` from the \`${devCatalog}\` catalog` : ''}: remove it from \`devDependencies\`.`,
+    ),
     ...catalog.notes,
     ...checked.held,
     ...(await localPackagesToUpdate(manifest, pins, workDir)),

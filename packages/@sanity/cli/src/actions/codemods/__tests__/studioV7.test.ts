@@ -197,6 +197,89 @@ describe('the packages a project keeps', () => {
   })
 })
 
+/** A manifest that lists packages in both sections. */
+const both = (dependencies: Record<string, string>, devDependencies: Record<string, string>) =>
+  JSON.stringify({dependencies, devDependencies})
+
+describe('a package listed as both a dependency and a dev dependency', () => {
+  const workspace = `packages:
+  - '.'
+catalog:
+  sanity: ^6.27.0
+  react: ^19.3.1
+catalogs:
+  tools:
+    sanity: ^6.27.0
+`
+
+  test('updates a catalog entry both sections use once, and keeps the rest of the file', async () => {
+    const workDir = project({
+      'package.json': both({sanity: 'catalog:'}, {sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': workspace,
+    })
+
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(
+      workspace.replace('  sanity: ^6.27.0\n  react', '  sanity: ^7\n  react'),
+    )
+    expect(notes).toEqual([
+      'Updated the catalog in pnpm-workspace.yaml: `sanity` ^6.27.0 → ^7. Every package in the workspace that uses it from the catalog gets the new version.',
+    ])
+  })
+
+  test.each([
+    ['a plain range', '^6.27.0', '`^6.27.0`'],
+    ['another catalog', 'catalog:tools', '`^6.27.0` from the `tools` catalog'],
+  ])(
+    'upgrades the dependencies entry when the dev one is %s, and says to remove it',
+    async (_, dev, asks) => {
+      const workDir = project({
+        'package.json': both({sanity: 'catalog:'}, {sanity: dev}),
+        'pnpm-workspace.yaml': workspace,
+      })
+
+      const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+      const yaml = readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')
+      expect(yaml).toContain('catalog:\n  sanity: ^7\n  react: ^19.3.1\n')
+      // The dev entry's own catalog stays as it was
+      expect(yaml).toContain('  tools:\n    sanity: ^6.27.0\n')
+      expect(notes).toContain(
+        `\`sanity\` is listed in both \`dependencies\` and \`devDependencies\`. The codemod upgraded the \`dependencies\` entry and left \`devDependencies\`, which still asks for ${asks}: remove it from \`devDependencies\`.`,
+      )
+      expect(installNewPackages).not.toHaveBeenCalled()
+    },
+  )
+
+  test('adds plain ranges in both sections once, to dependencies, so nothing moves', async () => {
+    const workDir = project({'package.json': both({sanity: '^6.27.0'}, {sanity: '^6.27.0'})})
+
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(installNewPackages).toHaveBeenCalledOnce()
+    expect(installNewPackages).toHaveBeenCalledWith(
+      expect.objectContaining({dev: false, packages: ['sanity@^7']}),
+      expect.anything(),
+    )
+    expect(notes).toEqual([expect.stringContaining('is listed in both `dependencies` and')])
+  })
+
+  test('says nothing when the dev entry already has what v7 needs', () => {
+    expect(
+      planPackages(
+        {dependencies: {sanity: '^6.27.0'}, devDependencies: {sanity: '^7.0.0'}},
+        [],
+        pinned,
+      ),
+    ).toEqual({
+      catalog: [],
+      dev: [],
+      prod: ['sanity@^7'],
+    })
+  })
+})
+
 describe('upgradePackages', () => {
   test('holds back a package whose latest version needs peers the studio lacks', async () => {
     vi.mocked(getPeerDependencies).mockImplementation(async (spec) =>
