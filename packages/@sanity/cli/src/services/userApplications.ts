@@ -82,11 +82,11 @@ async function getApplicationsClient() {
  * Workbench deploys and undeploys don't use it: they go through `@sanity/workbench-cli`.
  */
 function toUserApplication(application: ApplicationsApiApplication): UserApplication {
-  const isExternal = application.slug === null && application.externalUrl !== null
+  const isExternal = application.externalUrl !== null
   const isStudio = application.type === 'studio'
 
   return {
-    appHost: application.slug ?? application.externalUrl ?? '',
+    appHost: application.externalUrl ?? application.slug ?? '',
     createdAt: application.createdAt,
     dashboardStatus: application.visibility,
     id: application.id,

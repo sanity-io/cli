@@ -151,7 +151,7 @@ describe('getUserApplication', () => {
     expect(app).toBeNull()
   })
 
-  test('treats an application with both a slug and an external URL as internal', async () => {
+  test('uses the external URL as the host when an application has both a slug and an external URL', async () => {
     mockClient.request.mockResolvedValueOnce({
       ...apiStudio,
       externalUrl: 'https://studio.example.com',
@@ -159,7 +159,10 @@ describe('getUserApplication', () => {
 
     const app = await getUserApplication({appId: '123', isSdkApp: false, projectId: 'test-project'})
 
-    expect(app).toMatchObject({appHost: 'my-host', urlType: 'internal'})
+    expect(app).toMatchObject({
+      appHost: 'https://studio.example.com',
+      urlType: 'external',
+    })
   })
 
   test('returns null when the SDK app id belongs to a studio', async () => {
