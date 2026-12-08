@@ -1,10 +1,20 @@
-import {afterEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {addTombstoneHints, parseTombstoneHints} from '../tombstoneHints.js'
 
 const mockReadFile = vi.hoisted(() => vi.fn())
+const mockExportChangeHelp = vi.hoisted(() =>
+  vi.fn<
+    (
+      exporter: string,
+      name: string,
+      readJson: (file: string) => Promise<unknown>,
+    ) => Promise<string | undefined>
+  >(),
+)
 
 vi.mock(import('node:fs/promises'), () => ({readFile: mockReadFile}))
+vi.mock(import('../exportChanges.js'), () => ({exportChangeHelp: mockExportChangeHelp}))
 
 const dts = `
 import { t as Tombstone } from "./tombstone-abc.js";
@@ -86,6 +96,10 @@ function buildError(logs: Array<{message: string}>) {
 }
 
 describe('addTombstoneHints', () => {
+  beforeEach(() => {
+    mockExportChangeHelp.mockResolvedValue(undefined)
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
   })
@@ -113,12 +127,45 @@ describe('addTombstoneHints', () => {
     expect(mockReadFile).toHaveBeenCalledWith('/pkg/lib/index.d.mts', 'utf8')
   })
 
+  test('prefers what the export-changes list of the installed sanity says, reading each file once', async () => {
+    mockReadFile.mockImplementation(async (file: string) =>
+      file.endsWith('.d.ts') ? dts : '{"sanity": {}}',
+    )
+    mockExportChangeHelp.mockImplementation(async (_exporter, name, readJson) => {
+      expect(await readJson('/pkg/lib/export-changes.json')).toEqual({sanity: {}})
+      return name === 'Preview' ? '`Preview` moved in Studio v7.' : undefined
+    })
+    const logs = [
+      missingExport('Preview', '/pkg/lib/index.js', 1),
+      missingExport('useSource', '/pkg/lib/index.js', 2),
+    ]
+    const error = buildError(logs)
+
+    await addTombstoneHints(error)
+
+    expect(error.message).toContain(
+      `${logs[0]!.message.trimEnd()}\nHelp: \`Preview\` moved in Studio v7.\n`,
+    )
+    expect(error.message).toContain(
+      `${logs[1]!.message.trimEnd()}\nHelp: Removed in v7. Use \`useWorkspace\` instead.\n`,
+    )
+    expect(mockExportChangeHelp).toHaveBeenCalledWith(
+      '/pkg/lib/index.js',
+      'Preview',
+      expect.any(Function),
+    )
+    expect(
+      mockReadFile.mock.calls.filter(([file]) => file === '/pkg/lib/export-changes.json'),
+    ).toHaveLength(1)
+  })
+
   test('leaves the error as it is without declarations or other missing exports', async () => {
     mockReadFile.mockRejectedValue(new Error('ENOENT'))
     const error = buildError([
       missingExport('Preview', '/pkg/lib/index.js', 1),
       {code: 'UNRESOLVED_IMPORT', message: 'Could not resolve "x"'},
       {code: 'MISSING_EXPORT', message: '[MISSING_EXPORT] without an exporter'},
+      {code: 'MISSING_EXPORT', exporter: '/pkg/lib/index.js', message: 'Another wording'},
     ] as Array<{message: string}>)
     const {message} = error
 
