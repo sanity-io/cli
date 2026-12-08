@@ -27,6 +27,14 @@ const mockCreateDataset = vi.hoisted(() => vi.fn())
 const mockSanityImport = vi.hoisted(() => vi.fn())
 const mockCreateReadStream = vi.hoisted(() => vi.fn())
 const mockRequest = vi.hoisted(() => vi.fn())
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 vi.mock('../../../prompts/promptForDataset.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../prompts/promptForDataset.js')>()
@@ -76,6 +84,13 @@ const BASE_FLAGS = ['test-source.ndjson', '--dataset', TEST_DATASET_NAME, '--tok
 
 describe('#dataset:import', () => {
   beforeEach(() => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     mocks.SanityCmdGetProjectId.mockResolvedValue(TEST_PROJECT_ID)
     mocks.SanityCmdIsUnattended.mockReturnValue(false)
     mockSanityImport.mockResolvedValue({numDocs: 0, warnings: []})
@@ -152,6 +167,57 @@ describe('#dataset:import', () => {
   })
 
   describe('dataset resolution', () => {
+    test('imports into the linked Stack dataset in unattended Blueprints mode', async () => {
+      mocks.SanityCmdIsUnattended.mockReturnValue(true)
+      getDeployedStack.mockResolvedValueOnce({
+        resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+      })
+
+      await ImportDatasetCommand.run(['test-source.ndjson', '--blueprints'])
+
+      expect(mockSanityImport).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({targetDataset: 'deployed', targetProjectId: 'linked-project'}),
+      )
+      expect(mockCreateDataset).not.toHaveBeenCalled()
+    })
+
+    test('prompts for an existing dataset when the linked project has no deployed dataset', async () => {
+      getDeployedStack.mockResolvedValueOnce({resources: []})
+      const datasets = [{name: 'existing'}]
+      mockListDatasets.mockResolvedValueOnce(datasets)
+      mockPromptForDataset.mockResolvedValueOnce('existing')
+
+      await ImportDatasetCommand.run(['test-source.ndjson', '--blueprints'])
+
+      expect(mockListDatasets).toHaveBeenCalledWith('linked-project')
+      expect(mockPromptForDataset).toHaveBeenCalledWith({datasets})
+      expect(mockSanityImport).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({targetDataset: 'existing', targetProjectId: 'linked-project'}),
+      )
+      expect(mockCreateDataset).not.toHaveBeenCalled()
+    })
+
+    test('uses explicit targets and token without reading the Stack', async () => {
+      await ImportDatasetCommand.run([
+        ...BASE_FLAGS,
+        '--blueprints',
+        '--project',
+        'explicit-project',
+      ])
+
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dataset: TEST_DATASET_NAME,
+          projectId: 'explicit-project',
+          token: 'test-token',
+        }),
+      )
+      expect(getCheckoutBlueprint).not.toHaveBeenCalled()
+      expect(getDeployedStack).not.toHaveBeenCalled()
+    })
+
     test('uses --dataset flag', async () => {
       await ImportDatasetCommand.run(BASE_FLAGS)
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
@@ -218,7 +284,7 @@ describe('#dataset:import', () => {
       )
     })
 
-    test('creates new dataset when user selects create option in interactive mode', async () => {
+    test('creates a new dataset when the user selects create with --no-blueprints', async () => {
       mocks.SanityCmdIsUnattended.mockReturnValue(false)
       mockListDatasets.mockResolvedValueOnce([{name: 'production'}])
       mockPromptForDataset.mockResolvedValueOnce(NEW_DATASET_VALUE)
@@ -228,7 +294,12 @@ describe('#dataset:import', () => {
       const sanityImportObj = {numDocs: 3, warnings: []}
       mockSanityImport.mockResolvedValueOnce(sanityImportObj)
 
-      await ImportDatasetCommand.run(['test-source.ndjson', '--token', 'test-token'])
+      await ImportDatasetCommand.run([
+        'test-source.ndjson',
+        '--token',
+        'test-token',
+        '--no-blueprints',
+      ])
 
       expect(mockPromptForDatasetName).toHaveBeenCalled()
       expect(mockCreateDataset).toHaveBeenCalledWith({
