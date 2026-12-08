@@ -156,6 +156,47 @@ describe('planPackages', () => {
   })
 })
 
+describe('the packages a project keeps', () => {
+  test('leaves @sanity/ui and @sanity/icons as the project declares them, catalog entries too', () => {
+    expect(
+      planPackages(
+        {
+          dependencies: {'@sanity/icons': '^3.0.0', '@sanity/ui': '^2.0.0', sanity: '^6.27.0'},
+          devDependencies: {'@sanity/ui': 'catalog:'},
+        },
+        [],
+        pinned,
+      ),
+    ).toEqual({catalog: [], dev: [], prod: ['sanity@^7']})
+  })
+
+  test('still adds @sanity/ui when the migrated code needs it and the project lacks it', () => {
+    expect(planPackages({dependencies: {sanity: '^6.27.0'}}, ['@sanity/ui'], pinned)).toEqual({
+      catalog: [],
+      dev: [],
+      prod: ['sanity@^7', '@sanity/ui@latest'],
+    })
+  })
+
+  test('says which version it keeps, and when the migrated code imports from it', async () => {
+    const workDir = project({
+      'package.json': manifest({'@sanity/icons': '^3.0.0', '@sanity/ui': '^2.0.0'}),
+    })
+    vi.mocked(getLocalPackageVersion).mockImplementation(async (name) =>
+      name === '@sanity/ui' ? '2.16.2' : null,
+    )
+
+    const notes = await upgradePackages(['@sanity/ui'], {dry: true, output, pinned, workDir})
+
+    expect(notes).toEqual([
+      "Kept `@sanity/icons` at the version this project uses (^3.0.0): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready.",
+      "Kept `@sanity/ui` at the version this project uses (2.16.2): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready. The migrated code now imports from `@sanity/ui`, so check that this version has what it imports.",
+    ])
+    expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('@sanity/ui@'))
+    vi.mocked(getLocalPackageVersion).mockResolvedValue(null)
+  })
+})
+
 describe('upgradePackages', () => {
   test('holds back a package whose latest version needs peers the studio lacks', async () => {
     vi.mocked(getPeerDependencies).mockImplementation(async (spec) =>

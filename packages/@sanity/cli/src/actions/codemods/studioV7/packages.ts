@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 import {access, readFile, realpath} from 'node:fs/promises'
 import path from 'node:path'
 
-import {type Output} from '@sanity/cli-core'
+import {getLocalPackageVersion, type Output} from '@sanity/cli-core'
 import {intersects, minVersion, satisfies, validRange} from 'semver'
 
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
@@ -68,6 +68,12 @@ export interface PackagePlan {
   prod: string[]
 }
 
+/**
+ * Packages a project's own components use directly, kept at the version the project declares:
+ * Studio v7 doesn't need them upgraded, and a new major can break those components.
+ */
+const KEPT_PACKAGES: readonly string[] = ['@sanity/icons', '@sanity/ui']
+
 /** Whether Studio v7 upgrades `name`: the `@sanity` scope and anything with `sanity` in its name. */
 function isSanityPackage(name: string): boolean {
   return name.startsWith('@sanity/') || name.includes('sanity')
@@ -94,7 +100,7 @@ export function planPackages(
     for (const [name, specifier] of Object.entries(dependencies ?? {})) {
       const pin = pinned[name]
       const upgraded = isSanityPackage(name) || pin !== undefined
-      if (!upgraded || LOCAL_SPECIFIER.test(specifier)) continue
+      if (!upgraded || LOCAL_SPECIFIER.test(specifier) || KEPT_PACKAGES.includes(name)) continue
       if (pin !== undefined && meets(specifier, pin)) continue
       if (inCatalog.has(name) || specifier.startsWith('catalog:')) plan.catalog.push(target(name))
       else plan[group].push(target(name))
@@ -207,6 +213,32 @@ async function upgradeCatalog(
       : []),
   ]
   return {changed: !dry && made.length > 0, notes}
+}
+
+/**
+ * Notes on the kept packages the project declares: the version it stays on, and whether the
+ * migrated code now imports from it, in which case that version has to have what it imports.
+ */
+async function keptPackageNotes(
+  manifest: Manifest,
+  required: string[],
+  workDir: string,
+): Promise<string[]> {
+  const declared = {...manifest.devDependencies, ...manifest.dependencies}
+  const notes: string[] = []
+  for (const name of KEPT_PACKAGES) {
+    const specifier = declared[name]
+    if (specifier === undefined) continue
+    const installed = await getLocalPackageVersion(name, workDir)
+    notes.push(
+      `Kept \`${name}\` at the version this project uses (${installed ?? specifier}): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready.${
+        required.includes(name)
+          ? ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
+          : ''
+      }`,
+    )
+  }
+  return notes
 }
 
 /** Whether a peer range admits a version in `range`, prereleases included. */
@@ -376,6 +408,7 @@ export async function upgradePackages(
   // The catalog first: the packages installed next may need what it upgrades, `sanity` above all
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
   const notes = [
+    ...(await keptPackageNotes(manifest, required, workDir)),
     ...catalog.notes,
     ...checked.held,
     ...(await localPackagesToUpdate(manifest, pins, workDir)),
