@@ -18,6 +18,14 @@ const defaultMocks = {
   token: 'test-token',
 }
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockTransaction = vi.hoisted(() => vi.fn())
 const mockGetProjectCliClient = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
@@ -56,6 +64,34 @@ describe('#documents:delete', () => {
     expect(stdout).toContain('Deleted 1 document')
     expect(mockDelete).toHaveBeenCalledWith('test-doc')
     expect(mockCommit).toHaveBeenCalled()
+  })
+
+  test('deletes a document in the linked Stack dataset', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+    })
+    const deleteDocument = vi.fn()
+    const commit = vi.fn().mockResolvedValue({results: [{id: 'test-doc', operation: 'delete'}]})
+    mockTransaction.mockReturnValue({commit, delete: deleteDocument})
+
+    const {error, stdout} = await testCommand(DeleteDocumentCommand, ['test-doc', '--blueprints'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Deleted 1 document')
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({dataset: 'deployed', projectId: 'linked-project'}),
+    )
+    expect(deleteDocument).toHaveBeenCalledWith('test-doc')
+    expect(commit).toHaveBeenCalled()
   })
 
   test('deletes multiple documents successfully', async () => {
