@@ -16,6 +16,7 @@ const mockWriteSanityRuntime = vi.hoisted(() => vi.fn())
 const mockResolveEntries = vi.hoisted(() => vi.fn())
 const mockCopyDir = vi.hoisted(() => vi.fn())
 const mockWriteFavicons = vi.hoisted(() => vi.fn())
+const mockAddTombstoneHints = vi.hoisted(() => vi.fn())
 
 vi.mock('@sanity/workbench-cli/build', () => ({
   buildFederatedApp: mockBuildApp,
@@ -41,6 +42,10 @@ vi.mock('../getViteConfig.js', () => ({
 
 vi.mock('../writeFavicons.js', () => ({
   writeFavicons: mockWriteFavicons,
+}))
+
+vi.mock('../tombstoneHints.js', () => ({
+  addTombstoneHints: mockAddTombstoneHints,
 }))
 
 vi.mock('../writeSanityRuntime.js', () => ({
@@ -269,6 +274,18 @@ describe('buildStaticFiles', () => {
       expect(chunks[0].modules[0].renderedLength).toEqual(420)
       expect(chunks[0].modules[1].name).toEqual('second/path')
       expect(chunks[0].modules[1].renderedLength).toEqual(69)
+    })
+
+    test('adds tombstone hints to the error of a failed build', async () => {
+      const failure = new Error('Build failed with 1 error')
+      const explained = new Error('Build failed with 2 errors')
+      mockBuild.mockRejectedValueOnce(failure)
+      mockAddTombstoneHints.mockResolvedValueOnce(explained)
+
+      await expect(
+        buildStaticFiles({basePath: '/', cwd, isWorkbenchApp: false, outputDir}),
+      ).rejects.toBe(explained)
+      expect(mockAddTombstoneHints).toHaveBeenCalledWith(failure)
     })
   })
 })
