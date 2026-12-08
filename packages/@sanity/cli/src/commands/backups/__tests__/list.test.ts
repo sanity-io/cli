@@ -142,6 +142,52 @@ describe('#backup:list', () => {
     expect(stdout).toContain('backup-1')
   })
 
+  test.each([
+    {
+      datasets: [],
+      match: 'no deployed datasets',
+      reason: 'No deployed dataset found in the linked Stack for this project.',
+    },
+    {
+      datasets: ['production', 'staging'],
+      match: 'multiple deployed datasets',
+      reason: 'Multiple deployed datasets match the linked Stack.',
+    },
+  ])('suggests a dataset argument when the linked Stack has $match', async ({datasets, reason}) => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValueOnce({
+      resources: datasets.map((dataset) => ({
+        externalId: `linked-project:${dataset}`,
+        type: 'sanity.project.dataset',
+      })),
+    })
+
+    const {error} = await testCommand(ListBackupCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+  })
+
+  test('suggests a project flag and dataset argument when the Stack link is incomplete', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({incompleteLink: true})
+
+    const {error} = await testCommand(ListBackupCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toContain('Try again with `--project <project-id> <dataset>`.')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+  })
+
   test('should list backups with custom limit', async () => {
     mockListDatasets.mockResolvedValue([{name: 'production'}])
 
