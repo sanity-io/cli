@@ -112,6 +112,8 @@ minimumReleaseAgeExclude:
   - 'use-effect-event'
   - 'oxfmt'
   - '@oxfmt/*'
+  - 'oxlint'
+  - '@oxlint/*'
   - 'vite'
   - '@vitejs/*'
   # Vite's bundler; same trust domain and release cadence as vite itself.
