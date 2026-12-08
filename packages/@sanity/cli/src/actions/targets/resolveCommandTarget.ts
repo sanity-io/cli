@@ -11,10 +11,13 @@ import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 
+const projectRetryHint = '--project <project-id>'
+
 interface TargetInputs {
   unattended: boolean
 
   dataset?: string
+  datasetRetryHint?: string
   needsDataset?: boolean
   project?: string
   requiredProjectPermissions?: RequiredPermission[]
@@ -38,7 +41,8 @@ export function resolveCommandTarget(
 ): Promise<CommandTarget & {dataset: string}>
 export function resolveCommandTarget(options: TargetOptions): Promise<CommandTarget>
 export async function resolveCommandTarget({
-  dataset: datasetFlag,
+  dataset: explicitDataset,
+  datasetRetryHint = '--dataset <name>',
   loadCliConfig,
   mode,
   needsDataset,
@@ -46,8 +50,15 @@ export async function resolveCommandTarget({
   requiredProjectPermissions,
   unattended,
 }: TargetOptions): Promise<CommandTarget> {
-  if (projectFlag && (!needsDataset || datasetFlag)) {
-    return {dataset: datasetFlag, projectId: projectFlag}
+  if (projectFlag && (!needsDataset || explicitDataset)) {
+    return {dataset: explicitDataset, projectId: projectFlag}
+  }
+
+  const retryInputs = (project?: string, dataset?: string) => {
+    const inputs = []
+    if (!project) inputs.push(projectRetryHint)
+    if (needsDataset && !dataset) inputs.push(datasetRetryHint)
+    return inputs.join(' ')
   }
 
   let discovered: ReturnType<typeof getCheckoutBlueprint>
@@ -57,7 +68,7 @@ export async function resolveCommandTarget({
     } catch (cause) {
       throw targetError(
         'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
-        retryFlags(projectFlag, datasetFlag, needsDataset),
+        retryInputs(projectFlag, explicitDataset),
         cause,
       )
     }
@@ -68,19 +79,19 @@ export async function resolveCommandTarget({
     const reason = discovered
       ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
       : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
-    throw targetError(reason, retryFlags(projectFlag, datasetFlag, needsDataset))
+    throw targetError(reason, retryInputs(projectFlag, explicitDataset))
   }
 
   const studio = !checkout && loadCliConfig ? (await loadCliConfig()).api : undefined
   const localProject = checkout?.scopeType === 'project' ? checkout.scopeId : studio?.projectId
   let projectId = projectFlag || localProject
   const sameProject = !projectFlag || projectFlag === localProject
-  let dataset = datasetFlag || (sameProject ? studio?.dataset : undefined)
+  let dataset = explicitDataset || (sameProject ? studio?.dataset : undefined)
   const targetStack = sameProject || checkout?.scopeType === 'organization' ? checkout : undefined
 
   const stack =
     targetStack && (!projectId || (needsDataset && !dataset))
-      ? await readStackTargets(targetStack, retryFlags(projectId, dataset, needsDataset))
+      ? await readStackTargets(targetStack, retryInputs(projectId, dataset))
       : undefined
 
   if (!projectId) {
@@ -94,13 +105,18 @@ export async function resolveCommandTarget({
       defaultProject && (!dataset || matching.length === 0 || matching.includes(defaultProject))
     projectId = useDefaultProject
       ? defaultProject
-      : await selectStackTarget(matching.length > 0 ? matching : projects, 'project', unattended)
+      : await selectStackTarget(
+          matching.length > 0 ? matching : projects,
+          'project',
+          unattended,
+          projectRetryHint,
+        )
     if (!projectId) {
       if (unattended) {
         const reason = stack
           ? 'No deployed project found in the linked Stack.'
           : 'Project is required.'
-        throw targetError(reason, retryFlags(projectId, dataset, needsDataset))
+        throw targetError(reason, retryInputs(projectId, dataset))
       }
       projectId = await promptForProject({
         organizationId: checkout?.scopeType === 'organization' ? checkout.scopeId : undefined,
@@ -114,19 +130,20 @@ export async function resolveCommandTarget({
       [...(stack?.datasets.get(projectId) ?? [])],
       'dataset',
       unattended,
+      datasetRetryHint,
     )
     if (!dataset && unattended) {
       const reason = stack
         ? 'No deployed dataset found in the linked Stack for this project.'
         : 'Dataset is required.'
-      throw targetError(reason, '--dataset <name>')
+      throw targetError(reason, datasetRetryHint)
     }
     if (!dataset) {
       const datasets = await listDatasets(projectId)
       if (datasets.length === 0) {
         throw targetError(
           'No datasets found in this project. Create a dataset or choose another project.',
-          '--project <project-id> --dataset <name>',
+          `${projectRetryHint} ${datasetRetryHint}`,
         )
       }
       dataset = await promptForDataset({datasets})
@@ -136,7 +153,7 @@ export async function resolveCommandTarget({
   return {dataset, projectId}
 }
 
-async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, flags: string) {
+async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, retryInput: string) {
   try {
     const stack = await getDeployedStack({scopeId, scopeType, stackId})
     if (!Array.isArray(stack.resources)) throw new TypeError('Stack resources are missing')
@@ -157,7 +174,7 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, fl
     }
     return {datasets, defaultProjectId: stack.defaultProjectId, projects}
   } catch (cause) {
-    throw targetError(stackReadMessage(stackId, cause), flags, cause)
+    throw targetError(stackReadMessage(stackId, cause), retryInput, cause)
   }
 }
 
@@ -183,11 +200,11 @@ async function selectStackTarget(
   values: string[],
   kind: 'dataset' | 'project',
   unattended: boolean,
+  retryInput: string,
 ): Promise<string | undefined> {
   if (values.length < 2) return values[0]
   if (unattended) {
-    const flag = kind === 'project' ? '--project <project-id>' : '--dataset <name>'
-    throw targetError(`Multiple deployed ${kind}s match the linked Stack.`, flag)
+    throw targetError(`Multiple deployed ${kind}s match the linked Stack.`, retryInput)
   }
   return select({
     choices: values.toSorted().map((value) => ({name: value, value})),
@@ -195,15 +212,8 @@ async function selectStackTarget(
   })
 }
 
-function retryFlags(project?: string, dataset?: string, needsDataset?: boolean): string {
-  const flags = []
-  if (!project) flags.push('--project <project-id>')
-  if (needsDataset && !dataset) flags.push('--dataset <name>')
-  return flags.join(' ')
-}
-
-function targetError(reason: string, flags: string, cause?: unknown): CLIError {
-  return new CLIError(new Error(`${reason} Try again with \`${flags}\`.`, {cause}), {
+function targetError(reason: string, retryInput: string, cause?: unknown): CLIError {
+  return new CLIError(new Error(`${reason} Try again with \`${retryInput}\`.`, {cause}), {
     exit: exitCodes.USAGE_ERROR,
   })
 }

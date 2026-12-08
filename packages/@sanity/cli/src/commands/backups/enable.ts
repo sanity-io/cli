@@ -59,6 +59,7 @@ export class EnableBackupCommand extends SanityCommand<typeof EnableBackupComman
       mode === 'blueprints'
         ? await resolveCommandTarget({
             dataset: args.dataset,
+            datasetRetryHint: '<dataset>',
             mode,
             needsDataset: true,
             project: flags.project,
