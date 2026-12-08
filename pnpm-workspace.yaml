@@ -25,10 +25,10 @@ catalog:
   # Sanity
   sanity: ^6.28.0
   '@sanity/vision': ^6.28.0
-  '@sanity/types': ^6.28.0
-  '@sanity/schema': ^6.28.0
-  '@sanity/util': ^6.28.0
-  '@sanity/validation': ^6.28.0
+  '@sanity/types': ^6.28.0 || ^7.0.0
+  '@sanity/schema': ^6.28.0 || ^7.0.0
+  '@sanity/util': ^6.28.0 || ^7.0.0
+  '@sanity/validation': ^6.28.0 || ^7.0.0
   '@sanity/client': ^8.18.0
   '@sanity/codegen': ^8.3.4
   '@sanity/sdk': ^3.19.0
