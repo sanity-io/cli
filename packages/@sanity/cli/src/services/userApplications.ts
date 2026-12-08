@@ -82,7 +82,7 @@ async function getApplicationsClient() {
  * Workbench deploys and undeploys don't use it: they go through `@sanity/workbench-cli`.
  */
 function toUserApplication(application: ApplicationsApiApplication): UserApplication {
-  const isExternal = application.externalUrl !== null
+  const isExternal = application.slug === null && application.externalUrl !== null
   const isStudio = application.type === 'studio'
 
   return {
@@ -136,8 +136,10 @@ export async function getUserApplication({
         url: isSdkApp ? `/applications/${appId}` : `/projects/${projectId}/applications/${appId}`,
       })
 
-      // SDK app lookups by ID are organization-wide, so check it is actually an SDK app.
-      return isSdkApp && application.type !== 'coreApp' ? null : toUserApplication(application)
+      // Lookups by ID can return any application type, so check it is the type being asked for.
+      return application.type === (isSdkApp ? 'coreApp' : 'studio')
+        ? toUserApplication(application)
+        : null
     }
 
     // In practice, this function isn't called if we don't have at least one of appHost or appId,
