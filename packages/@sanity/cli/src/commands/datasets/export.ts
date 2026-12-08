@@ -121,6 +121,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
       mode === 'blueprints'
         ? await resolveCommandTarget({
             dataset: targetDataset,
+            datasetRetryInput: '<name>',
             mode,
             needsDataset: true,
             project: flags.project,
