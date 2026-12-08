@@ -577,6 +577,80 @@ export const both = [useSource(), useWorkspace()]
     })
   })
 
+  describe('replacements over a type-only import of their name', () => {
+    test.each([
+      ['an inline type specifier', `import {type useWorkspace, useSource} from 'sanity'`],
+      [
+        'an import type declaration',
+        `import type {useWorkspace} from 'sanity'
+import {useSource} from 'sanity'`,
+      ],
+    ])('makes %s a value import for a value use', (_, imports) => {
+      const {findings, output} = run(`${imports}
+
+export const workspace: ReturnType<typeof useWorkspace> = useSource()
+`)
+
+      expect(output).toContain(
+        'export const workspace: ReturnType<typeof useWorkspace> = useWorkspace()',
+      )
+      expect(output).not.toMatch(/type useWorkspace|import type/)
+      expect(output?.match(/useWorkspace\b/g)).toHaveLength(3)
+      expect(findings).toEqual([
+        expect.objectContaining({toName: 'useWorkspace', type: 'replaced'}),
+      ])
+      expect(findings.some((finding) => 'keptName' in finding)).toBe(false)
+    })
+
+    test('leaves the other names of an import type declaration type-only', () => {
+      expect(
+        run(`import type {SanityClient, useWorkspace} from 'sanity'
+import {useSource} from 'sanity'
+
+export const client: SanityClient | undefined = useSource() ? undefined : undefined
+`).output,
+      ).toMatchInlineSnapshot(`
+        "import type {SanityClient} from 'sanity'
+        import {useWorkspace} from 'sanity'
+
+        export const client: SanityClient | undefined = useWorkspace() ? undefined : undefined
+        "
+      `)
+    })
+
+    test('reuses a type-only import for a type use', () => {
+      expect(
+        run(`import type {Source} from 'sanity'
+import type {Workspace} from 'sanity'
+
+export type Both = Source | Workspace
+`).output,
+      ).toMatchInlineSnapshot(`
+        "import type {Workspace} from 'sanity'
+
+        export type Both = Workspace | Workspace
+        "
+      `)
+    })
+  })
+
+  test('does not count an object key or property of the replacement name as taken', () => {
+    const {findings, output} = run(`import {type Source} from 'sanity'
+
+export const labels = {Workspace: 'workspace'}
+export const read = (value: {Workspace: Source}) => value.Workspace
+`)
+
+    expect(output).toMatchInlineSnapshot(`
+      "import {type Workspace} from 'sanity'
+
+      export const labels = {Workspace: 'workspace'}
+      export const read = (value: {Workspace: Workspace}) => value.Workspace
+      "
+    `)
+    expect(findings.some((finding) => 'keptName' in finding)).toBe(false)
+  })
+
   describe('namespace imports', () => {
     test('rewrites moved and replaced members, and reports removed ones with their notes', () => {
       const {findings, output} = run(`import * as sanity from 'sanity'

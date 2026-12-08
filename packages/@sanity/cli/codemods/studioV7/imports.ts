@@ -5,6 +5,7 @@ import {
   type Collection,
   type ExportNamedDeclaration,
   type ImportDeclaration,
+  type ImportSpecifier,
   type JSCodeshift,
 } from 'jscodeshift'
 
@@ -162,7 +163,21 @@ function isNameTaken(j: JSCodeshift, root: Collection, name: string, to: string)
   const importedAlready = root
     .find(j.ImportSpecifier, {local: {name}})
     .some((path) => nameOf(path.node.imported) === name && nameOf(path.parent?.node.source) === to)
-  return !importedAlready && root.find(j.Identifier, {name}).size() > 0
+  // Keys and properties of the same name don't bind it
+  return (
+    !importedAlready &&
+    root
+      .find(j.Identifier, {name})
+      .some((path) => isReference(j, path) || isImportBinding(j, path.parent?.node))
+  )
+}
+
+function isImportBinding(j: JSCodeshift, node: unknown): boolean {
+  return (
+    j.ImportSpecifier.check(node) ||
+    j.ImportDefaultSpecifier.check(node) ||
+    j.ImportNamespaceSpecifier.check(node)
+  )
 }
 
 /**
@@ -213,6 +228,14 @@ function removeStatement(
   path.prune()
 }
 
+function dropSpecifier(j: JSCodeshift, root: Collection, path: ASTPath<ImportSpecifier>) {
+  const declaration: ASTPath<ImportDeclaration> = path.parent
+  declaration.node.specifiers = (declaration.node.specifiers ?? []).filter(
+    (specifier) => specifier !== path.node,
+  )
+  if (declaration.node.specifiers.length === 0) removeStatement(j, root, declaration)
+}
+
 function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
   for (const {anchor, names, to, typeOnly} of additions) {
     const existing = root
@@ -223,7 +246,6 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
           !path.node.specifiers?.some((specifier) => j.ImportNamespaceSpecifier.check(specifier)),
       )
       .paths()[0]
-    const specifiers = existing?.node.specifiers ?? []
 
     // One specifier per binding, inline `type` only when every use of it was a type
     const wanted = new Map<string, {inlineType: boolean; inner: string; outer: string}>()
@@ -233,15 +255,26 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
       wanted.set(id, {inlineType: (seen?.inlineType ?? true) && inlineType, inner, outer})
     }
 
-    const missing = [...wanted.values()].filter(
-      ({inner, outer}) =>
-        !root
-          .find(j.ImportSpecifier, {local: {name: outer}})
-          .some(
-            (path) =>
-              nameOf(path.node.imported) === inner && nameOf(path.parent?.node.source) === to,
-          ),
-    )
+    const missing = [...wanted.values()].filter(({inlineType, inner, outer}) => {
+      const present = root
+        .find(j.ImportSpecifier, {local: {name: outer}})
+        .filter(
+          (path) => nameOf(path.node.imported) === inner && nameOf(path.parent?.node.source) === to,
+        )
+      if (present.size() === 0) return true
+      // A value use can't go through a type-only binding: TS1361, and a `ReferenceError` once
+      // the import is erased. `{type X}` loses `type`; `import type {X}` gives way to the value
+      // import below
+      if (typeOnly || inlineType) return false
+      if (present.some((path) => path.parent?.node.importKind !== 'type')) {
+        for (const specifier of present.nodes()) {
+          delete (specifier as {importKind?: unknown}).importKind
+        }
+        return false
+      }
+      for (const path of present.paths()) dropSpecifier(j, root, path)
+      return true
+    })
     const created = missing.map(({inlineType, inner, outer}) => {
       const specifier = j.importSpecifier(
         j.identifier(inner),
@@ -252,7 +285,7 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
     })
 
     if (existing) {
-      existing.node.specifiers = [...specifiers, ...created]
+      existing.node.specifiers = [...(existing.node.specifiers ?? []), ...created]
     } else if (created.length > 0) {
       anchor.insertAfter(
         j.importDeclaration(created, j.stringLiteral(to), typeOnly ? 'type' : 'value'),
