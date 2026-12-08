@@ -10,11 +10,14 @@ import {exportDataset, type ExportOptions, type ExportProgress} from '@sanity/ex
 import prettyMs from 'pretty-ms'
 
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {listDatasets} from '../../services/datasets.js'
+import {type RequiredPermission} from '../../types/grants.js'
 import {absolutify} from '../../util/absolutify.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const noop = () => null
 const exportDebug = subdebug('dataset:export')
@@ -59,6 +62,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to export dataset from',
       semantics: 'override',
@@ -109,13 +113,26 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
     const {args, flags} = await this.parse(DatasetExportCommand)
     const {destination: targetDestination, name: targetDataset} = args
 
-    // Get project configuration
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.datasets'}],
-        }),
-    })
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const requiredPermissions: RequiredPermission[] = [
+      {grant: 'read', permission: 'sanity.project.datasets'},
+    ]
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: targetDataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            requiredProjectPermissions: requiredPermissions,
+            unattended: this.isUnattended(),
+          })
+        : undefined
+    const projectId =
+      blueprintTarget?.projectId ??
+      (await this.getProjectId({
+        fallback: () => promptForProject({requiredPermissions}),
+      }))
 
     const projectClient = await getProjectCliClient({
       apiVersion: '2023-05-26',
@@ -135,7 +152,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
     }
 
     // Determine dataset name
-    let dataset = targetDataset
+    let dataset = blueprintTarget?.dataset ?? targetDataset
     if (!dataset) {
       let defaultDataset: string | undefined
       try {

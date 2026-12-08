@@ -46,6 +46,14 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
   }
 })
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockExportDataset = vi.mocked(exportDataset)
 const mockInput = vi.mocked(input)
 const mockSelect = vi.mocked(select)
@@ -227,6 +235,31 @@ describe('#dataset:export', () => {
   })
 
   describe('dataset selection', () => {
+    test('uses the linked Stack dataset and project in Blueprints mode', async () => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+      })
+      const {mocks} = createTestContext({datasets: [{name: 'production'}, {name: 'deployed'}]})
+
+      const {error} = await testCommand(DatasetExportCommand, ['--blueprints'], {
+        mocks: {...mocks, isInteractive: false},
+      })
+
+      expect(error).toBeUndefined()
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'linked-project'}),
+      )
+      expect(mockExportDataset).toHaveBeenCalledWith(expect.objectContaining({dataset: 'deployed'}))
+      expect(mockSelect).not.toHaveBeenCalled()
+    })
+
     test('prompts for dataset selection when none specified', async () => {
       const {mocks} = createTestContext({
         dataset: null, // No default dataset
