@@ -197,6 +197,35 @@ describe('#backup:download', () => {
       expect(mockInput).not.toHaveBeenCalled()
     })
 
+    test.each([
+      [[], 'No deployed dataset found in the linked Stack for this project.'],
+      [['production', 'staging'], 'Multiple deployed datasets match the linked Stack.'],
+    ])('shows the positional dataset syntax with deployed datasets %j', async (names, reason) => {
+      hasBlueprintConfig.mockReturnValueOnce(true)
+      getCheckoutBlueprint.mockReturnValueOnce({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValueOnce({
+        resources: names.map((name) => ({
+          externalId: `linked-project:${name}`,
+          type: 'sanity.project.dataset',
+        })),
+      })
+
+      const {error} = await testCommand(
+        DownloadBackupCommand,
+        ['--backup-id', 'backup-123', '--blueprints'],
+        {mocks: {...defaultMocks, isInteractive: false}},
+      )
+
+      expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
+      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+      expect(mockSelect).not.toHaveBeenCalled()
+    })
+
     test('should require a backup ID in unattended mode', async () => {
       const {error} = await testCommand(DownloadBackupCommand, ['production'], {
         mocks: {
