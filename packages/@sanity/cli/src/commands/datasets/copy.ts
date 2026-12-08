@@ -10,9 +10,13 @@ import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 import {spinner} from '@sanity/cli-core/ux'
 
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
 import {
   copyDataset,
   type CopyJobProgressEvent,
@@ -21,9 +25,10 @@ import {
   listDatasetCopyJobs,
   listDatasets,
 } from '../../services/datasets.js'
+import {type RequiredPermission} from '../../types/grants.js'
 import {formatCliErrorMessages} from '../../util/formatCliErrorMessages.js'
 import {Table} from '../../util/responsiveTable.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const copyDatasetDebug = subdebug('dataset:copy')
 
@@ -81,6 +86,7 @@ export class CopyDatasetCommand extends SanityCommand<typeof CopyDatasetCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to copy dataset in',
       semantics: 'override',
@@ -127,8 +133,14 @@ export class CopyDatasetCommand extends SanityCommand<typeof CopyDatasetCommand>
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CopyDatasetCommand)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const startsCopy = !flags.list && !flags.attach
 
-    if (!flags.list && !flags.attach && this.isUnattended()) {
+    if (startsCopy) {
+      assertDirectResourceWriteAllowed(mode)
+    }
+
+    if (startsCopy && this.isUnattended()) {
       const errors: string[] = []
 
       if (!args.source) {
@@ -143,15 +155,13 @@ export class CopyDatasetCommand extends SanityCommand<typeof CopyDatasetCommand>
       }
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'create', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const permissions: RequiredPermission[] = [
+      {grant: 'read', permission: 'sanity.project.datasets'},
+    ]
+    if (mode === 'classic') {
+      permissions.push({grant: 'create', permission: 'sanity.project.datasets'})
+    }
+    const projectId = await resolveProjectForCommand(this, flags, permissions, mode)
 
     // Route to appropriate mode
     if (flags.list) {
