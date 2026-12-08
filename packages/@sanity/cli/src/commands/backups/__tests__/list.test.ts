@@ -7,6 +7,14 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {BACKUP_API_VERSION} from '../../../actions/backup/constants.js'
 import {ListBackupCommand} from '../list.js'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
@@ -106,6 +114,32 @@ describe('#backup:list', () => {
     expect(stdout).toContain('Dataset')
     expect(stdout).toContain('backup-1')
     expect(stdout).toContain('backup-2')
+  })
+
+  test('lists backups for the linked Stack dataset in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValueOnce({
+      resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+    })
+    mockListDatasets.mockResolvedValue([{name: 'production'}, {name: 'deployed'}])
+    mockApi({
+      apiVersion: BACKUP_API_VERSION,
+      query: {limit: '30'},
+      uri: '/projects/linked-project/datasets/deployed/backups',
+    }).reply(200, backupsResponse)
+
+    const {error, stdout} = await testCommand(ListBackupCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('backup-1')
   })
 
   test('should list backups with custom limit', async () => {
