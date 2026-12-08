@@ -598,21 +598,19 @@ describe('#getViteConfig', () => {
     expect(schemaPlugin).toBeDefined()
   })
 
-  test('sends Vite and schema extraction logs to the given logger', async () => {
-    const logger = {error: vi.fn(), info: vi.fn(), log: vi.fn(), warn: vi.fn()}
+  test('sends schema extraction logs to the given logger', async () => {
+    const logger = {} as Console
 
-    const config = await getViteConfig({
+    await getViteConfig({
       cwd: mockTestCwd,
       entries: mockEntries,
       getEnvironmentVariables,
-      logger: logger as unknown as Console,
+      logger,
       mode: 'development',
       reactCompiler: undefined,
       schemaExtraction: {enabled: true, path: 'schema.json'},
     })
-    config.customLogger?.info('page reload src/App.tsx')
 
-    expect(logger.log).toHaveBeenCalledWith(expect.stringContaining('page reload src/App.tsx'))
     expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(expect.objectContaining({output: logger}))
   })
 

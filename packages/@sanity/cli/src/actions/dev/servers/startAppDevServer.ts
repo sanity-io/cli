@@ -14,15 +14,6 @@ import {type DevActionOptions, type StartDevServerResult} from '../types.js'
 import {getDashboardAppURL} from './getDashboardAppUrl.js'
 import {getDevServerConfig} from './getDevServerConfig.js'
 
-// Bind-only addresses ('0.0.0.0', '::') aren't routable in every browser; the
-// displayed URL falls back to localhost. The bind address itself is untouched.
-function toDisplayHost(host: string | undefined): string {
-  if (!host || host === '0.0.0.0' || host === '::' || host === '[::]') {
-    return 'localhost'
-  }
-  return host
-}
-
 export async function startAppDevServer(options: DevActionOptions): Promise<StartDevServerResult> {
   const {cliConfig, flags, httpPort, output, quiet, workDir} = options
 
@@ -57,28 +48,20 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
 
     const startTime = Date.now()
     const appTitle = cliConfig && 'app' in cliConfig ? cliConfig.app?.title : undefined
-    const {close, server} = await startDevServer({
+    const {close, server, url} = await startDevServer({
       ...config,
       appTitle,
       isApp: true,
     })
 
-    const {https, port} = server.config.server
-    const serverUrl = `${https ? 'https' : 'http'}://${toDisplayHost(config.httpHost)}:${port}`
+    const serverUrl = new URL(url).origin
     const summary: DevSummary = {
       durationMs: Date.now() - startTime,
       organizationId,
       serverUrl,
       title: appTitle ?? null,
       type: 'coreApp',
-      url: isWorkbenchApp
-        ? serverUrl
-        : await getDashboardAppURL({
-            httpHost: config.httpHost || 'localhost',
-            httpPort: port,
-            https: Boolean(https),
-            organizationId,
-          }),
+      url: isWorkbenchApp ? serverUrl : await getDashboardAppURL({organizationId, serverUrl}),
     }
 
     // Federated apps surface through the workbench, which announces the URL;
@@ -86,7 +69,7 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     if (isWorkbenchApp && !quiet) {
       output.log(`App dev server started at ${styleText(['blue', 'underline'], summary.url)}`)
     } else if (!isWorkbenchApp) {
-      output.log(`Dev server started on port ${port}`)
+      output.log(`Dev server started on port ${server.config.server.port}`)
       output.log(`View your app in the Sanity dashboard here:`)
       output.log(styleText(['blue', 'underline'], summary.url))
     }

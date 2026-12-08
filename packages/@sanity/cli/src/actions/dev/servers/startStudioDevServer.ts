@@ -132,12 +132,11 @@ export async function startStudioDevServer(
   try {
     const startTime = Date.now()
     const spin = spinner({isSilent: quiet, text: 'Starting dev server'}).start()
-    const {close, server} = await startDevServer(config)
+    const {close, server, url} = await startDevServer(config)
     spin.succeed()
 
-    const {https, port} = server.config.server
-    const httpHost = config.httpHost || 'localhost'
-    const serverUrl = `${https ? 'https' : 'http'}://${httpHost}:${port}`
+    const {port} = server.config.server
+    const serverUrl = new URL(url).origin
     const summary: DevSummary = {
       durationMs: Date.now() - startTime,
       organizationId: organizationId ?? null,
@@ -145,13 +144,8 @@ export async function startStudioDevServer(
       title: null,
       type: 'studio',
       url: loadInDashboard
-        ? await getDashboardAppURL({
-            httpHost,
-            httpPort: port,
-            https: Boolean(https),
-            organizationId: organizationId!,
-          })
-        : withUnclaimedSignInHash(`${serverUrl}${config.basePath}`, projectId),
+        ? await getDashboardAppURL({organizationId: organizationId!, serverUrl})
+        : url,
       viteVersion: await getLocalPackageVersion('vite', import.meta.url),
     }
 
@@ -160,11 +154,12 @@ export async function startStudioDevServer(
       output.log(`View your studio in the Sanity dashboard here:`)
       output.log(styleText(['blue', 'underline'], summary.url))
     } else if (!quiet) {
+      const readyUrl = flags.json ? url : withUnclaimedSignInHash(url, projectId)
       output.log(
         `Sanity Studio ` +
           `using ${styleText('cyan', `vite@${summary.viteVersion}`)} ` +
           `ready in ${styleText('cyan', `${summary.durationMs}ms`)} ` +
-          `and running at ${styleText('cyan', summary.url)}`,
+          `and running at ${styleText('cyan', readyUrl)}`,
       )
     }
 

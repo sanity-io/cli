@@ -121,14 +121,9 @@ describe('startStudioDevServer', () => {
     expect(result.server).toBeDefined()
   })
 
-  test.each([
-    {https: undefined, protocol: 'http'},
-    {https: {}, protocol: 'https'},
-  ])('announces $protocol from the resolved server configuration', async ({https, protocol}) => {
-    const started = createMockDevServer({port: 4443})
-    Object.assign(started.server.config.server, {https})
+  test('reports the URL from startDevServer in the summary and ready line', async () => {
+    const started = createMockDevServer({url: 'https://[::1]:4443/studio/'})
     mockStartDevServer.mockResolvedValueOnce(started)
-    mockGetDevServerConfig.mockReturnValueOnce({...DEV_SERVER_CONFIG, basePath: '/studio'})
     const options = createDevOptions()
 
     const result = await startStudioDevServer(options)
@@ -140,15 +135,15 @@ describe('startStudioDevServer', () => {
       summary: {
         durationMs: expect.any(Number),
         organizationId: null,
-        serverUrl: `${protocol}://localhost:4443`,
+        serverUrl: 'https://[::1]:4443',
         title: null,
         type: 'studio',
-        url: `${protocol}://localhost:4443/studio`,
+        url: 'https://[::1]:4443/studio/',
         viteVersion: '5.0.0',
       },
     })
     expect(options.output.log).toHaveBeenCalledWith(
-      expect.stringContaining(`${protocol}://localhost:4443/studio`),
+      expect.stringContaining('https://[::1]:4443/studio/'),
     )
   })
 
@@ -178,25 +173,50 @@ describe('startStudioDevServer', () => {
       const result = await startStudioDevServer(unclaimedOptions)
 
       expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('abc123')
-      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/#token=sk-robot-token'}})
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('http://localhost:3333/#token=sk-robot-token'),
+      )
+      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
     })
 
-    test('keeps the plain origin when SANITY_AUTH_TOKEN is set on a claimed project', async () => {
+    test('omits the #token= hash from the ready line and summary with --json', async () => {
+      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
+      mockHasLocalUnclaimedProject.mockReturnValue(true)
+      const output = createMockOutput()
+
+      const result = await startStudioDevServer({
+        ...unclaimedOptions,
+        flags: {...DEV_FLAGS, json: true},
+        output,
+      })
+
+      expect(output.log).toHaveBeenCalledWith(
+        expect.stringContaining('running at http://localhost:3333/'),
+      )
+      expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('sk-robot-token'))
+      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
+    })
+
+    test('prints the ready URL without #token= for a claimed project', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-user-token')
       mockHasLocalUnclaimedProject.mockReturnValue(false)
 
-      const result = await startStudioDevServer(unclaimedOptions)
+      await startStudioDevServer(unclaimedOptions)
 
-      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('running at http://localhost:3333/'),
+      )
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('#token='),
+      )
     })
 
     test('does not consult the unclaimed registry when SANITY_AUTH_TOKEN is unset', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', '')
 
-      const result = await startStudioDevServer(unclaimedOptions)
+      await startStudioDevServer(unclaimedOptions)
 
       expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
-      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
     })
   })
 
@@ -231,10 +251,8 @@ describe('startStudioDevServer', () => {
   })
 
   describe('load-in-dashboard', () => {
-    test.each([undefined, {}])('passes resolved HTTPS=%j to the dashboard', async (https) => {
-      const started = createMockDevServer()
-      Object.assign(started.server.config.server, {https})
-      mockStartDevServer.mockResolvedValue(started)
+    test('passes the resolved server URL to the dashboard', async () => {
+      mockStartDevServer.mockResolvedValue(createMockDevServer({url: 'http://[::1]:3333/'}))
       mockGetProjectCliClient.mockResolvedValue({
         projects: {
           getById: vi.fn().mockResolvedValue({organizationId: 'org-x'}),
@@ -251,10 +269,8 @@ describe('startStudioDevServer', () => {
       )
 
       expect(mockGetDashboardAppURL).toHaveBeenCalledWith({
-        httpHost: 'localhost',
-        httpPort: 3333,
-        https: Boolean(https),
         organizationId: 'org-x',
+        serverUrl: 'http://[::1]:3333',
       })
       expect(output.log).toHaveBeenCalledWith('Dev server started on port 3333')
       expect(output.log).toHaveBeenCalledWith('View your studio in the Sanity dashboard here:')
@@ -264,7 +280,7 @@ describe('startStudioDevServer', () => {
       expect(result).toMatchObject({
         summary: {
           organizationId: 'org-x',
-          serverUrl: `${https ? 'https' : 'http'}://localhost:3333`,
+          serverUrl: 'http://[::1]:3333',
           url: 'https://sanity.io/@org-x?dev=http://localhost:3333',
         },
       })

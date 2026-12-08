@@ -16,7 +16,6 @@ import viteReact, {reactCompilerPreset} from '@vitejs/plugin-react'
 import {Features} from 'lightningcss'
 import {
   type ConfigEnv,
-  createLogger,
   type InlineConfig,
   mergeConfig,
   type Plugin,
@@ -232,7 +231,6 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
         exclude: Features.LightDark,
       },
     },
-    customLogger: logger && createLogger('info', {allowClearScreen: false, console: logger}),
     define: {
       __SANITY_BUILD_TIMESTAMP__: JSON.stringify(Date.now()),
       __SANITY_STAGING__: isStaging(),
