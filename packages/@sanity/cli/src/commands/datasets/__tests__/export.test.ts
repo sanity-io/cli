@@ -150,6 +150,9 @@ const createTestContext = (overrides: TestContextOptions = {}) => {
 describe('#dataset:export', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    getCheckoutBlueprint.mockReset()
+    getDeployedStack.mockReset()
+    hasBlueprintConfig.mockReset()
   })
 
   describe('successful exports', () => {
@@ -272,6 +275,7 @@ describe('#dataset:export', () => {
     ])(
       'suggests the dataset argument when targeting fails: $reason',
       async ({datasets, reason}) => {
+        hasBlueprintConfig.mockReturnValue(true)
         getCheckoutBlueprint.mockReturnValueOnce({
           directory: '/test/path',
           scopeId: 'linked-project',
@@ -297,6 +301,7 @@ describe('#dataset:export', () => {
     )
 
     test('can retry an unlinked Blueprints export with the suggested inputs', async () => {
+      hasBlueprintConfig.mockReturnValue(true)
       getCheckoutBlueprint.mockReturnValueOnce(undefined)
       const {mocks} = createTestContext()
       const options = {mocks: {...mocks, isInteractive: false}}
