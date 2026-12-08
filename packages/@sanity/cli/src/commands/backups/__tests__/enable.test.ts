@@ -8,6 +8,14 @@ import {BACKUP_API_VERSION} from '../../../actions/backup/constants.js'
 import {NEW_DATASET_VALUE} from '../../../prompts/promptForDataset.js'
 import {EnableBackupCommand} from '../enable.js'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockCreateDataset = vi.hoisted(() => vi.fn())
 
@@ -99,6 +107,36 @@ describe('#backup:enable', () => {
       ],
       message: 'Select the dataset name:',
     })
+  })
+
+  test('enables backups for an existing dataset without offering to create one in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValueOnce({resources: []})
+    mockListDatasets.mockResolvedValue([{name: 'existing'}])
+    mockSelect.mockResolvedValueOnce('existing')
+    mockApi({
+      apiVersion: BACKUP_API_VERSION,
+      method: 'put',
+      uri: '/projects/linked-project/datasets/existing/settings/backups',
+    }).reply(200, {enabled: true})
+
+    const {error, stdout} = await testCommand(EnableBackupCommand, ['--blueprints'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Enabled backups for dataset existing')
+    expect(mockSelect).toHaveBeenCalledWith({
+      choices: [{name: 'existing', value: 'existing'}],
+      message: 'Select the dataset name:',
+    })
+    expect(mockCreateDataset).not.toHaveBeenCalled()
   })
 
   test('should require a dataset in unattended mode', async () => {
