@@ -271,6 +271,61 @@ describe('finalize', () => {
     expect(() => readFileSync(path.join(dir, REPORT_FILE))).toThrow()
   })
 
+  test('writes the package notes and notices to the file, as --json returns them', async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockResolvedValue(['Kept `sanity-plugin-x` as it is.'])
+
+    const finalized = await studioV7.finalize!({
+      ...context,
+      dry: false,
+      options: {...options, configError: 'Cannot find module'},
+      workDir: dir,
+    })
+
+    const file = JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8'))
+    expect(file.packages).toEqual(['Kept `sanity-plugin-x` as it is.'])
+    expect(file.notices).toEqual([expect.stringContaining("couldn't load the studio config")])
+    // The file and --json say the same, apart from where the file is
+    const {reportFile, ...result} = (finalized as {result: Record<string, unknown>}).result
+    expect(reportFile).toBe(REPORT_FILE)
+    expect(result).toEqual(file)
+  })
+
+  test('writes the file for notes alone, with no findings', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-finalize-'))
+    vi.mocked(upgradePackages).mockResolvedValue(['Kept `sanity-plugin-x` as it is.'])
+
+    await studioV7.finalize!({
+      ...context,
+      dry: false,
+      options: {reportPath: path.join(dir, 'missing.jsonl'), scheduledPublishing: 'no'},
+      workDir: dir,
+    })
+
+    expect(JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8'))).toMatchObject({
+      findings: [],
+      packages: ['Kept `sanity-plugin-x` as it is.'],
+    })
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining(`The full list is in ${REPORT_FILE}.`),
+    )
+  })
+
+  test('keeps the notes in the file when the upgrade fails', async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(new Error('Package installation failed'))
+
+    await expect(
+      studioV7.finalize!({
+        ...context,
+        dry: false,
+        options: {...options, configError: 'Cannot find module'},
+        workDir: dir,
+      }),
+    ).rejects.toThrow('Package installation failed')
+    expect(JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8')).notices).toHaveLength(1)
+  })
+
   test('prints the report before failing on a failed upgrade', async () => {
     const {dir, options} = reportedProject()
     vi.mocked(upgradePackages).mockRejectedValue(new Error('Package installation failed'))

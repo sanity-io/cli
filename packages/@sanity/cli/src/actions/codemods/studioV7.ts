@@ -16,7 +16,7 @@ import {
   untriedUpgradeNote,
 } from './studioV7/majorUpgrades.js'
 import {upgradePackages} from './studioV7/packages.js'
-import {renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
+import {hasReport, renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
 import {
   decideScheduledPublishing,
   needsPlugin,
@@ -92,14 +92,16 @@ export const studioV7: CodeMod = {
     ]
     packageNotes = [...untried.map((upgrade) => untriedUpgradeNote(upgrade)), ...packageNotes]
     output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
+    // Written before rethrowing a failed install, which is when the notes matter most
+    const notes = {notices, packages: packageNotes}
     const reportFile =
-      !dry && findings.length > 0 ? await writeReportFile(findings, workDir) : undefined
+      !dry && hasReport(findings, notes)
+        ? await writeReportFile(findings, workDir, notes)
+        : undefined
     if (upgradeError) throw upgradeError
     return {
       result: {
-        ...reportDocument(findings, workDir),
-        ...(notices.length > 0 ? {notices} : {}),
-        ...(packageNotes.length > 0 ? {packages: packageNotes} : {}),
+        ...reportDocument(findings, workDir, notes),
         ...(reportFile ? {reportFile: projectPath(workDir, reportFile)} : {}),
       },
     }

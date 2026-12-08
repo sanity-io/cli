@@ -167,8 +167,11 @@ export function renderReport(
     summary.configChanges && `made ${plural(summary.configChanges, 'config change')}`,
   ].filter(Boolean)
 
+  // Point at the file when it has something left to do: a follow-up, a notice or a package note
   const followUps =
-    removedLines.length + manualLines.length + unsupportedLines.length + keptNameLines.length > 0
+    removedLines.length + manualLines.length + unsupportedLines.length + keptNameLines.length > 0 ||
+    notices.length > 0 ||
+    packages.length > 0
 
   return [
     'Studio v7 migration',
@@ -213,19 +216,46 @@ export function renderReport(
     .trimEnd()
 }
 
-/** Writes every finding, with paths relative to the project, for people and agents to work through. */
 /** The report as data, with paths relative to the studio: the report file, and `--json`. */
-export function reportDocument(findings: Finding[], workDir: string) {
+export function reportDocument(
+  findings: Finding[],
+  workDir: string,
+  {notices = [], packages = []}: ReportNotes = {},
+) {
   return {
     findings: findings.map((finding) => ({...finding, file: projectPath(workDir, finding.file)})),
     generalSteps: GENERAL_STEPS,
+    ...(notices.length > 0 ? {notices} : {}),
+    ...(packages.length > 0 ? {packages} : {}),
     summary: summarize(findings),
     version: REPORT_VERSION,
   }
 }
 
-export async function writeReportFile(findings: Finding[], workDir: string): Promise<string> {
+/** What the report says besides the findings: what went unchecked, and packages to look at. */
+export interface ReportNotes {
+  notices?: string[]
+  packages?: string[]
+}
+
+/** Whether there's anything for a person or an agent to act on, so a report file is worth writing. */
+export function hasReport(
+  findings: Finding[],
+  {notices = [], packages = []}: ReportNotes,
+): boolean {
+  return findings.length > 0 || notices.length > 0 || packages.length > 0
+}
+
+/**
+ * Writes the report, with paths relative to the project, for people and agents to work through:
+ * everything `--json` prints as `finalize`, so it's complete when the install fails.
+ */
+export async function writeReportFile(
+  findings: Finding[],
+  workDir: string,
+  notes: ReportNotes = {},
+): Promise<string> {
   const file = path.join(workDir, REPORT_FILE)
-  await writeFile(file, `${JSON.stringify(reportDocument(findings, workDir), null, 2)}\n`)
+  await writeFile(file, `${JSON.stringify(reportDocument(findings, workDir, notes), null, 2)}\n`)
   return file
 }
