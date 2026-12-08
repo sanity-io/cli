@@ -193,6 +193,12 @@ describe('renderReport', () => {
     })
 
     expect(text).toContain('Not checked (1):\n  A workspace was not checked.')
+    // What the real run would change, and no formatting for files nothing wrote
+    expect(text).toContain(
+      'Would update 4 files: move 4 imports (1 renamed), replace 1 removed export, drop 1 unused import of removed exports, make 1 config change.',
+    )
+    expect(text).not.toContain('Updated ')
+    expect(text).not.toContain('run your formatter')
     expect(text).toContain(
       'This was a dry run, so nothing changed. Run it without --dry to apply the changes and write the full list to sanity-v7-migration.json.',
     )
@@ -324,6 +330,36 @@ describe('finalize', () => {
       }),
     ).rejects.toThrow('Package installation failed')
     expect(JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8')).notices).toHaveLength(1)
+  })
+
+  test("says a major upgrade chosen at the prompt didn't happen when the install failed", async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(new Error('Package installation failed'))
+    const untriedUpgrades = JSON.stringify([
+      {
+        from: '2.0.0',
+        name: '@sanity/context',
+        to: '3.0.1',
+        url: 'https://www.npmjs.com/package/@sanity/context',
+      },
+    ])
+
+    await expect(
+      studioV7.finalize!({
+        ...context,
+        dry: false,
+        options: {...options, untriedUpgrades},
+        workDir: dir,
+      }),
+    ).rejects.toThrow('Package installation failed')
+
+    const {packages} = JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8'))
+    expect(packages).toEqual([
+      "Didn't upgrade `@sanity/context` from 2.0.0 to 3.0.1: the install failed. Once it succeeds, test what uses it: it's a major version you chose not to review first (https://www.npmjs.com/package/@sanity/context).",
+    ])
+    expect(output.log).not.toHaveBeenCalledWith(
+      expect.stringContaining('Upgraded `@sanity/context`'),
+    )
   })
 
   test('prints the report before failing on a failed upgrade', async () => {

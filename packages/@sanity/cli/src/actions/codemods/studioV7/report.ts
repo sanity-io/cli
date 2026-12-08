@@ -159,12 +159,16 @@ export function renderReport(
       : `  ${where(finding)}: reads \`${finding.name}\` from \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}.${finding.note ? ` ${finding.note}` : gone}`
   })
 
+  // A dry run changes nothing, so it says what the real run would do
+  const [move, replace, drop, make] = dry
+    ? ['move', 'replace', 'drop', 'make']
+    : ['moved', 'replaced', 'dropped', 'made']
   const changes = [
-    summary.moved && `moved ${plural(summary.moved, 'import')} (${summary.renamed} renamed)`,
-    summary.replaced && `replaced ${plural(summary.replaced, 'removed export')}`,
+    summary.moved && `${move} ${plural(summary.moved, 'import')} (${summary.renamed} renamed)`,
+    summary.replaced && `${replace} ${plural(summary.replaced, 'removed export')}`,
     summary.unusedRemoved &&
-      `dropped ${plural(summary.unusedRemoved, 'unused import')} of removed exports`,
-    summary.configChanges && `made ${plural(summary.configChanges, 'config change')}`,
+      `${drop} ${plural(summary.unusedRemoved, 'unused import')} of removed exports`,
+    summary.configChanges && `${make} ${plural(summary.configChanges, 'config change')}`,
   ].filter(Boolean)
 
   // Point at the file when it has something left to do: a follow-up, a notice or a package note
@@ -176,7 +180,7 @@ export function renderReport(
   return [
     'Studio v7 migration',
     changes.length > 0
-      ? `Updated ${plural(summary.files, 'file')}: ${changes.join(', ')}.`
+      ? `${dry ? 'Would update' : 'Updated'} ${plural(summary.files, 'file')}: ${changes.join(', ')}.`
       : 'No code changes were needed.',
     ...section(
       `Removed exports still in use (${new Set(removedInUse.map((finding) => finding.name)).size}). The code won't build until you replace them:`,
@@ -190,7 +194,8 @@ export function renderReport(
     ),
     ...section(`Imports that keep their old name (${keptNames.length}):`, keptNameLines),
     '',
-    changes.length > 0
+    // Only files a real run wrote need formatting
+    changes.length > 0 && !dry
       ? 'The codemod reprints the lines it changes, so run your formatter (for example `prettier --write .`).'
       : '',
     ...section(

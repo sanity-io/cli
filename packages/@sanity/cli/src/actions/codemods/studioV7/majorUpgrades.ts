@@ -89,8 +89,10 @@ function lowestOf(specifier: string): string | undefined {
 }
 
 /** For the report: a package the user chose to upgrade across a major version without checking it. */
-export function untriedUpgradeNote({from, name, to, url}: MajorUpgrade): string {
-  return `Upgraded \`${name}\` from ${from} to ${to}, a major version, without going through its changelog. Test what uses it, and check its changes at ${url}.`
+export function untriedUpgradeNote({from, name, to, url}: MajorUpgrade, installed = true): string {
+  return installed
+    ? `Upgraded \`${name}\` from ${from} to ${to}, a major version, without going through its changelog. Test what uses it, and check its changes at ${url}.`
+    : `Didn't upgrade \`${name}\` from ${from} to ${to}: the install failed. Once it succeeds, test what uses it: it's a major version you chose not to review first (${url}).`
 }
 
 /**
