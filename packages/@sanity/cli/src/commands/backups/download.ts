@@ -22,13 +22,16 @@ import {downloadDocument} from '../../actions/backup/downloadDocument.js'
 import {type File, PaginatedGetBackupStream} from '../../actions/backup/fetchNextBackupPage.js'
 import {newProgress} from '../../actions/backup/progressSpinner.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {type BackupItem, listBackups} from '../../services/backup.js'
 import {listDatasets} from '../../services/datasets.js'
+import {type RequiredPermission} from '../../types/grants.js'
 import {humanFileSize} from '../../util/humanFileSize.js'
 import {isPathDirName} from '../../util/isPathDirName.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const DEFAULT_DOWNLOAD_CONCURRENCY = 10
@@ -76,6 +79,7 @@ export class DownloadBackupCommand extends SanityCommand<typeof DownloadBackupCo
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to download backup from',
       semantics: 'override',
@@ -103,8 +107,23 @@ export class DownloadBackupCommand extends SanityCommand<typeof DownloadBackupCo
   static telemetry = defineCommandTelemetry(this.flags, {redact: ['out']})
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(DownloadBackupCommand)
-    let {dataset} = args
+    const {args, flags} = await this.parse(DownloadBackupCommand)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const requiredPermissions: RequiredPermission[] = [
+      {grant: 'read', permission: 'sanity.project.datasets'},
+    ]
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: args.dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            requiredProjectPermissions: requiredPermissions,
+            unattended: this.isUnattended(),
+          })
+        : undefined
+    let dataset = blueprintTarget?.dataset ?? args.dataset
 
     if (this.isUnattended() && !dataset) {
       this.error('Dataset is required in unattended mode. Pass it as the `<dataset>` argument.', {
@@ -112,12 +131,9 @@ export class DownloadBackupCommand extends SanityCommand<typeof DownloadBackupCo
       })
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.datasets'}],
-        }),
-    })
+    const projectId =
+      blueprintTarget?.projectId ??
+      (await this.getProjectId({fallback: () => promptForProject({requiredPermissions})}))
 
     let datasets: DatasetsResponse
 
