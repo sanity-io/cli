@@ -22,7 +22,6 @@ import {studioV7} from '../studioV7.js'
 import {packageOf, packagesImportedFrom, readFindings} from '../studioV7/findings.js'
 import {findMajorUpgrades, isBreaking, unaccepted} from '../studioV7/majorUpgrades.js'
 import {planPackages, upgradePackages} from '../studioV7/packages.js'
-import {withPrerelease} from '../studioV7/prerelease.js'
 import {
   CHECK_FAILED_MESSAGE,
   decideScheduledPublishing,
@@ -50,10 +49,6 @@ vi.mock('../../../util/packageManager/getPeerDependencies.js', () => ({
 vi.mock('get-latest-version', () => ({getLatestVersion: vi.fn()}))
 vi.mock('../../../util/packageManager/packageManagerChoice.js', () => ({
   getPackageManagerChoice: vi.fn(),
-}))
-vi.mock('../studioV7/prerelease.js', () => ({
-  PRERELEASE_TAG: 'next-major',
-  withPrerelease: vi.fn(async (pinned: Record<string, string>) => ({...pinned})),
 }))
 
 const output = {error: vi.fn(), log: vi.fn(), warn: vi.fn()} as unknown as Output
@@ -358,48 +353,6 @@ describe('upgradePackages', () => {
     )
     expect(installNewPackages).toHaveBeenCalledWith(
       {dev: true, packageManager: 'pnpm', packages: ['@sanity/eslint-config-studio@latest']},
-      {output, workDir},
-    )
-  })
-
-  test('installs the packages released with sanity at the v7 prerelease', async () => {
-    const workDir = project({
-      'package.json': manifest({'@sanity/vision': '^6.0.0', sanity: '^6.0.0'}),
-    })
-    const version = '7.0.0-next-major.20261204171805'
-    vi.mocked(withPrerelease).mockResolvedValueOnce({'@sanity/vision': version, sanity: version})
-
-    await upgradePackages([], {
-      dry: false,
-      output,
-      pinned: {'@sanity/vision': '^7', sanity: '^7'},
-      workDir,
-    })
-
-    expect(withPrerelease).toHaveBeenCalledWith({'@sanity/vision': '^7', sanity: '^7'}, [
-      '@sanity/vision',
-      'sanity',
-    ])
-    expect(installNewPackages).toHaveBeenCalledWith(
-      {
-        dev: false,
-        packageManager: 'pnpm',
-        packages: [`@sanity/vision@${version}`, `sanity@${version}`],
-      },
-      {output, workDir},
-    )
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining(`prerelease, ${version}`))
-  })
-
-  test('installs ^7 and says why when the prerelease lookup fails', async () => {
-    const workDir = project({'package.json': manifest({sanity: '^6.0.0'})})
-    vi.mocked(withPrerelease).mockRejectedValueOnce(new Error('registry unreachable'))
-
-    await upgradePackages([], {dry: false, output, pinned: {sanity: '^7'}, workDir})
-
-    expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('registry unreachable'))
-    expect(installNewPackages).toHaveBeenCalledWith(
-      expect.objectContaining({packages: ['sanity@^7']}),
       {output, workDir},
     )
   })
