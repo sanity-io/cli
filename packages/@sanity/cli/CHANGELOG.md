@@ -1,5 +1,74 @@
 # Change Log
 
+## 8.40.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.40.0...cli-v8.40.1)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.7.3
+    - @sanity/workbench-cli bumped to 2.23.1
+
+## 8.40.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.39.1...cli-v8.40.0)
+
+_2026-12-08_
+
+### Features
+
+- **codemod:** stop negated .gitignore patterns from excluding every file ([#2398](https://github.com/sanity-io/cli/pull/2398)) ([747451a](https://github.com/sanity-io/cli/commit/747451a5e069bc3d43f47c0c2ca6dceeaa00db9e))
+- **cli:** store aspect validation rules on media library config deploy ([#2343](https://github.com/sanity-io/cli/pull/2343)) ([881c843](https://github.com/sanity-io/cli/commit/881c843a19dd996da41d55c8632c6e96ccaf7750))
+- **codemod:** studio v7 migration engine ([#2399](https://github.com/sanity-io/cli/pull/2399)) ([758fe40](https://github.com/sanity-io/cli/commit/758fe407a6d1e1028855c53b2b45543d4909d345))
+- **codemod:** studio-v7 codemod generator and codemod ([#2400](https://github.com/sanity-io/cli/pull/2400)) ([29e2634](https://github.com/sanity-io/cli/commit/29e26340c239ef8d9ef4567743b67e98d57015dc))
+
+### Bug Fixes
+
+- **new:** mint unclaimed projects on the v2026-12-01 provisioning API ([#2434](https://github.com/sanity-io/cli/pull/2434)) ([125a398](https://github.com/sanity-io/cli/commit/125a398e9b4b9c5056d60bb8bf2a8df43fb36206))
+- **codemod:** install the released studio v7 instead of its prerelease ([#2450](https://github.com/sanity-io/cli/pull/2450)) ([adeddc0](https://github.com/sanity-io/cli/commit/adeddc0004c1299a905d0fb543eb2d7f7147d96d))
+
+## 8.39.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.39.0...cli-v8.39.1)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- **cli:** wire the hidden blueprints mode flags ([#2379](https://github.com/sanity-io/cli/pull/2379)) ([952258b](https://github.com/sanity-io/cli/commit/952258b48fbd72e818b040f1045bddac0303e2b2))
+- **graphql:** undeploy the named API for workspaces with extra sources ([#2392](https://github.com/sanity-io/cli/pull/2392)) ([dbad918](https://github.com/sanity-io/cli/commit/dbad918d04368459ad26718e800678d1bd59bfb7))
+
+## 8.39.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.2...cli-v8.39.0)
+
+_2026-12-04_
+
+### Features
+
+- **cli:** confirm replacing apps without defineApplication ([#2324](https://github.com/sanity-io/cli/pull/2324)) ([5a6059d](https://github.com/sanity-io/cli/commit/5a6059d60ef3b031ca1d8c15651259ac5b192544))
+- Keep the project access token out of `sanity new` output. ([#2380](https://github.com/sanity-io/cli/pull/2380)) ([68474cd](https://github.com/sanity-io/cli/commit/68474cd75ec461018a6d0ff6901f917b28abb0db))
+
+### Bug Fixes
+
+- **graphql:** deprecate the source option for GraphQL APIs ([#2391](https://github.com/sanity-io/cli/pull/2391)) ([7b3e2f3](https://github.com/sanity-io/cli/commit/7b3e2f35be08351b5c54c1c2ec36375fcec99b66))
+- read studio workspaces directly instead of their sources ([#2390](https://github.com/sanity-io/cli/pull/2390)) ([2fc7b2b](https://github.com/sanity-io/cli/commit/2fc7b2b34ea7eeb5f323f50e64a64e705a7b584b))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.0
+    - @sanity/workbench-cli bumped to 2.23.0
+
 ## 8.38.2
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.38.1...cli-v8.38.2)

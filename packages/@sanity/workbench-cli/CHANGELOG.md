@@ -1,5 +1,31 @@
 # @sanity/workbench-cli
 
+## 2.23.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.0...workbench-cli-v2.23.1)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
+## 2.23.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.2...workbench-cli-v2.23.0)
+
+_2026-12-04_
+
+### Features
+
+- **cli:** confirm replacing apps without defineApplication ([#2324](https://github.com/sanity-io/cli/pull/2324)) ([5a6059d](https://github.com/sanity-io/cli/commit/5a6059d60ef3b031ca1d8c15651259ac5b192544))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.0
+
 ## 2.22.2
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.1...workbench-cli-v2.22.2)

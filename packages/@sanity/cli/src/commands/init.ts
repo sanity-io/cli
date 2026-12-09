@@ -6,7 +6,7 @@ import {getTelemetryTokenDigest} from '@sanity/cli-setup/telemetry'
 import {initAction} from '../actions/init/initAction.js'
 import {InitError} from '../actions/init/initError.js'
 import {flagsToInitOptions} from '../actions/init/types.js'
-import {getProjectIdFlag} from '../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
 export class InitCommand extends SanityCommand<typeof InitCommand> {
@@ -48,6 +48,18 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     bare: Flags.boolean({
       description:
         'Skip the Studio initialization and only print the selected project ID and dataset name to stdout',
+    }),
+    ...getBlueprintsFlag({
+      description: 'Set up a Blueprint workspace',
+      relationships: [
+        {
+          flags: ['bare', 'dashboard', 'env', 'template'].map((name) => ({
+            name,
+            when: async (flags) => flags.blueprints === true,
+          })),
+          type: 'none',
+        },
+      ],
     }),
     coupon: Flags.string({
       description:
@@ -218,11 +230,6 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
       helpValue: '<mode>',
       options: ['public', 'private'],
     }),
-    'with-blueprints': Flags.boolean({
-      description: 'Set up a Blueprint workspace',
-      exclusive: ['bare', 'dashboard', 'env', 'template'],
-      hidden: true,
-    }),
     yes: Flags.boolean({
       char: 'y',
       default: false,
@@ -261,8 +268,8 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     }
 
     const reportTokenDigest =
-      this.flags['from-create'] && this.flags['with-blueprints'] && process.send
-        ? sendBlueprintTokenDigest
+      this.flags['from-create'] && this.flags.blueprints && blueprintTokenDigestListener
+        ? reportBlueprintTokenDigest
         : undefined
     await reportTokenDigest?.()
 
@@ -285,11 +292,25 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
   }
 }
 
-async function sendBlueprintTokenDigest(): Promise<void> {
+let blueprintTokenDigestListener: ((digest: string | null) => void) | undefined
+
+/**
+ * create-sanity runs init in-process and sets this to learn which account ran
+ * Blueprint setup.
+ *
+ * @internal
+ */
+export function setBlueprintTokenDigestListener(
+  listener: ((digest: string | null) => void) | undefined,
+): void {
+  blueprintTokenDigestListener = listener
+}
+
+async function reportBlueprintTokenDigest(): Promise<void> {
   try {
     const token = await getCliToken()
-    process.send?.({blueprintTokenDigest: token ? getTelemetryTokenDigest(token) : null}, () => {})
+    blueprintTokenDigestListener?.(token ? getTelemetryTokenDigest(token) : null)
   } catch {
-    // A closed telemetry channel must not interrupt setup.
+    // A failing telemetry listener must not interrupt setup.
   }
 }

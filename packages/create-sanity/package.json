@@ -1,6 +1,6 @@
 {
   "name": "create-sanity",
-  "version": "6.0.81",
+  "version": "6.0.82",
   "description": "Initialize a new Sanity project",
   "keywords": [
     "cms",
@@ -27,34 +27,65 @@
     "bootstrapBlueprint.js",
     "reportBlueprintSetup.js",
     "sendBlueprintSetup.worker.js",
-    "runInit.js",
-    "dist/studio-cli-version.json"
+    "dist"
   ],
   "type": "module",
   "scripts": {
-    "build": "node scripts/record-studio-cli-version.mjs",
-    "prepack": "node scripts/record-studio-cli-version.mjs",
+    "build": "vite build",
+    "prepack": "vite build",
     "publint": "publint",
     "test": "vitest"
   },
   "dependencies": {
-    "@sanity/blueprints": "^0.35.0",
+    "@sanity/blueprints": "^0.39.0",
     "@sanity/cli-setup": "workspace:*",
     "@sanity/client": "catalog:",
-    "@sanity/telemetry": "catalog:"
+    "@sanity/telemetry": "catalog:",
+    "get-it": "catalog:",
+    "rxjs": "catalog:"
   },
   "devDependencies": {
     "@sanity/cli": "workspace:*",
     "@types/node": "catalog:",
     "publint": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-static-copy": "^4.1.1",
     "vitest": "catalog:"
   },
   "bundleDependencies": [
     "@sanity/blueprints",
     "@sanity/cli-setup",
     "@sanity/client",
-    "@sanity/telemetry"
+    "@sanity/telemetry",
+    "get-it",
+    "rxjs"
   ],
+  "oclif": {
+    "bin": "sanity",
+    "commands": {
+      "identifier": "commands",
+      "strategy": "explicit",
+      "target": "./dist/init.js"
+    },
+    "dirname": "sanity",
+    "helpClass": {
+      "identifier": "SanityHelp",
+      "target": "./dist/init.js"
+    },
+    "hooks": {
+      "prerun": [
+        {
+          "identifier": "setupTelemetry",
+          "target": "./dist/init.js"
+        },
+        {
+          "identifier": "warnings",
+          "target": "./dist/init.js"
+        }
+      ]
+    },
+    "topicSeparator": " "
+  },
   "engines": {
     "node": ">=22.12"
   }

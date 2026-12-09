@@ -9,9 +9,10 @@ import {
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
-import {getDatasetFlag, getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const queryDocumentDebug = subdebug('documents:query')
 
@@ -50,7 +51,7 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
   static override flags = {
     ...getProjectIdFlag({description: 'Project ID to query', semantics: 'override'}),
     ...getDatasetFlag({description: 'Dataset to query', semantics: 'override'}),
-    ...getWithBlueprintsFlag(),
+    ...getBlueprintsFlag(),
     anonymous: Flags.boolean({
       default: false,
       description: 'Send the query without any authorization token',
@@ -71,15 +72,17 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
     const {query} = args
     const {anonymous, 'api-version': apiVersion, dataset, pretty} = flags
 
-    const {dataset: targetDataset, projectId} = flags['with-blueprints']
-      ? await resolveCommandTarget({
-          dataset,
-          loadCliConfig: () => this.tryGetCliConfig(),
-          needsDataset: true,
-          project: flags.project,
-          unattended: this.isUnattended(),
-        })
-      : await this.resolveClassicTarget(dataset)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const {dataset: targetDataset, projectId} =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : await this.resolveClassicTarget(dataset)
 
     const requireUser = !anonymous
 

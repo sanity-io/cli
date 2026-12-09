@@ -93,19 +93,31 @@ describe('getUserApplication', () => {
 })
 
 describe('deleteUserApplication', () => {
-  test('sends delete request', async () => {
+  test('sends DELETE to the applications endpoint on the experimental version', async () => {
     vi.mocked(mockClient.request).mockResolvedValueOnce(undefined)
 
-    await deleteUserApplication({
-      applicationId: '123',
-      appType: 'coreApp',
-    })
+    await deleteUserApplication({applicationId: '123'})
 
+    expect(getGlobalCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({apiVersion: 'vX', requireUser: true}),
+    )
     expect(mockClient.request).toHaveBeenCalledWith({
       method: 'DELETE',
-      query: {appType: 'coreApp'},
-      url: '/user-applications/123',
+      url: '/applications/123',
     })
+  })
+
+  test('ignores both clauses of the experimental API version warning', async () => {
+    vi.mocked(mockClient.request).mockResolvedValueOnce(undefined)
+
+    await deleteUserApplication({applicationId: '123'})
+
+    const {ignoreWarnings} = vi.mocked(getGlobalCliClient).mock.calls[0][0] as {
+      ignoreWarnings: RegExp
+    }
+    expect(ignoreWarnings.test('This is an experimental API version')).toBe(true)
+    expect(ignoreWarnings.test('which will change without warning')).toBe(true)
+    expect(ignoreWarnings.test('Some other warning')).toBe(false)
   })
 })
 

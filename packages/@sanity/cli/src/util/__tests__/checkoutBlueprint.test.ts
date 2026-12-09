@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {expect, test} from 'vitest'
 
-import {getCheckoutBlueprint} from '../checkoutBlueprint.js'
+import {getCheckoutBlueprint, hasBlueprintConfig} from '../checkoutBlueprint.js'
 
 function checkoutFixture() {
   const root = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-'))
@@ -28,6 +28,7 @@ test('uses the nearest link from a nested working directory without evaluating t
     writeStackLink(sub, {organizationId: 'inner-org', stackId: 'ST-inner'})
     writeFileSync(join(sub, 'sanity.blueprint.ts'), 'throw new Error("do not run")')
 
+    expect(hasBlueprintConfig(cwd)).toBe(true)
     expect(getCheckoutBlueprint(cwd)).toEqual({
       directory: sub,
       scopeId: 'inner-org',
@@ -39,7 +40,7 @@ test('uses the nearest link from a nested working directory without evaluating t
   }
 })
 
-test.each(['.git', 'sanity.blueprint.ts', '.sanity/blueprint.config.json'])(
+test.each(['.git', 'sanity.blueprint.ts'])(
   'does not inherit a parent Stack across a %s boundary',
   (boundary) => {
     const root = checkoutFixture()
@@ -47,10 +48,27 @@ test.each(['.git', 'sanity.blueprint.ts', '.sanity/blueprint.config.json'])(
       const sub = join(root, 'sub')
       mkdirSync(sub)
       writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
-      if (boundary.startsWith('.sanity/')) mkdirSync(join(sub, '.sanity'))
       writeFileSync(join(sub, boundary), '{}')
 
+      expect(hasBlueprintConfig(sub)).toBe(boundary !== '.git')
       expect(getCheckoutBlueprint(sub)).toBeUndefined()
+    } finally {
+      rmSync(root, {force: true, recursive: true})
+    }
+  },
+)
+
+test.each<Record<string, string>>([{}, {projectId: 'inner-project'}, {stackId: 'ST-inner'}])(
+  'reports an incomplete local link instead of inheriting a parent Stack (%j)',
+  (link) => {
+    const root = checkoutFixture()
+    try {
+      const sub = join(root, 'sub')
+      writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+      writeStackLink(sub, link)
+
+      expect(hasBlueprintConfig(sub)).toBe(true)
+      expect(getCheckoutBlueprint(sub)).toEqual({incompleteLink: true})
     } finally {
       rmSync(root, {force: true, recursive: true})
     }
@@ -68,6 +86,7 @@ test('ignores the host filesystem in an embedded invocation', () => {
       stackId: 'ST-local',
     })
     expect(runWithCliExecutionContext({}, () => getCheckoutBlueprint(root))).toBeUndefined()
+    expect(runWithCliExecutionContext({}, () => hasBlueprintConfig(root))).toBe(false)
   } finally {
     rmSync(root, {force: true, recursive: true})
   }

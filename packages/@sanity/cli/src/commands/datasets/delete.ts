@@ -5,16 +5,15 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {input, logSymbols} from '@sanity/cli-core/ux'
 
-import {
-  assertDatasetDeletionAllowed,
-  managedDatasetDeletionMessage,
-} from '../../actions/dataset/blueprintDeletion.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
-import {isBlueprintManagedError} from '../../services/blueprints.js'
 import {deleteDataset} from '../../services/datasets.js'
 import {getProjectById} from '../../services/projects.js'
-import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deleteDatasetDebug = subdebug('dataset:delete')
 
@@ -40,7 +39,7 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
   ]
 
   static override flags = {
-    ...getWithBlueprintsFlag(),
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete dataset from',
       semantics: 'override',
@@ -57,20 +56,21 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DeleteDatasetCommand)
     const {force} = flags
+    const mode = resolveBlueprintMode(flags.blueprints)
+    assertDirectResourceWriteAllowed(mode)
 
-    const projectId = await resolveProjectForCommand(this, this.flags, [
-      {grant: 'delete', permission: 'sanity.project.datasets'},
-    ])
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [{grant: 'delete', permission: 'sanity.project.datasets'}],
+      mode,
+    )
 
     const datasetName = args.datasetName
 
     const dsError = validateDatasetName(datasetName)
     if (dsError) {
       this.error(dsError, {exit: exitCodes.USAGE_ERROR})
-    }
-
-    if (flags['with-blueprints']) {
-      await assertDatasetDeletionAllowed(projectId, datasetName)
     }
 
     if (force) {
@@ -107,9 +107,6 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
       this.log('Dataset deleted successfully')
     } catch (error) {
       const err = error instanceof Error ? error : new Error(`${error}`)
-      if (flags['with-blueprints'] && isBlueprintManagedError(error)) {
-        this.error(managedDatasetDeletionMessage(datasetName), {exit: exitCodes.USAGE_ERROR})
-      }
       deleteDatasetDebug(`Error deleting dataset ${datasetName}`, err)
       this.error(`Dataset deletion failed: ${err.message}`, {exit: exitCodes.RUNTIME_ERROR})
     }

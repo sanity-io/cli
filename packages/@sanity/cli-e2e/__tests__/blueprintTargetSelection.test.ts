@@ -11,18 +11,28 @@ import {runCli} from '../helpers/runCli.js'
 test('discovers a Stack from a subdirectory and handles an ambiguous dataset', async () => {
   const root = await mkdtemp(join(tmpdir(), 'cli-blueprint-target-'))
   const nested = join(root, 'src')
-  const requests: Array<{path: string | undefined; scope: unknown; scopeType: unknown}> = []
+  const requests: Array<{
+    host: string | undefined
+    path: string | undefined
+    scope: unknown
+    scopeType: unknown
+  }> = []
   const server = createServer((request, response) => {
     if (request.url === '/') {
       response.end('pong')
       return
     }
     requests.push({
+      host: request.headers.host?.split(':')[0],
       path: request.url,
       scope: request.headers['x-sanity-scope-id'],
       scopeType: request.headers['x-sanity-scope-type'],
     })
     response.setHeader('Content-Type', 'application/json')
+    if (request.url?.includes('/data/query/')) {
+      response.end(JSON.stringify({result: []}))
+      return
+    }
     response.end(
       JSON.stringify({
         resources: [
@@ -41,6 +51,24 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
       join(root, '.sanity', 'blueprint.config.json'),
       JSON.stringify({projectId: 'test-project', stackId: 'ST-1234567890'}),
     )
+    await writeFile(
+      join(root, 'sanity.cli.js'),
+      'export default {api: {projectId: "studio-project", dataset: "classic"}}\n',
+    )
+    const loopbackLookup = join(root, 'loopback.cjs')
+    await writeFile(
+      loopbackLookup,
+      `const dns = require('node:dns')
+const lookup = dns.lookup
+dns.lookup = (hostname, ...args) => {
+  const host = ['blueprints.test', 'test-project.blueprints.test', 'studio-project.blueprints.test'].includes(hostname)
+    ? '127.0.0.1'
+    : hostname
+  return lookup(host, ...args)
+}
+require('node:module').syncBuiltinESMExports()
+`,
+    )
     await once(server.listen(0, '127.0.0.1'), 'listening')
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Expected a TCP address')
@@ -49,16 +77,52 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
     const env = {
       CI: '1',
       DO_NOT_TRACK: '1',
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${JSON.stringify(loopbackLookup)}`]
+        .filter(Boolean)
+        .join(' '),
       SANITY_AUTH_TOKEN: 'test-token',
-      SANITY_INTERNAL_ENV: `http://127.0.0.1:${address.port}`,
+      SANITY_INTERNAL_ENV: `http://blueprints.test:${address.port}`,
       TERM: 'xterm-256color',
     }
-    const classic = await runCli({args, cwd: nested, env})
-    expect(classic.exitCode, classic.stderr).not.toBe(0)
-    expect(classic.stderr).toContain('Unable to determine project ID')
-    expect(requests).toEqual([])
+    for (const modeFlags of [[], ['--no-blueprints']]) {
+      const classic = await runCli({args: [...args, ...modeFlags], cwd: nested, env})
+      expect(classic.exitCode, classic.stderr).toBe(0)
+      expect(JSON.parse(classic.stdout)).toEqual([])
+      expect(requests.splice(0)).toEqual([
+        expect.objectContaining({
+          host: 'studio-project.blueprints.test',
+          path: expect.stringContaining('/data/query/classic'),
+        }),
+      ])
+    }
 
-    const blueprintArgs = [...args, '--with-blueprints']
+    const blueprintArgs = [...args, '--blueprints']
+    const linked = await runCli({
+      args: [...blueprintArgs, '--dataset', 'preview'],
+      cwd: nested,
+      env,
+    })
+    expect(linked.exitCode, linked.stderr).toBe(0)
+    expect(requests.splice(0)).toEqual([
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/data/query/preview'),
+      }),
+    ])
+
+    const explicit = await runCli({
+      args: [...blueprintArgs, '--project', 'studio-project', '--dataset', 'explicit'],
+      cwd: nested,
+      env,
+    })
+    expect(explicit.exitCode, explicit.stderr).toBe(0)
+    expect(requests.splice(0)).toEqual([
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/explicit'),
+      }),
+    ])
+
     const unattended = await runCli({args: blueprintArgs, cwd: nested, env})
     expect(unattended.exitCode, unattended.stderr).not.toBe(0)
     const message = unattended.stderr.replaceAll(/\s+/g, ' ')
@@ -74,11 +138,28 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
     await terminal.waitForExit('any')
 
     const expected = {
+      host: 'blueprints.test',
       path: expect.stringContaining('/blueprints/stacks/ST-1234567890'),
       scope: 'test-project',
       scopeType: 'project',
     }
     expect(requests, JSON.stringify(requests)).toEqual([expected, expected])
+
+    requests.length = 0
+    const deleteArgs = ['datasets', 'delete', 'preview', '--project', 'test-project', '--force']
+    for (const writeArgs of [['datasets', 'create'], deleteArgs]) {
+      const blocked = await runCli({args: [...writeArgs, '--blueprints'], cwd: nested, env})
+      expect(blocked.exitCode, blocked.stderr).toBe(2)
+      expect(blocked.stderr).toContain('`--no-blueprints`')
+      expect(requests).toEqual([])
+    }
+
+    const retry = await runCli({args: [...deleteArgs, '--no-blueprints'], cwd: nested, env})
+    expect(retry.exitCode, retry.stderr).toBe(0)
+    expect(retry.stdout).toContain('Dataset deleted successfully')
+    expect(requests).toEqual([
+      expect.objectContaining({path: expect.stringContaining('/datasets/preview')}),
+    ])
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

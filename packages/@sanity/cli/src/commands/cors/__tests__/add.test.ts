@@ -9,6 +9,9 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import {CORS_API_VERSION} from '../../../services/cors.js'
 import {Add} from '../add.js'
 
+const {hasBlueprintConfig} = vi.hoisted(() => ({hasBlueprintConfig: vi.fn()}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
   return {
@@ -63,6 +66,20 @@ describe('#cors:add', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test('refuses a direct add in Blueprints mode before confirmation', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      Add,
+      ['https://*.example.com', '--blueprints', '--project', 'test-project'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockConfirm).not.toHaveBeenCalled()
   })
 
   test.each([

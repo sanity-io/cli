@@ -45,8 +45,11 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
   }
 })
 
-const {getCheckoutBlueprint} = vi.hoisted(() => ({getCheckoutBlueprint: vi.fn()}))
-vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint}))
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
@@ -87,16 +90,20 @@ describe('#dataset:list', () => {
   })
 
   test.each([
-    {args: [], project: 'test-project', readsLink: false},
-    {args: ['--with-blueprints'], project: 'linked-project', readsLink: true},
+    {args: [], hasConfig: true, project: 'test-project', readsLink: false},
+    {args: ['--no-blueprints'], hasConfig: true, project: 'test-project', readsLink: false},
+    {args: ['--blueprints'], hasConfig: false, project: 'test-project', readsLink: false},
+    {args: ['--blueprints'], hasConfig: true, project: 'linked-project', readsLink: true},
     {
-      args: ['--with-blueprints', '--project', 'explicit-project'],
+      args: ['--blueprints', '--project', 'explicit-project'],
+      hasConfig: true,
       project: 'explicit-project',
       readsLink: false,
     },
   ])(
-    'lists datasets for $project even when a classic config and Stack link coexist',
-    async ({args, project, readsLink}) => {
+    'lists datasets for $project with $args and Blueprint config $hasConfig',
+    async ({args, hasConfig, project, readsLink}) => {
+      hasBlueprintConfig.mockReturnValue(hasConfig)
       getCheckoutBlueprint.mockReturnValue({
         scopeId: 'linked-project',
         scopeType: 'project',

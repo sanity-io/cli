@@ -1,4 +1,5 @@
 import {CLIError} from '@oclif/core/errors'
+import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
 import {select} from '@sanity/cli-core/ux'
@@ -10,8 +11,7 @@ import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 
-interface TargetOptions {
-  loadCliConfig: () => Promise<CliConfig>
+interface TargetInputs {
   unattended: boolean
 
   dataset?: string
@@ -20,14 +20,19 @@ interface TargetOptions {
   requiredProjectPermissions?: RequiredPermission[]
 }
 
+type TargetOptions = TargetInputs &
+  (
+    | {loadCliConfig: () => Promise<CliConfig>; mode?: 'classic'}
+    | {loadCliConfig?: never; mode: 'blueprints'}
+  )
+
 interface CommandTarget {
   projectId: string
 
   dataset?: string
 }
 
-// Call only after the command has opted in with --with-blueprints.
-// Commands that need a dataset get a complete target or a usage error.
+// An omitted mode keeps the lookup order for commands using the original opt-in.
 export function resolveCommandTarget(
   options: TargetOptions & {needsDataset: true},
 ): Promise<CommandTarget & {dataset: string}>
@@ -35,6 +40,7 @@ export function resolveCommandTarget(options: TargetOptions): Promise<CommandTar
 export async function resolveCommandTarget({
   dataset: datasetFlag,
   loadCliConfig,
+  mode,
   needsDataset,
   project: projectFlag,
   requiredProjectPermissions,
@@ -44,18 +50,28 @@ export async function resolveCommandTarget({
     return {dataset: datasetFlag, projectId: projectFlag}
   }
 
-  let checkout: CheckoutStack | undefined
-  try {
-    checkout = getCheckoutBlueprint()
-  } catch (cause) {
-    throw targetError(
-      'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
-      retryFlags(projectFlag, datasetFlag, needsDataset),
-      cause,
-    )
+  let discovered: ReturnType<typeof getCheckoutBlueprint>
+  if (mode !== 'classic') {
+    try {
+      discovered = getCheckoutBlueprint()
+    } catch (cause) {
+      throw targetError(
+        'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
+        retryFlags(projectFlag, datasetFlag, needsDataset),
+        cause,
+      )
+    }
   }
 
-  const studio = checkout ? undefined : (await loadCliConfig()).api
+  const checkout = discovered && 'scopeId' in discovered ? discovered : undefined
+  if (mode === 'blueprints' && !checkout) {
+    const reason = discovered
+      ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
+      : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
+    throw targetError(reason, retryFlags(projectFlag, datasetFlag, needsDataset))
+  }
+
+  const studio = !checkout && loadCliConfig ? (await loadCliConfig()).api : undefined
   const localProject = checkout?.scopeType === 'project' ? checkout.scopeId : studio?.projectId
   let projectId = projectFlag || localProject
   const sameProject = !projectFlag || projectFlag === localProject
@@ -141,8 +157,26 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, fl
     }
     return {datasets, defaultProjectId: stack.defaultProjectId, projects}
   } catch (cause) {
-    throw targetError(`Could not read Stack ${stackId}. Check your Stack access.`, flags, cause)
+    throw targetError(stackReadMessage(stackId, cause), flags, cause)
   }
+}
+
+function stackReadMessage(stackId: string, cause: unknown): string {
+  if (cause instanceof StackReadError) {
+    if (cause.status === 401) {
+      return `Could not authenticate to read Stack ${stackId}. Run \`sanity login\` or check your token.`
+    }
+    if (cause.status === 403) {
+      return `You do not have access to Stack ${stackId}. Ask your project or organization admin for access.`
+    }
+    if (cause.status === 404) {
+      return `Could not find Stack ${stackId}. Check the link with \`sanity blueprints config --edit\`.`
+    }
+    if ([429, 500, 502, 503, 504].includes(cause.status)) {
+      return `Stack ${stackId} is temporarily unavailable. Wait a moment and retry.`
+    }
+  }
+  return `Could not read Stack ${stackId}. Check your Stack access.`
 }
 
 async function selectStackTarget(

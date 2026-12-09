@@ -135,6 +135,7 @@ export async function getGlobalCliClient({
     useCdn: false,
     useProjectHostname: false,
     ...config,
+    headers: withRateLimitBypass(config.headers),
     requestHandler: withAuthErrorHints(requestHandler),
   })
 }
@@ -202,8 +203,15 @@ export async function getProjectCliClient({
     useCdn: false,
     useProjectHostname: true,
     ...config,
+    headers: withRateLimitBypass(config.headers),
     requestHandler: withAuthErrorHints(requestHandler),
   })
+}
+
+function withRateLimitBypass(headers?: Record<string, string>): Record<string, string> | undefined {
+  const bypass = process.env.SANITY_INTERNAL_RATELIMIT_BYPASS
+
+  return bypass ? {...headers, 'x-sanity-ratelimit-bypass': bypass} : headers
 }
 
 function getApiHost(): string | undefined {

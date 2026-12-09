@@ -19,11 +19,19 @@ const defaultMocks = {
 }
 
 const mockGetDocument = vi.hoisted(() => vi.fn())
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
 const mockGetProjectCliClient = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
     getDocument: mockGetDocument,
   }),
 )
+
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 vi.mock('@sanity/cli-core', async () => {
   const actual = await vi.importActual('@sanity/cli-core')
@@ -38,6 +46,49 @@ describe('#documents:get', () => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
   })
+
+  test.each([
+    {dataset: testDataset, flags: [], projectId: testProjectId, readsStack: false},
+    {dataset: testDataset, flags: ['--no-blueprints'], projectId: testProjectId, readsStack: false},
+    {
+      dataset: 'deployed',
+      flags: ['--blueprints'],
+      projectId: 'blueprint-project',
+      readsStack: true,
+    },
+    {
+      dataset: 'explicit-dataset',
+      flags: ['--blueprints', '--project', 'explicit-project', '--dataset', 'explicit-dataset'],
+      projectId: 'explicit-project',
+      readsStack: false,
+    },
+  ])(
+    'gets a document from $projectId/$dataset with $flags',
+    async ({dataset, flags, projectId, readsStack}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        scopeId: 'blueprint-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [{externalId: 'blueprint-project:deployed', type: 'sanity.project.dataset'}],
+      })
+      mockGetDocument.mockResolvedValue({_id: 'test-doc'})
+
+      const {error, stdout} = await testCommand(GetDocumentCommand, ['test-doc', ...flags], {
+        mocks: defaultMocks,
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('"_id": "test-doc"')
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({dataset, projectId}),
+      )
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsStack))
+      expect(getDeployedStack).toHaveBeenCalledTimes(Number(readsStack))
+    },
+  )
 
   test('retrieves and displays a document successfully', async () => {
     const mockDoc = {

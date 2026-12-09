@@ -1,11 +1,13 @@
 import {execSync, spawn} from 'node:child_process'
-import {existsSync} from 'node:fs'
+import {readFileSync} from 'node:fs'
 
 import {testCommand} from '@sanity/cli-test'
-import {afterEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
-import {CodemodCommand} from '../codemod.js'
+import {CodemodRunTrace} from '../../telemetry/codemod.telemetry.js'
+import {CodemodCommand, gitIgnorePatterns, JSCODESHIFT, parseAnswers} from '../codemod.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 
@@ -18,11 +20,15 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
 })
 
 const mockDashboardPrepare = vi.hoisted(() => vi.fn())
+const mockDashboardFinalize = vi.hoisted(() => vi.fn())
 
 vi.mock('../../actions/codemods/dashboard.js', () => ({
   dashboard: {
+    answers: {slug: 'The application slug'},
     description: '',
+    extensions: ['js', 'mjs', 'ts'],
     filename: 'dashboard.js',
+    finalize: mockDashboardFinalize,
     prepare: mockDashboardPrepare,
     purpose: 'Move an existing Studio or SDK app onto the Dashboard',
   },
@@ -33,7 +39,7 @@ vi.mock('node:fs')
 
 const mockSpawn = vi.mocked(spawn)
 const mockExecSync = vi.mocked(execSync)
-const mockExistsSync = vi.mocked(existsSync)
+const mockReadFileSync = vi.mocked(readFileSync)
 
 const createSpawnMock = (exitCode = 0) => {
   const killMock = vi.fn()
@@ -52,7 +58,7 @@ const createSpawnMock = (exitCode = 0) => {
 const setupBasicMocks = (options = {}) => {
   const defaults = {
     exitCode: 0,
-    gitIgnoreExists: false,
+    gitIgnore: undefined as string | undefined,
     npxOutput: 'npm exec',
     packageVersion: '4.0.0',
   }
@@ -61,10 +67,19 @@ const setupBasicMocks = (options = {}) => {
   if (config.packageVersion !== null) {
     mockGetLocalPackageVersion.mockResolvedValue(config.packageVersion)
   }
-  mockExistsSync.mockReturnValue(config.gitIgnoreExists)
+  mockReadFileSync.mockImplementation(() => {
+    if (config.gitIgnore === undefined) throw new Error('ENOENT')
+    return config.gitIgnore
+  })
   mockExecSync.mockReturnValue(config.npxOutput)
 
   return createSpawnMock(config.exitCode)
+}
+
+/** A telemetry `trace` mock, and the spies of the trace it returns. */
+function mockTrace() {
+  const run = {complete: vi.fn(), error: vi.fn(), log: vi.fn(), start: vi.fn()}
+  return {run, trace: vi.fn().mockReturnValue({...run, newContext: vi.fn()})}
 }
 
 describe('#codemod', () => {
@@ -81,6 +96,13 @@ describe('#codemod', () => {
     expect(stdout).toContain('deskRename')
     expect(stdout).toContain('dashboard')
     expect(stdout).toContain('dashboard-views-v1')
+    expect(stdout).toContain('studio-v7 - Migrate a Studio to v7')
+  })
+
+  test('runs the jscodeshift major the transforms are tested with', () => {
+    const major = /\d+/.exec(cliPackage.devDependencies.jscodeshift)?.[0]
+
+    expect(JSCODESHIFT).toBe(`jscodeshift@${major}`)
   })
 
   test('validates codemod exists', async () => {
@@ -97,9 +119,17 @@ describe('#codemod', () => {
 
     expect(spawnMock).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining(['jscodeshift', '-t', expect.stringContaining('reactIconsV3.js')]),
+      expect.arrayContaining(['jscodeshift@17', '-t', expect.stringContaining('reactIconsV3.js')]),
       expect.any(Object),
     )
+  })
+
+  test('makes jscodeshift fail on a file it cannot transform', async () => {
+    const {spawnMock} = setupBasicMocks()
+
+    await testCommand(CodemodCommand, ['reactIconsV3'])
+
+    expect(spawnMock.mock.calls[0][1]).toContain('--fail-on-error')
   })
 
   test('runs codemod with dry flag', async () => {
@@ -109,7 +139,7 @@ describe('#codemod', () => {
 
     expect(spawnMock).toHaveBeenCalledWith(
       'npx',
-      expect.arrayContaining(['jscodeshift', '--dry']),
+      expect.arrayContaining(['jscodeshift@17', '--dry']),
       expect.any(Object),
     )
   })
@@ -123,19 +153,63 @@ describe('#codemod', () => {
     expect(spawnMock).toHaveBeenCalled()
   })
 
-  test('uses gitignore when present', async () => {
-    const {spawnMock} = setupBasicMocks({gitIgnoreExists: true})
+  test('ignores what .gitignore ignores', async () => {
+    const {spawnMock} = setupBasicMocks({gitIgnore: '/dist\n.env.*\n!.env.example\n'})
 
     await testCommand(CodemodCommand, ['partsTypeDirective'])
 
-    expect(spawnMock).toHaveBeenCalledWith(
-      'npx',
-      expect.arrayContaining(['--ignore-config', '.gitignore']),
-      expect.any(Object),
+    const args = spawnMock.mock.calls[0][1] as string[]
+    expect(args).toEqual(
+      expect.arrayContaining(['--ignore-pattern', '/dist', '--ignore-pattern', '.env.*']),
+    )
+    expect(args).not.toContain('--ignore-config')
+  })
+
+  test('turns .gitignore into ignore patterns without negations, which would match every file', () => {
+    expect(gitIgnorePatterns('# build\n/dist\n\n  .env.*  \n!.env.example\r\ncoverage/\n')).toEqual(
+      ['/dist', '.env.*', 'coverage/'],
     )
   })
 
   describe('extension handling', () => {
+    test('defaults to js,ts,tsx', async () => {
+      const {spawnMock} = setupBasicMocks({packageVersion: null})
+
+      await testCommand(CodemodCommand, ['partsTypeDirective'])
+
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npx',
+        expect.arrayContaining(['--extensions', 'js,ts,tsx']),
+        expect.any(Object),
+      )
+    })
+
+    test("uses the codemod's own extensions when the flag isn't passed", async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard'])
+
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npx',
+        expect.arrayContaining(['--extensions', 'js,mjs,ts']),
+        expect.any(Object),
+      )
+    })
+
+    test("prefers the flag over the codemod's own extensions", async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard', '--extensions', 'tsx'])
+
+      expect(spawnMock).toHaveBeenCalledWith(
+        'npx',
+        expect.arrayContaining(['--extensions', 'tsx']),
+        expect.any(Object),
+      )
+    })
+
     test.each([
       {
         description: 'handles custom extensions',
@@ -243,6 +317,271 @@ describe('#codemod', () => {
       expect(error?.message).toContain('This project is already a Dashboard application.')
       expect(spawnMock).not.toHaveBeenCalled()
     })
+  })
+
+  describe('answers', () => {
+    test('passes --option answers to prepare', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard', '--option', 'slug=acme = co'])
+
+      expect(mockDashboardPrepare).toHaveBeenCalledWith(
+        expect.objectContaining({answers: {slug: 'acme = co'}}),
+      )
+    })
+
+    test.each([
+      [
+        ['dashboard', '--option', 'title=Acme'],
+        'This codemod has no option "title". It takes: slug.',
+      ],
+      [['dashboard', '--option', 'slug'], 'Expected --option key=value, got "slug".'],
+      [['partsTypeDirective', '--option', 'x=1'], 'This codemod takes no options, but got "x".'],
+    ])('rejects %j', async (args, message) => {
+      const {spawnMock} = setupBasicMocks()
+
+      const {error} = await testCommand(CodemodCommand, args)
+
+      expect(error?.message).toContain(message)
+      expect(error?.oclif?.exit).toBe(2)
+      expect(spawnMock).not.toHaveBeenCalled()
+    })
+
+    test('lists the answers each codemod takes', async () => {
+      const {stdout} = await testCommand(CodemodCommand, [])
+
+      expect(stdout).toContain('  --option slug=… The application slug')
+    })
+
+    test('parses answers without any', () => {
+      expect(parseAnswers([], {description: '', filename: '', purpose: ''})).toEqual({})
+    })
+  })
+
+  describe('finalize step', () => {
+    test.each([
+      [['dashboard'], false],
+      [['dashboard', '--dry'], true],
+    ])('runs after the transform for %j with the prepared options', async (args, dry) => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({
+        options: {slug: 'acme'},
+        paths: ['/project/sanity.cli.ts'],
+      })
+      mockDashboardFinalize.mockImplementation(async () => {
+        expect(spawnMock).toHaveBeenCalled()
+      })
+
+      const {error} = await testCommand(CodemodCommand, args)
+
+      expect(error?.oclif?.exit ?? 0).toBe(0)
+      expect(mockDashboardFinalize).toHaveBeenCalledWith(
+        expect.objectContaining({dry, options: {slug: 'acme'}, workDir: process.cwd()}),
+      )
+    })
+
+    test('is skipped when the transform fails', async () => {
+      setupBasicMocks({exitCode: 1})
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      const {error} = await testCommand(CodemodCommand, ['dashboard'])
+
+      expect(error?.oclif?.exit).toBe(1)
+      expect(mockDashboardFinalize).not.toHaveBeenCalled()
+    })
+
+    test('is skipped when the transform is interrupted', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      const originalProcessOn = process.on
+      process.on = vi.fn((event, handler) => {
+        if (event === 'SIGINT') (handler as () => void)()
+        return originalProcessOn.call(process, event, handler)
+      }) as unknown as typeof process.on
+
+      try {
+        await testCommand(CodemodCommand, ['dashboard'])
+
+        expect(mockDashboardFinalize).not.toHaveBeenCalled()
+      } finally {
+        process.on = originalProcessOn
+        process.removeAllListeners('SIGINT')
+      }
+    })
+
+    test('reports a failed finalize step', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      mockDashboardFinalize.mockRejectedValue(new Error('Could not upgrade sanity'))
+
+      const {error} = await testCommand(CodemodCommand, ['dashboard'])
+
+      expect(error?.message).toContain('Could not upgrade sanity')
+      expect(error?.oclif?.exit).toBe(1)
+    })
+  })
+
+  describe('--json', () => {
+    let exitCode: typeof process.exitCode
+    beforeEach(() => {
+      exitCode = process.exitCode
+    })
+    afterEach(() => {
+      process.exitCode = exitCode
+    })
+
+    test('prints one JSON document with what prepare and finalize return', async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockImplementation(async ({output}) => {
+        output.log('For humans only')
+        return {options: {}, paths: ['/project/sanity.cli.ts'], result: {asked: 'nothing'}}
+      })
+      mockDashboardFinalize.mockResolvedValue({result: {changed: 1}})
+
+      const {error, stdout} = await testCommand(CodemodCommand, ['dashboard', '--dry', '--json'])
+
+      expect(error?.oclif?.exit ?? 0).toBe(0)
+      expect(JSON.parse(stdout)).toEqual({
+        codemod: 'dashboard',
+        dry: true,
+        finalize: {changed: 1},
+        prepare: {asked: 'nothing'},
+        status: 'completed',
+      })
+      // jscodeshift's own report goes to stderr, so stdout stays parseable
+      expect(spawnMock.mock.calls[0][2]).toEqual({
+        stdio: ['inherit', process.stderr, process.stderr],
+      })
+    })
+
+    test('tells the hooks not to prompt', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      for (const hook of [mockDashboardPrepare, mockDashboardFinalize]) {
+        expect(hook).toHaveBeenCalledWith(expect.objectContaining({interactive: false, json: true}))
+      }
+    })
+
+    test('reports a stop as needing input, and changes nothing', async () => {
+      const {spawnMock} = setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({
+        options: {},
+        paths: [],
+        result: {questions: ['slug']},
+        stop: 'Pass --option slug=<slug>.',
+      })
+
+      const {stdout} = await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      // In JSON mode the exit code is set rather than thrown, so the document is all stdout has
+      expect(process.exitCode).toBe(2)
+      expect(JSON.parse(stdout)).toEqual({
+        codemod: 'dashboard',
+        dry: false,
+        error: 'Pass --option slug=<slug>.',
+        prepare: {questions: ['slug']},
+        status: 'needs-input',
+      })
+      expect(spawnMock).not.toHaveBeenCalled()
+      expect(mockDashboardFinalize).not.toHaveBeenCalled()
+    })
+
+    test('reports a failed transform', async () => {
+      setupBasicMocks({exitCode: 1})
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+      const {stdout} = await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      expect(process.exitCode).toBe(1)
+      expect(JSON.parse(stdout)).toMatchObject({
+        error: expect.stringContaining('The transform failed on at least one file (exit code 1)'),
+        status: 'failed',
+      })
+    })
+  })
+
+  describe('telemetry', () => {
+    let exitCode: typeof process.exitCode
+    beforeEach(() => {
+      exitCode = process.exitCode
+    })
+    afterEach(() => {
+      process.exitCode = exitCode
+    })
+
+    test('logs a completed run by its registered name, and how it was run', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      const {run, trace} = mockTrace()
+
+      await testCommand(CodemodCommand, ['DASHBOARD', '--dry', '--json'], {mocks: {trace}})
+
+      expect(trace).toHaveBeenCalledWith(CodemodRunTrace)
+      expect(run.log).toHaveBeenCalledWith({
+        codemod: 'dashboard',
+        dry: true,
+        durationSeconds: expect.any(Number),
+        mode: 'json',
+        outcome: 'completed',
+        stage: 'finalize',
+      })
+      expect(run.complete).toHaveBeenCalledOnce()
+      expect(run.error).not.toHaveBeenCalled()
+    })
+
+    test('logs a run that stopped for answers as needing input', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: [], stop: 'Pass --option slug.'})
+      const {run, trace} = mockTrace()
+
+      await testCommand(CodemodCommand, ['dashboard', '--json'], {mocks: {trace}})
+
+      expect(run.log).toHaveBeenCalledWith(
+        expect.objectContaining({outcome: 'needs-input', stage: 'prepare'}),
+      )
+      expect(run.complete).toHaveBeenCalledOnce()
+    })
+
+    test('logs a failed transform as an error', async () => {
+      setupBasicMocks({exitCode: 1})
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      const {run, trace} = mockTrace()
+
+      await testCommand(CodemodCommand, ['dashboard', '--json'], {mocks: {trace}})
+
+      expect(run.log).toHaveBeenCalledWith(
+        expect.objectContaining({outcome: 'failed', stage: 'transform'}),
+      )
+      expect(run.error).toHaveBeenCalledOnce()
+      expect(run.complete).not.toHaveBeenCalled()
+    })
+  })
+
+  test('stops with a usage error when prepare stops the run', async () => {
+    const {spawnMock} = setupBasicMocks()
+    mockDashboardPrepare.mockResolvedValue({options: {}, paths: [], stop: 'Pass --option slug.'})
+
+    const {error} = await testCommand(CodemodCommand, ['dashboard'])
+
+    expect(error?.message).toContain('Pass --option slug.')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(spawnMock).not.toHaveBeenCalled()
+  })
+
+  test('tells the hooks whether they may prompt', async () => {
+    setupBasicMocks()
+    mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+
+    await testCommand(CodemodCommand, ['dashboard'])
+
+    expect(mockDashboardPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({interactive: expect.any(Boolean), json: false}),
+    )
   })
 
   describe('react-icons verification', () => {

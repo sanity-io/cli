@@ -114,8 +114,11 @@ describe('reportAspectSyncPlan', () => {
       {_id: 'notes', _type: 'sanity.asset.aspect', definition: {}},
     ],
     mediaLibraryId: 'library-1',
+    notEvaluatedRulesByField: {},
+    removedRulesByField: {},
     staleIds: [],
     strippedByField: {},
+    validationErrorsByField: {},
   }
 
   test('reports the upserts as a pass and nothing else for a clean plan', () => {
@@ -155,6 +158,49 @@ describe('reportAspectSyncPlan', () => {
     const stripped = reports.find((check) => check.message.includes('non-serializable'))
     expect(stripped?.status).toBe('pass')
     expect(stripped?.message).toContain('notes (definition.components, definition.validation)')
+  })
+
+  test('reports not evaluated validation paths without warning', () => {
+    const {reporter, reports} = collectReports()
+
+    reportAspectSyncPlan(reporter, {
+      ...basePlan,
+      notEvaluatedRulesByField: {copyright: ['copyright.holder'], notes: ['notes.text']},
+    })
+
+    const custom = reports.find((check) => check.message.includes('not evaluated'))
+    expect(custom?.status).toBe('pass')
+    expect(custom?.message).toContain('copyright.holder, notes.text')
+  })
+
+  test('warns about stored validation rules the deploy removes', () => {
+    const {reporter, reports} = collectReports()
+
+    reportAspectSyncPlan(reporter, {
+      ...basePlan,
+      removedRulesByField: {caption: ['caption'], notes: ['notes.text']},
+    })
+
+    const warning = reports.find((check) => check.status === 'warn')
+    expect(warning?.message).toBe(
+      'Will remove stored validation rules that the config no longer declares: caption, notes.text',
+    )
+    expect(warning?.solution).toContain('sanity media pull-aspects')
+  })
+
+  test('warns about fields whose validation could not be stored', () => {
+    const {reporter, reports} = collectReports()
+
+    reportAspectSyncPlan(reporter, {
+      ...basePlan,
+      validationErrorsByField: {caption: 'Rule builder exploded'},
+    })
+
+    const warning = reports.find((check) => check.status === 'warn')
+    expect(warning?.message).toBe(
+      'Validation rules could not be stored for caption (Rule builder exploded)',
+    )
+    expect(warning?.solution).toContain('only enforced in the Media Library app')
   })
 })
 

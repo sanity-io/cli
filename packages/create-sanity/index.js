@@ -10,46 +10,50 @@ const windowsControlCExit = 0xc0_00_01_3a
 const args = process.argv.slice(2)
 const separator = args.indexOf('--')
 const flags = separator === -1 ? args : args.slice(0, separator)
+const blueprintFlag = flags.findLast((flag) =>
+  ['--blueprints', '--no-blueprints', '--no-with-blueprints', '--with-blueprints'].includes(flag),
+)
+const useBlueprints = blueprintFlag === '--blueprints' || blueprintFlag === '--with-blueprints'
 const shouldReport =
-  flags.includes('--with-blueprints') &&
-  !flags.includes('--help') &&
-  !flags.includes('-h') &&
-  !getLocalTelemetryDenial()
+  useBlueprints && !flags.includes('--help') && !flags.includes('-h') && !getLocalTelemetryDenial()
 const startedAt = shouldReport ? performance.now() : 0
 let reported = false
-let outcome = 'failed'
 let route = 'delegated'
 let tokenDigest
 
-if (shouldReport) process.once('SIGINT', cancel)
+if (shouldReport) {
+  process.once('SIGINT', cancel)
+  // Init exits the process itself when it fails, so report from the exit event.
+  process.once('exit', reportExit)
+}
 
 try {
-  const options = getBlueprintOptions(args, process.env.SANITY_AUTH_TOKEN)
+  const options = useBlueprints && getBlueprintOptions(args, process.env.SANITY_AUTH_TOKEN)
   if (options) {
     route = 'standalone'
+    if (flags.includes('--with-blueprints')) {
+      process.stderr.write(
+        'Warning: The --with-blueprints flag is deprecated. Use --blueprints instead.\n',
+      )
+    }
     if (shouldReport) tokenDigest = getTelemetryTokenDigest(options.token)
     // eslint-disable-next-line eslint-js/no-restricted-syntax -- load Blueprint setup after routing
     const {bootstrapBlueprint} = await import('./bootstrapBlueprint.js')
     await bootstrapBlueprint(options, (message) => process.stdout.write(`${message}\n`))
-    outcome = 'success'
   } else {
-    // eslint-disable-next-line eslint-js/no-restricted-syntax -- load the full CLI installer on demand
-    const {runInit} = await import('./runInit.js')
-    const {code, signal} = await runInit(args, shouldReport ? rememberTokenDigest : undefined)
-    process.exitCode = code ?? 1
-    if (code === 0) outcome = 'success'
-    if (code === 3 || code === 130 || code >>> 0 === windowsControlCExit || signal === 'SIGINT') {
-      outcome = 'cancelled'
-    }
+    // eslint-disable-next-line eslint-js/no-restricted-syntax -- load init after routing
+    const {runInit} = await import('./dist/init.js')
+    await runInit(args, shouldReport ? rememberTokenDigest : undefined)
   }
 } catch (err) {
   process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`)
   process.exitCode = 1
-} finally {
-  if (shouldReport) {
-    reportOutcome(outcome)
-    process.off('SIGINT', cancel)
-  }
+}
+
+function reportExit(code) {
+  if (code === 0) return reportOutcome('success')
+  const cancelled = code === 3 || code === 130 || code >>> 0 === windowsControlCExit
+  reportOutcome(cancelled ? 'cancelled' : 'failed')
 }
 
 function cancel() {
@@ -75,14 +79,17 @@ function reportOutcome(result) {
 
 function getBlueprintOptions(argv, authToken) {
   const token = authToken?.trim()
-  if (!token || !argv.includes('--with-blueprints')) return
+  if (!token) return
 
   let values
   try {
     values = parseArgs({
       args: argv,
       options: {
+        blueprints: {type: 'boolean'},
         dataset: {type: 'string'},
+        'no-blueprints': {type: 'boolean'},
+        'no-with-blueprints': {type: 'boolean'},
         organization: {type: 'string'},
         'output-path': {type: 'string'},
         project: {short: 'p', type: 'string'},
@@ -98,7 +105,7 @@ function getBlueprintOptions(argv, authToken) {
 
   const {dataset, organization, project, visibility} = values
   const projectName = values['project-name']?.trim()
-  if (!values.yes || !values['with-blueprints'] || !dataset) return
+  if (!values.yes || !dataset) return
   if (visibility !== undefined && visibility !== 'public') return
   const existingProject =
     project && values['project-name'] === undefined && organization === undefined

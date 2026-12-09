@@ -14,7 +14,7 @@ import {
   type DoctorResults,
   type MessageType,
 } from '../actions/doctor/types.js'
-import {getWithBlueprintsFlag} from '../util/sharedFlags.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 const STATUS_SYMBOLS: Record<CheckResultStatus, string> = {
   error: logSymbols.error,
@@ -55,7 +55,7 @@ export class DoctorCommand extends SanityCommand<typeof DoctorCommand> {
   ]
 
   static override flags = {
-    ...getWithBlueprintsFlag(),
+    ...getBlueprintsFlag(),
     json: Flags.boolean({
       char: 'j',
       default: false,
@@ -83,7 +83,7 @@ export class DoctorCommand extends SanityCommand<typeof DoctorCommand> {
       this.output.log('Running diagnostics...\n')
     }
 
-    const results = await runDoctorChecks({cwd, withBlueprints: flags['with-blueprints']}, checks)
+    const results = await runDoctorChecks({cwd, withBlueprints: flags.blueprints}, checks)
 
     if (flags.json) {
       this.logJson(results)

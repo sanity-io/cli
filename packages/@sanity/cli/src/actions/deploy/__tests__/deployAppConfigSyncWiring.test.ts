@@ -101,8 +101,11 @@ const PLAN = {
     {_id: 'notes', _type: 'sanity.asset.aspect', definition: {}},
   ],
   mediaLibraryId: 'library-1',
+  notEvaluatedRulesByField: {},
+  removedRulesByField: {},
   staleIds: [] as string[],
   strippedByField: {},
+  validationErrorsByField: {},
 }
 
 function deployOptions(flags: Partial<DeployFlags>, output: Output) {

@@ -2,20 +2,32 @@ import {ProjectRootNotFoundError, type SanityCommandInterface} from '@sanity/cli
 
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {type RequiredPermission} from '../../types/grants.js'
+import {type BlueprintMode} from './blueprintMode.js'
 import {resolveCommandTarget} from './resolveCommandTarget.js'
 
 type ProjectCommand = Pick<SanityCommandInterface, 'getCliConfig' | 'getProjectId' | 'isUnattended'>
 
 export async function resolveProjectForCommand(
   command: ProjectCommand,
-  flags: {project?: string; 'with-blueprints'?: boolean},
+  flags: {blueprints?: boolean; project?: string},
   requiredPermissions: RequiredPermission[],
+  mode?: BlueprintMode,
 ): Promise<string> {
-  if (!flags['with-blueprints']) {
+  if (mode === 'classic' || (mode === undefined && !flags.blueprints)) {
     return command.getProjectId({fallback: () => promptForProject({requiredPermissions})})
   }
 
+  const target = {
+    project: flags.project,
+    requiredProjectPermissions: requiredPermissions,
+    unattended: command.isUnattended(),
+  }
+  if (mode === 'blueprints') {
+    return (await resolveCommandTarget({...target, mode})).projectId
+  }
+
   const {projectId} = await resolveCommandTarget({
+    ...target,
     loadCliConfig: async () => {
       try {
         return await command.getCliConfig()
@@ -24,9 +36,6 @@ export async function resolveProjectForCommand(
         throw error
       }
     },
-    project: flags.project,
-    requiredProjectPermissions: requiredPermissions,
-    unattended: command.isUnattended(),
   })
   return projectId
 }

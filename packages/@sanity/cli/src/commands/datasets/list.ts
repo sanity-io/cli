@@ -1,8 +1,9 @@
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {listDatasetAliases, listDatasets} from '../../services/datasets.js'
-import {getProjectIdFlag, getWithBlueprintsFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const listDatasetDebug = subdebug('dataset:list')
 
@@ -21,7 +22,7 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
   ]
 
   static override flags = {
-    ...getWithBlueprintsFlag(),
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list datasets for',
       semantics: 'override',
@@ -31,9 +32,12 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
   static override hiddenAliases: string[] = ['dataset:list']
 
   public async run(): Promise<void> {
-    const projectId = await resolveProjectForCommand(this, this.flags, [
-      {grant: 'read', permission: 'sanity.project.datasets'},
-    ])
+    const projectId = await resolveProjectForCommand(
+      this,
+      this.flags,
+      [{grant: 'read', permission: 'sanity.project.datasets'}],
+      resolveBlueprintMode(this.flags.blueprints),
+    )
 
     const [datasets, aliases] = await Promise.allSettled([
       listDatasets(projectId),

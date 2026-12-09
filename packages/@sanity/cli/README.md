@@ -982,15 +982,21 @@ Updates Sanity Studio codebase with a code modification script
 
 ```
 USAGE
-  $ sanity codemod [CODEMODNAME] [--dry] [--extensions <value>] [--no-verify]
+  $ sanity codemod [CODEMODNAME] [--json] [--dry] [--extensions <value>] [--no-verify] [--option <value>...]
 
 ARGUMENTS
   [CODEMODNAME]  Name of the codemod to run
 
 FLAGS
   --dry                 Dry run (no changes are made to files)
-  --extensions=<value>  [default: js,ts,tsx] Transform files with these file extensions (comma separated)
+  --extensions=<value>  Transform files with these file extensions (comma separated). Defaults to the
+                        codemod's own list, or js,ts,tsx
   --no-verify           Skip verification steps before running codemod
+  --option=<value>...   An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several
+                        answers. Run `sanity codemod` to see the answers each codemod takes
+
+GLOBAL FLAGS
+  --json  Format output as json.
 
 DESCRIPTION
   Updates Sanity Studio codebase with a code modification script
@@ -1003,6 +1009,10 @@ EXAMPLES
   Run codemod to transform react-icons imports (dry run)
 
     $ sanity codemod reactIconsV3 --dry
+
+  Print what a codemod would do, and the answers it needs, as JSON for an agent or script
+
+    $ sanity codemod dashboard --dry --json
 ```
 
 ## `sanity context build KNOWLEDGEBASEID`
