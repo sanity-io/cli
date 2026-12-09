@@ -22,14 +22,14 @@ export interface CliNotice {
 /**
  * The upgrade notice for an app that isn't on `defineApplication`, once its organization
  * has moved to Dashboard 2: `notice` for `--json` output, `text` for the terminal.
- * `name` defaults to the configured title, then the app ID.
+ * `application` is the deployed application, which takes precedence over the config.
  */
 export async function getUpgradeNotice(
   cliConfig: CliConfig,
-  name?: string,
+  application?: {id: string; organizationId: string; title: string | null},
 ): Promise<{notice: CliNotice; text: string} | undefined> {
   const app = cliConfig.app
-  const organizationId = app?.organizationId
+  const organizationId = application?.organizationId ?? app?.organizationId
   if (!organizationId || isWorkbenchApp(app) || isWorkbenchConfig(app)) return undefined
 
   try {
@@ -39,7 +39,7 @@ export async function getUpgradeNotice(
     return undefined
   }
 
-  const title = `Upgrade available for ${name || app?.title || cliConfig.deployment?.appId || app?.id || 'this app'}`
+  const title = `Upgrade available for ${application?.title || application?.id || app?.title || cliConfig.deployment?.appId || app?.id || 'this app'}`
   const docs = getSanityUrl('/docs/dashboard-beta/migrate-an-app-sdk-app')
   const fix = 'Move your config to defineApplication and run sanity deploy'
 

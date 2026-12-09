@@ -53,33 +53,54 @@ describe('getUpgradeNotice', () => {
   })
 
   test.each([
-    {cliConfig: legacyApp, expected: 'Upgrade available for Catalog Admin', name: 'Catalog Admin'},
     {
+      application: {id: 'q2ajx7cbmfnm3ojhmuyl1lpk', organizationId, title: 'Catalog Admin'},
+      cliConfig: legacyApp,
+      expected: 'Upgrade available for Catalog Admin',
+    },
+    {
+      application: {id: 'q2ajx7cbmfnm3ojhmuyl1lpk', organizationId, title: null},
+      cliConfig: legacyApp,
+      expected: 'Upgrade available for q2ajx7cbmfnm3ojhmuyl1lpk',
+    },
+    {
+      application: undefined,
       cliConfig: {...legacyApp, deployment: {appId: 'q2ajx7cbmfnm3ojhmuyl1lpk'}},
       expected: 'Upgrade available for Product Catalog',
-      name: undefined,
     },
     {
+      application: undefined,
       cliConfig: {app: {organizationId}, deployment: {appId: 'q2ajx7cbmfnm3ojhmuyl1lpk'}},
       expected: 'Upgrade available for q2ajx7cbmfnm3ojhmuyl1lpk',
-      name: undefined,
     },
     {
+      application: undefined,
       cliConfig: {app: {id: 'k3n8pq2xwz4tq9vv', organizationId}},
       expected: 'Upgrade available for k3n8pq2xwz4tq9vv',
-      name: undefined,
     },
     {
+      application: undefined,
       cliConfig: {app: {organizationId}},
       expected: 'Upgrade available for this app',
-      name: undefined,
     },
-  ])('titles the notice "$expected"', async ({cliConfig, expected, name}) => {
+  ])('titles the notice "$expected"', async ({application, cliConfig, expected}) => {
     mockOrgPreference({activeValue: true})
 
-    const upgrade = await getUpgradeNotice(cliConfig as CliConfig, name)
+    const upgrade = await getUpgradeNotice(cliConfig as CliConfig, application)
 
     expect(upgrade?.notice.message).toBe(`${expected}. ${BENEFITS}`)
+  })
+
+  test("reads the deployed application's organization over the configured one", async () => {
+    mockOrgPreference({activeValue: true})
+
+    const upgrade = await getUpgradeNotice({app: {organizationId: 'oOtherOrg1'}} as CliConfig, {
+      id: 'q2ajx7cbmfnm3ojhmuyl1lpk',
+      organizationId,
+      title: 'Product Catalog',
+    })
+
+    expect(upgrade?.notice.message).toBe(`Upgrade available for Product Catalog. ${BENEFITS}`)
   })
 
   test('links the staging guide when SANITY_INTERNAL_ENV is staging', async () => {

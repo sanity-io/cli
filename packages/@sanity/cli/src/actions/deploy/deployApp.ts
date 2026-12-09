@@ -486,7 +486,7 @@ async function runAppDeployment(
       output,
       visibility: cliConfig.app?.visibility,
     })
-    const upgradeNotice = getUpgradeNotice(cliConfig, application.title || application.id)
+    const upgradeNotice = getUpgradeNotice(cliConfig, application)
     await shipAppDeployment({application, isAutoUpdating, manifest, sourceDir, version})
     logAppDeployed({
       applicationId: application.id,

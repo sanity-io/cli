@@ -445,22 +445,14 @@ describe('deployApp (upgrade available)', () => {
   })
 
   test('names the app by the title the deploy renames it to', async () => {
+    const renamed = {...existingApp, title: 'Catalog Admin'}
     resolveTitleUpdate.mockReturnValueOnce({from: 'My App', to: 'Catalog Admin'})
-    vi.mocked(updateUserApplication).mockResolvedValue({...existingApp, title: 'Catalog Admin'})
+    vi.mocked(updateUserApplication).mockResolvedValue(renamed)
     const options = deployOptions()
 
     await deployApp(options)
 
-    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'Catalog Admin')
-  })
-
-  test('names the app by its ID when it has no title', async () => {
-    mockFindUserApplication.mockResolvedValue({...existingApp, title: null})
-    const options = deployOptions()
-
-    await deployApp(options)
-
-    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'app-1')
+    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, renamed)
   })
 
   test('a dry run does not read the Dashboard 2 preference', async () => {
