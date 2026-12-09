@@ -25,6 +25,9 @@ const mockedRoleChecklist = vi.mocked(roleChecklist)
 const mockedSelect = vi.mocked(select)
 const mockedListProjects = vi.mocked(listProjects)
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -115,6 +118,22 @@ describe('#tokens:create', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    ['--project', 'test-project'],
+    ['--organization', 'test-org'],
+  ])('blocks direct creation with %s in Blueprints mode', async (scopeFlag, id) => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      CreateTokenCommand,
+      ['CI', '--blueprints', '--yes', scopeFlag, id],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
 
   test('creates an organization token from the checklist and prints the equivalent command', async () => {
