@@ -61,6 +61,13 @@ export default defineConfig({
       'packages/@sanity/cli/vitest.config.integration.ts',
       'packages/@sanity/cli-build/vitest.config.ts',
       'packages/@sanity/cli-core',
+      {
+        root: './packages/@sanity/cli-e2e',
+        test: {
+          include: ['helpers/**/__tests__/**/*.test.ts'],
+          name: '@sanity/cli-e2e/unit',
+        },
+      },
       'packages/@sanity/cli-setup/vitest.config.ts',
       'packages/@sanity/cli-test/vitest.config.ts',
       'packages/@sanity/workbench-cli/vitest.config.ts',
