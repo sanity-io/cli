@@ -5,6 +5,12 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {GRAPHQL_API_VERSION} from '../../../services/graphql.js'
 import {List} from '../list.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -96,15 +102,28 @@ describe('#list', () => {
     `)
   })
 
-  test('handles empty GraphQL endpoints list', async () => {
+  test.each([
+    {flags: [], projectId: testProjectId},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('lists GraphQL endpoints in $projectId with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     mockApi({
       apiVersion: GRAPHQL_API_VERSION,
-      projectId: testProjectId,
+      projectId,
       uri: '/apis/graphql',
     }).reply(200, [])
 
-    const {stdout} = await testCommand(List, [], {mocks: defaultMocks})
+    const {error, stdout} = await testCommand(List, flags, {mocks: defaultMocks})
 
+    expect(error).toBeUndefined()
     expect(stdout).toBe("This project doesn't have any GraphQL endpoints deployed.\n")
   })
 

@@ -7,6 +7,14 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {BACKUP_API_VERSION} from '../../../actions/backup/constants.js'
 import {DisableBackupCommand} from '../disable.js'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
@@ -66,6 +74,90 @@ describe('#backup:disable', () => {
     })
 
     expect(stdout).toContain('Disabled daily backups for dataset production')
+  })
+
+  test('disables backups for the linked Stack dataset in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValueOnce({
+      resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+    })
+    mockListDatasets.mockResolvedValue([{name: 'production'}, {name: 'deployed'}])
+    mockApi({
+      apiVersion: BACKUP_API_VERSION,
+      method: 'put',
+      uri: '/projects/linked-project/datasets/deployed/settings/backups',
+    }).reply(200, {enabled: false})
+
+    const {error, stdout} = await testCommand(DisableBackupCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Disabled daily backups for dataset deployed')
+  })
+
+  test('can retry with the project flag and dataset argument when no Stack is linked', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce(undefined)
+    const mocks = {...defaultMocks, isInteractive: false}
+
+    const {error} = await testCommand(DisableBackupCommand, ['--blueprints'], {mocks})
+
+    expect(error?.message).toContain('Try again with `--project <project-id> <dataset>`.')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+
+    mockListDatasets.mockResolvedValue([{name: 'production'}])
+    mockApi({
+      apiVersion: BACKUP_API_VERSION,
+      method: 'put',
+      uri: '/projects/explicit-project/datasets/production/settings/backups',
+    }).reply(200, {enabled: false})
+
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    const retry = await testCommand(
+      DisableBackupCommand,
+      ['--blueprints', '--project', 'explicit-project', 'production'],
+      {mocks},
+    )
+
+    expect(retry.error).toBeUndefined()
+    expect(retry.stdout).toContain('Disabled daily backups for dataset production')
+    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(1)
+  })
+
+  test.each([
+    {datasets: [], reason: 'No deployed dataset found in the linked Stack for this project.'},
+    {
+      datasets: ['production', 'staging'],
+      reason: 'Multiple deployed datasets match the linked Stack.',
+    },
+  ])('suggests the dataset argument when $reason', async ({datasets, reason}) => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValueOnce({
+      resources: datasets.map((dataset) => ({
+        externalId: `linked-project:${dataset}`,
+        type: 'sanity.project.dataset',
+      })),
+    })
+
+    const {error} = await testCommand(DisableBackupCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
 
   test('should prompt for dataset when none specified', async () => {

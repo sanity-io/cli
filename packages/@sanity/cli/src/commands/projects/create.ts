@@ -12,6 +12,10 @@ import {createDataset} from '../../actions/dataset/create.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
 import {getOrganization} from '../../actions/organizations/getOrganization.js'
 import {getManageUrl} from '../../actions/projects/getManageUrl.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
 import {promptForDefaultConfig} from '../../prompts/promptForDefaultConfig.js'
 import {promptForProjectName} from '../../prompts/promptForProjectName.js'
@@ -23,6 +27,7 @@ import {
 } from '../../services/organizations.js'
 import {createProject, type CreateProjectResult, setProjectLogo} from '../../services/projects.js'
 import {getCliUser} from '../../services/user.js'
+import {getBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const debug = subdebug('projects:create')
@@ -68,6 +73,7 @@ export class CreateProjectCommand extends SanityCommand<typeof CreateProjectComm
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     dataset: Flags.string({
       description: 'Create a dataset. Prompts for visibility unless specified or --yes used',
       parse: async (input) => {
@@ -106,6 +112,7 @@ export class CreateProjectCommand extends SanityCommand<typeof CreateProjectComm
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateProjectCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     const {projectName} = args
     const {
       dataset,

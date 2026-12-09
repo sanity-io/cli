@@ -6,6 +6,12 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {TokensListCommand} from '../list.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -78,6 +84,74 @@ describe('#tokens:list', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    {
+      args: ['--blueprints'],
+      resourceId: 'linked-project',
+      resourceType: 'project',
+      scopeType: 'project',
+    },
+    {
+      args: ['--blueprints'],
+      resourceId: 'linked-organization',
+      resourceType: 'organization',
+      scopeType: 'organization',
+    },
+    {
+      args: ['--blueprints', '--project', 'explicit-project'],
+      resourceId: 'explicit-project',
+      resourceType: 'project',
+      scopeType: 'organization',
+    },
+    {
+      args: ['--blueprints', '--organization', 'explicit-organization'],
+      resourceId: 'explicit-organization',
+      resourceType: 'organization',
+      scopeType: 'project',
+    },
+    {
+      args: ['--no-blueprints'],
+      resourceId: testProjectId,
+      resourceType: 'project',
+      scopeType: 'organization',
+    },
+  ])(
+    'lists $resourceId tokens with a $scopeType Stack and $args',
+    async ({args, resourceId, resourceType, scopeType}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/path',
+        scopeId: `linked-${scopeType}`,
+        scopeType,
+        stackId: 'ST-checkout',
+      })
+      mockApi({
+        apiVersion: TOKENS_API_VERSION,
+        ...(resourceType === 'organization'
+          ? {query: {includeChildren: 'true', limit: '500'}}
+          : {}),
+        uri: `/access/${resourceType}/${resourceId}/robots`,
+      }).reply(200, robotsPage([]))
+
+      const {error, stdout} = await testCommand(TokensListCommand, args, {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      expect(stdout).toBe(`No API tokens found for this ${resourceType}.\n`)
+    },
+  )
+
+  test('reports an unreadable Stack link with explicit scope options', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('invalid Stack config')
+    })
+
+    const {error} = await testCommand(TokensListCommand, ['--blueprints'], {mocks: defaultMocks})
+
+    expect(error?.message).toContain('Check `.sanity/blueprint.config.json`')
+    expect(error?.message).toContain('`--project` or `--organization`')
   })
 
   test('displays tokens in table format by default', async () => {
