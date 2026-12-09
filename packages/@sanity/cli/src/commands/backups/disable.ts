@@ -6,10 +6,13 @@ import {select} from '@sanity/cli-core/ux'
 import {type DatasetsResponse} from '@sanity/client'
 
 import {assertDatasetExists} from '../../actions/backup/assertDatasetExist.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {setBackup} from '../../services/backup.js'
 import {listDatasets} from '../../services/datasets.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {type RequiredPermission} from '../../types/grants.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const disableBackupDebug = subdebug('backup:disable')
 
@@ -35,6 +38,7 @@ export class DisableBackupCommand extends SanityCommand<typeof DisableBackupComm
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to disable backups for',
       semantics: 'override',
@@ -44,18 +48,29 @@ export class DisableBackupCommand extends SanityCommand<typeof DisableBackupComm
   static override hiddenAliases: string[] = ['backup:disable']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(DisableBackupCommand)
-    let {dataset} = args
+    const {args, flags} = await this.parse(DisableBackupCommand)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const requiredPermissions: RequiredPermission[] = [
+      {grant: 'read', permission: 'sanity.project.datasets'},
+      {grant: 'update', permission: 'sanity.project.datasets'},
+    ]
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: args.dataset,
+            datasetRetryInput: '<dataset>',
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            requiredProjectPermissions: requiredPermissions,
+            unattended: this.isUnattended(),
+          })
+        : undefined
+    let dataset = blueprintTarget?.dataset ?? args.dataset
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'update', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId =
+      blueprintTarget?.projectId ??
+      (await this.getProjectId({fallback: () => promptForProject({requiredPermissions})}))
 
     let datasets: DatasetsResponse
 
