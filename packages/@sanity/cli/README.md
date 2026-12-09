@@ -989,11 +989,11 @@ ARGUMENTS
 
 FLAGS
   --dry                 Dry run (no changes are made to files)
-  --extensions=<value>  Transform files with these file extensions (comma separated). Defaults to the
-                        codemod's own list, or js,ts,tsx
+  --extensions=<value>  Transform files with these file extensions (comma separated). Defaults to the codemod's own
+                        list, or js,ts,tsx
   --no-verify           Skip verification steps before running codemod
-  --option=<value>...   An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several
-                        answers. Run `sanity codemod` to see the answers each codemod takes
+  --option=<value>...   An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several answers.
+                        Run `sanity codemod` to see the answers each codemod takes
 
 GLOBAL FLAGS
   --json  Format output as json.
@@ -3398,13 +3398,14 @@ Start a local development server with live reloading
 
 ```
 USAGE
-  $ sanity dev [--auto-updates] [--host <value>] [--load-in-dashboard] [--port <value>]
+  $ sanity dev [-j] [--auto-updates] [--host <value>] [--load-in-dashboard] [--port <value>]
 
 FLAGS
-  --[no-]auto-updates       Automatically update Sanity Studio dependencies
-  --host=<value>            Local network interface to listen on (default: localhost)
-  --[no-]load-in-dashboard  Load the app/studio in the Sanity dashboard
-  --port=<value>            TCP port to start server on (default: 3333)
+  -j, --json                    Output the result as JSON
+      --[no-]auto-updates       Automatically update Sanity Studio dependencies
+      --host=<value>            Local network interface to listen on (default: localhost)
+      --[no-]load-in-dashboard  Load the app/studio in the Sanity dashboard
+      --port=<value>            TCP port to start server on (default: 3333)
 
 DESCRIPTION
   Start a local development server with live reloading
@@ -3415,6 +3416,8 @@ EXAMPLES
   $ sanity dev --port=1942
 
   $ sanity dev --load-in-dashboard
+
+  $ sanity dev --json
 ```
 
 ## `sanity docs browse`
