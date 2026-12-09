@@ -3,6 +3,7 @@ import {styleText} from 'node:util'
 import {type CliConfig, subdebug} from '@sanity/cli-core'
 import {getSanityUrl} from '@sanity/cli-core/util'
 
+import {SUMMARY_LOOKUP_TIMEOUT_MS} from './actions/summary.js'
 import {isWorkbenchApp, isWorkbenchConfig} from './defineApp.js'
 import {isOrganizationOnDashboard2} from './services/organizations.js'
 
@@ -32,8 +33,10 @@ export async function getUpgradeNotice(
   const organizationId = application?.organizationId ?? app?.organizationId
   if (!organizationId || isWorkbenchApp(app) || isWorkbenchConfig(app)) return undefined
 
+  const signal = AbortSignal.timeout(SUMMARY_LOOKUP_TIMEOUT_MS)
+
   try {
-    if (!(await isOrganizationOnDashboard2(organizationId))) return undefined
+    if (!(await isOrganizationOnDashboard2(organizationId, signal))) return undefined
   } catch (err) {
     debug('Error reading the Dashboard 2 organization preference', err)
     return undefined

@@ -19,14 +19,17 @@ export async function getOrganization(
 /**
  * Whether an organization has switched every member to Dashboard 2, read from its preferences
  */
-export async function isOrganizationOnDashboard2(organizationId: string): Promise<boolean> {
+export async function isOrganizationOnDashboard2(
+  organizationId: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
   const client = await getGlobalCliClient({
     apiVersion: PREFERENCES_API_VERSION,
     requireUser: true,
   })
 
   const {activeValue} = await client.request<{activeValue: unknown}>({
-    timeout: 3000,
+    signal,
     url: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
   })
 
