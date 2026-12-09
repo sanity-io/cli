@@ -29,4 +29,9 @@ const {execute, settings} = module.createRequire(import.meta.url)('@oclif/core')
 
 settings.enableAutoTranspile = false
 
+// Without SHELL, oclif spawns PowerShell on every run to detect the shell on Windows
+if (process.platform === 'win32' && !process.env.SHELL) {
+  process.env.SHELL = process.env.ComSpec || 'cmd.exe'
+}
+
 await execute({dir: import.meta.url})

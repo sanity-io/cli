@@ -16,5 +16,7 @@ delete process.env.SANITY_TELEMETRY_PROJECT_ID
 
 process.env.NODE_DISABLE_COMPILE_CACHE = '1'
 process.env.SANITY_INTERNAL_ENV = 'production'
-// Without SHELL, oclif's Config.load spawns PowerShell on Windows to detect the shell (~750ms per command run)
-process.env.SHELL ??= 'sh'
+// Matches bin/run.js, which skips oclif's PowerShell shell probe on Windows
+if (process.platform === 'win32') {
+  process.env.SHELL ||= process.env.ComSpec || 'cmd.exe'
+}
