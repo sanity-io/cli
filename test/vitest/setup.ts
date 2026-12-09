@@ -16,3 +16,5 @@ delete process.env.SANITY_TELEMETRY_PROJECT_ID
 
 process.env.NODE_DISABLE_COMPILE_CACHE = '1'
 process.env.SANITY_INTERNAL_ENV = 'production'
+// Without SHELL, oclif's Config.load spawns PowerShell on Windows to detect the shell (~750ms per command run)
+process.env.SHELL ??= 'sh'
