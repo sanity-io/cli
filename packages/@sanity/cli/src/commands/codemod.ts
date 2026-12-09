@@ -6,7 +6,7 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {codemods} from '../actions/codemods/index.js'
-import {type CodeMod, type CodeModContext} from '../actions/codemods/types.js'
+import {type CodeMod, type CodeModContext, CodeModFinalizeError} from '../actions/codemods/types.js'
 import {CodemodRunTrace, type CodemodRunTraceData} from '../telemetry/codemod.telemetry.js'
 
 const codemodeDebug = subdebug('codemod')
@@ -336,7 +336,12 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       const err = error instanceof Error ? error : new Error(String(error))
       codemodeDebug('Finalize failed: %s', err.message)
       if (json) {
-        report({error: err.message, prepare: prepared?.result, status: 'failed'})
+        report({
+          error: err.message,
+          ...(error instanceof CodeModFinalizeError ? {finalize: error.result} : {}),
+          prepare: prepared?.result,
+          status: 'failed',
+        })
         this.exit(exitCodes.RUNTIME_ERROR)
       }
       this.error(err.message, {exit: exitCodes.RUNTIME_ERROR})
