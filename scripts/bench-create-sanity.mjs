@@ -212,8 +212,9 @@ require('node:module').syncBuiltinESMExports()
   for (const {budgetSeconds, label, median} of results) {
     if (median > budgetSeconds) {
       console.log(
-        `::warning title=Cold create-sanity::${label} median ${median.toFixed(2)}s exceeded the ${budgetSeconds.toFixed(2)}s budget.`,
+        `::error title=Cold create-sanity::${label} median ${median.toFixed(2)}s exceeded the ${budgetSeconds.toFixed(2)}s budget.`,
       )
+      process.exitCode = 1
     }
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
