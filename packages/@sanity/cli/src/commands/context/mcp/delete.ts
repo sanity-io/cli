@@ -10,12 +10,18 @@ import {
   mcpEndpointNameArg,
   mcpEndpointOrganizationFlag,
 } from '../../../actions/context/mcpEndpoint.js'
-import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
+import {
+  MissingOrganizationError,
+  resolveOrganizationId,
+} from '../../../actions/context/resolveOrganizationId.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {
   deleteMcpEndpoint,
   describeBlueprintManager,
   getMcpEndpointBlueprintOwnership,
 } from '../../../services/context.js'
+import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
+import {getBlueprintsFlag} from '../../../util/sharedFlags.js'
 
 const deleteMcpDebug = subdebug('context:mcp:delete')
 
@@ -39,6 +45,7 @@ export class DeleteMcpEndpointCommand extends SanityCommand<typeof DeleteMcpEndp
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...mcpEndpointOrganizationFlag,
     yes: Flags.boolean({
       char: 'y',
@@ -49,13 +56,30 @@ export class DeleteMcpEndpointCommand extends SanityCommand<typeof DeleteMcpEndp
 
   public async run(): Promise<void> {
     const {name} = this.args
-    const {organization, yes: skipConfirmation} = this.flags
+    const {blueprints, organization, yes: skipConfirmation} = this.flags
 
+    const mode = resolveBlueprintMode(blueprints)
+    let configuredOrganizationId
+    if (mode === 'classic') {
+      configuredOrganizationId = (await this.tryGetCliConfig()).app?.organizationId
+    } else if (!organization) {
+      try {
+        const link = getCheckoutBlueprint()
+        if (link && 'scopeId' in link && link.scopeType === 'organization') {
+          configuredOrganizationId = link.scopeId
+        }
+      } catch (cause) {
+        deleteMcpDebug('Error reading the local Blueprint Stack link', cause)
+        throw new MissingOrganizationError(
+          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
+        )
+      }
+    }
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
+      configuredOrganizationId,
       flagOrganizationId: organization,
       // Not `isUnattended()`: `--yes` skips the confirmation, not the organization picker
-      unattended: !this.resolveIsInteractive(),
+      unattended: mode === 'blueprints' || !this.resolveIsInteractive(),
     })
 
     const endpoint = await findMcpEndpoint(organizationId, name)
