@@ -10,6 +10,9 @@ import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi} 
 import {parseArguments} from '../../../util/parseArguments.js'
 import {CreateProjectCommand} from '../create.js'
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const mockCreateDataset = vi.hoisted(() => vi.fn())
 const mockValidateDatasetName = vi.hoisted(() => vi.fn())
 const mockGetOrganization = vi.hoisted(() => vi.fn())
@@ -103,6 +106,27 @@ describe('#projects:create', () => {
   })
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  test('blocks direct project creation in Blueprints mode before resolving an organization', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    await expect(
+      CreateProjectCommand.run([
+        'My Project',
+        '--blueprints',
+        '--organization=org-1',
+        '--dataset=staging',
+        '--yes',
+      ]),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('--no-blueprints'),
+      oclif: {exit: exitCodes.USAGE_ERROR},
+    })
+
+    expect(mockGetOrganization).not.toHaveBeenCalled()
+    expect(mockCreateProject).not.toHaveBeenCalled()
+    expect(mockCreateDataset).not.toHaveBeenCalled()
   })
 
   test('throws error if provided invalid dataset flag', async () => {
