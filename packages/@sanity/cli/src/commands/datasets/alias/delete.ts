@@ -6,9 +6,10 @@ import {input} from '@sanity/cli-core/ux'
 
 import {processAliasName} from '../../../actions/dataset/processAliasName.js'
 import {validateDatasetAliasName} from '../../../actions/dataset/validateDatasetAliasName.js'
-import {promptForProject} from '../../../prompts/promptForProject.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../../actions/targets/resolveProjectForCommand.js'
 import {listAliases, removeAlias} from '../../../services/datasetAliases.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const deleteAliasDebug = subdebug('dataset:alias:delete')
 
@@ -34,6 +35,7 @@ export class DeleteAliasCommand extends SanityCommand<typeof DeleteAliasCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete dataset alias from',
       semantics: 'override',
@@ -58,15 +60,15 @@ export class DeleteAliasCommand extends SanityCommand<typeof DeleteAliasCommand>
       this.error(nameError, {exit: exitCodes.USAGE_ERROR})
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'delete', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [
+        {grant: 'read', permission: 'sanity.project.datasets'},
+        {grant: 'delete', permission: 'sanity.project.datasets'},
+      ],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     try {
       const aliases = await listAliases(projectId)

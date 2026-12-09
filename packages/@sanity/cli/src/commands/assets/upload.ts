@@ -7,16 +7,19 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {AssetFileError} from '../../actions/assets/assetFileError.js'
 import {ingestAssetFromUrlWithProgress} from '../../actions/assets/ingestAssetFromUrlWithProgress.js'
 import {uploadAssetWithProgress} from '../../actions/assets/uploadAssetWithProgress.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {type AssetType} from '../../services/assets.js'
 import {getAssetFilenameError, getIngestUrlError} from '../../util/assetSourceValidation.js'
 import {getAssetUploadErrorMessage} from '../../util/assetUploadErrors.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const uploadAssetDebug = subdebug('assets:upload')
 
 const flags = {
+  ...getBlueprintsFlag(),
   ...getProjectIdFlag({
     description: 'Project ID to upload the asset to',
     semantics: 'override',
@@ -102,15 +105,17 @@ export class UploadAssetCommand extends SanityCommand<typeof UploadAssetCommand>
       this.error(`Asset upload failed: ${filenameError}`, {exit: exitCodes.USAGE_ERROR})
     }
 
-    const cliConfig = await this.tryGetCliConfig()
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-    const dataset = flags.dataset ?? cliConfig.api?.dataset
-    if (!dataset) {
-      this.error(
-        'Asset upload failed: Dataset is required. Pass --dataset <name> or configure a dataset in sanity.cli.ts.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const {dataset, projectId} =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: flags.dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : await this.resolveClassicTarget(flags.dataset)
 
     const isInteractive = this.resolveIsInteractive()
 
@@ -190,5 +195,20 @@ export class UploadAssetCommand extends SanityCommand<typeof UploadAssetCommand>
         {exit: exitCodes.RUNTIME_ERROR},
       )
     }
+  }
+
+  private async resolveClassicTarget(datasetFlag?: string) {
+    const cliConfig = await this.tryGetCliConfig()
+    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
+    const dataset = datasetFlag ?? cliConfig.api?.dataset
+
+    if (!dataset) {
+      this.error(
+        'Asset upload failed: Dataset is required. Pass --dataset <name> or configure a dataset in sanity.cli.ts.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
+    return {dataset, projectId}
   }
 }

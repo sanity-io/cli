@@ -106,6 +106,8 @@ interface ViteOptions {
    */
   isWorkbenchApp?: boolean
 
+  logger?: Console
+
   /**
    * Whether or not to minify the output (only used in `mode: 'production'`)
    */
@@ -156,6 +158,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
     isApp,
     isBlueprints,
     isWorkbenchApp,
+    logger,
     minify,
     mode,
     outputDir,
@@ -200,6 +203,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
             additionalPatterns: schemaExtraction.watchPatterns,
             configPath: (await findProjectRoot(cwd)).path,
             enforceRequiredFields: schemaExtraction.enforceRequiredFields,
+            output: logger,
             outputPath: schemaExtraction.path,
             telemetryLogger: getCliTelemetry(),
             workDir: cwd,

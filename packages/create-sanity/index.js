@@ -18,11 +18,14 @@ const shouldReport =
   useBlueprints && !flags.includes('--help') && !flags.includes('-h') && !getLocalTelemetryDenial()
 const startedAt = shouldReport ? performance.now() : 0
 let reported = false
-let outcome = 'failed'
 let route = 'delegated'
 let tokenDigest
 
-if (shouldReport) process.once('SIGINT', cancel)
+if (shouldReport) {
+  process.once('SIGINT', cancel)
+  // Init exits the process itself when it fails, so report from the exit event.
+  process.once('exit', reportExit)
+}
 
 try {
   const options = useBlueprints && getBlueprintOptions(args, process.env.SANITY_AUTH_TOKEN)
@@ -37,25 +40,20 @@ try {
     // eslint-disable-next-line eslint-js/no-restricted-syntax -- load Blueprint setup after routing
     const {bootstrapBlueprint} = await import('./bootstrapBlueprint.js')
     await bootstrapBlueprint(options, (message) => process.stdout.write(`${message}\n`))
-    outcome = 'success'
   } else {
-    // eslint-disable-next-line eslint-js/no-restricted-syntax -- load the full CLI installer on demand
-    const {runInit} = await import('./runInit.js')
-    const {code, signal} = await runInit(args, shouldReport ? rememberTokenDigest : undefined)
-    process.exitCode = code ?? 1
-    if (code === 0) outcome = 'success'
-    if (code === 3 || code === 130 || code >>> 0 === windowsControlCExit || signal === 'SIGINT') {
-      outcome = 'cancelled'
-    }
+    // eslint-disable-next-line eslint-js/no-restricted-syntax -- load init after routing
+    const {runInit} = await import('./dist/init.js')
+    await runInit(args, shouldReport ? rememberTokenDigest : undefined)
   }
 } catch (err) {
   process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`)
   process.exitCode = 1
-} finally {
-  if (shouldReport) {
-    reportOutcome(outcome)
-    process.off('SIGINT', cancel)
-  }
+}
+
+function reportExit(code) {
+  if (code === 0) return reportOutcome('success')
+  const cancelled = code === 3 || code === 130 || code >>> 0 === windowsControlCExit
+  reportOutcome(cancelled ? 'cancelled' : 'failed')
 }
 
 function cancel() {

@@ -116,7 +116,7 @@ export class DownloadBackupCommand extends SanityCommand<typeof DownloadBackupCo
       mode === 'blueprints'
         ? await resolveCommandTarget({
             dataset: args.dataset,
-            datasetSyntax: '<dataset>',
+            datasetRetryInput: '<dataset>',
             mode,
             needsDataset: true,
             project: flags.project,

@@ -54,7 +54,7 @@ jobs:
         id: measure
         run: |
           node scripts/bench-create-sanity.mjs \
-            --blueprints-budget 4 --studio-budget 45 "$RUNNER_TEMP"/packs/*.tgz
+            --blueprints-budget 4 --studio-budget 5 "$RUNNER_TEMP"/packs/*.tgz
 
   report-cold-start:
     needs: cold-start

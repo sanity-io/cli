@@ -6,7 +6,13 @@ import {type DeploySpec, runDeploy} from '../deployRunner.js'
 import {type DeployAppOptions} from '../types.js'
 
 const mockOutput = () =>
-  ({error: vi.fn(), log: vi.fn(), logJson: vi.fn(), warn: vi.fn()}) as unknown as Output
+  ({
+    error: vi.fn(),
+    log: vi.fn(),
+    logDiagnostic: vi.fn(),
+    logJson: vi.fn(),
+    warn: vi.fn(),
+  }) as unknown as Output
 
 /** The JSON payload the run emitted, which `--json` sends to stdout verbatim. */
 const lastJson = <T = unknown>(output: Output): T =>

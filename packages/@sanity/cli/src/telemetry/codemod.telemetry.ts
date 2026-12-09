@@ -10,6 +10,7 @@ export const CODEMOD_NAMES = [
   'deskRename',
   'partsTypeDirective',
   'reactIconsV3',
+  'studio-v7',
 ] as const
 
 export interface CodemodRunTraceData {

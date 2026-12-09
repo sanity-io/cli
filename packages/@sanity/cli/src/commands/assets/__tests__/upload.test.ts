@@ -8,6 +8,14 @@ import {AssetFileError} from '../../../actions/assets/assetFileError.js'
 import {parseArguments} from '../../../util/parseArguments.js'
 import {UploadAssetCommand} from '../upload.js'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockUploadAssetWithProgress = vi.hoisted(() => vi.fn())
 const mockIngestAssetFromUrlWithProgress = vi.hoisted(() => vi.fn())
 
@@ -109,6 +117,35 @@ describe('#assets:upload', () => {
         asset: {_ref: imageAsset._id, _type: 'reference'},
       },
     })
+  })
+
+  test.each([
+    {flags: ['--file', './hero.png'], upload: mockUploadAssetWithProgress},
+    {
+      flags: ['--from-url', 'https://example.com/hero.png'],
+      upload: mockIngestAssetFromUrlWithProgress,
+    },
+  ])('uploads to the linked Stack dataset with $flags', async ({flags, upload}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+    })
+    upload.mockResolvedValue(imageAsset)
+
+    const {error} = await testCommand(UploadAssetCommand, [...flags, '--blueprints'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(upload).toHaveBeenCalledWith(
+      expect.objectContaining({dataset: 'deployed', projectId: 'linked-project'}),
+    )
   })
 
   test('supports file assets and explicit target metadata outside a project', async () => {
