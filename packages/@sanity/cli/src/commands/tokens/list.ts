@@ -1,12 +1,15 @@
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {formatTokenAccess} from '../../actions/tokens/formatTokenAccess.js'
 import {type Robot} from '../../actions/tokens/types.js'
 import {getTokens} from '../../services/tokens.js'
+import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {resolveTokenScope} from '../../util/resolveTokenScope.js'
 import {Table} from '../../util/responsiveTable.js'
-import {getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const listTokenDebug = subdebug('tokens:list')
 
@@ -33,6 +36,7 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
     },
   ]
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getOrganizationFlag({
       description: 'List tokens managed by this organization',
       exclusive: ['project'],
@@ -51,10 +55,36 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
     const {json} = flags
     const outputJson = json ?? false
 
+    const mode = resolveBlueprintMode(flags.blueprints)
+    let {organization} = flags
+    if (mode === 'blueprints' && !organization && !flags.project) {
+      try {
+        const checkout = getCheckoutBlueprint()
+        if (checkout && 'scopeId' in checkout && checkout.scopeType === 'organization') {
+          organization = checkout.scopeId
+        }
+      } catch (cause) {
+        listTokenDebug('Error reading the local Blueprint Stack link', cause)
+        this.error(
+          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--project` or `--organization`.',
+          {exit: exitCodes.USAGE_ERROR},
+        )
+      }
+    }
+
     const scope = await resolveTokenScope({
-      getProjectId: this.getProjectId.bind(this),
+      getProjectId:
+        mode === 'blueprints'
+          ? () =>
+              resolveProjectForCommand(
+                this,
+                flags,
+                [{grant: 'read', permission: 'sanity.project.tokens'}],
+                mode,
+              )
+          : this.getProjectId.bind(this),
       grant: 'read',
-      organization: flags.organization,
+      organization,
     })
 
     let tokens: Robot[]
