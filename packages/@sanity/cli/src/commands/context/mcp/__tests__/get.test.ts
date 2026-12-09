@@ -4,6 +4,12 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import {GetMcpEndpointCommand} from '../get.js'
 import {mcpDoc, mcpEndpoint, withConfig} from './fixtures.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const mockGet = vi.hoisted(() => vi.fn())
 const mockGetGlobalCliClient = vi.hoisted(() => vi.fn())
 
@@ -19,6 +25,82 @@ describe('context mcp get', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  test.each([
+    {flags: ['--blueprints'], hasConfig: true, organizationId: 'org-linked', readsLink: true},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      hasConfig: true,
+      organizationId: 'org-explicit',
+      readsLink: false,
+    },
+    {flags: ['--no-blueprints'], hasConfig: true, organizationId: 'org-classic', readsLink: false},
+    {flags: ['--blueprints'], hasConfig: false, organizationId: 'org-classic', readsLink: false},
+  ])('uses $organizationId with $flags', async ({flags, hasConfig, organizationId, readsLink}) => {
+    hasBlueprintConfig.mockReturnValue(hasConfig)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/blueprints',
+      scopeId: 'org-linked',
+      scopeType: 'organization',
+      stackId: 'ST-checkout',
+    })
+    mockGet.mockResolvedValue(mcpDoc)
+
+    const {error, stdout} = await testCommand(
+      GetMcpEndpointCommand,
+      ['support', '--json', ...flags],
+      {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false},
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(readsLink ? 1 : 0)
+    expect(mockGet).toHaveBeenCalledWith(expect.any(String), {
+      nameOrId: 'support',
+      org: organizationId,
+    })
+    expect(JSON.parse(stdout)).toEqual(mcpEndpoint)
+  })
+
+  test.each([
+    {
+      link: {
+        directory: '/test/blueprints',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      },
+      scope: 'a project-scoped Stack',
+    },
+    {link: {incompleteLink: true}, scope: 'an incomplete link'},
+    {link: undefined, scope: 'no link'},
+  ])('requires an explicit organization for $scope in Blueprints mode', async ({link}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValueOnce(link)
+
+    const {error} = await testCommand(GetMcpEndpointCommand, ['support', '--blueprints'], {
+      mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: true},
+    })
+
+    expect(error?.message).toBe(
+      'Organization ID is required. Provide it with the --organization flag.',
+    )
+    expect(mockGet).not.toHaveBeenCalled()
+  })
+
+  test('reports an unreadable Stack link before looking up the endpoint', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('Invalid link')
+    })
+
+    const {error} = await testCommand(GetMcpEndpointCommand, ['support', '--blueprints'])
+
+    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('--organization')
+    expect(mockGet).not.toHaveBeenCalled()
   })
 
   test('prints the endpoint with its URL, sources and dataset settings', async () => {
