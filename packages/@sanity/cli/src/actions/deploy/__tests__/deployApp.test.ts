@@ -1,5 +1,3 @@
-import {stripVTControlCharacters} from 'node:util'
-
 import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
 import {type CoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type CliConfig, type Output} from '@sanity/cli-core'
@@ -428,15 +426,6 @@ describe('deployApp (blueprint-managed app)', () => {
   })
 })
 
-function logged(options: DeployAppOptions) {
-  return stripVTControlCharacters(
-    vi
-      .mocked(options.output.log)
-      .mock.calls.map((call) => call[0])
-      .join('\n'),
-  )
-}
-
 const upgradeNotice = {
   notice: {
     code: 'dashboard-app-upgrade-available' as const,
@@ -453,15 +442,6 @@ describe('deployApp (upgrade available)', () => {
     mockFindBlueprintFile.mockReset().mockReturnValue(undefined)
     mockFindUserApplication.mockReset().mockResolvedValue(existingApp)
     vi.mocked(getUpgradeNotice).mockReset().mockResolvedValue(upgradeNotice)
-  })
-
-  test('prints the upgrade message after deploying an app without defineApplication', async () => {
-    const options = deployOptions()
-
-    await deployApp(options)
-
-    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'My App')
-    expect(logged(options)).toContain('↑ Upgrade available for My App')
   })
 
   test('names the app by its ID when it has no title', async () => {

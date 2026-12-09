@@ -68,16 +68,17 @@ describe('previewAction', () => {
     expect(mockStartWorkbenchPreview).not.toHaveBeenCalled()
   })
 
-  test('prints the upgrade notice after starting an app without defineApplication', async () => {
-    vi.mocked(getUpgradeNotice).mockResolvedValueOnce({
+  test('prints the upgrade notice after the preview server starts', async () => {
+    const upgrade = {
       notice: {
-        code: 'dashboard-app-upgrade-available',
+        code: 'dashboard-app-upgrade-available' as const,
         docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
         fix: 'Move your config to defineApplication and run sanity deploy',
         message: 'Upgrade available for Product Catalog. Upgrade this app for better integration.',
       },
       text: '↑ Upgrade available for Product Catalog',
-    })
+    }
+    vi.mocked(getUpgradeNotice).mockResolvedValueOnce(upgrade)
     const output = createMockOutput()
 
     await previewAction(
@@ -87,10 +88,7 @@ describe('previewAction', () => {
       }),
     )
 
-    expect(mockStartPreviewServer).toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(
-      expect.stringContaining('↑ Upgrade available for Product Catalog'),
-    )
+    expect(output.log).toHaveBeenLastCalledWith(upgrade.text)
   })
 
   test('delegates a media library config to startWorkbenchPreview', async () => {

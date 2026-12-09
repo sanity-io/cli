@@ -59,6 +59,7 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     const serverUrl = new URL(url).origin
     const summary: DevSummary = {
       durationMs: Date.now() - startTime,
+      notices: [],
       organizationId,
       serverUrl,
       title: appTitle ?? null,
@@ -77,14 +78,13 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     }
 
     const upgrade = await upgradeNotice
-    if (upgrade) output.log(upgrade.text)
 
-    return {
-      close,
-      server,
-      started: true,
-      summary: {...summary, notices: upgrade ? [upgrade.notice] : []},
+    if (upgrade) {
+      output.log(upgrade.text)
+      summary.notices.push(upgrade.notice)
     }
+
+    return {close, server, started: true, summary}
   } catch (err) {
     devDebug('Error starting app dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)

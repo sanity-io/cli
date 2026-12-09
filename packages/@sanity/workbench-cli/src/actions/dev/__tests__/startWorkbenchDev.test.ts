@@ -41,6 +41,7 @@ function mockAppServer({port = 3334}: {port?: number} = {}) {
     started: true as const,
     summary: {
       durationMs: 0,
+      notices: [],
       organizationId: null,
       serverUrl: `http://localhost:${port}`,
       title: null,
@@ -163,6 +164,7 @@ describe('startWorkbenchDev', () => {
       expect(summary).toEqual({
         deployment: {createdAt: '2026-05-12T10:00:00.000Z', deployedBy: 'Jules'},
         durationMs: expect.any(Number),
+        notices: [],
         organizationId: 'org-123',
         organizationName: 'Acme',
         serverUrl: 'http://localhost:3334',

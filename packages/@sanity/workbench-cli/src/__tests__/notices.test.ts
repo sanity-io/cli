@@ -4,7 +4,7 @@ import {type CliConfig, getGlobalCliClient} from '@sanity/cli-core'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {defineApplication} from '../defineApp.js'
-import {getUpgradeNotice} from '../upgradeNotice.js'
+import {getUpgradeNotice} from '../notices.js'
 
 const organizationId = 'oSyH1iET5'
 const legacyApp = {app: {organizationId, title: 'Product Catalog'}} as CliConfig
@@ -35,7 +35,7 @@ describe('getUpgradeNotice', () => {
     vi.unstubAllEnvs()
   })
 
-  test('returns the notice for an app without defineApplication once its organization has opted in to Dashboard 2', async () => {
+  test('returns the notice and terminal text for an app without defineApplication once its organization has opted in to Dashboard 2', async () => {
     mockOrgPreference({activeValue: true})
 
     const upgrade = await getUpgradeNotice(legacyApp)
@@ -46,13 +46,6 @@ describe('getUpgradeNotice', () => {
       fix: 'Move your config to defineApplication and run sanity deploy',
       message: `Upgrade available for Product Catalog. ${BENEFITS}`,
     })
-  })
-
-  test('prints the title, the benefits, and how to upgrade with the guide link', async () => {
-    mockOrgPreference({activeValue: true})
-
-    const upgrade = await getUpgradeNotice(legacyApp)
-
     expect(stripVTControlCharacters(upgrade?.text ?? '')).toBe(
       `\n↑ Upgrade available for Product Catalog\n${BENEFITS}\n` +
         'To upgrade, move your config to defineApplication and run sanity deploy. Guide: https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',

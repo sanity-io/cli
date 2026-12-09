@@ -24,6 +24,7 @@ function mockAppServer({port = 3334}: {port?: number} = {}): Extract<
     started: true,
     summary: {
       durationMs: 0,
+      notices: [],
       organizationId: null,
       serverUrl: `http://localhost:${port}`,
       title: null,
