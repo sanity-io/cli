@@ -143,7 +143,7 @@
     "semver": "catalog:",
     "skills": "^1.10.1",
     "smol-toml": "^1.9.1",
-    "string-argv": "^0.3.2",
+    "string-argv": "^0.4.0",
     "string-width": "^7.2.0",
     "tar": "catalog:",
     "tar-stream": "^3.3.0",
