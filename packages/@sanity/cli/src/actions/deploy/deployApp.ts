@@ -9,7 +9,7 @@ import {
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {nodeReadableFromWeb} from '@sanity/cli-core/request'
-import {getCoreAppUrl} from '@sanity/cli-core/util'
+import {getCoreAppUrl, getSanityUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
@@ -67,7 +67,6 @@ import {findUserApplication} from './findUserApplication.js'
 import {type DeployAppOptions} from './types.js'
 
 const APP_PACKAGE = '@sanity/sdk-react'
-const UPGRADE_GUIDE_URL = 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app'
 
 export function deployApp(options: DeployAppOptions): Promise<void> {
   return runDeploy(options, {
@@ -507,9 +506,9 @@ async function runAppDeployment(
 
     if (await orgOnDashboard2) {
       output.log(
-        `\n${styleText(['bold', 'magenta'], `Upgrade available for ${application.title || application.id}`)}\n` +
+        `\n${styleText(['bold', 'magenta'], `↑ Upgrade available for ${application.title || application.id}`)}\n` +
           'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.\n' +
-          `To upgrade, move your config to defineApplication and run sanity deploy. Guide: ${UPGRADE_GUIDE_URL}`,
+          `To upgrade, move your config to defineApplication and run sanity deploy. Guide: ${getSanityUrl('/docs/dashboard-beta/migrate-an-app-sdk-app')}`,
       )
     }
 
