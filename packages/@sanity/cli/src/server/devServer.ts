@@ -12,7 +12,7 @@ import {
 import {CliConfig, getCliTelemetry, type UserViteConfig} from '@sanity/cli-core'
 import {type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {type FSWatcher} from 'chokidar'
-import {createServer, type InlineConfig, type ViteDevServer} from 'vite'
+import {createLogger, createServer, type InlineConfig, type ViteDevServer} from 'vite'
 
 import {serverDebug} from './serverDebug.js'
 import {sanityTypegenPlugin} from './vite/plugin-typegen.js'
@@ -39,6 +39,7 @@ export interface DevServerOptions {
   httpHost?: string
   isApp?: boolean
   isWorkbenchApp?: boolean
+  logger?: Console
   projectName?: string
   schemaExtraction?: CliConfig['schemaExtraction']
   typegen?: CliConfig['typegen']
@@ -50,6 +51,7 @@ export interface DevServerOptions {
 interface DevServer {
   close(): Promise<void>
   server: ViteDevServer
+  url: string
 
   watcher?: FSWatcher
 }
@@ -67,6 +69,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     httpPort,
     isApp,
     isWorkbenchApp,
+    logger,
     reactCompiler,
     reactStrictMode,
     schemaExtraction,
@@ -103,6 +106,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       ? [
           sanityTypegenPlugin({
             config: typegen,
+            output: logger,
             telemetryLogger: getCliTelemetry(),
             workDir: cwd,
           }),
@@ -115,6 +119,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     getEnvironmentVariables,
     isApp,
     isWorkbenchApp,
+    logger,
     mode: 'development',
     reactCompiler,
     schemaExtraction,
@@ -162,11 +167,20 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     )
   }
 
+  if (logger) {
+    viteConfig = {
+      ...viteConfig,
+      customLogger: createLogger(viteConfig.logLevel, {allowClearScreen: false, console: logger}),
+    }
+  }
+
   debug('Creating vite server')
   const server = await createServer(viteConfig)
 
   debug('Listening on specified port')
   await server.listen()
+
+  const {local, network} = server.resolvedUrls!
 
   return {
     close: async () => {
@@ -176,6 +190,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       await server.close()
     },
     server,
+    url: local[0] ?? network[0],
     watcher,
   }
 }
