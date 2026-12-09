@@ -15,13 +15,18 @@ import {
   mcpEndpointOrganizationFlag,
   parseNonEmpty,
 } from '../../../actions/context/mcpEndpoint.js'
-import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
+import {
+  MissingOrganizationError,
+  resolveOrganizationId,
+} from '../../../actions/context/resolveOrganizationId.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {
   describeBlueprintManager,
   getMcpEndpointBlueprintOwnership,
   updateMcpEndpoint,
 } from '../../../services/context.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../../util/telemetry/commandTelemetry.js'
 
 const updateMcpDebug = subdebug('context:mcp:update')
@@ -41,6 +46,7 @@ const UPDATE_FLAGS = [
 ]
 
 const flags = {
+  ...getBlueprintsFlag(),
   ...mcpEndpointOrganizationFlag,
   'add-knowledge-base': Flags.string({
     atLeastOne: UPDATE_FLAGS,
@@ -151,6 +157,7 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
     const {name} = this.args
     const {
       'add-knowledge-base': addKnowledgeBases = [],
+      blueprints,
       dataset,
       'groq-filter': groqFilter,
       instructions,
@@ -190,8 +197,14 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
       )
     }
 
-    const cliConfig = await this.tryGetCliConfig()
-    const datasetId = datasetSourceId(dataset, project ?? cliConfig.api?.projectId)
+    const mode = resolveBlueprintMode(blueprints)
+    if (mode === 'blueprints' && dataset !== undefined && !project) {
+      this.error('Pass `--project` with `--dataset` in Blueprints mode.', {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+    const cliConfig = mode === 'classic' ? await this.tryGetCliConfig() : undefined
+    const datasetId = datasetSourceId(dataset, project ?? cliConfig?.api?.projectId)
 
     const params: Context.Body<'PATCH /organizations/{organizationId}/mcp/{mcpEndpoint}'> = {}
     if (title !== undefined) params.title = title
@@ -210,10 +223,24 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
       Object.keys(settings).length > 0
     const needsDataset = Object.keys(settings).length > 0 || Boolean(params.groqFilter)
 
+    let configuredOrganizationId = cliConfig?.app?.organizationId
+    if (mode === 'blueprints' && !organization) {
+      try {
+        const link = getCheckoutBlueprint()
+        if (link && 'scopeId' in link && link.scopeType === 'organization') {
+          configuredOrganizationId = link.scopeId
+        }
+      } catch (cause) {
+        updateMcpDebug('Error reading the local Blueprint Stack link', cause)
+        throw new MissingOrganizationError(
+          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
+        )
+      }
+    }
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId: cliConfig.app?.organizationId,
+      configuredOrganizationId,
       flagOrganizationId: organization,
-      unattended: this.isUnattended(),
+      unattended: mode === 'blueprints' || this.isUnattended(),
     })
 
     const current = await findMcpEndpoint(organizationId, name)
