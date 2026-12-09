@@ -70,11 +70,13 @@ describe('previewAction', () => {
 
   test('prints the upgrade notice after starting an app without defineApplication', async () => {
     vi.mocked(getUpgradeNotice).mockResolvedValueOnce({
-      code: 'dashboard-app-upgrade-available',
-      docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
-      fix: 'Move your config to defineApplication and run sanity deploy',
-      message: 'Upgrade this app for better integration with the new dashboard experience.',
-      title: 'Upgrade available for Product Catalog',
+      notice: {
+        code: 'dashboard-app-upgrade-available',
+        docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+        fix: 'Move your config to defineApplication and run sanity deploy',
+        message: 'Upgrade available for Product Catalog. Upgrade this app for better integration.',
+      },
+      text: '↑ Upgrade available for Product Catalog',
     })
     const output = createMockOutput()
 

@@ -4,7 +4,7 @@ import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
 import {type CoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type CliConfig, type Output} from '@sanity/cli-core'
 import {resolveTitleUpdate} from '@sanity/cli-test/mocks/cli-build/manifest'
-import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -438,11 +438,13 @@ function logged(options: DeployAppOptions) {
 }
 
 const upgradeNotice = {
-  code: 'dashboard-app-upgrade-available' as const,
-  docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
-  fix: 'Move your config to defineApplication and run sanity deploy',
-  message: 'Upgrade this app for better integration with the new dashboard experience.',
-  title: 'Upgrade available for My App',
+  notice: {
+    code: 'dashboard-app-upgrade-available' as const,
+    docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+    fix: 'Move your config to defineApplication and run sanity deploy',
+    message: 'Upgrade available for My App. Upgrade this app for better integration.',
+  },
+  text: '↑ Upgrade available for My App',
 }
 
 describe('deployApp (upgrade available)', () => {
@@ -459,7 +461,7 @@ describe('deployApp (upgrade available)', () => {
     await deployApp(options)
 
     expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'My App')
-    expect(logged(options)).toContain(stripVTControlCharacters(formatUpgradeNotice(upgradeNotice)))
+    expect(logged(options)).toContain('↑ Upgrade available for My App')
   })
 
   test('names the app by its ID when it has no title', async () => {

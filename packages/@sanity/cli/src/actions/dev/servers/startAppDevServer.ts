@@ -6,7 +6,7 @@ import {
   isWorkbenchConfig as determineIsWorkbenchConfig,
 } from '@sanity/workbench-cli'
 import {type DevSummary} from '@sanity/workbench-cli/dev'
-import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {startDevServer} from '../../../server/devServer.js'
 import {gracefulServerDeath} from '../../../server/gracefulServerDeath.js'
@@ -76,14 +76,14 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
       output.log(styleText(['blue', 'underline'], summary.url))
     }
 
-    const notice = await upgradeNotice
-    if (notice) output.log(formatUpgradeNotice(notice))
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
 
     return {
       close,
       server,
       started: true,
-      summary: {...summary, notices: notice ? [notice] : []},
+      summary: {...summary, notices: upgrade ? [upgrade.notice] : []},
     }
   } catch (err) {
     devDebug('Error starting app dev server', err)

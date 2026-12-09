@@ -36,11 +36,13 @@ vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
 }))
 
 const upgradeNotice = {
-  code: 'dashboard-app-upgrade-available' as const,
-  docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
-  fix: 'Move your config to defineApplication and run sanity deploy',
-  message: 'Upgrade this app for better integration with the new dashboard experience.',
-  title: 'Upgrade available for this app',
+  notice: {
+    code: 'dashboard-app-upgrade-available' as const,
+    docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+    fix: 'Move your config to defineApplication and run sanity deploy',
+    message: 'Upgrade available for this app. Upgrade this app for better integration.',
+  },
+  text: '↑ Upgrade available for this app',
 }
 
 function createOptions(overrides: Partial<DevActionOptions> = {}): DevActionOptions {
@@ -194,7 +196,7 @@ describe('startAppDevServer', () => {
 
     const logs = vi.mocked(output.log).mock.calls.map((call) => call[0])
     expect(logs.at(-1)).toContain('↑ Upgrade available for this app')
-    expect(result.started && result.summary.notices).toStrictEqual([upgradeNotice])
+    expect(result.started && result.summary.notices).toStrictEqual([upgradeNotice.notice])
   })
 
   test('logs "App dev server started" for workbench apps when not quiet', async () => {

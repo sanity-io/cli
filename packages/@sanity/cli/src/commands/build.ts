@@ -1,7 +1,7 @@
 import {Args, Flags} from '@oclif/core'
 import {SanityCommand} from '@sanity/cli-core'
 import {startBuildSummary} from '@sanity/workbench-cli/build'
-import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
@@ -75,7 +75,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     // A Dashboard build without a manifest stopped at the version mismatch prompt.
     if (summarize && mfManifest) output.log(await summarize())
 
-    const notice = await upgradeNotice
-    if (notice) output.log(formatUpgradeNotice(notice))
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
   }
 }

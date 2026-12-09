@@ -576,8 +576,7 @@ describe('#deploy app', () => {
         docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
         fix: 'Move your config to defineApplication and run sanity deploy',
         message:
-          'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
-        title: 'Upgrade available for Existing App',
+          'Upgrade available for Existing App. Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
       },
     ])
     expect(stderr).toContain('↑ Upgrade available for Existing App')

@@ -2,7 +2,7 @@ import {SANITY_CACHE_DIR} from '@sanity/cli-build/_internal/build'
 import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type CliConfig, type Output} from '@sanity/cli-core'
 import {isWorkbenchApp, isWorkbenchConfig} from '@sanity/workbench-cli'
-import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {gracefulServerDeath} from '../../server/gracefulServerDeath.js'
 import {type PreviewServer, startPreviewServer} from '../../server/previewServer.js'
@@ -54,8 +54,8 @@ export async function previewAction(
   const upgradeNotice = getUpgradeNotice(cliConfig)
   try {
     const server = await startPreviewServer(config)
-    const notice = await upgradeNotice
-    if (notice) output.log(formatUpgradeNotice(notice))
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
 
     return server
   } catch (err) {

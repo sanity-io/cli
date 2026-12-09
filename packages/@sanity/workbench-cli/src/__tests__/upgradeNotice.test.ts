@@ -4,10 +4,12 @@ import {type CliConfig, getGlobalCliClient} from '@sanity/cli-core'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {defineApplication} from '../defineApp.js'
-import {formatUpgradeNotice, getUpgradeNotice} from '../upgradeNotice.js'
+import {getUpgradeNotice} from '../upgradeNotice.js'
 
 const organizationId = 'oSyH1iET5'
 const legacyApp = {app: {organizationId, title: 'Product Catalog'}} as CliConfig
+const BENEFITS =
+  'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.'
 
 vi.mock(import('@sanity/cli-core'), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -36,14 +38,25 @@ describe('getUpgradeNotice', () => {
   test('returns the notice for an app without defineApplication once its organization has opted in to Dashboard 2', async () => {
     mockOrgPreference({activeValue: true})
 
-    await expect(getUpgradeNotice(legacyApp)).resolves.toStrictEqual({
+    const upgrade = await getUpgradeNotice(legacyApp)
+
+    expect(upgrade?.notice).toStrictEqual({
       code: 'dashboard-app-upgrade-available',
       docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
       fix: 'Move your config to defineApplication and run sanity deploy',
-      message:
-        'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
-      title: 'Upgrade available for Product Catalog',
+      message: `Upgrade available for Product Catalog. ${BENEFITS}`,
     })
+  })
+
+  test('prints the title, the benefits, and how to upgrade with the guide link', async () => {
+    mockOrgPreference({activeValue: true})
+
+    const upgrade = await getUpgradeNotice(legacyApp)
+
+    expect(stripVTControlCharacters(upgrade?.text ?? '')).toBe(
+      `\n↑ Upgrade available for Product Catalog\n${BENEFITS}\n` +
+        'To upgrade, move your config to defineApplication and run sanity deploy. Guide: https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+    )
   })
 
   test.each([
@@ -71,18 +84,20 @@ describe('getUpgradeNotice', () => {
   ])('titles the notice "$expected"', async ({cliConfig, expected, name}) => {
     mockOrgPreference({activeValue: true})
 
-    const notice = await getUpgradeNotice(cliConfig as CliConfig, name)
+    const upgrade = await getUpgradeNotice(cliConfig as CliConfig, name)
 
-    expect(notice?.title).toBe(expected)
+    expect(upgrade?.notice.message).toBe(`${expected}. ${BENEFITS}`)
   })
 
   test('links the staging guide when SANITY_INTERNAL_ENV is staging', async () => {
     vi.stubEnv('SANITY_INTERNAL_ENV', 'staging')
     mockOrgPreference({activeValue: true})
 
-    const notice = await getUpgradeNotice(legacyApp)
+    const upgrade = await getUpgradeNotice(legacyApp)
 
-    expect(notice?.docs).toBe('https://www.sanity.work/docs/dashboard-beta/migrate-an-app-sdk-app')
+    expect(upgrade?.notice.docs).toBe(
+      'https://www.sanity.work/docs/dashboard-beta/migrate-an-app-sdk-app',
+    )
   })
 
   test('returns nothing while the organization has not opted in to Dashboard 2', async () => {
@@ -106,23 +121,5 @@ describe('getUpgradeNotice', () => {
       } as unknown as CliConfig),
     ).resolves.toBeUndefined()
     expect(request).not.toHaveBeenCalled()
-  })
-})
-
-describe('formatUpgradeNotice', () => {
-  test('prints the title, the message, and how to upgrade with the guide link', () => {
-    const text = formatUpgradeNotice({
-      code: 'dashboard-app-upgrade-available',
-      docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
-      fix: 'Move your config to defineApplication and run sanity deploy',
-      message: 'Upgrade this app for better integration with the new dashboard experience.',
-      title: 'Upgrade available for Product Catalog',
-    })
-
-    expect(stripVTControlCharacters(text)).toBe(
-      '\n↑ Upgrade available for Product Catalog\n' +
-        'Upgrade this app for better integration with the new dashboard experience.\n' +
-        'To upgrade, move your config to defineApplication and run sanity deploy. Guide: https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
-    )
   })
 })

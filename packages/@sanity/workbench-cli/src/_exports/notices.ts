@@ -1,1 +1,1 @@
-export {type CliNotice, formatUpgradeNotice, getUpgradeNotice} from '../upgradeNotice.js'
+export {type CliNotice, getUpgradeNotice} from '../upgradeNotice.js'

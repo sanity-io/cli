@@ -30,7 +30,7 @@ import {
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
-import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {c as createTar} from 'tar'
 
 import {
@@ -501,13 +501,13 @@ async function runAppDeployment(
       title: application.title,
     })
 
-    const notice = await upgradeNotice
-    if (notice) output.log(formatUpgradeNotice(notice))
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
 
     return {
       action: appCreated ? 'create' : 'update',
       application,
-      notices: notice ? [notice] : [],
+      notices: upgrade ? [upgrade.notice] : [],
       payload,
       url: getCoreAppUrl(application.organizationId, application.id),
     }
