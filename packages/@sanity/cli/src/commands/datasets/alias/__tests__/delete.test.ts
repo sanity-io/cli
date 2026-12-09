@@ -20,6 +20,12 @@ vi.mock('@sanity/cli-core/ux', async () => {
   }
 })
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -71,6 +77,38 @@ describe('#dataset:alias:delete', () => {
       message: expect.stringContaining('This dataset alias is linked to production'),
       validate: expect.any(Function),
     })
+  })
+
+  test('deletes the alias in the linked project in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    mockApi({
+      apiVersion: DATASET_ALIASES_API_VERSION,
+      projectId: 'linked-project',
+      uri: '/aliases',
+    }).reply(200, [{datasetName: 'production', name: 'test-alias'}])
+    mockApi({
+      apiVersion: DATASET_ALIASES_API_VERSION,
+      method: 'delete',
+      projectId: 'linked-project',
+      uri: '/aliases/test-alias',
+    }).reply(200, {deleted: true})
+
+    const {error, stdout} = await testCommand(
+      DeleteAliasCommand,
+      ['test-alias', '--force', '--blueprints'],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Dataset alias deleted successfully')
   })
 
   test('deletes alias with force flag (skips confirmation)', async () => {
