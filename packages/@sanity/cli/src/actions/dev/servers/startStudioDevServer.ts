@@ -154,13 +154,26 @@ export async function startStudioDevServer(
       output.log(`View your studio in the Sanity dashboard here:`)
       output.log(styleText(['blue', 'underline'], summary.url))
     } else if (!quiet) {
-      const readyUrl = flags.json ? url : withUnclaimedSignInHash(url, projectId)
       output.log(
         `Sanity Studio ` +
           `using ${styleText('cyan', `vite@${summary.viteVersion}`)} ` +
           `ready in ${styleText('cyan', `${summary.durationMs}ms`)} ` +
-          `and running at ${styleText('cyan', readyUrl)}`,
+          `and running at ${styleText('cyan', url)}`,
       )
+      if (
+        !flags.json &&
+        process.env.SANITY_AUTH_TOKEN &&
+        projectId &&
+        hasLocalUnclaimedProject(projectId)
+      ) {
+        output.log(
+          `To sign in before claiming, use this URL template: ${styleText('cyan', `${url}#token=$token`)}`,
+        )
+        output.log(
+          `Get the token from SANITY_AUTH_TOKEN in .env.local (or run \`sanity projects unclaimed --project ${projectId}\`).`,
+        )
+        output.log('URL-encode the token and replace $token in the template.')
+      }
     }
 
     return {close, server, started: true, summary}
@@ -168,10 +181,4 @@ export async function startStudioDevServer(
     devDebug('Error starting studio dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)
   }
-}
-
-function withUnclaimedSignInHash(url: string, projectId: string | undefined): string {
-  const token = process.env.SANITY_AUTH_TOKEN
-  if (!token || !projectId || !hasLocalUnclaimedProject(projectId)) return url
-  return `${url}#token=${encodeURIComponent(token)}`
 }

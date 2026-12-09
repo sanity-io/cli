@@ -166,20 +166,40 @@ describe('startStudioDevServer', () => {
       vi.unstubAllEnvs()
     })
 
-    test('announces a token hash URL only when the project is locally unclaimed', async () => {
+    test('prints plain ready URL and a non-secret #token=$token template for a locally unclaimed project', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
       mockHasLocalUnclaimedProject.mockReturnValue(true)
 
       const result = await startStudioDevServer(unclaimedOptions)
 
       expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('abc123')
-      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
-        expect.stringContaining('http://localhost:3333/#token=sk-robot-token'),
+      expect(unclaimedOptions.output.log).toHaveBeenNthCalledWith(
+        1,
+        expect.stringContaining('http://localhost:3333/'),
       )
+      expect(unclaimedOptions.output.log).toHaveBeenNthCalledWith(
+        1,
+        expect.not.stringContaining('#token='),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('http://localhost:3333/#token=$token'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('SANITY_AUTH_TOKEN in .env.local'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('sanity projects unclaimed --project abc123'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('URL-encode'),
+      )
+      for (const args of vi.mocked(unclaimedOptions.output.log).mock.calls) {
+        expect(args.join(' ')).not.toContain('sk-robot-token')
+      }
       expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
     })
 
-    test('omits the #token= hash from the ready line and summary with --json', async () => {
+    test('omits the sign-in template hint and token with --json', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
       mockHasLocalUnclaimedProject.mockReturnValue(true)
       const output = createMockOutput()
@@ -193,11 +213,13 @@ describe('startStudioDevServer', () => {
       expect(output.log).toHaveBeenCalledWith(
         expect.stringContaining('running at http://localhost:3333/'),
       )
+      expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('#token='))
       expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('sk-robot-token'))
+      expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
       expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
     })
 
-    test('prints the ready URL without #token= for a claimed project', async () => {
+    test('prints the ready URL without a sign-in hint for a claimed project', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-user-token')
       mockHasLocalUnclaimedProject.mockReturnValue(false)
 
@@ -209,13 +231,34 @@ describe('startStudioDevServer', () => {
       expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
         expect.stringContaining('#token='),
       )
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('sk-user-token'),
+      )
     })
 
-    test('does not consult the unclaimed registry when SANITY_AUTH_TOKEN is unset', async () => {
+    test('does not consult the unclaimed registry or print a hint when SANITY_AUTH_TOKEN is unset', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', '')
 
       await startStudioDevServer(unclaimedOptions)
 
+      expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('#token='),
+      )
+    })
+
+    test('logs nothing when quiet even for a locally unclaimed project', async () => {
+      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
+      mockHasLocalUnclaimedProject.mockReturnValue(true)
+      const output = createMockOutput()
+
+      await startStudioDevServer({
+        ...unclaimedOptions,
+        output,
+        quiet: true,
+      })
+
+      expect(output.log).not.toHaveBeenCalled()
       expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
     })
   })
