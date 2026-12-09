@@ -13,26 +13,26 @@ vi.mock('../../../../prompts/promptForProject.js', async () => {
   return {promptForProject: vi.fn().mockRejectedValue(new NonInteractiveError('select'))}
 })
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const testProjectId = vi.hoisted(() => 'test-project')
 const testToken = vi.hoisted(() => 'test-token')
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
-  const testClient = createTestClient({
-    apiVersion: 'v2025-09-16',
-    projectId: testProjectId,
-    token: testToken,
-  })
-
   return {
     ...actual,
-    getProjectCliClient: vi.fn().mockResolvedValue({
+    getProjectCliClient: vi.fn(async ({projectId}: {projectId: string}) => ({
       datasets: {
         list: mockListDatasets,
       } as never,
-      request: testClient.request,
-    }),
+      request: createTestClient({apiVersion: 'v2025-09-16', projectId, token: testToken}).request,
+    })),
   }
 })
 
@@ -99,6 +99,44 @@ describe('#dataset:alias:create', () => {
     expect(stdout).toContain(
       'Dataset alias ~test-alias created and linked to production successfully',
     )
+  })
+
+  test('creates the alias in the linked project in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    mockListDatasets.mockResolvedValue([{name: 'production'}])
+    mockApi({
+      apiVersion: PROJECT_FEATURES_API_VERSION,
+      projectId: 'linked-project',
+      uri: '/features',
+    }).reply(200, ['advancedDatasetManagement'])
+    mockApi({
+      apiVersion: DATASET_API_VERSION,
+      projectId: 'linked-project',
+      uri: '/aliases',
+    }).reply(200, [])
+    mockApi({
+      apiVersion: DATASET_API_VERSION,
+      method: 'put',
+      projectId: 'linked-project',
+      uri: '/aliases/test-alias',
+    }).reply(200, {aliasName: 'test-alias', datasetName: 'production'})
+
+    const {error, stdout} = await testCommand(
+      CreateAliasCommand,
+      ['test-alias', 'production', '--blueprints'],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('created and linked to production successfully')
   })
 
   test('creates alias without target dataset', async () => {
