@@ -84,6 +84,25 @@ jobs:
         shell: bash
         run: pnpm test:unit --coverage --reporter=default --reporter=blob
 
+      - name: TEMP measure CLI startup
+        if: ${{ !cancelled() && matrix.os == 'windows-8core' }}
+        shell: bash
+        run: |
+          git show origin/main:packages/@sanity/cli/bin/run.js > packages/@sanity/cli/bin/run-main.js || { git fetch --depth=1 origin main && git show FETCH_HEAD:packages/@sanity/cli/bin/run.js > packages/@sanity/cli/bin/run-main.js; }
+          cd fixtures/basic-studio
+          unset SHELL
+          node -e '
+            const {spawnSync} = require("node:child_process")
+            const bins = {before: "../../packages/@sanity/cli/bin/run-main.js", after: "../../packages/@sanity/cli/bin/run.js"}
+            const t = {before: [], after: []}
+            for (let i = 0; i < 11; i++) for (const [k, b] of Object.entries(bins)) {
+              const s = performance.now(); const r = spawnSync(process.execPath, [b, "--version"], {encoding: "utf8"})
+              if (r.status !== 0) throw new Error(r.stderr)
+              if (i > 0) t[k].push(Math.round(performance.now() - s))
+            }
+            for (const [k, v] of Object.entries(t)) { const s = [...v].sort((a, b) => a - b); console.log(`CLI_STARTUP ${k} median=${s[5]}ms runs=${v.join(",")}`) }
+          '
+
       - name: Upload blob report to GitHub Actions Artifacts
         if: ${{ !cancelled() && matrix.node-version == '22' && matrix.os == 'ubuntu-latest' }}
         uses: actions/upload-artifact@v7
