@@ -268,8 +268,8 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     }
 
     const reportTokenDigest =
-      this.flags['from-create'] && this.flags.blueprints && process.send
-        ? sendBlueprintTokenDigest
+      this.flags['from-create'] && this.flags.blueprints && blueprintTokenDigestListener
+        ? reportBlueprintTokenDigest
         : undefined
     await reportTokenDigest?.()
 
@@ -292,11 +292,25 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
   }
 }
 
-async function sendBlueprintTokenDigest(): Promise<void> {
+let blueprintTokenDigestListener: ((digest: string | null) => void) | undefined
+
+/**
+ * create-sanity runs init in-process and sets this to learn which account ran
+ * Blueprint setup.
+ *
+ * @internal
+ */
+export function setBlueprintTokenDigestListener(
+  listener: ((digest: string | null) => void) | undefined,
+): void {
+  blueprintTokenDigestListener = listener
+}
+
+async function reportBlueprintTokenDigest(): Promise<void> {
   try {
     const token = await getCliToken()
-    process.send?.({blueprintTokenDigest: token ? getTelemetryTokenDigest(token) : null}, () => {})
+    blueprintTokenDigestListener?.(token ? getTelemetryTokenDigest(token) : null)
   } catch {
-    // A closed telemetry channel must not interrupt setup.
+    // A failing telemetry listener must not interrupt setup.
   }
 }

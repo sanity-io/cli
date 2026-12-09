@@ -11,26 +11,26 @@ vi.mock('../../../../prompts/promptForProject.js', async () => {
   return {promptForProject: vi.fn().mockRejectedValue(new NonInteractiveError('select'))}
 })
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const testProjectId = vi.hoisted(() => 'test-project')
 const testToken = vi.hoisted(() => 'test-token')
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
-  const testClient = createTestClient({
-    apiVersion: 'v2025-09-16',
-    projectId: testProjectId,
-    token: testToken,
-  })
-
   return {
     ...actual,
-    getProjectCliClient: vi.fn().mockResolvedValue({
+    getProjectCliClient: vi.fn(async ({projectId}: {projectId: string}) => ({
       datasets: {
         list: mockListDatasets,
       } as never,
-      request: testClient.request,
-    }),
+      request: createTestClient({apiVersion: 'v2025-09-16', projectId, token: testToken}).request,
+    })),
   }
 })
 
@@ -75,6 +75,39 @@ describe('#dataset:alias:link', () => {
     })
 
     expect(stdout).toContain('Dataset alias ~staging linked to production successfully')
+  })
+
+  test('links the alias in the linked project in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    mockListDatasets.mockResolvedValue([{name: 'production'}])
+    mockApi({
+      apiVersion: DATASET_API_VERSION,
+      projectId: 'linked-project',
+      uri: '/aliases',
+    }).reply(200, [{datasetName: null, name: 'staging'}])
+    mockApi({
+      apiVersion: DATASET_API_VERSION,
+      method: 'patch',
+      projectId: 'linked-project',
+      uri: '/aliases/staging',
+    }).reply(200, {aliasName: 'staging', datasetName: 'production'})
+
+    const {error, stdout} = await testCommand(
+      LinkAliasCommand,
+      ['staging', 'production', '--blueprints'],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('linked to production successfully')
   })
 
   test('re-links already-linked alias when using force flag', async () => {

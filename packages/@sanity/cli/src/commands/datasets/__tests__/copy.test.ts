@@ -21,6 +21,12 @@ const mockFollowCopyJob = vi.hoisted(() => vi.fn())
 const mockListDatasetCopyJobs = vi.hoisted(() => vi.fn())
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockHardExit = vi.hoisted(() => vi.fn())
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 
 vi.mock('../../../prompts/promptForDataset.js', () => ({
   promptForDataset: mockPromptForDataset,
@@ -70,6 +76,13 @@ function createMockDataset(name: string) {
 
 describe('#dataset:copy', () => {
   beforeEach(() => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     mocks.SanityCmdGetProjectId.mockResolvedValue(TEST_PROJECT_ID)
     mocks.SanityCmdIsUnattended.mockReturnValue(false)
     mockValidateDatasetName.mockReturnValue(undefined)
@@ -129,6 +142,15 @@ describe('#dataset:copy', () => {
   describe('list mode', () => {
     beforeEach(() => {
       mockListDatasetCopyJobs.mockResolvedValue([])
+    })
+
+    test('lists jobs in the linked project in Blueprints mode', async () => {
+      await CopyDatasetCommand.run(['--list', '--blueprints'])
+
+      expect(mockListDatasetCopyJobs).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'linked-project'}),
+      )
+      expect(mockCopyDataset).not.toHaveBeenCalled()
     })
 
     test('shows list dataset copy job API response, passing pagination parameters', async () => {
@@ -238,7 +260,10 @@ describe('#dataset:copy', () => {
         {exit: exitCodes.RUNTIME_ERROR},
       )
     })
-    test('attaches to running job and shows progress', async () => {
+    test.each([
+      {flags: [], projectId: TEST_PROJECT_ID},
+      {flags: ['--blueprints'], projectId: 'linked-project'},
+    ])('attaches to a job in $projectId and shows progress', async ({flags, projectId}) => {
       mockFollowCopyJob.mockReturnValue(
         of(
           {progress: 25, type: 'progress'},
@@ -248,11 +273,11 @@ describe('#dataset:copy', () => {
         ),
       )
 
-      await CopyDatasetCommand.run(['--attach', 'job-123'])
+      await CopyDatasetCommand.run(['--attach', 'job-123', ...flags])
 
       expect(mockFollowCopyJob).toHaveBeenCalledWith({
         jobId: 'job-123',
-        projectId: TEST_PROJECT_ID,
+        projectId,
       })
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
         expect.stringMatching(/job-123 completed/i),
@@ -294,6 +319,25 @@ describe('#dataset:copy', () => {
   })
 
   describe('copy mode', () => {
+    test('blocks a new copy before looking up any datasets in Blueprints mode', async () => {
+      await expect(
+        CopyDatasetCommand.run([
+          'production',
+          'backup',
+          '--blueprints',
+          '--project',
+          TEST_PROJECT_ID,
+        ]),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('--no-blueprints'),
+        oclif: {exit: exitCodes.USAGE_ERROR},
+      })
+
+      expect(mocks.SanityCmdGetProjectId).not.toHaveBeenCalled()
+      expect(mockListDatasets).not.toHaveBeenCalled()
+      expect(mockCopyDataset).not.toHaveBeenCalled()
+    })
+
     test('copies provided source to target dataset, honouring defaults for skip-content-releases and skip-history flags', async () => {
       mockListDatasets.mockResolvedValue([
         createMockDataset('production'),
@@ -470,14 +514,14 @@ describe('#dataset:copy', () => {
       )
     })
 
-    test('copies dataset with detach flag (does not wait for completion)', async () => {
+    test('starts a detached copy with --no-blueprints', async () => {
       mockListDatasets.mockResolvedValue([
         createMockDataset('production'),
         createMockDataset('staging'),
       ])
       mockCopyDataset.mockResolvedValue({jobId: 'job-detach'})
 
-      await CopyDatasetCommand.run(['production', 'backup', '--detach'])
+      await CopyDatasetCommand.run(['production', 'backup', '--detach', '--no-blueprints'])
 
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
         expect.stringMatching(/job job-detach started/i),

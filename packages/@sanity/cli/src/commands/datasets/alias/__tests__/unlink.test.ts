@@ -20,6 +20,12 @@ vi.mock('@sanity/cli-core/ux', async () => {
   }
 })
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -74,6 +80,38 @@ describe('#dataset:alias:unlink', () => {
       ),
       validate: expect.any(Function),
     })
+  })
+
+  test('unlinks the alias in the linked project in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    mockApi({
+      apiVersion: DATASET_ALIASES_API_VERSION,
+      projectId: 'linked-project',
+      uri: '/aliases',
+    }).reply(200, [{datasetName: 'production', name: 'staging'}])
+    mockApi({
+      apiVersion: DATASET_ALIASES_API_VERSION,
+      method: 'patch',
+      projectId: 'linked-project',
+      uri: '/aliases/staging/unlink',
+    }).reply(200, {aliasName: 'staging', datasetName: 'production'})
+
+    const {error, stdout} = await testCommand(
+      UnlinkAliasCommand,
+      ['staging', '--force', '--blueprints'],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('unlinked from production successfully')
   })
 
   test('unlinks alias with force flag (skips confirmation)', async () => {
