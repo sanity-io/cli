@@ -7,6 +7,12 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {PROJECTS_API_VERSION} from '../../../services/projects.js'
 import {UsersInviteCommand} from '../invite.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
   return {
@@ -79,6 +85,41 @@ describe('#invite', () => {
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
   })
+
+  test.each([
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+  ])(
+    'looks up roles and sends the invite to $projectId with $flags',
+    async ({flags, projectId}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      mockApi({
+        apiVersion: PROJECTS_API_VERSION,
+        uri: `/projects/${projectId}/roles`,
+      }).reply(200, mockRoles)
+      mockApi({
+        apiVersion: PROJECTS_API_VERSION,
+        method: 'post',
+        uri: `/invitations/project/${projectId}`,
+      }).reply(200, {})
+
+      const {error, stdout} = await testCommand(
+        UsersInviteCommand,
+        ['test@example.com', '--role', 'developer', ...flags],
+        {mocks: {...defaultMocks, isInteractive: false}},
+      )
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Invitation sent to test@example.com')
+    },
+  )
 
   test('invites user with email and role provided via flags', async () => {
     mockApi({
