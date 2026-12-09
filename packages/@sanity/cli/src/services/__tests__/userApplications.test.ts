@@ -183,7 +183,13 @@ describe('getUserApplication', () => {
     })
 
     expect(mockClient.request).toHaveBeenCalledWith({
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       url: '/projects/test-project/applications',
     })
     expect(app).toEqual(studioApplication)
@@ -202,6 +208,7 @@ describe('getUserApplication', () => {
       query: {
         externalUrl: 'https://studio.example.com',
         include: 'config.studio',
+        legacy: 'only',
         limit: 'none',
         type: 'studio',
       },
@@ -237,7 +244,7 @@ describe('getUserApplication', () => {
     const app = await getUserApplication({isSdkApp: false, projectId: 'test-project'})
 
     expect(mockClient.request).toHaveBeenCalledWith({
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       url: '/projects/test-project/applications',
     })
     expect(app?.id).toBe('default')
@@ -278,7 +285,7 @@ describe('getUserApplications', () => {
     const apps = await getUserApplications({appType: 'studio', projectId: 'test-project'})
 
     expect(mockClient.request).toHaveBeenCalledWith({
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       url: '/projects/test-project/applications',
     })
     expect(apps.map(({id, urlType}) => ({id, urlType}))).toEqual([
@@ -293,7 +300,7 @@ describe('getUserApplications', () => {
     const apps = await getUserApplications({appType: 'coreApp', organizationId: 'org-1'})
 
     expect(mockClient.request).toHaveBeenCalledWith({
-      query: {limit: 'none', organizationId: 'org-1', type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId: 'org-1', type: 'coreApp'},
       url: '/applications',
     })
     expect(apps).toMatchObject([{id: '789', organizationId: 'org-1', type: 'coreApp'}])

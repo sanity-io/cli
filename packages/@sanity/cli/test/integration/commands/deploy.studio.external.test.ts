@@ -125,6 +125,7 @@ describe('#deploy studio (external)', () => {
       query: {
         externalUrl: studioHost,
         include: 'config.studio',
+        legacy: 'only',
         limit: 'none',
         type: 'studio',
       },
@@ -188,6 +189,7 @@ describe('#deploy studio (external)', () => {
       query: {
         externalUrl: studioHost,
         include: 'config.studio',
+        legacy: 'only',
         limit: 'none',
         type: 'studio',
       },
@@ -252,7 +254,7 @@ describe('#deploy studio (external)', () => {
     // No apps exist for this project
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     })
       .once()
@@ -332,7 +334,7 @@ describe('#deploy studio (external)', () => {
     // Return mixed apps — both internal and external
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     })
       .once()
@@ -426,6 +428,7 @@ describe('#deploy studio (external)', () => {
       query: {
         externalUrl: normalizedUrl,
         include: 'config.studio',
+        legacy: 'only',
         limit: 'none',
         type: 'studio',
       },
@@ -509,6 +512,7 @@ describe('#deploy studio (external)', () => {
         query: {
           externalUrl: externalUrl,
           include: 'config.studio',
+          legacy: 'only',
           limit: 'none',
           type: 'studio',
         },
@@ -569,6 +573,7 @@ describe('#deploy studio (external)', () => {
         query: {
           externalUrl: externalUrl,
           include: 'config.studio',
+          legacy: 'only',
           limit: 'none',
           type: 'studio',
         },
@@ -630,6 +635,7 @@ describe('#deploy studio (external)', () => {
         query: {
           externalUrl: flagUrl,
           include: 'config.studio',
+          legacy: 'only',
           limit: 'none',
           type: 'studio',
         },
@@ -709,6 +715,7 @@ describe('#deploy studio (external)', () => {
         query: {
           externalUrl: normalizedUrl,
           include: 'config.studio',
+          legacy: 'only',
           limit: 'none',
           type: 'studio',
         },
@@ -764,7 +771,7 @@ describe('#deploy studio (external)', () => {
       // No apps exist for this project
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', type: 'studio'},
+        query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
         uri: `/projects/${projectId}/applications`,
       })
         .once()
@@ -796,7 +803,7 @@ describe('#deploy studio (external)', () => {
       // Return multiple external apps
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', type: 'studio'},
+        query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
         uri: `/projects/${projectId}/applications`,
       })
         .once()
@@ -860,6 +867,7 @@ describe('#deploy studio (external)', () => {
         query: {
           externalUrl: studioHost,
           include: 'config.studio',
+          legacy: 'only',
           limit: 'none',
           type: 'studio',
         },

@@ -215,7 +215,7 @@ describe('#deploy app', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {limit: 'none', organizationId, type: 'coreApp'},
+        query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
         uri: '/applications',
       })
         .optionally()
@@ -367,7 +367,7 @@ describe('#deploy app', () => {
     process.cwd = () => cwd
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(
       200,
@@ -1445,7 +1445,7 @@ describe('#deploy app', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(200, toApplicationsApiList([]))
 
@@ -1516,7 +1516,7 @@ describe('#deploy app', () => {
     // No existing apps and no appId, but app.title in config supplies the name.
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(200, toApplicationsApiList([]))
 
@@ -2006,7 +2006,7 @@ describe('#deploy app', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(200, toApplicationsApiList([]))
 
@@ -2080,7 +2080,7 @@ describe('#deploy app', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(200, toApplicationsApiList([]))
 
@@ -2123,7 +2123,7 @@ describe('#deploy app', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(
       200,
@@ -2195,7 +2195,7 @@ describe('#deploy app', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(
       200,
@@ -2376,7 +2376,7 @@ describe('#deploy app', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {limit: 'none', organizationId, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
       uri: '/applications',
     }).reply(200, toApplicationsApiList([]))
 

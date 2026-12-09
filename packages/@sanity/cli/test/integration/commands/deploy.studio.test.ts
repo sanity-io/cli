@@ -140,7 +140,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -186,7 +192,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -252,7 +264,13 @@ describe('#deploy studio', () => {
     // ship would fail nock — proving the dry run never mutates.
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -295,7 +313,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -341,7 +365,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -375,7 +405,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'new-studio-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'new-studio-host',
+        type: 'studio',
+      },
       uri: `/projects/test-project-id/applications`,
     }).reply(404, {
       message: 'Not found',
@@ -439,7 +475,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(404, {
       message: 'Not found',
@@ -485,7 +527,7 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -564,7 +606,7 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     })
       .once()
@@ -675,7 +717,7 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     }).reply(200, toApplicationsApiList([]))
 
@@ -769,7 +811,7 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     }).reply(200, toApplicationsApiList([]))
 
@@ -835,7 +877,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -913,7 +961,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(500, {
       error: 'Internal server error',
@@ -944,7 +998,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(504, '<html><body><h1>504 Gateway Time-out</h1></body></html>', {
       'Content-Type': 'text/html',
@@ -979,7 +1039,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -1033,7 +1099,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(404, {
       message: 'Not found',
@@ -1076,7 +1148,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(404, {
       message: 'Not found',
@@ -1131,7 +1209,7 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       uri: `/projects/${projectId}/applications`,
     }).reply(200, toApplicationsApiList([]))
 
@@ -1197,7 +1275,13 @@ describe('#deploy studio', () => {
 
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
       uri: `/projects/${projectId}/applications`,
     }).reply(
       200,
@@ -1449,7 +1533,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -1505,7 +1595,13 @@ describe('#deploy studio', () => {
       // The stripped hostname should be used for lookup
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -1562,7 +1658,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -1620,7 +1722,13 @@ describe('#deploy studio', () => {
       // The stripped hostname should be used for lookup
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -1678,7 +1786,13 @@ describe('#deploy studio', () => {
       // The --url value should be used for lookup, not the studioHost config
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -1798,7 +1912,7 @@ describe('#deploy studio', () => {
       // No apps exist for this project
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', type: 'studio'},
+        query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
         uri: `/projects/${projectId}/applications`,
       })
         .once()
@@ -1830,7 +1944,7 @@ describe('#deploy studio', () => {
       // Return multiple internal apps
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', type: 'studio'},
+        query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
         uri: `/projects/${projectId}/applications`,
       })
         .once()
@@ -1889,7 +2003,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -1956,7 +2076,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2003,7 +2129,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2047,7 +2179,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2094,7 +2232,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2137,7 +2281,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2198,7 +2348,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2259,7 +2415,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,
@@ -2323,7 +2485,13 @@ describe('#deploy studio', () => {
 
       mockApi({
         apiVersion: APPLICATIONS_API_VERSION,
-        query: {include: 'config.studio', limit: 'none', slug: studioHost, type: 'studio'},
+        query: {
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
+        },
         uri: `/projects/${projectId}/applications`,
       }).reply(
         200,

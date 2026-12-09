@@ -59,7 +59,13 @@ describe('#undeploy', () => {
   test('undeploys studio when studioHost is configured', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -86,7 +92,13 @@ describe('#undeploy', () => {
   test('surfaces an error when the applications API rejects the delete', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -141,7 +153,13 @@ describe('#undeploy', () => {
   test('does nothing if no application found', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([]))
 
@@ -211,7 +229,13 @@ describe('#undeploy', () => {
   test('does not undeploy if prompt is rejected', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -234,7 +258,13 @@ describe('#undeploy', () => {
   test('requires --yes before prompting in unattended mode', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -254,7 +284,13 @@ describe('#undeploy', () => {
   test('undeploys if prompt is accepted', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -354,7 +390,13 @@ describe('#undeploy', () => {
   test('handles generic errors', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(500, {message: 'Generic error'})
 
@@ -433,7 +475,13 @@ describe('#undeploy', () => {
   test('dry run reports the studio without deleting it', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -496,7 +544,13 @@ describe('#undeploy', () => {
   test('dry run exits non-zero when the target cannot be resolved', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(500, {message: 'Generic error'})
 
@@ -518,7 +572,13 @@ describe('#undeploy', () => {
   test('dry run with --json emits the plan as JSON', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -552,7 +612,13 @@ describe('#undeploy', () => {
   test('--json with --yes undeploys and emits the result envelope', async () => {
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 
@@ -581,7 +647,13 @@ describe('#undeploy', () => {
     const previousExitCode = process.exitCode
     mockApi({
       apiVersion: APPLICATIONS_API_VERSION,
-      query: {include: 'config.studio', limit: 'none', slug: 'my-host', type: 'studio'},
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
       uri: '/projects/test/applications',
     }).reply(200, toApplicationsApiList([aStudio()]))
 

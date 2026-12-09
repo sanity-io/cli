@@ -147,6 +147,7 @@ export async function getUserApplication({
     const {data} = await client.request<ApplicationsApiList>({
       query: {
         include: 'config.studio',
+        legacy: 'only',
         limit: 'none',
         type: 'studio',
         ...(appHost ? getHostFilter(appHost) : {}),
@@ -247,7 +248,7 @@ export async function getUserApplications(
   if (appType === 'studio') {
     const {projectId} = options as {appType: 'studio'; projectId?: string}
     const {data} = await client.request<ApplicationsApiList>({
-      query: {include: 'config.studio', limit: 'none', type: 'studio'},
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
       url: `/projects/${projectId}/applications`,
     })
     return data.map((application) => toUserApplication(application))
@@ -257,7 +258,7 @@ export async function getUserApplications(
 
   try {
     const {data} = await client.request<ApplicationsApiList>({
-      query: {limit: 'none', organizationId: organizationId!, type: 'coreApp'},
+      query: {legacy: 'only', limit: 'none', organizationId: organizationId!, type: 'coreApp'},
       url: '/applications',
     })
     return data.map((application) => toUserApplication(application))
