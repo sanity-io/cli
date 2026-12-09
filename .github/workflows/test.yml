@@ -20,7 +20,10 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      should_run: ${{ github.event_name == 'push' || steps.filter.outputs.code == 'true' }}
+      should_run: ${{ github.event_name == 'push' || steps.filter.outputs.code == 'true' || steps.filter.outputs.workflow == 'true' }}
+      unit_matrix: ${{ steps.shards.outputs.unit_matrix }}
+      unit_shard_total: ${{ steps.shards.outputs.unit_shard_total }}
+      integration_matrix: ${{ steps.shards.outputs.integration_matrix }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
@@ -45,6 +48,29 @@ jobs:
               - '!commitlint.config.ts'
               - '!release-please-config.json'
               - '!.release-please-manifest.json'
+            workflow:
+              - '.github/workflows/test.yml'
+
+      - name: Set up test shards
+        id: shards
+        run: |
+          unit_shards=4
+          unit_matrix=$(jq -cn --argjson shards "$unit_shards" '{
+            os: ["windows-latest", "ubuntu-latest"],
+            "node-version": [22, 24, 26],
+            shardIndex: [range(1; $shards + 1)]
+          }')
+          # Windows integration jobs have taken more than twice as long as Linux.
+          integration_matrix=$(jq -cn '{include: [
+            ({os: "windows-latest", shardTotal: 24}, {os: "ubuntu-latest", shardTotal: 8})
+            | .shardTotal as $total
+            | . + {"node-version": (22, 24, 26), shardIndex: range(1; $total + 1)}
+          ]}')
+          {
+            echo "unit_shard_total=$unit_shards"
+            echo "unit_matrix=$unit_matrix"
+            echo "integration_matrix=$integration_matrix"
+          } >> "$GITHUB_OUTPUT"
 
   unit-test:
     needs: changes
@@ -54,9 +80,7 @@ jobs:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     strategy:
-      matrix:
-        os: [ubuntu-latest, windows-8core]
-        node-version: [22, 24, 26]
+      matrix: ${{ fromJSON(needs.changes.outputs.unit_matrix) }}
       fail-fast: false
 
     steps:
@@ -76,22 +100,33 @@ jobs:
         uses: actions/cache@v6
         with:
           path: node_modules/.vite/vitest
-          key: vitest-cache-unit-${{ matrix.os }}-node${{ matrix.node-version }}-${{ github.run_id }}
+          key: vitest-cache-unit-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ needs.changes.outputs.unit_shard_total }}-${{ github.run_id }}
           restore-keys: |
-            vitest-cache-unit-${{ matrix.os }}-node${{ matrix.node-version }}-
+            vitest-cache-unit-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ needs.changes.outputs.unit_shard_total }}-
 
       - name: Unit Test on ${{ matrix.os }}
         shell: bash
-        run: pnpm test:unit --coverage --reporter=default --reporter=blob
+        env:
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ needs.changes.outputs.unit_shard_total }}
+          COLLECT_COVERAGE: ${{ matrix.node-version == 22 && matrix.os == 'ubuntu-latest' }}
+        run: |
+          test_args=(--shard "$SHARD_INDEX/$SHARD_TOTAL")
+          if [ "$COLLECT_COVERAGE" = "true" ]; then
+            test_args+=(--coverage --reporter=default --reporter=blob "--outputFile.blob=.vitest/blob/shard-$SHARD_INDEX.json")
+          fi
+          pnpm test:unit "${test_args[@]}"
 
       - name: Upload blob report to GitHub Actions Artifacts
-        if: ${{ !cancelled() && matrix.node-version == '22' && matrix.os == 'ubuntu-latest' }}
+        if: ${{ !cancelled() && matrix.node-version == 22 && matrix.os == 'ubuntu-latest' }}
         uses: actions/upload-artifact@v7
         with:
-          name: blob-report-${{ github.run_id }}
+          name: blob-report-${{ github.run_id }}-shard${{ matrix.shardIndex }}
           path: '.vitest/blob/*'
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
+          overwrite: true
 
   report-coverage:
     needs: [changes, unit-test]
@@ -115,11 +150,19 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: .vitest/blob
-          pattern: blob-report-${{ github.run_id }}
+          pattern: blob-report-${{ github.run_id }}-shard*
           merge-multiple: true
 
       - name: Merged report
+        env:
+          SHARD_TOTAL: ${{ needs.changes.outputs.unit_shard_total }}
         run: |
+          for ((shard=1; shard<=SHARD_TOTAL; shard++)); do
+            if [ ! -f ".vitest/blob/shard-$shard.json" ]; then
+              echo "::error::Coverage report is missing for unit shard $shard/$SHARD_TOTAL"
+              exit 1
+            fi
+          done
           pnpm vitest run --merge-reports --coverage
 
       - name: Prepare coverage baseline
@@ -162,34 +205,7 @@ jobs:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     strategy:
-      matrix:
-        include:
-          # Windows: 4 shards × 3 Node versions
-          - {os: windows-8core, node-version: 22, shardIndex: 1, shardTotal: 4}
-          - {os: windows-8core, node-version: 22, shardIndex: 2, shardTotal: 4}
-          - {os: windows-8core, node-version: 22, shardIndex: 3, shardTotal: 4}
-          - {os: windows-8core, node-version: 22, shardIndex: 4, shardTotal: 4}
-          - {os: windows-8core, node-version: 24, shardIndex: 1, shardTotal: 4}
-          - {os: windows-8core, node-version: 24, shardIndex: 2, shardTotal: 4}
-          - {os: windows-8core, node-version: 24, shardIndex: 3, shardTotal: 4}
-          - {os: windows-8core, node-version: 24, shardIndex: 4, shardTotal: 4}
-          - {os: windows-8core, node-version: 26, shardIndex: 1, shardTotal: 4}
-          - {os: windows-8core, node-version: 26, shardIndex: 2, shardTotal: 4}
-          - {os: windows-8core, node-version: 26, shardIndex: 3, shardTotal: 4}
-          - {os: windows-8core, node-version: 26, shardIndex: 4, shardTotal: 4}
-          # Linux: 4 shards × 3 Node versions
-          - {os: ubuntu-latest, node-version: 22, shardIndex: 1, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 22, shardIndex: 2, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 22, shardIndex: 3, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 22, shardIndex: 4, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 24, shardIndex: 1, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 24, shardIndex: 2, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 24, shardIndex: 3, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 24, shardIndex: 4, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 26, shardIndex: 1, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 26, shardIndex: 2, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 26, shardIndex: 3, shardTotal: 4}
-          - {os: ubuntu-latest, node-version: 26, shardIndex: 4, shardTotal: 4}
+      matrix: ${{ fromJSON(needs.changes.outputs.integration_matrix) }}
       fail-fast: false
 
     steps:
@@ -209,13 +225,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: node_modules/.vite/vitest
-          key: vitest-cache-integration-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-${{ github.run_id }}
+          key: vitest-cache-integration-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-${{ github.run_id }}
           restore-keys: |
-            vitest-cache-integration-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-
+            vitest-cache-integration-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-
 
       - name: Integration Test on ${{ matrix.os }}
         shell: bash
-        run: pnpm test:integration --test-timeout=60000 --shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+        env:
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ matrix.shardTotal }}
+        run: pnpm test:integration --test-timeout=60000 --shard "$SHARD_INDEX/$SHARD_TOTAL"
 
   test-status:
     if: always()
