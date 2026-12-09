@@ -192,10 +192,6 @@ async function runAppDeployment(
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
   }
 
-  const upgradeNotice = application
-    ? getUpgradeNotice(cliConfig, application.title || application.id)
-    : undefined
-
   // A first deploy mints the app id and the build inlines it; --no-build would
   // ship an existing bundle carrying a different id, so it can't be a first deploy.
   if (deployApplication && workbench && !appId && !flags.external && !flags.build) {
@@ -490,6 +486,7 @@ async function runAppDeployment(
       output,
       visibility: cliConfig.app?.visibility,
     })
+    const upgradeNotice = getUpgradeNotice(cliConfig, application.title || application.id)
     await shipAppDeployment({application, isAutoUpdating, manifest, sourceDir, version})
     logAppDeployed({
       applicationId: application.id,

@@ -444,6 +444,16 @@ describe('deployApp (upgrade available)', () => {
     vi.mocked(getUpgradeNotice).mockReset().mockResolvedValue(upgradeNotice)
   })
 
+  test('names the app by the title the deploy renames it to', async () => {
+    resolveTitleUpdate.mockReturnValueOnce({from: 'My App', to: 'Catalog Admin'})
+    vi.mocked(updateUserApplication).mockResolvedValue({...existingApp, title: 'Catalog Admin'})
+    const options = deployOptions()
+
+    await deployApp(options)
+
+    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'Catalog Admin')
+  })
+
   test('names the app by its ID when it has no title', async () => {
     mockFindUserApplication.mockResolvedValue({...existingApp, title: null})
     const options = deployOptions()
