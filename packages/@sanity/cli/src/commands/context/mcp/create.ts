@@ -13,9 +13,15 @@ import {
   parseNonEmpty,
 } from '../../../actions/context/mcpEndpoint.js'
 import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {promptForText} from '../../../prompts/promptForText.js'
 import {createMcpEndpoint} from '../../../services/context.js'
-import {getDatasetFlag, getOrganizationFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {
+  getBlueprintsFlag,
+  getDatasetFlag,
+  getOrganizationFlag,
+  getProjectIdFlag,
+} from '../../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../../util/telemetry/commandTelemetry.js'
 
 const createMcpDebug = subdebug('context:mcp:create')
@@ -23,6 +29,7 @@ const createMcpDebug = subdebug('context:mcp:create')
 const SOURCE_FLAGS = ['knowledge-base', 'dataset']
 
 const flags = {
+  ...getBlueprintsFlag(),
   ...getOrganizationFlag({
     description: 'Organization to create the MCP endpoint in',
     semantics: 'override',
@@ -110,6 +117,13 @@ export class CreateMcpEndpointCommand extends SanityCommand<typeof CreateMcpEndp
   })
 
   public async run(): Promise<void> {
+    if (resolveBlueprintMode(this.flags.blueprints) === 'blueprints') {
+      this.error(
+        'Blueprints mode is active. Add the MCP endpoint to your Blueprint, then run `sanity blueprints plan` and `sanity blueprints deploy`. To create it directly, rerun with `--no-blueprints`.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
     const {name} = this.args
     const {
       dataset,
