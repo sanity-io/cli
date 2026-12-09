@@ -163,11 +163,11 @@ describe('startAppDevServer', () => {
     )
     expect(result).toStrictEqual({
       close: started.close,
-      notices: [],
       server: started.server,
       started: true,
       summary: {
         durationMs: expect.any(Number),
+        notices: [],
         organizationId: 'org-1',
         serverUrl: 'http://localhost:3334',
         title: null,
@@ -177,7 +177,7 @@ describe('startAppDevServer', () => {
     })
   })
 
-  test('prints the upgrade notice after the dashboard URL and returns it in notices', async () => {
+  test('prints the upgrade notice after the dashboard URL and lists it in the summary notices', async () => {
     vi.mocked(isOrganizationOnDashboard2).mockResolvedValueOnce(true)
     const output = createMockOutput()
 
@@ -185,7 +185,7 @@ describe('startAppDevServer', () => {
 
     const logs = vi.mocked(output.log).mock.calls.map((call) => call[0])
     expect(logs.at(-1)).toContain('↑ Upgrade available for this app')
-    expect(result.started && result.notices).toEqual([
+    expect(result.started && result.summary.notices).toEqual([
       expect.objectContaining({code: 'dashboard-app-upgrade-available'}),
     ])
   })

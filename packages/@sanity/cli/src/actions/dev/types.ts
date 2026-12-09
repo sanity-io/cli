@@ -38,9 +38,8 @@ export interface DevActionOptions {
 export type StartDevServerResult =
   | {
       close: () => Promise<void>
-      notices?: CliNotice[]
       server: ViteDevServer
       started: true
-      summary: DevSummary
+      summary: DevSummary & {notices?: CliNotice[]}
     }
   | {reason: 'missing-organization-id'; started: false}

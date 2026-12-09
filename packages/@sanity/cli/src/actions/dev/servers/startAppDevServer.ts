@@ -79,7 +79,12 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     const notice = await upgradeNotice
     if (notice) output.log(formatUpgradeNotice(notice))
 
-    return {close, notices: notice ? [notice] : [], server, started: true, summary}
+    return {
+      close,
+      server,
+      started: true,
+      summary: {...summary, notices: notice ? [notice] : []},
+    }
   } catch (err) {
     devDebug('Error starting app dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)

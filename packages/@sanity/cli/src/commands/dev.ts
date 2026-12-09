@@ -9,7 +9,6 @@ import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {toStderrOutput} from '../util/toStderrOutput.js'
-import {type CliNotice} from '../util/upgradeNotice.js'
 
 /**
  * Workbench apps never load in the Sanity dashboard, so `--load-in-dashboard`
@@ -57,11 +56,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     }),
   }
 
-  public async run(): Promise<{
-    close?: () => Promise<void>
-    notices?: CliNotice[]
-    summary?: DevSummary
-  }> {
+  public async run(): Promise<{close?: () => Promise<void>; summary?: DevSummary}> {
     const {flags} = await this.parse(DevCommand)
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
@@ -103,10 +98,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     }
   }
 
-  protected override toSuccessJson(result: {
-    notices?: CliNotice[]
-    summary?: DevSummary
-  }): (DevSummary & {notices: CliNotice[]}) | undefined {
-    return result.summary && {...result.summary, notices: result.notices ?? []}
+  protected override toSuccessJson(result: {summary?: DevSummary}): DevSummary | undefined {
+    return result.summary
   }
 }
