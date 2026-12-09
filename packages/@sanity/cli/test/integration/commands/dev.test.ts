@@ -59,8 +59,9 @@ vi.mock('@sanity/cli-core', async () => {
   }
 })
 
-vi.mock('../../../src/services/organizations.js', () => ({
-  isOrganizationOnDashboard2: vi.fn(async () => false),
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
 }))
 
 const mockCheckRequiredDependencies = vi.mocked(checkRequiredDependencies)

@@ -1,7 +1,7 @@
 import {type CliConfig, exitCodes} from '@sanity/cli-core'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {isOrganizationOnDashboard2} from '../../../../services/organizations.js'
 import {
   createDevOptions,
   createMockDevServer,
@@ -30,9 +30,18 @@ vi.mock('../getDevServerConfig.js', () => ({
 vi.mock('../getDashboardAppUrl.js', () => ({
   getDashboardAppURL: mockGetDashboardAppURL,
 }))
-vi.mock('../../../../services/organizations.js', () => ({
-  isOrganizationOnDashboard2: vi.fn(async () => false),
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
 }))
+
+const upgradeNotice = {
+  code: 'dashboard-app-upgrade-available' as const,
+  docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+  fix: 'Move your config to defineApplication and run sanity deploy',
+  message: 'Upgrade this app for better integration with the new dashboard experience.',
+  title: 'Upgrade available for this app',
+}
 
 function createOptions(overrides: Partial<DevActionOptions> = {}): DevActionOptions {
   return createDevOptions({
@@ -178,16 +187,14 @@ describe('startAppDevServer', () => {
   })
 
   test('prints the upgrade notice after the dashboard URL and lists it in the summary notices', async () => {
-    vi.mocked(isOrganizationOnDashboard2).mockResolvedValueOnce(true)
+    vi.mocked(getUpgradeNotice).mockResolvedValueOnce(upgradeNotice)
     const output = createMockOutput()
 
     const result = await startAppDevServer(createOptions({output}))
 
     const logs = vi.mocked(output.log).mock.calls.map((call) => call[0])
     expect(logs.at(-1)).toContain('↑ Upgrade available for this app')
-    expect(result.started && result.summary.notices).toEqual([
-      expect.objectContaining({code: 'dashboard-app-upgrade-available'}),
-    ])
+    expect(result.started && result.summary.notices).toStrictEqual([upgradeNotice])
   })
 
   test('logs "App dev server started" for workbench apps when not quiet', async () => {

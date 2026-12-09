@@ -1,12 +1,12 @@
 import {Args, Flags} from '@oclif/core'
 import {SanityCommand} from '@sanity/cli-core'
 import {startBuildSummary} from '@sanity/workbench-cli/build'
+import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
 import {determineIsApp} from '../util/determineIsApp.js'
-import {formatUpgradeNotice, getUpgradeNotice} from '../util/upgradeNotice.js'
 
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {

@@ -4,9 +4,9 @@ import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
 import {type CoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type CliConfig, type Output} from '@sanity/cli-core'
 import {resolveTitleUpdate} from '@sanity/cli-test/mocks/cli-build/manifest'
+import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {isOrganizationOnDashboard2} from '../../../services/organizations.js'
 import {
   createDeployment,
   updateUserApplication,
@@ -39,8 +39,9 @@ vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
   getLocalPackageVersion: vi.fn(async () => '1.0.0'),
 }))
-vi.mock('../../../services/organizations.js', () => ({
-  isOrganizationOnDashboard2: vi.fn(async () => false),
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
 }))
 vi.mock('../../../services/userApplications.js', () => ({
   createDeployment: vi.fn(),
@@ -436,12 +437,20 @@ function logged(options: DeployAppOptions) {
   )
 }
 
+const upgradeNotice = {
+  code: 'dashboard-app-upgrade-available' as const,
+  docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+  fix: 'Move your config to defineApplication and run sanity deploy',
+  message: 'Upgrade this app for better integration with the new dashboard experience.',
+  title: 'Upgrade available for My App',
+}
+
 describe('deployApp (upgrade available)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockFindBlueprintFile.mockReset().mockReturnValue(undefined)
     mockFindUserApplication.mockReset().mockResolvedValue(existingApp)
-    vi.mocked(isOrganizationOnDashboard2).mockReset().mockResolvedValue(true)
+    vi.mocked(getUpgradeNotice).mockReset().mockResolvedValue(upgradeNotice)
   })
 
   test('prints the upgrade message after deploying an app without defineApplication', async () => {
@@ -449,12 +458,8 @@ describe('deployApp (upgrade available)', () => {
 
     await deployApp(options)
 
-    expect(isOrganizationOnDashboard2).toHaveBeenCalledWith('org-1')
-    expect(logged(options)).toContain(
-      '↑ Upgrade available for My App\n' +
-        'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.\n' +
-        'To upgrade, move your config to defineApplication and run sanity deploy. Guide: https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
-    )
+    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'My App')
+    expect(logged(options)).toContain(stripVTControlCharacters(formatUpgradeNotice(upgradeNotice)))
   })
 
   test('names the app by its ID when it has no title', async () => {
@@ -463,7 +468,7 @@ describe('deployApp (upgrade available)', () => {
 
     await deployApp(options)
 
-    expect(logged(options)).toContain('↑ Upgrade available for app-1\n')
+    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, 'app-1')
   })
 
   test('a dry run does not read the Dashboard 2 preference', async () => {
@@ -473,6 +478,6 @@ describe('deployApp (upgrade available)', () => {
     await deployApp(options)
 
     expect(resolveAppDeployTarget).toHaveBeenCalled()
-    expect(isOrganizationOnDashboard2).not.toHaveBeenCalled()
+    expect(getUpgradeNotice).not.toHaveBeenCalled()
   })
 })

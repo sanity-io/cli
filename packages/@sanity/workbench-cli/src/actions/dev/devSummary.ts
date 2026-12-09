@@ -5,6 +5,7 @@ import {spinner} from '@sanity/cli-core/ux'
 import {getOrganizationApplication} from '../../services/applications.js'
 import {getOrganization} from '../../services/organizations.js'
 import {getUser} from '../../services/users.js'
+import {type CliNotice} from '../../upgradeNotice.js'
 import {SUMMARY_LOOKUP_TIMEOUT_MS} from '../summary.js'
 
 const PENDING = Symbol('pending')
@@ -24,6 +25,7 @@ export interface DevSummary {
   url: string
 
   deployment?: DevSummaryDetails['deployment']
+  notices?: CliNotice[]
   organizationName?: string | null
   viteVersion?: string | null
 }

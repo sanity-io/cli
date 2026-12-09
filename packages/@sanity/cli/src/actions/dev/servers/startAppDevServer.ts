@@ -6,10 +6,10 @@ import {
   isWorkbenchConfig as determineIsWorkbenchConfig,
 } from '@sanity/workbench-cli'
 import {type DevSummary} from '@sanity/workbench-cli/dev'
+import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {startDevServer} from '../../../server/devServer.js'
 import {gracefulServerDeath} from '../../../server/gracefulServerDeath.js'
-import {formatUpgradeNotice, getUpgradeNotice} from '../../../util/upgradeNotice.js'
 import {devDebug} from '../devDebug.js'
 import {type DevActionOptions, type StartDevServerResult} from '../types.js'
 import {getDashboardAppURL} from './getDashboardAppUrl.js'

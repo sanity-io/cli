@@ -1,8 +1,8 @@
 import {type CliConfig} from '@sanity/cli-core'
 import {defineDashboard, unstable_defineMediaLibrary} from '@sanity/workbench-cli'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {isOrganizationOnDashboard2} from '../../../services/organizations.js'
 import {createMockOutput, workbenchCliConfig} from '../../dev/__tests__/testHelpers.js'
 import {previewAction} from '../previewAction.js'
 
@@ -26,8 +26,9 @@ vi.mock('../../../server/previewServer.js', () => ({startPreviewServer: mockStar
 vi.mock('../getPreviewServerConfig.js', () => ({
   getPreviewServerConfig: mockGetPreviewServerConfig,
 }))
-vi.mock('../../../services/organizations.js', () => ({
-  isOrganizationOnDashboard2: vi.fn(async () => false),
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
 }))
 vi.mock('../../../util/appId.js', () => ({
   checkForDeprecatedAppId: mockCheckForDeprecatedAppId,
@@ -68,7 +69,13 @@ describe('previewAction', () => {
   })
 
   test('prints the upgrade notice after starting an app without defineApplication', async () => {
-    vi.mocked(isOrganizationOnDashboard2).mockResolvedValueOnce(true)
+    vi.mocked(getUpgradeNotice).mockResolvedValueOnce({
+      code: 'dashboard-app-upgrade-available',
+      docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+      fix: 'Move your config to defineApplication and run sanity deploy',
+      message: 'Upgrade this app for better integration with the new dashboard experience.',
+      title: 'Upgrade available for Product Catalog',
+    })
     const output = createMockOutput()
 
     await previewAction(

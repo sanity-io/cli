@@ -30,6 +30,7 @@ import {
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
+import {formatUpgradeNotice, getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {c as createTar} from 'tar'
 
 import {
@@ -42,7 +43,6 @@ import {getAppId} from '../../util/appId.js'
 import {runStep} from '../../util/checks.js'
 import {EXTERNAL_APP_NOT_SUPPORTED, NO_ORGANIZATION_ID} from '../../util/errorMessages.js'
 import {pluralize} from '../../util/pluralize.js'
-import {formatUpgradeNotice, getUpgradeNotice} from '../../util/upgradeNotice.js'
 import {buildApp} from '../build/buildApp.js'
 import {
   applyAspectSync,

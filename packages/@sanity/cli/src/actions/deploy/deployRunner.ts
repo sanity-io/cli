@@ -2,10 +2,10 @@ import {CLIError} from '@oclif/core/errors'
 import {exitCodes, type Output} from '@sanity/cli-core'
 import {JsonOutputError} from '@sanity/cli-core/errors'
 import {type WorkbenchDeployPayload} from '@sanity/workbench-cli/deploy'
+import {type CliNotice} from '@sanity/workbench-cli/notices'
 
 import {createCollectingReporter, createFailFastReporter} from '../../util/checks.js'
 import {toStderrOutput} from '../../util/toStderrOutput.js'
-import {type CliNotice} from '../../util/upgradeNotice.js'
 import {type DeployCheck, type DeployCheckReporter, type DeployTarget} from './deployChecks.js'
 import {deployDebug} from './deployDebug.js'
 import {

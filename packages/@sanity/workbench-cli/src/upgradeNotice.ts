@@ -2,10 +2,9 @@ import {styleText} from 'node:util'
 
 import {type CliConfig, subdebug} from '@sanity/cli-core'
 import {getSanityUrl} from '@sanity/cli-core/util'
-import {isWorkbenchApp, isWorkbenchConfig} from '@sanity/workbench-cli'
 
-import {isOrganizationOnDashboard2} from '../services/organizations.js'
-import {getAppId} from './appId.js'
+import {isWorkbenchApp, isWorkbenchConfig} from './defineApp.js'
+import {isOrganizationOnDashboard2} from './services/organizations.js'
 
 const debug = subdebug('upgradeNotice')
 
@@ -43,7 +42,7 @@ export async function getUpgradeNotice(
     fix: 'Move your config to defineApplication and run sanity deploy',
     message:
       'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
-    title: `Upgrade available for ${name || app?.title || getAppId(cliConfig) || 'this app'}`,
+    title: `Upgrade available for ${name || app?.title || cliConfig.deployment?.appId || app?.id || 'this app'}`,
   }
 }
 

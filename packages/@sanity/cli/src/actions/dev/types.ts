@@ -3,7 +3,6 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 import {type ViteDevServer} from 'vite'
 
 import {type DevCommand} from '../../commands/dev.js'
-import {type CliNotice} from '../../util/upgradeNotice.js'
 
 export type DevFlags = DevCommand['flags']
 
@@ -36,10 +35,5 @@ export interface DevActionOptions {
  * already reported to the user.
  */
 export type StartDevServerResult =
-  | {
-      close: () => Promise<void>
-      server: ViteDevServer
-      started: true
-      summary: DevSummary & {notices?: CliNotice[]}
-    }
+  | {close: () => Promise<void>; server: ViteDevServer; started: true; summary: DevSummary}
   | {reason: 'missing-organization-id'; started: false}

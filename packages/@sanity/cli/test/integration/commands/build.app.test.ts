@@ -37,8 +37,9 @@ vi.mock(import('@sanity/cli-core'), async (importOriginal) => {
   }
 })
 
-vi.mock('../../../src/services/organizations.js', () => ({
-  isOrganizationOnDashboard2: vi.fn(async () => false),
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
 }))
 
 describe('#build app', {timeout: (platform() === 'win32' ? 120 : 60) * 1000}, () => {

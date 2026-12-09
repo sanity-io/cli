@@ -1,35 +1,40 @@
 import {stripVTControlCharacters} from 'node:util'
 
-import {type CliConfig} from '@sanity/cli-core'
-import {createTestToken, mockApi} from '@sanity/cli-test'
-import {cleanAll, pendingMocks} from 'nock'
+import {type CliConfig, getGlobalCliClient} from '@sanity/cli-core'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
-import {workbenchApp} from '../../actions/dev/__tests__/testHelpers.js'
+import {defineApplication} from '../defineApp.js'
 import {formatUpgradeNotice, getUpgradeNotice} from '../upgradeNotice.js'
 
 const organizationId = 'oSyH1iET5'
 const legacyApp = {app: {organizationId, title: 'Product Catalog'}} as CliConfig
 
-function mockOrgPreference(apiHost?: string) {
-  createTestToken('test-token')
-  return mockApi({
-    apiHost,
-    apiVersion: 'v2026-11-07',
-    uri: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
+vi.mock(import('@sanity/cli-core'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getGlobalCliClient: vi.fn(),
+}))
+
+/** Answers only the organization's Dashboard 2 preference, like the preferences API. */
+function mockOrgPreference(reply: Error | {activeValue: unknown}) {
+  const request = vi.fn(async ({url}: {url: string}) => {
+    if (url !== `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`) {
+      throw new Error(`Unexpected request to ${url}`)
+    }
+    if (reply instanceof Error) throw reply
+
+    return reply
   })
+  vi.mocked(getGlobalCliClient).mockResolvedValue({request} as never)
+  return request
 }
 
 describe('getUpgradeNotice', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
-    const pending = pendingMocks()
-    cleanAll()
-    expect(pending, 'pending mocks').toEqual([])
   })
 
   test('returns the notice for an app without defineApplication once its organization has opted in to Dashboard 2', async () => {
-    mockOrgPreference().reply(200, {activeValue: true})
+    mockOrgPreference({activeValue: true})
 
     await expect(getUpgradeNotice(legacyApp)).resolves.toStrictEqual({
       code: 'dashboard-app-upgrade-available',
@@ -54,12 +59,17 @@ describe('getUpgradeNotice', () => {
       name: undefined,
     },
     {
+      cliConfig: {app: {id: 'k3n8pq2xwz4tq9vv', organizationId}},
+      expected: 'Upgrade available for k3n8pq2xwz4tq9vv',
+      name: undefined,
+    },
+    {
       cliConfig: {app: {organizationId}},
       expected: 'Upgrade available for this app',
       name: undefined,
     },
   ])('titles the notice "$expected"', async ({cliConfig, expected, name}) => {
-    mockOrgPreference().reply(200, {activeValue: true})
+    mockOrgPreference({activeValue: true})
 
     const notice = await getUpgradeNotice(cliConfig as CliConfig, name)
 
@@ -68,7 +78,7 @@ describe('getUpgradeNotice', () => {
 
   test('links the staging guide when SANITY_INTERNAL_ENV is staging', async () => {
     vi.stubEnv('SANITY_INTERNAL_ENV', 'staging')
-    mockOrgPreference('https://api.sanity.work').reply(200, {activeValue: true})
+    mockOrgPreference({activeValue: true})
 
     const notice = await getUpgradeNotice(legacyApp)
 
@@ -76,23 +86,26 @@ describe('getUpgradeNotice', () => {
   })
 
   test('returns nothing while the organization has not opted in to Dashboard 2', async () => {
-    mockOrgPreference().reply(200, {activeValue: false})
+    mockOrgPreference({activeValue: false})
 
     await expect(getUpgradeNotice(legacyApp)).resolves.toBeUndefined()
   })
 
   test('returns nothing when the preference request fails', async () => {
-    mockOrgPreference().reply(403, {message: 'Forbidden'})
+    mockOrgPreference(new Error('Forbidden'))
 
     await expect(getUpgradeNotice(legacyApp)).resolves.toBeUndefined()
   })
 
   test('returns nothing for a defineApplication app, even in an organization on Dashboard 2', async () => {
-    mockOrgPreference().optionally().reply(200, {activeValue: true})
+    const request = mockOrgPreference({activeValue: true})
 
     await expect(
-      getUpgradeNotice({app: workbenchApp({organizationId})} as CliConfig),
+      getUpgradeNotice({
+        app: defineApplication({organizationId, slug: 'product-catalog', title: 'Product Catalog'}),
+      } as unknown as CliConfig),
     ).resolves.toBeUndefined()
+    expect(request).not.toHaveBeenCalled()
   })
 })
 
