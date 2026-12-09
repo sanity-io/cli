@@ -9,6 +9,7 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {startDevServer} from '../../../server/devServer.js'
 import {gracefulServerDeath} from '../../../server/gracefulServerDeath.js'
+import {formatUpgradeNotice, getUpgradeNotice} from '../../../util/upgradeNotice.js'
 import {devDebug} from '../devDebug.js'
 import {type DevActionOptions, type StartDevServerResult} from '../types.js'
 import {getDashboardAppURL} from './getDashboardAppUrl.js'
@@ -47,6 +48,7 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     if (!quiet) output.log('Starting dev server')
 
     const startTime = Date.now()
+    const upgradeNotice = getUpgradeNotice(cliConfig)
     const appTitle = cliConfig && 'app' in cliConfig ? cliConfig.app?.title : undefined
     const {close, server, url} = await startDevServer({
       ...config,
@@ -74,7 +76,10 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
       output.log(styleText(['blue', 'underline'], summary.url))
     }
 
-    return {close, server, started: true, summary}
+    const notice = await upgradeNotice
+    if (notice) output.log(formatUpgradeNotice(notice))
+
+    return {close, notices: notice ? [notice] : [], server, started: true, summary}
   } catch (err) {
     devDebug('Error starting app dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)

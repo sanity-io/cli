@@ -8,6 +8,10 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {PreviewCommand} from '../../../src/commands/preview.js'
 import {tryCloseServer} from '../../testUtils.js'
 
+vi.mock('../../../src/services/organizations.js', () => ({
+  isOrganizationOnDashboard2: vi.fn(async () => false),
+}))
+
 describe(
   '#preview (app)',
   {

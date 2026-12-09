@@ -4,7 +4,7 @@ import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
 import {type CoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type CliConfig, type Output} from '@sanity/cli-core'
 import {resolveTitleUpdate} from '@sanity/cli-test/mocks/cli-build/manifest'
-import {afterEach, beforeEach, describe, expect, onTestFinished, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {isOrganizationOnDashboard2} from '../../../services/organizations.js'
 import {
@@ -464,41 +464,6 @@ describe('deployApp (upgrade available)', () => {
     await deployApp(options)
 
     expect(logged(options)).toContain('↑ Upgrade available for app-1\n')
-  })
-
-  test('links the staging guide when SANITY_INTERNAL_ENV is staging', async () => {
-    vi.stubEnv('SANITY_INTERNAL_ENV', 'staging')
-    onTestFinished(() => {
-      vi.unstubAllEnvs()
-    })
-    const options = deployOptions()
-
-    await deployApp(options)
-
-    expect(logged(options)).toContain(
-      'Guide: https://www.sanity.work/docs/dashboard-beta/migrate-an-app-sdk-app',
-    )
-  })
-
-  test('omits the upgrade message when the organization has not opted in to Dashboard 2', async () => {
-    vi.mocked(isOrganizationOnDashboard2).mockResolvedValue(false)
-    const options = deployOptions()
-
-    await deployApp(options)
-
-    expect(logged(options)).toContain('Success! Application deployed')
-    expect(logged(options)).not.toContain('Upgrade available')
-  })
-
-  test('deploys without the upgrade message when the Dashboard 2 preference request fails', async () => {
-    vi.mocked(isOrganizationOnDashboard2).mockRejectedValue(new Error('Forbidden'))
-    const options = deployOptions()
-
-    await deployApp(options)
-
-    expect(createDeployment).toHaveBeenCalled()
-    expect(options.output.error).not.toHaveBeenCalled()
-    expect(logged(options)).not.toContain('Upgrade available')
   })
 
   test('a dry run does not read the Dashboard 2 preference', async () => {

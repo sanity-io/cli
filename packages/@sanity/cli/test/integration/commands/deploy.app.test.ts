@@ -535,6 +535,54 @@ describe('#deploy app', () => {
     ])
   })
 
+  test('--json lists the upgrade notice for an app without defineApplication and prints the human notice on stderr', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+    mockApi({
+      apiVersion: USER_APPLICATIONS_API_VERSION,
+      query: {appType: 'coreApp'},
+      uri: `/user-applications/${appId}`,
+    }).reply(200, {
+      appHost: 'existing-host',
+      createdAt: '2024-01-01T00:00:00Z',
+      id: appId,
+      organizationId,
+      projectId: null,
+      title: 'Existing App',
+      type: 'coreApp',
+      updatedAt: '2024-01-01T00:00:00Z',
+      urlType: 'internal',
+    })
+    mockApi({
+      apiVersion: USER_APPLICATIONS_API_VERSION,
+      method: 'post',
+      query: {appType: 'coreApp'},
+      uri: `/user-applications/${appId}/deployments`,
+    }).reply(201, {id: 'deployment-id'}, {location: 'https://existing-host.sanity.app/'})
+    mockApi({
+      apiVersion: 'v2026-11-07',
+      uri: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
+    }).reply(200, {activeValue: true})
+
+    const {error, stderr, stdout} = await testCommand(DeployCommand, ['--json'], {
+      config: {root: cwd},
+      mocks: defaultMocks,
+    })
+
+    if (error) throw error
+    expect(JSON.parse(stdout).notices).toStrictEqual([
+      {
+        code: 'dashboard-app-upgrade-available',
+        docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+        fix: 'Move your config to defineApplication and run sanity deploy',
+        message:
+          'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
+        title: 'Upgrade available for Existing App',
+      },
+    ])
+    expect(stderr).toContain('↑ Upgrade available for Existing App')
+  })
+
   test('should report the target and files in a dry run without deploying', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd

@@ -7,6 +7,7 @@ import {checkForDeprecatedAppId} from '../../util/appId.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
 import {getSharedServerConfig} from '../../util/getSharedServerConfig.js'
 import {resolveReactStrictMode} from '../../util/resolveReactStrictMode.js'
+import {type CliNotice} from '../../util/upgradeNotice.js'
 import {extractStudioManifest} from '../manifest/extractStudioManifest.js'
 import {startAppDevServer} from './servers/startAppDevServer.js'
 import {startStudioDevServer} from './servers/startStudioDevServer.js'
@@ -23,7 +24,7 @@ const noop = async () => {}
  */
 export async function devAction(
   options: DevActionOptions,
-): Promise<{close: () => Promise<void>; summary?: DevSummary}> {
+): Promise<{close: () => Promise<void>; notices?: CliNotice[]; summary?: DevSummary}> {
   const {cliConfig, output, workDir} = options
 
   // A workbench app (an app to render) or a workbench config (config-only, like
@@ -44,7 +45,7 @@ export async function devAction(
     workDir,
   })
 
-  return {close, summary: result.summary}
+  return {close, notices: result.notices, summary: result.summary}
 }
 
 function startWorkbench(

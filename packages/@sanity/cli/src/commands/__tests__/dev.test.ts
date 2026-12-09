@@ -54,10 +54,35 @@ describe('#dev', () => {
 
     await DevCommand.run(['--json'])
 
-    expect(mocks.SanityCmdOutputLogJson).toHaveBeenCalledWith(summary)
+    expect(mocks.SanityCmdOutputLogJson).toHaveBeenCalledWith({...summary, notices: []})
     expect(mocks.SanityCmdOutputLog).not.toHaveBeenCalled()
     expect(stderr).toHaveBeenCalledWith('Starting dev server\n')
     expect(mocks.SanityCmdOutputLogDiagnostic).toHaveBeenCalledWith('Warning: Port 3333 is in use')
+  })
+
+  test('--json lists the upgrade notice under notices', async () => {
+    const summary = {
+      durationMs: 120,
+      organizationId: 'oSyH1iET5',
+      serverUrl: 'http://localhost:3333',
+      title: 'Product Catalog',
+      type: 'coreApp' as const,
+      url: 'https://www.sanity.io/@oSyH1iET5?dev=http://localhost:3333',
+    }
+    const notice = {
+      code: 'dashboard-app-upgrade-available' as const,
+      docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+      fix: 'Move your config to defineApplication and run sanity deploy',
+      message: 'Upgrade this app for better integration with the new dashboard experience.',
+      title: 'Upgrade available for Product Catalog',
+    }
+    mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/sanity-project'})
+    mocks.SanityCmdGetCliConfig.mockResolvedValue({})
+    vi.mocked(devAction).mockResolvedValue({close: vi.fn(), notices: [notice], summary})
+
+    await DevCommand.run(['--json'])
+
+    expect(mocks.SanityCmdOutputLogJson).toHaveBeenCalledWith({...summary, notices: [notice]})
   })
 })
 

@@ -2,6 +2,7 @@ import {type CliConfig} from '@sanity/cli-core'
 import {defineDashboard, unstable_defineMediaLibrary} from '@sanity/workbench-cli'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {isOrganizationOnDashboard2} from '../../../services/organizations.js'
 import {createMockOutput, workbenchCliConfig} from '../../dev/__tests__/testHelpers.js'
 import {previewAction} from '../previewAction.js'
 
@@ -24,6 +25,9 @@ vi.mock('@sanity/workbench-cli/preview', () => ({
 vi.mock('../../../server/previewServer.js', () => ({startPreviewServer: mockStartPreviewServer}))
 vi.mock('../getPreviewServerConfig.js', () => ({
   getPreviewServerConfig: mockGetPreviewServerConfig,
+}))
+vi.mock('../../../services/organizations.js', () => ({
+  isOrganizationOnDashboard2: vi.fn(async () => false),
 }))
 vi.mock('../../../util/appId.js', () => ({
   checkForDeprecatedAppId: mockCheckForDeprecatedAppId,
@@ -61,6 +65,23 @@ describe('previewAction', () => {
 
     expect(mockStartPreviewServer).toHaveBeenCalled()
     expect(mockStartWorkbenchPreview).not.toHaveBeenCalled()
+  })
+
+  test('prints the upgrade notice after starting an app without defineApplication', async () => {
+    vi.mocked(isOrganizationOnDashboard2).mockResolvedValueOnce(true)
+    const output = createMockOutput()
+
+    await previewAction(
+      options({
+        cliConfig: {app: {organizationId: 'org-1', title: 'Product Catalog'}} as CliConfig,
+        output,
+      }),
+    )
+
+    expect(mockStartPreviewServer).toHaveBeenCalled()
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('↑ Upgrade available for Product Catalog'),
+    )
   })
 
   test('delegates a media library config to startWorkbenchPreview', async () => {

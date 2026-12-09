@@ -59,6 +59,10 @@ vi.mock('@sanity/cli-core', async () => {
   }
 })
 
+vi.mock('../../../src/services/organizations.js', () => ({
+  isOrganizationOnDashboard2: vi.fn(async () => false),
+}))
+
 const mockCheckRequiredDependencies = vi.mocked(checkRequiredDependencies)
 const mockCompareDependencyVersions = vi.mocked(compareDependencyVersions)
 const mockUpgradePackages = vi.mocked(upgradePackages)

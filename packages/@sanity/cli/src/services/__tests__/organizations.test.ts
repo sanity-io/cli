@@ -1,11 +1,12 @@
 import {createTestToken, mockApi} from '@sanity/cli-test'
 import {cleanAll, pendingMocks} from 'nock'
-import {afterEach, describe, expect, test} from 'vitest'
+import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {isOrganizationOnDashboard2} from '../organizations.js'
 
 describe('isOrganizationOnDashboard2', () => {
   afterEach(() => {
+    vi.unstubAllEnvs()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])

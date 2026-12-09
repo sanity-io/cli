@@ -8,6 +8,7 @@ import {type PreviewServer, startPreviewServer} from '../../server/previewServer
 import {checkForDeprecatedAppId} from '../../util/appId.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
 import {resolveReactStrictMode} from '../../util/resolveReactStrictMode.js'
+import {formatUpgradeNotice, getUpgradeNotice} from '../../util/upgradeNotice.js'
 import {extractStudioManifest} from '../manifest/extractStudioManifest.js'
 import {getPreviewServerConfig} from './getPreviewServerConfig.js'
 import {type PreviewFlags} from './types.js'
@@ -50,8 +51,12 @@ export async function previewAction(
     })
   }
 
+  const upgradeNotice = getUpgradeNotice(cliConfig)
   try {
     const server = await startPreviewServer(config)
+    const notice = await upgradeNotice
+    if (notice) output.log(formatUpgradeNotice(notice))
+
     return server
   } catch (err) {
     throw gracefulServerDeath('preview', config.httpHost, config.httpPort, err)

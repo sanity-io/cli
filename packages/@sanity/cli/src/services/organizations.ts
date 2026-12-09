@@ -210,6 +210,7 @@ export async function isOrganizationOnDashboard2(organizationId: string): Promis
   })
 
   const {activeValue} = await client.request<{activeValue: unknown}>({
+    timeout: 3000,
     url: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
   })
 

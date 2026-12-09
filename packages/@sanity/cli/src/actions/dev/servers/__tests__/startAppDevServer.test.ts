@@ -1,6 +1,7 @@
 import {type CliConfig, exitCodes} from '@sanity/cli-core'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {isOrganizationOnDashboard2} from '../../../../services/organizations.js'
 import {
   createDevOptions,
   createMockDevServer,
@@ -28,6 +29,9 @@ vi.mock('../getDevServerConfig.js', () => ({
 }))
 vi.mock('../getDashboardAppUrl.js', () => ({
   getDashboardAppURL: mockGetDashboardAppURL,
+}))
+vi.mock('../../../../services/organizations.js', () => ({
+  isOrganizationOnDashboard2: vi.fn(async () => false),
 }))
 
 function createOptions(overrides: Partial<DevActionOptions> = {}): DevActionOptions {
@@ -159,6 +163,7 @@ describe('startAppDevServer', () => {
     )
     expect(result).toStrictEqual({
       close: started.close,
+      notices: [],
       server: started.server,
       started: true,
       summary: {
@@ -170,6 +175,19 @@ describe('startAppDevServer', () => {
         url: 'https://sanity.io/@org-1?dev=http://localhost:3334',
       },
     })
+  })
+
+  test('prints the upgrade notice after the dashboard URL and returns it in notices', async () => {
+    vi.mocked(isOrganizationOnDashboard2).mockResolvedValueOnce(true)
+    const output = createMockOutput()
+
+    const result = await startAppDevServer(createOptions({output}))
+
+    const logs = vi.mocked(output.log).mock.calls.map((call) => call[0])
+    expect(logs.at(-1)).toContain('↑ Upgrade available for this app')
+    expect(result.started && result.notices).toEqual([
+      expect.objectContaining({code: 'dashboard-app-upgrade-available'}),
+    ])
   })
 
   test('logs "App dev server started" for workbench apps when not quiet', async () => {

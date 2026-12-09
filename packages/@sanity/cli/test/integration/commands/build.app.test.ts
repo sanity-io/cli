@@ -37,6 +37,10 @@ vi.mock(import('@sanity/cli-core'), async (importOriginal) => {
   }
 })
 
+vi.mock('../../../src/services/organizations.js', () => ({
+  isOrganizationOnDashboard2: vi.fn(async () => false),
+}))
+
 describe('#build app', {timeout: (platform() === 'win32' ? 120 : 60) * 1000}, () => {
   beforeEach(() => {
     mockedConfirm.mockResolvedValue(true)

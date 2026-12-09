@@ -9,7 +9,7 @@ import {
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {nodeReadableFromWeb} from '@sanity/cli-core/request'
-import {getCoreAppUrl, getSanityUrl} from '@sanity/cli-core/util'
+import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
@@ -32,7 +32,6 @@ import {
 } from '@sanity/workbench-cli/deploy'
 import {c as createTar} from 'tar'
 
-import {isOrganizationOnDashboard2} from '../../services/organizations.js'
 import {
   createDeployment,
   updateUserApplication,
@@ -43,6 +42,7 @@ import {getAppId} from '../../util/appId.js'
 import {runStep} from '../../util/checks.js'
 import {EXTERNAL_APP_NOT_SUPPORTED, NO_ORGANIZATION_ID} from '../../util/errorMessages.js'
 import {pluralize} from '../../util/pluralize.js'
+import {formatUpgradeNotice, getUpgradeNotice} from '../../util/upgradeNotice.js'
 import {buildApp} from '../build/buildApp.js'
 import {
   applyAspectSync,
@@ -155,13 +155,6 @@ async function runAppDeployment(
     organization && organizationId
       ? fetchDeploySummaryDetails(organizationId, organization)
       : undefined
-  const orgOnDashboard2 =
-    deployApplication && !workbench && !dryRun && organizationId
-      ? isOrganizationOnDashboard2(organizationId).catch((err) => {
-          deployDebug('Error reading the Dashboard 2 organization preference', err)
-          return false
-        })
-      : undefined
 
   let application: UserApplicationResolved | null = null
   let appCreated = false
@@ -198,6 +191,10 @@ async function runAppDeployment(
   } else if (deployApplication) {
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
   }
+
+  const upgradeNotice = application
+    ? getUpgradeNotice(cliConfig, application.title || application.id)
+    : undefined
 
   // A first deploy mints the app id and the build inlines it; --no-build would
   // ship an existing bundle carrying a different id, so it can't be a first deploy.
@@ -504,17 +501,13 @@ async function runAppDeployment(
       title: application.title,
     })
 
-    if (await orgOnDashboard2) {
-      output.log(
-        `\n${styleText(['bold', 'magenta'], `↑ Upgrade available for ${application.title || application.id}`)}\n` +
-          'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.\n' +
-          `To upgrade, move your config to defineApplication and run sanity deploy. Guide: ${getSanityUrl('/docs/dashboard-beta/migrate-an-app-sdk-app')}`,
-      )
-    }
+    const notice = await upgradeNotice
+    if (notice) output.log(formatUpgradeNotice(notice))
 
     return {
       action: appCreated ? 'create' : 'update',
       application,
+      notices: notice ? [notice] : [],
       payload,
       url: getCoreAppUrl(application.organizationId, application.id),
     }

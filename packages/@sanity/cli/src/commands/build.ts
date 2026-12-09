@@ -6,6 +6,7 @@ import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {formatUpgradeNotice, getUpgradeNotice} from '../util/upgradeNotice.js'
 
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
@@ -60,6 +61,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     const autoUpdatesEnabled = shouldAutoUpdate({cliConfig, flags, output})
 
     const summarize = startBuildSummary({cliConfig, isApp})
+    const upgradeNotice = getUpgradeNotice(cliConfig)
     const buildFunc = isApp ? buildApp : buildStudio
     const {mfManifest} = await buildFunc({
       autoUpdatesEnabled,
@@ -72,5 +74,8 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     // A Dashboard build without a manifest stopped at the version mismatch prompt.
     if (summarize && mfManifest) output.log(await summarize())
+
+    const notice = await upgradeNotice
+    if (notice) output.log(formatUpgradeNotice(notice))
   }
 }
