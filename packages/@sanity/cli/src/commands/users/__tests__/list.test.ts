@@ -8,6 +8,12 @@ import {PROJECTS_API_VERSION} from '../../../services/projects.js'
 import {USERS_API_VERSION} from '../../../services/user.js'
 import {List} from '../list.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -75,21 +81,33 @@ describe('#list', () => {
     expect(stdout).toContain('2023-01-02')
   })
 
-  test('reports an empty project instead of printing a bare table header', async () => {
+  test.each([
+    {flags: [], projectId: testProjectId},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('lists members in $projectId with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    const getById = vi.fn().mockResolvedValue({members: []})
     mockGetProjectCliClient.mockResolvedValue({
-      projects: {
-        getById: vi.fn().mockResolvedValue({members: []}),
-      },
+      projects: {getById},
     } as never)
     mockApi({
       apiVersion: PROJECTS_API_VERSION,
-      uri: `/invitations/project/${testProjectId}`,
+      uri: `/invitations/project/${projectId}`,
     }).reply(200, [])
     mockApi({apiVersion: USERS_API_VERSION, uri: '/users/'}).reply(200, [])
 
-    const {error, stdout} = await testCommand(List, [], {mocks: defaultMocks})
+    const {error, stdout} = await testCommand(List, flags, {mocks: defaultMocks})
 
     expect(error).toBeUndefined()
+    expect(getById).toHaveBeenCalledWith(projectId)
     expect(stdout).toContain('No members found for this project.')
     // The table is never rendered, so none of its column headers appear
     expect(stdout).not.toContain('Roles')

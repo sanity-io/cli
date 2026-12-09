@@ -1,5 +1,15 @@
 # @sanity/workbench-cli
 
+## 2.23.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.0...workbench-cli-v2.23.1)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
 ## 2.23.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.2...workbench-cli-v2.23.0)

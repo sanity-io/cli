@@ -121,31 +121,40 @@ describe('startStudioDevServer', () => {
     expect(result.server).toBeDefined()
   })
 
-  test.each([
-    {https: undefined, protocol: 'http'},
-    {https: {}, protocol: 'https'},
-  ])('announces $protocol from the resolved server configuration', async ({https, protocol}) => {
-    const started = createMockDevServer({port: 4443})
-    Object.assign(started.server.config.server, {https})
+  test('reports the URL from startDevServer in the summary and ready line', async () => {
+    const started = createMockDevServer({url: 'https://[::1]:4443/studio/'})
     mockStartDevServer.mockResolvedValueOnce(started)
-    mockGetDevServerConfig.mockReturnValueOnce({...DEV_SERVER_CONFIG, basePath: '/studio'})
+    const options = createDevOptions()
 
-    await startStudioDevServer(createDevOptions())
+    const result = await startStudioDevServer(options)
 
-    expect(started.server.config.logger.info).toHaveBeenCalledWith(
-      expect.stringContaining(`${protocol}://localhost:4443/studio`),
+    expect(result).toStrictEqual({
+      close: started.close,
+      server: started.server,
+      started: true,
+      summary: {
+        durationMs: expect.any(Number),
+        organizationId: null,
+        serverUrl: 'https://[::1]:4443',
+        title: null,
+        type: 'studio',
+        url: 'https://[::1]:4443/studio/',
+        viteVersion: '5.0.0',
+      },
+    })
+    expect(options.output.log).toHaveBeenCalledWith(
+      expect.stringContaining('https://[::1]:4443/studio/'),
     )
   })
 
   test('prints no ready line when quiet', async () => {
-    const started = createMockDevServer()
-    mockStartDevServer.mockResolvedValueOnce(started)
+    const options = createDevOptions({quiet: true})
 
-    const result = await startStudioDevServer(createDevOptions({quiet: true}))
+    const result = await startStudioDevServer(options)
 
     expect(result.started).toBe(true)
     expect(spinner).toHaveBeenCalledWith(expect.objectContaining({isSilent: true}))
-    expect(started.server.config.logger.info).not.toHaveBeenCalled()
+    expect(options.output.log).not.toHaveBeenCalled()
   })
 
   describe('unclaimed sign-in URL', () => {
@@ -160,41 +169,54 @@ describe('startStudioDevServer', () => {
     test('announces a token hash URL only when the project is locally unclaimed', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
       mockHasLocalUnclaimedProject.mockReturnValue(true)
-      const started = createMockDevServer()
-      mockStartDevServer.mockResolvedValueOnce(started)
 
-      await startStudioDevServer(unclaimedOptions)
+      const result = await startStudioDevServer(unclaimedOptions)
 
       expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('abc123')
-      expect(started.server.config.logger.info).toHaveBeenCalledWith(
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
         expect.stringContaining('http://localhost:3333/#token=sk-robot-token'),
       )
+      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
     })
 
-    test('keeps the plain origin when SANITY_AUTH_TOKEN is set on a claimed project', async () => {
+    test('omits the #token= hash from the ready line and summary with --json', async () => {
+      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
+      mockHasLocalUnclaimedProject.mockReturnValue(true)
+      const output = createMockOutput()
+
+      const result = await startStudioDevServer({
+        ...unclaimedOptions,
+        flags: {...DEV_FLAGS, json: true},
+        output,
+      })
+
+      expect(output.log).toHaveBeenCalledWith(
+        expect.stringContaining('running at http://localhost:3333/'),
+      )
+      expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('sk-robot-token'))
+      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
+    })
+
+    test('prints the ready URL without #token= for a claimed project', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-user-token')
       mockHasLocalUnclaimedProject.mockReturnValue(false)
-      const started = createMockDevServer()
-      mockStartDevServer.mockResolvedValueOnce(started)
 
       await startStudioDevServer(unclaimedOptions)
 
-      const announced = vi.mocked(started.server.config.logger.info).mock.calls[0]?.[0]
-      expect(announced).toContain('http://localhost:3333/')
-      expect(announced).not.toContain('#token=')
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('running at http://localhost:3333/'),
+      )
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('#token='),
+      )
     })
 
     test('does not consult the unclaimed registry when SANITY_AUTH_TOKEN is unset', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', '')
-      const started = createMockDevServer()
-      mockStartDevServer.mockResolvedValueOnce(started)
 
       await startStudioDevServer(unclaimedOptions)
 
       expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
-      const announced = vi.mocked(started.server.config.logger.info).mock.calls[0]?.[0]
-      expect(announced).toContain('http://localhost:3333/')
-      expect(announced).not.toContain('#token=')
     })
   })
 
@@ -229,10 +251,8 @@ describe('startStudioDevServer', () => {
   })
 
   describe('load-in-dashboard', () => {
-    test.each([undefined, {}])('passes resolved HTTPS=%j to the dashboard', async (https) => {
-      const started = createMockDevServer()
-      Object.assign(started.server.config.server, {https})
-      mockStartDevServer.mockResolvedValue(started)
+    test('passes the resolved server URL to the dashboard', async () => {
+      mockStartDevServer.mockResolvedValue(createMockDevServer({url: 'http://[::1]:3333/'}))
       mockGetProjectCliClient.mockResolvedValue({
         projects: {
           getById: vi.fn().mockResolvedValue({organizationId: 'org-x'}),
@@ -240,7 +260,7 @@ describe('startStudioDevServer', () => {
       })
       const output = createMockOutput()
 
-      await startStudioDevServer(
+      const result = await startStudioDevServer(
         createDevOptions({
           cliConfig: {api: {projectId: 'proj-1'}} as CliConfig,
           flags: {...DEV_FLAGS, 'load-in-dashboard': true},
@@ -249,16 +269,21 @@ describe('startStudioDevServer', () => {
       )
 
       expect(mockGetDashboardAppURL).toHaveBeenCalledWith({
-        httpHost: 'localhost',
-        httpPort: 3333,
-        https: Boolean(https),
         organizationId: 'org-x',
+        serverUrl: 'http://[::1]:3333',
       })
       expect(output.log).toHaveBeenCalledWith('Dev server started on port 3333')
       expect(output.log).toHaveBeenCalledWith('View your studio in the Sanity dashboard here:')
       expect(output.log).toHaveBeenCalledWith(
         expect.stringContaining('https://sanity.io/@org-x?dev=http://localhost:3333'),
       )
+      expect(result).toMatchObject({
+        summary: {
+          organizationId: 'org-x',
+          serverUrl: 'http://[::1]:3333',
+          url: 'https://sanity.io/@org-x?dev=http://localhost:3333',
+        },
+      })
     })
 
     test('errors when projectId is missing', async () => {
@@ -374,6 +399,22 @@ describe('startStudioDevServer', () => {
       )
       expect(mockConfirm).not.toHaveBeenCalled()
       expect(mockUpgradePackages).not.toHaveBeenCalled()
+    })
+
+    test('logs mismatch message without prompting with --json', async () => {
+      mockCompareDependencyVersions.mockResolvedValueOnce({
+        mismatched: [{installed: '3.49.0', pkg: 'sanity', remote: '3.50.0'}],
+        unresolvedPrerelease: [],
+      })
+      mockIsInteractive.mockReturnValue(true)
+      const output = createMockOutput()
+
+      await startStudioDevServer(createDevOptions({flags: {...DEV_FLAGS, json: true}, output}))
+
+      expect(output.log).toHaveBeenCalledWith(
+        expect.stringContaining('different from the versions'),
+      )
+      expect(mockConfirm).not.toHaveBeenCalled()
     })
 
     test('prompts and upgrades packages interactively when user confirms', async () => {

@@ -3,67 +3,53 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {addTimestampedImportMapScriptToHtml} from '../addTimestampImportMapScriptToHtml.js'
 
-const mockInsert = vi.hoisted(() => vi.fn())
-const mockAppend = vi.hoisted(() => vi.fn())
-const mockQuerySelector = vi.hoisted(() => vi.fn().mockReturnThis())
-const fakeDom = vi.hoisted(() => ({
-  append: mockAppend,
-  insertAdjacentHTML: mockInsert,
-  querySelector: mockQuerySelector,
-}))
-const mockParse = vi.hoisted(() => vi.fn(() => fakeDom))
-vi.mock('node-html-parser', () => ({
-  parse: mockParse,
-}))
-
 const baseHtml = '<html><head></head><body></body></html>'
 const importMap = {
   imports: {sanity: 'https://sanity-cdn.com/v1/modules/sanity/default/%5E3.2.0/t1234567890'},
 }
 
+const importsScript = (map: object) =>
+  `<script type="application/json" id="__imports">${JSON.stringify(map)}</script>`
+
+function getInjectorScript(html: string): string {
+  const scriptContent = html.match(
+    /<script>(\s*\/\/ auto-generated script to add import map with timestamp[\s\S]*?)<\/script>/,
+  )?.[1]
+  if (!scriptContent) throw new Error('Injector script not found')
+  return scriptContent
+}
+
 describe('addTimestampedImportMapScriptToHtml', () => {
   afterEach(() => {
     vi.useRealTimers()
-    vi.clearAllMocks()
   })
+
   test('does not modify html when no importMap is provided', () => {
-    addTimestampedImportMapScriptToHtml(baseHtml)
-    expect(mockAppend).not.toHaveBeenCalled()
-    expect(mockInsert).not.toHaveBeenCalled()
+    expect(addTimestampedImportMapScriptToHtml(baseHtml)).toBe(baseHtml)
   })
 
-  test('injects import map JSON and timestamped import map injector script into the head', () => {
-    addTimestampedImportMapScriptToHtml(baseHtml, importMap)
+  test('injects import map JSON and timestamped import map injector script at the end of the head', () => {
+    const html =
+      '<html lang="en"><head><meta charSet="utf-8"/><title>Studio</title></head><body><div id="sanity"></div></body></html>'
+    const result = addTimestampedImportMapScriptToHtml(html, importMap)
 
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('<script type="application/json" id="__imports">'),
-    )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining(JSON.stringify(importMap)),
-    )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('auto-generated script to add import map with timestamp'),
+    expect(result).toBe(
+      `<html lang="en"><head><meta charSet="utf-8"/><title>Studio</title>${importsScript(importMap)}<script>${getInjectorScript(result)}</script></head><body><div id="sanity"></div></body></html>`,
     )
   })
 
   test('rounds the runtime timestamp down to the current minute', () => {
     vi.useFakeTimers({now: 1_800_000_037_000, toFake: ['Date']})
-    addTimestampedImportMapScriptToHtml(baseHtml, importMap)
-
-    const injectedScript = mockInsert.mock.calls
-      .map(([, html]) => html as string)
-      .find((html) => html.includes('auto-generated script to add import map with timestamp'))
-    const scriptContent = injectedScript?.match(/^<script>([\s\S]*)<\/script>$/)?.[1]
+    const scriptContent = getInjectorScript(
+      addTimestampedImportMapScriptToHtml(baseHtml, importMap),
+    )
     const dom = new JSDOM(
       `<script type="application/json" id="__imports">${JSON.stringify(importMap)}</script>`,
       {runScripts: 'outside-only'},
     )
     dom.window.Date.now = Date.now
     Object.defineProperty(dom.window.navigator, 'userAgent', {value: 'Firefox'})
-    dom.window.eval(scriptContent!)
+    dom.window.eval(scriptContent)
 
     const runtimeImportMap = JSON.parse(
       dom.window.document.querySelector<HTMLScriptElement>('script[type="importmap"]')!
@@ -83,15 +69,14 @@ describe('addTimestampedImportMapScriptToHtml', () => {
       'https://sanity-cdn.com/v1/modules/@sanity__vision/default/%5E3.2.0/t1234567890/index.css',
     ]
 
-    addTimestampedImportMapScriptToHtml(baseHtml, importMap, cssUrls)
-
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('<script type="application/json" id="__imports">'),
+    expect(addTimestampedImportMapScriptToHtml(baseHtml, importMap, cssUrls)).toContain(
+      importsScript({...importMap, css: cssUrls}),
     )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining(JSON.stringify({...importMap, css: cssUrls})),
+  })
+
+  test('leaves the css array out when there are no CSS URLs', () => {
+    expect(addTimestampedImportMapScriptToHtml(baseHtml, importMap, [])).toContain(
+      importsScript(importMap),
     )
   })
 
@@ -100,17 +85,14 @@ describe('addTimestampedImportMapScriptToHtml', () => {
       'https://sanity-cdn.com/v1/modules/sanity/default/%5E3.2.0/t1234567890/index.css',
       'https://example.com/custom.css',
     ]
-    addTimestampedImportMapScriptToHtml(baseHtml, importMap, cssUrls)
-
-    const injectedScript = mockInsert.mock.calls
-      .map(([, html]) => html as string)
-      .find((html) => html.includes('auto-generated script to add import map with timestamp'))
-    const scriptContent = injectedScript?.match(/^<script>([\s\S]*)<\/script>$/)?.[1]
+    const scriptContent = getInjectorScript(
+      addTimestampedImportMapScriptToHtml(baseHtml, importMap, cssUrls),
+    )
     const dom = new JSDOM(
       `<script type="application/json" id="__imports">${JSON.stringify({...importMap, css: cssUrls})}</script>`,
       {runScripts: 'outside-only'},
     )
-    dom.window.eval(scriptContent!)
+    dom.window.eval(scriptContent)
 
     const links = [
       ...dom.window.document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
@@ -126,45 +108,30 @@ describe('addTimestampedImportMapScriptToHtml', () => {
     ])
   })
 
-  test('handles html string with no <html> wrapper', () => {
-    // Make first call to querySelector return falsy, triggering lack-of-html-el conditional
-    mockQuerySelector.mockReturnValueOnce(null as unknown as typeof fakeDom)
-    addTimestampedImportMapScriptToHtml('<head></head><body></body>', importMap)
+  test('wraps markup without an <html> element', () => {
+    const result = addTimestampedImportMapScriptToHtml(
+      '<head><title>t</title></head><body></body>',
+      importMap,
+    )
 
-    expect(mockAppend).toHaveBeenCalled()
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('<script type="application/json" id="__imports">'),
-    )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining(JSON.stringify(importMap)),
-    )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('auto-generated script to add import map with timestamp'),
+    expect(result).toBe(
+      `<html><head><title>t</title>${importsScript(importMap)}<script>${getInjectorScript(result)}</script></head><body></body></html>`,
     )
   })
 
-  test('handles html string with no <head>', () => {
-    // Make second call to querySelector return falsy, triggering lack-of-head-el conditional
-    mockQuerySelector
-      .mockReturnValueOnce(fakeDom)
-      .mockReturnValueOnce(null as unknown as typeof fakeDom)
-    addTimestampedImportMapScriptToHtml('<html><body></body></html>', importMap)
+  test('adds a <head> when the markup has none', () => {
+    const result = addTimestampedImportMapScriptToHtml('<html><body></body></html>', importMap)
 
-    expect(mockInsert).toHaveBeenCalledWith('afterbegin', '<head></head>')
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('<script type="application/json" id="__imports">'),
+    expect(result).toBe(
+      `<html><head>${importsScript(importMap)}<script>${getInjectorScript(result)}</script></head><body></body></html>`,
     )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining(JSON.stringify(importMap)),
-    )
-    expect(mockInsert).toHaveBeenCalledWith(
-      'beforeend',
-      expect.stringContaining('auto-generated script to add import map with timestamp'),
+  })
+
+  test('adds both <html> and <head> to a bare fragment', () => {
+    const result = addTimestampedImportMapScriptToHtml('<div>app</div>', importMap)
+
+    expect(result).toBe(
+      `<html><head>${importsScript(importMap)}<script>${getInjectorScript(result)}</script></head><div>app</div></html>`,
     )
   })
 })

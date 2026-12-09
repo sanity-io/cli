@@ -6,13 +6,14 @@ import {input} from '@sanity/cli-core/ux'
 import {processAliasName} from '../../../actions/dataset/processAliasName.js'
 import {validateDatasetAliasName} from '../../../actions/dataset/validateDatasetAliasName.js'
 import {validateDatasetName} from '../../../actions/dataset/validateDatasetName.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../../actions/targets/resolveProjectForCommand.js'
 import {promptForDatasetAliasName} from '../../../prompts/promptForDatasetAliasName.js'
-import {promptForProject} from '../../../prompts/promptForProject.js'
 import {selectDataset} from '../../../prompts/selectDataset.js'
 import {listAliases, updateAlias} from '../../../services/datasetAliases.js'
 import {listDatasets} from '../../../services/datasets.js'
 import {formatCliErrorMessages} from '../../../util/formatCliErrorMessages.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const linkAliasDebug = subdebug('dataset:alias:link')
 
@@ -50,6 +51,7 @@ export class LinkAliasCommand extends SanityCommand<typeof LinkAliasCommand> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to link dataset alias in',
       semantics: 'override',
@@ -96,15 +98,15 @@ export class LinkAliasCommand extends SanityCommand<typeof LinkAliasCommand> {
       }
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'update', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [
+        {grant: 'read', permission: 'sanity.project.datasets'},
+        {grant: 'update', permission: 'sanity.project.datasets'},
+      ],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     try {
       const [datasetsResponse, aliases] = await Promise.all([

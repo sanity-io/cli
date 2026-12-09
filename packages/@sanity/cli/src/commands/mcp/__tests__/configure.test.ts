@@ -236,20 +236,13 @@ const editorTestCases: EditorTestCase[] = [
   },
   {
     detect: {
-      env: {
-        CLINE_DIR:
-          process.platform === 'win32'
-            ? String.raw`C:\tmp\custom-cline-home`
-            : '/tmp/custom-cline-home',
-      },
+      env: {CLINE_DIR: convertToSystemPath('/tmp/custom-cline-home')},
       existsSync: (p) => {
         const n = p.replaceAll('\\', '/')
         return n.endsWith('/tmp/custom-cline-home')
       },
     },
-    expectedConfigPath: convertToSystemPath(
-      '/tmp/custom-cline-home/data/settings/cline_mcp_settings.json',
-    ),
+    expectedConfigPath: '/tmp/custom-cline-home/data/settings/cline_mcp_settings.json',
     name: 'Cline',
   },
   {
@@ -297,14 +290,9 @@ const editorTestCases: EditorTestCase[] = [
   {
     detect: {
       cliCommands: ['pi'],
-      env: {
-        PI_CODING_AGENT_DIR:
-          process.platform === 'win32'
-            ? String.raw`C:\tmp\custom-pi-agent`
-            : '/tmp/custom-pi-agent',
-      },
+      env: {PI_CODING_AGENT_DIR: convertToSystemPath('/tmp/custom-pi-agent')},
     },
-    expectedConfigPath: convertToSystemPath('/tmp/custom-pi-agent/mcp.json'),
+    expectedConfigPath: '/tmp/custom-pi-agent/mcp.json',
     name: 'Pi',
   },
   {
@@ -316,14 +304,9 @@ const editorTestCases: EditorTestCase[] = [
   {
     detect: {
       cliCommands: ['codex'],
-      env: {
-        CODEX_HOME:
-          process.platform === 'win32'
-            ? String.raw`C:\tmp\custom-codex-home`
-            : '/tmp/custom-codex-home',
-      },
+      env: {CODEX_HOME: convertToSystemPath('/tmp/custom-codex-home')},
     },
-    expectedConfigPath: convertToSystemPath('/tmp/custom-codex-home/config.toml'),
+    expectedConfigPath: '/tmp/custom-codex-home/config.toml',
     name: 'Codex CLI',
   },
   {

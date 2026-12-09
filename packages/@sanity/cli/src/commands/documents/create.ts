@@ -14,9 +14,11 @@ import json5 from 'json5'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
 import {getEditor, registerUnlinkOnSigInt} from '../../actions/documents/editor.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {isIdentifiedSanityDocument, isSanityDocumentish} from '../../util/isSanityDocumentish.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 export type MutationOperationName = 'create' | 'createIfNotExists' | 'createOrReplace'
 
@@ -58,6 +60,7 @@ export class CreateDocumentCommand extends SanityCommand<typeof CreateDocumentCo
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to create document(s) in',
       semantics: 'override',
@@ -117,18 +120,17 @@ export class CreateDocumentCommand extends SanityCommand<typeof CreateDocumentCo
       )
     }
 
-    const cliConfig = await this.tryGetCliConfig()
-
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-
-    if (!cliConfig.api?.dataset && !dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    const targetDataset = dataset || cliConfig.api?.dataset
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const {dataset: targetDataset, projectId} =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : await this.resolveClassicTarget(dataset)
 
     this.client = await getProjectCliClient({
       apiVersion: DOCUMENTS_API_VERSION,
@@ -299,6 +301,21 @@ export class CreateDocumentCommand extends SanityCommand<typeof CreateDocumentCo
       }
       this.error(errorMessage, {exit: exitCodes.RUNTIME_ERROR})
     }
+  }
+
+  private async resolveClassicTarget(datasetFlag?: string) {
+    const cliConfig = await this.tryGetCliConfig()
+    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
+    const dataset = datasetFlag || cliConfig.api?.dataset
+
+    if (!dataset) {
+      this.error(
+        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
+    return {dataset, projectId}
   }
 
   /**

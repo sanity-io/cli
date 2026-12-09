@@ -7,8 +7,6 @@ const baseConfig = {
   // Disabled: the changeset plugin can't resolve local file paths in the changelog config
   changesets: false,
   ignore: [
-    // See `helpClass` in `oclif.config.js`
-    'packages/@sanity/cli/src/SanityHelp.ts',
     // Loaded dynamically by @changesets/cli at version time
     '.changeset/changelog.mjs',
     // Generated test fixture copies (gitignored, populated during test runs)
@@ -114,7 +112,10 @@ const baseConfig = {
       ignoreDependencies: ['react-dom'],
       project,
     },
-    'packages/create-sanity': {},
+    'packages/create-sanity': {
+      // The init bundle in dist/ imports these instead of inlining its own copies
+      ignoreDependencies: ['get-it', 'rxjs'],
+    },
   },
 } satisfies KnipConfig
 
