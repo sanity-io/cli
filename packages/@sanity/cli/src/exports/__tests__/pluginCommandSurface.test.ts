@@ -32,9 +32,10 @@ const NOT_DISPATCHED = new Set(['help'])
 
 let config: Config
 
+// Loads every plugin's commands, which takes up to ~10s on Windows CI
 beforeAll(async () => {
   config = await Config.load(fileURLToPath(new URL('../../..', import.meta.url)))
-})
+}, 30_000)
 
 function pluginCommands() {
   return config.commands.filter(
