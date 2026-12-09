@@ -11,6 +11,14 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {BACKUP_API_VERSION} from '../../../actions/backup/constants.js'
 import {DownloadBackupCommand} from '../download.js'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
@@ -187,6 +195,35 @@ describe('#backup:download', () => {
       expect(mockListDatasets).not.toHaveBeenCalled()
       expect(mockSelect).not.toHaveBeenCalled()
       expect(mockInput).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      [[], 'No deployed dataset found in the linked Stack for this project.'],
+      [['production', 'staging'], 'Multiple deployed datasets match the linked Stack.'],
+    ])('shows the positional dataset syntax with deployed datasets %j', async (names, reason) => {
+      hasBlueprintConfig.mockReturnValueOnce(true)
+      getCheckoutBlueprint.mockReturnValueOnce({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValueOnce({
+        resources: names.map((name) => ({
+          externalId: `linked-project:${name}`,
+          type: 'sanity.project.dataset',
+        })),
+      })
+
+      const {error} = await testCommand(
+        DownloadBackupCommand,
+        ['--backup-id', 'backup-123', '--blueprints'],
+        {mocks: {...defaultMocks, isInteractive: false}},
+      )
+
+      expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
+      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+      expect(mockSelect).not.toHaveBeenCalled()
     })
 
     test('should require a backup ID in unattended mode', async () => {
@@ -387,6 +424,34 @@ describe('#backup:download', () => {
   })
 
   describe('successful downloads', () => {
+    test('uses the linked Stack dataset for the backup request in Blueprints mode', async () => {
+      hasBlueprintConfig.mockReturnValueOnce(true)
+      getCheckoutBlueprint.mockReturnValueOnce({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValueOnce({
+        resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+      })
+      mockListDatasets.mockResolvedValue([{name: 'production'}, {name: 'deployed'}])
+      setupTempDir()
+      mockApi({
+        apiVersion: BACKUP_API_VERSION,
+        uri: '/projects/linked-project/datasets/deployed/backups/backup-123',
+      }).reply(500, {message: 'Backup API error'})
+
+      const {error, stdout} = await testCommand(
+        DownloadBackupCommand,
+        ['--backup-id', 'backup-123', '--blueprints'],
+        {mocks: {...defaultMocks, isInteractive: false}},
+      )
+
+      expect(stdout).toContain('deployed-backup-backup-123.tar.gz')
+      expect(error?.message).toContain('Downloading dataset backup failed')
+    })
+
     test('should use the default output path in unattended mode', async () => {
       setupTempDir()
       mockListDatasets.mockResolvedValue([{name: 'production'}])
