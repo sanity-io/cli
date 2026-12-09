@@ -837,6 +837,26 @@ describe('studio-v7 codemod', () => {
     expect(prepared.options.configError).toBe('Cannot find module')
   })
 
+  test('passes on a notice when production environment files exist that the config load did not read', async () => {
+    vi.stubEnv('SANITY_ACTIVE_ENV', '')
+    vi.stubEnv('NODE_ENV', 'test')
+    workspaces({name: 'main', plugins: [{name: 'x'}]})
+    vi.mocked(getProjectCliClient).mockResolvedValue({
+      request: vi.fn().mockResolvedValue({schedules: []}),
+    } as never)
+
+    const prepared = await studioV7.prepare!({
+      answers: {},
+      dry: true,
+      interactive: false,
+      json: true,
+      output,
+      workDir: project({'.env.production': 'SANITY_STUDIO_DATASET=live', 'package.json': '{}'}),
+    })
+
+    expect(prepared.options.environmentNotice).toContain('SANITY_ACTIVE_ENV=production')
+  })
+
   test('stops before changing anything when it cannot decide and cannot ask', async () => {
     workspaces({name: 'main', plugins: [{name: 'x'}]})
     vi.mocked(getProjectCliClient).mockRejectedValue(new Error('You must login first'))
