@@ -34,6 +34,7 @@ jobs:
               - 'packages/create-sanity/**'
               - 'fixtures/**'
               - 'pnpm-lock.yaml'
+              - '.github/workflows/e2e.yml'
 
   e2e:
     needs: changes
@@ -51,8 +52,8 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         node-version: [22, 24, 26]
-        shardIndex: [1, 2]
-        shardTotal: [2]
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
       fail-fast: false
 
     steps:
@@ -67,9 +68,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: packages/@sanity/cli-e2e/node_modules/.vite/vitest
-          key: vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-${{ github.run_id }}
+          key: vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-${{ github.run_id }}
           restore-keys: |
-            vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-
+            vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-
 
       - name: Build CLI
         run: pnpm build:cli

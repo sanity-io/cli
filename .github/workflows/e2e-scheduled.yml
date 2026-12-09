@@ -29,6 +29,8 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         node-version: [22, 24, 26]
+        shardIndex: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'all') && '[1,2,3,4]' || '[1]') }}
+        shardTotal: ${{ fromJSON((github.event_name == 'schedule' || inputs.suite == 'all') && '[4]' || '[1]') }}
       fail-fast: false
 
     steps:
@@ -43,9 +45,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: packages/@sanity/cli-e2e/node_modules/.vite/vitest
-          key: vitest-e2e-scheduled-cache-${{ matrix.os }}-node${{ matrix.node-version }}-${{ github.run_id }}
+          key: vitest-e2e-scheduled-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-${{ github.run_id }}
           restore-keys: |
-            vitest-e2e-scheduled-cache-${{ matrix.os }}-node${{ matrix.node-version }}-
+            vitest-e2e-scheduled-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-
 
       - name: Install CLI from npm
         run: |
@@ -65,6 +67,8 @@ jobs:
         env:
           E2E_NODE_VERSION: ${{ matrix.node-version }}
           E2E_TEST_SUITE: ${{ inputs.suite || 'all' }}
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ matrix.shardTotal }}
           SANITY_E2E_TOKEN: ${{ secrets.SANITY_E2E_TOKEN }}
           SANITY_E2E_PROJECT_ID: ${{ secrets.SANITY_E2E_PROJECT_ID }}
           SANITY_E2E_DATASET: ${{ secrets.SANITY_E2E_DATASET }}
@@ -72,7 +76,7 @@ jobs:
           SANITY_INTERNAL_RATELIMIT_BYPASS: ${{ secrets.SANITY_INTERNAL_RATELIMIT_BYPASS }}
         run: |
           set -o pipefail
-          test_args=()
+          test_args=(--shard "$SHARD_INDEX/$SHARD_TOTAL")
           if [ "$E2E_TEST_SUITE" != "all" ]; then
             test_args+=("$E2E_TEST_SUITE")
           fi
@@ -86,7 +90,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-log-node${{ matrix.node-version }}
+          name: e2e-log-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}
           path: ${{ runner.temp }}/e2e-log.txt
           retention-days: 7
           overwrite: true
