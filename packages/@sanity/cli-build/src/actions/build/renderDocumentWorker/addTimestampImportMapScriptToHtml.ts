@@ -1,4 +1,4 @@
-import {parse as parseHtml} from 'node-html-parser'
+import {findHtmlInsertionPoints, insertAt} from './findHtmlInsertionPoints.js'
 
 /**
  * This script takes the import map from the `#__imports` script tag,
@@ -132,22 +132,6 @@ export function addTimestampedImportMapScriptToHtml(
 ): string {
   if (!importMap) return html
 
-  let root = parseHtml(html)
-  let htmlEl = root.querySelector('html')
-  if (!htmlEl) {
-    const oldRoot = root
-    root = parseHtml('<html></html>')
-    htmlEl = root.querySelector('html')!
-    htmlEl.append(oldRoot)
-  }
-
-  let headEl = htmlEl.querySelector('head')
-
-  if (!headEl) {
-    htmlEl.insertAdjacentHTML('afterbegin', '<head></head>')
-    headEl = root.querySelector('head')!
-  }
-
   // Include CSS URLs in the __imports JSON so the runtime script can create
   // <link> tags with fresh timestamps synchronously during head parsing.
   const importMapWithCss =
@@ -155,11 +139,13 @@ export function addTimestampedImportMapScriptToHtml(
       ? {...importMap, css: autoUpdatesCssUrls}
       : importMap
 
-  headEl.insertAdjacentHTML(
-    'beforeend',
-    `<script type="application/json" id="__imports">${JSON.stringify(importMapWithCss)}</script>`,
-  )
+  const scripts = `<script type="application/json" id="__imports">${JSON.stringify(importMapWithCss)}</script>${TIMESTAMPED_IMPORTMAP_INJECTOR_SCRIPT}`
 
-  headEl.insertAdjacentHTML('beforeend', TIMESTAMPED_IMPORTMAP_INJECTOR_SCRIPT)
-  return root.outerHTML
+  const {head, htmlAfterStartTag} = findHtmlInsertionPoints(html)
+  const withScripts = head
+    ? insertAt(html, head.beforeEndTag, scripts)
+    : insertAt(html, htmlAfterStartTag ?? 0, `<head>${scripts}</head>`)
+
+  // Wrap markup that leaves out `<html>`, so the result is a full document.
+  return htmlAfterStartTag === undefined ? `<html>${withScripts}</html>` : withScripts
 }

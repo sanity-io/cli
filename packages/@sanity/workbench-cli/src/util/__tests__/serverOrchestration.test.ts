@@ -13,6 +13,10 @@ describe('toDisplayHost', () => {
   test('passes a routable host through unchanged', () => {
     expect(toDisplayHost('mydev.local')).toBe('mydev.local')
   })
+
+  test('brackets an IPv6 address so it forms a valid URL', () => {
+    expect(toDisplayHost('::1')).toBe('[::1]')
+  })
 })
 
 describe('createServerLifecycle', () => {

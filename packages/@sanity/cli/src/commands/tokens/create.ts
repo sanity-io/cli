@@ -9,6 +9,10 @@ import {
   MissingOrganizationError,
   resolveOrganizationId,
 } from '../../actions/context/resolveOrganizationId.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {expiryInDays, parseExpiryDate} from '../../actions/tokens/expiry.js'
 import {
   DEFAULT_ROLE,
@@ -26,7 +30,7 @@ import {promptForGrants} from '../../prompts/promptForGrants.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {listProjects} from '../../services/projects.js'
 import {createOrganizationToken, createToken} from '../../services/tokens.js'
-import {getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const tokensCreateDebug = subdebug('tokens:create')
 
@@ -86,6 +90,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to create token in',
       semantics: 'override',
@@ -119,6 +124,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateTokenCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     const {label: givenLabel} = args
 
     const label = givenLabel === undefined ? await this.promptForLabel() : givenLabel.trim()

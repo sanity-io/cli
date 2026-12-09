@@ -15,6 +15,19 @@ export interface DevSummaryDetails {
   organizationName?: string | null
 }
 
+export interface DevSummary {
+  durationMs: number
+  organizationId: string | null
+  serverUrl: string
+  title: string | null
+  type: 'coreApp' | 'studio'
+  url: string
+
+  deployment?: DevSummaryDetails['deployment']
+  organizationName?: string | null
+  viteVersion?: string | null
+}
+
 export async function fetchDevSummaryDetails({
   idOrSlug,
   organizationId,

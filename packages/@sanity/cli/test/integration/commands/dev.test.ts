@@ -255,6 +255,24 @@ describe('#dev', {timeout: (platform() === 'win32' ? 60 : 30) * 1000}, () => {
       await tryCloseServer(result)
     })
 
+    test('announces localhost when bound to all interfaces', async () => {
+      const cwd = await testFixture('basic-studio')
+      process.cwd = () => cwd
+
+      const {error, result, stdout} = await testCommand(
+        DevCommand,
+        ['--host', '0.0.0.0', '--port', '5362'],
+        {
+          config: {root: cwd},
+          mocks: {isInteractive: true},
+        },
+      )
+
+      if (error) throw error
+      expect(stdout).toContain('running at http://localhost:5362/')
+      await tryCloseServer(result)
+    })
+
     test('should start with load-in-dashboard', async () => {
       const cwd = await testFixture('basic-studio')
       process.cwd = () => cwd

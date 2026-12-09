@@ -4,12 +4,16 @@ import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {confirm, select} from '@sanity/cli-core/ux'
 import {ClientError} from '@sanity/client'
 
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {formatTokenAccess} from '../../actions/tokens/formatTokenAccess.js'
 import {type TokenScope} from '../../actions/tokens/types.js'
 import {deleteToken, getTokens} from '../../services/tokens.js'
 import {formatCliErrorMessages} from '../../util/formatCliErrorMessages.js'
 import {resolveTokenScope} from '../../util/resolveTokenScope.js'
-import {getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deleteTokenDebug = subdebug('tokens:delete')
 
@@ -51,6 +55,7 @@ export class DeleteTokensCommand extends SanityCommand<typeof DeleteTokensComman
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getOrganizationFlag({
       description: 'Delete a token managed by this organization',
       exclusive: ['project'],
@@ -72,6 +77,7 @@ export class DeleteTokensCommand extends SanityCommand<typeof DeleteTokensComman
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DeleteTokensCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
 
     const skipConfirmation = flags.yes
     const unattended = this.isUnattended()

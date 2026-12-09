@@ -11,7 +11,7 @@ const {bootstrapBlueprint, reportBlueprintSetup, runInit} = vi.hoisted(() => ({
 
 vi.mock('./bootstrapBlueprint.js', () => ({bootstrapBlueprint}))
 vi.mock('./reportBlueprintSetup.js', () => ({reportBlueprintSetup}))
-vi.mock('./runInit.js', () => ({runInit}))
+vi.mock('./dist/init.js', () => ({runInit}))
 
 const blueprintArgs = ['--blueprints', '--yes', '--project', 'private-id', '--dataset', 'prod']
 const standaloneDigest = createHash('sha256').update('private-token').digest('hex')
@@ -19,10 +19,19 @@ const delegatedDigest = createHash('sha256').update('delegated-token').digest('h
 const originalArgs = process.argv
 const originalExitCode = process.exitCode
 
-async function run(args) {
+// Runs the entry point, then the exit listener it adds, as when the process exits.
+async function run(args, exitCode) {
   process.argv = [...originalArgs.slice(0, 2), ...args]
+  const listeners = new Set(process.rawListeners('exit'))
   // eslint-disable-next-line eslint-js/no-restricted-syntax -- run the entry point with fresh arguments
   await import('./index.js')
+  if (exitCode !== undefined) process.exitCode = exitCode
+  for (const listener of process.rawListeners('exit')) {
+    if (listeners.has(listener)) continue
+    process.off('exit', listener)
+    // Node 22.14 passes unsigned exit codes through; later versions sign them.
+    listener(exitCode ?? process.exitCode ?? 0)
+  }
   return process.exitCode
 }
 
@@ -38,7 +47,7 @@ beforeEach(() => {
   ]) {
     vi.stubEnv(name, '')
   }
-  runInit.mockResolvedValue({code: 0, signal: null})
+  runInit.mockResolvedValue()
 })
 
 afterEach(() => {
@@ -81,7 +90,7 @@ test.each([
 ])('delegates to Studio init $invocation', async ({args}) => {
   vi.stubEnv('SANITY_AUTH_TOKEN', 'private-token')
 
-  expect(await run(args)).toBe(0)
+  expect(await run(args)).toBe(originalExitCode)
 
   expect(bootstrapBlueprint).not.toHaveBeenCalled()
   expect(runInit).toHaveBeenCalledOnce()
@@ -107,20 +116,18 @@ test('reports a standalone failure while preserving its error and exit code', as
 })
 
 test.each([
-  [{code: 0, signal: null}, 0, 'success'],
-  [{code: 2, signal: null}, 2, 'failed'],
-  [{code: 3, signal: null}, 3, 'cancelled'],
-  [{code: 130, signal: null}, 130, 'cancelled'],
-  [{code: 0xc0_00_01_3a, signal: null}, -1_073_741_510, 'cancelled'],
-  [{code: -1_073_741_510, signal: null}, -1_073_741_510, 'cancelled'],
-  [{code: null, signal: 'SIGINT'}, 1, 'cancelled'],
-])('reports delegated setup with child result %j', async (result, exitCode, outcome) => {
+  [0, 'success'],
+  [2, 'failed'],
+  [3, 'cancelled'],
+  [130, 'cancelled'],
+  [0xc0_00_01_3a, 'cancelled'],
+  [-1_073_741_510, 'cancelled'],
+])('reports delegated setup exiting with %i', async (exitCode, outcome) => {
   runInit.mockImplementationOnce(async (_args, onTokenDigest) => {
     onTokenDigest(delegatedDigest)
-    return result
   })
 
-  expect(await run(blueprintArgs)).toBe(exitCode)
+  await run(blueprintArgs, exitCode)
 
   expect(runInit).toHaveBeenCalledExactlyOnceWith(blueprintArgs, expect.any(Function))
   expect(reportBlueprintSetup).toHaveBeenCalledExactlyOnceWith(
@@ -175,13 +182,13 @@ test.each(['darwin', 'win32'])(
 )
 
 test('skips delegated telemetry when the CLI did not identify its account', async () => {
-  expect(await run(blueprintArgs)).toBe(0)
+  expect(await run(blueprintArgs)).toBe(originalExitCode)
   expect(reportBlueprintSetup).not.toHaveBeenCalled()
 })
 
 test('skips the delegated telemetry channel when telemetry is disabled', async () => {
   vi.stubEnv('DO_NOT_TRACK', '1')
-  expect(await run(blueprintArgs)).toBe(0)
+  expect(await run(blueprintArgs)).toBe(originalExitCode)
   expect(runInit).toHaveBeenCalledOnce()
   expect(runInit.mock.calls[0][1]).toBeUndefined()
   expect(reportBlueprintSetup).not.toHaveBeenCalled()

@@ -8,11 +8,13 @@ import {spinner} from '@sanity/cli-core/ux'
 import {sanityImport} from '@sanity/import'
 import prettyMs from 'pretty-ms'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {NEW_DATASET_VALUE, promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {createDataset, listDatasets} from '../../services/datasets.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const importDebug = subdebug('dataset:import')
@@ -96,6 +98,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'allow-assets-in-different-dataset': Flags.boolean({
       default: false,
       description: 'Allow asset documents to reference different project/dataset',
@@ -183,11 +186,22 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       token,
     } = flags
 
-    const projectId = await this.getProjectId({
-      fallback: () => promptForProject({}),
-    })
-
     const {source, targetDataset: targetDatasetArg} = args
+    const suppliedDataset = datasetFlag ?? targetDatasetArg
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: suppliedDataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : undefined
+    const projectId =
+      blueprintTarget?.projectId ??
+      (await this.getProjectId({fallback: () => promptForProject({})}))
 
     if (targetDatasetArg && !datasetFlag) {
       this.output.warn(
@@ -195,7 +209,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       )
     }
 
-    let dataset = datasetFlag ?? targetDatasetArg
+    let dataset = blueprintTarget?.dataset ?? suppliedDataset
     if (!dataset) {
       if (this.isUnattended()) {
         return this.output.error('Dataset is required. Pass it with `--dataset <name>`.', {
