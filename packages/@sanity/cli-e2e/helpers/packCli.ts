@@ -5,7 +5,8 @@ import {dirname, join} from 'node:path'
 import {setTimeout} from 'node:timers/promises'
 
 const require = createRequire(import.meta.url)
-const npmRetryDelays = [30_000, 60_000]
+const npmRetryMinimumDelays = [30_000, 60_000]
+const npmRetryJitterMs = 10_000
 const npmMissingVersionError = /^npm (?:error|ERR!) code ETARGET\s*$/m
 
 /**
@@ -71,9 +72,9 @@ export async function installFromTarball(
       })
       break
     } catch (error) {
-      const delay = npmRetryDelays[attempt]
+      const minimumDelay = npmRetryMinimumDelays[attempt]
       if (
-        delay === undefined ||
+        minimumDelay === undefined ||
         !(error instanceof Error) ||
         !('stderr' in error) ||
         typeof error.stderr !== 'string' ||
@@ -82,7 +83,8 @@ export async function installFromTarball(
         throw error
       }
 
-      console.warn(`npm install failed with ETARGET. Retrying in ${delay / 1000}s.`)
+      const delay = minimumDelay + Math.floor(Math.random() * (npmRetryJitterMs + 1))
+      console.warn(`npm install failed with ETARGET. Retrying in ${(delay / 1000).toFixed(1)}s.`)
       await setTimeout(delay)
     }
   }
