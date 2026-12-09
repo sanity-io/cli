@@ -5,10 +5,12 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {confirm} from '@sanity/cli-core/ux'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {selectMediaLibrary} from '../../prompts/selectMediaLibrary.js'
 import {deleteAspect} from '../../services/mediaLibraries.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deleteAspectDebug = subdebug('media:delete-aspect')
 
@@ -30,6 +32,7 @@ export class MediaDeleteAspectCommand extends SanityCommand<typeof MediaDeleteAs
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete media aspect from',
       semantics: 'override',
@@ -49,9 +52,18 @@ export class MediaDeleteAspectCommand extends SanityCommand<typeof MediaDeleteAs
 
   public async run(): Promise<void> {
     const {aspectName} = this.args
-    const {'media-library-id': mediaLibraryIdFlag, yes: skipConfirmation} = this.flags
+    const {
+      blueprints,
+      'media-library-id': mediaLibraryIdFlag,
+      project,
+      yes: skipConfirmation,
+    } = this.flags
 
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
+    const mode = resolveBlueprintMode(blueprints)
+    const projectId =
+      mode === 'blueprints'
+        ? (await resolveCommandTarget({mode, project, unattended: this.isUnattended()})).projectId
+        : await this.getProjectId({fallback: () => promptForProject({})})
 
     let mediaLibraryId = mediaLibraryIdFlag
     if (!mediaLibraryId) {
