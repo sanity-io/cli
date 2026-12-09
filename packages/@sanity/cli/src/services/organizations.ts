@@ -7,6 +7,8 @@ export const ORGANIZATIONS_API_VERSION = 'v2025-05-14'
 // The logo routes are only on vX while they are experimental.
 const ORGANIZATION_LOGO_API_VERSION = 'vX'
 
+const PREFERENCES_API_VERSION = 'v2026-11-07'
+
 export interface ProjectOrganization {
   id: string
   name: string
@@ -196,4 +198,20 @@ export async function deleteOrganization(
     method: 'delete',
     url: `/organizations/${organizationId}`,
   })
+}
+
+/**
+ * Whether an organization has switched every member to Dashboard 2, read from its preferences
+ */
+export async function isOrganizationOnDashboard2(organizationId: string): Promise<boolean> {
+  const client = await getGlobalCliClient({
+    apiVersion: PREFERENCES_API_VERSION,
+    requireUser: true,
+  })
+
+  const {activeValue} = await client.request<{activeValue: unknown}>({
+    url: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
+  })
+
+  return activeValue === true
 }

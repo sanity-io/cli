@@ -873,6 +873,27 @@ describe('#deploy app', () => {
     )
   })
 
+  test('a defineApplication app omits the upgrade message when its organization is on Dashboard 2', async () => {
+    mockApi({
+      apiVersion: 'v2026-11-07',
+      uri: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
+    })
+      .optionally()
+      .reply(200, {activeValue: true})
+    const app = defineApplication({
+      entry: './src/App.tsx',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Workbench App',
+    })
+
+    const {error, stdout} = await redeployExisting(app, [])
+
+    if (error) throw error
+    expect(stdout).toContain('Updated Workbench App.')
+    expect(stdout).not.toContain('Upgrade available')
+  })
+
   test('an untitled app deploys with its slug in start case as the title', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd

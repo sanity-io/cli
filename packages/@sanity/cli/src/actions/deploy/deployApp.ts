@@ -32,6 +32,7 @@ import {
 } from '@sanity/workbench-cli/deploy'
 import {c as createTar} from 'tar'
 
+import {isOrganizationOnDashboard2} from '../../services/organizations.js'
 import {
   createDeployment,
   updateUserApplication,
@@ -66,6 +67,7 @@ import {findUserApplication} from './findUserApplication.js'
 import {type DeployAppOptions} from './types.js'
 
 const APP_PACKAGE = '@sanity/sdk-react'
+const UPGRADE_GUIDE_URL = 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app'
 
 export function deployApp(options: DeployAppOptions): Promise<void> {
   return runDeploy(options, {
@@ -153,6 +155,13 @@ async function runAppDeployment(
   const summaryDetails =
     organization && organizationId
       ? fetchDeploySummaryDetails(organizationId, organization)
+      : undefined
+  const orgOnDashboard2 =
+    deployApplication && !workbench && !dryRun && organizationId
+      ? isOrganizationOnDashboard2(organizationId).catch((err) => {
+          deployDebug('Error reading the Dashboard 2 organization preference', err)
+          return false
+        })
       : undefined
 
   let application: UserApplicationResolved | null = null
@@ -495,6 +504,15 @@ async function runAppDeployment(
       output,
       title: application.title,
     })
+
+    if (await orgOnDashboard2) {
+      output.log(
+        `\n${styleText(['bold', 'magenta'], `Upgrade available for ${application.title || application.id}`)}\n` +
+          'Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.\n' +
+          `To upgrade, move your config to defineApplication and run sanity deploy. Guide: ${UPGRADE_GUIDE_URL}`,
+      )
+    }
+
     return {
       action: appCreated ? 'create' : 'update',
       application,
