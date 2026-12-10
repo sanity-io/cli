@@ -36,6 +36,7 @@ export async function initStudio({
   outputPath,
   preclaim = false,
   projectId,
+  projectToken,
   remoteTemplateInfo,
   sluggedName,
   trace,
@@ -52,7 +53,10 @@ export async function initStudio({
   output: Output
   outputPath: string
   preclaim?: boolean
+  /** Empty when the Studio is set up without a project. */
   projectId: string
+  /** Token for a temporary project, which the logged-in user (if any) can't access. */
+  projectToken?: string
   remoteTemplateInfo: RepoInfo | undefined
   sluggedName: string
   trace: TelemetryTrace<TelemetryUserProperties, InitStepResult>
@@ -76,6 +80,7 @@ export async function initStudio({
 
   // If the template has a sample dataset, prompt the user whether or not we should import it
   const shouldImport =
+    projectId &&
     resolvedTemplate?.datasetUrl &&
     (importDataset ??
       (!unattended && (await promptForDatasetImport(resolvedTemplate.importPrompt))))
@@ -85,7 +90,7 @@ export async function initStudio({
     step: 'importTemplateDataset',
   })
 
-  if (!preclaim) {
+  if (!preclaim && !projectToken && projectId) {
     try {
       await updateProjectInitializedAt(projectId)
     } catch (err) {
@@ -114,7 +119,7 @@ export async function initStudio({
 
   // Prompt for dataset import (if a dataset is defined)
   if (shouldImport && resolvedTemplate?.datasetUrl) {
-    const token = await getCliToken()
+    const token = projectToken ?? (await getCliToken())
     if (!token) {
       throw new InitError('Authentication required to import dataset', 1)
     }

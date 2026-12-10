@@ -23,11 +23,14 @@ import {
   InstructionsUnavailableError,
 } from '../services/newInstructions.js'
 import {formatClaimDeadline} from '../util/formatClaimDeadline.js'
-import {CLAIM_WINDOW_HOURS, SANITY_NEW_URL} from '../util/mintProjectConstants.js'
+import {
+  CLAIM_WINDOW_HOURS,
+  DEFAULT_PROJECT_NAME,
+  SANITY_NEW_URL,
+} from '../util/mintProjectConstants.js'
 import {renderNewCommandSplash} from '../util/newCommandSplash.js'
 import {recordUnclaimedProject} from '../util/unclaimedProjects.js'
 
-const DEFAULT_PROJECT_NAME = 'My Sanity project'
 const HELP_DESCRIPTION_WIDTH = 78
 
 /**
