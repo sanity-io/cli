@@ -15,6 +15,7 @@ import {getAssetFilenameError, getIngestUrlError} from '../../util/assetSourceVa
 import {getAssetUploadErrorMessage} from '../../util/assetUploadErrors.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {hasLocalUnclaimedProject} from '../../util/unclaimedProjects.js'
 
 const uploadAssetDebug = subdebug('assets:upload')
 
@@ -191,6 +192,7 @@ export class UploadAssetCommand extends SanityCommand<typeof UploadAssetCommand>
         getAssetUploadErrorMessage(error, {
           fromUrl: sourceUrl !== undefined,
           target: 'dataset',
+          unclaimed: hasLocalUnclaimedProject(projectId),
         }),
         {exit: exitCodes.RUNTIME_ERROR},
       )
