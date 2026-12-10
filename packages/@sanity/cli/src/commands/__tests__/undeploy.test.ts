@@ -12,6 +12,9 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {UndeployCommand} from '../undeploy.js'
 import {anInstallation, installationsResponse} from './fixtures/installations.js'
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
   return {
@@ -23,12 +26,31 @@ vi.mock('@sanity/cli-core/ux', async () => {
 describe('#undeploy', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    hasBlueprintConfig.mockReset()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
   })
 
+  test.each([{flags: ['--blueprints', '--yes']}, {flags: ['--blueprints', '--dry-run']}])(
+    'directs Blueprints users to plan and deploy with $flags',
+    async ({flags}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+
+      const {error} = await testCommand(UndeployCommand, flags, {
+        mocks: {cliConfig: {}, isInteractive: false},
+      })
+
+      expect(error?.message).toContain('sanity blueprints plan')
+      expect(error?.message).toContain('sanity blueprints deploy')
+      expect(error?.message).toContain('--no-blueprints')
+      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+      expect(confirm).not.toHaveBeenCalled()
+    },
+  )
+
   test('undeploys studio when studioHost is configured', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
     mockApi({
       apiVersion: 'v2024-08-01',
       query: {appHost: 'my-host', appType: 'studio'},
@@ -44,7 +66,7 @@ describe('#undeploy', () => {
       uri: '/applications/app-id',
     }).reply(200)
 
-    const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
+    const {stdout} = await testCommand(UndeployCommand, ['--no-blueprints', '--yes'], {
       mocks: {
         cliConfig: {
           api: {projectId: 'test'},
