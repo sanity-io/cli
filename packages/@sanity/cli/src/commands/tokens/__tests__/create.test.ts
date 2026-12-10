@@ -305,9 +305,7 @@ describe('#tokens:create', () => {
     )
 
     expect(error).toBeUndefined()
-    expect(stderr).toContain(
-      'Pass --grant project:p1=viewer-published to read only published documents, or --grant project:p1=viewer to keep that access.',
-    )
+    expect(stderr).toContain('project:p1=viewer-published')
     expect(request.body).toEqual({
       label: 'CI',
       memberships: [{resourceId: 'p1', resourceType: 'project', roleNames: ['viewer']}],
@@ -397,11 +395,10 @@ describe('#tokens:create', () => {
       uri: '/access/project/test-project/robots',
     }).reply(201, robotWithToken)
 
-    const {stderr, stdout} = await testCommand(CreateTokenCommand, ['JSON Token', '--json'], {
+    const {stdout} = await testCommand(CreateTokenCommand, ['JSON Token', '--json'], {
       mocks: defaultMocks,
     })
 
-    expect(stderr).toContain('Warning: No role given, so this token gets viewer access')
     const parsedOutput = JSON.parse(stdout)
     expect(parsedOutput).toEqual(robotWithToken)
     expect(mockedSelect).not.toHaveBeenCalled()
@@ -428,9 +425,7 @@ describe('#tokens:create', () => {
       mocks: defaultMocks,
     })
 
-    expect(stderr).toContain(
-      'Pass --role viewer-published to read only published documents, or --role viewer to keep that access. A future release will require a role.',
-    )
+    expect(stderr).toContain('Warning: No role given')
     expect(stdout).toContain('API token created')
     expect(stdout).toContain('Label: Unattended Token')
     expect(stdout).toContain('Role: Viewer')

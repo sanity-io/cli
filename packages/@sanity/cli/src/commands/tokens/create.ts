@@ -413,8 +413,8 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
   }
 
   private warnViewerDefault(rolePrefix: string): void {
-    this.logDiagnostic(
-      `Warning: No role given, so this token gets viewer access, which can read drafts, versions and other unpublished documents. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access. A future release will require a role.`,
+    this.warn(
+      `No role given, so this token gets viewer access, which can read drafts, versions and other unpublished documents. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access. A future release will require a role.`,
     )
   }
 }
