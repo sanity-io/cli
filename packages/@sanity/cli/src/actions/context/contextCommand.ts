@@ -1,5 +1,6 @@
 import {type Command} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
+import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage, JsonOutputError} from '@sanity/cli-core/errors'
 import {confirm} from '@sanity/cli-core/ux'
@@ -14,7 +15,10 @@ import {
   requestAllPages,
   requestContext,
 } from '../../services/context.js'
+import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {getBlueprintsFlag} from '../../util/sharedFlags.js'
 import {type CommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {resolveBlueprintMode} from '../targets/blueprintMode.js'
 import {
   type ContextCommandEntry,
   type ContextCommandId,
@@ -32,7 +36,7 @@ import {
 } from './operationInput.js'
 import {type ContextOperation} from './operationTypes.js'
 import {renderOperationResult} from './renderOperationResult.js'
-import {resolveOrganizationId} from './resolveOrganizationId.js'
+import {MissingOrganizationError, resolveOrganizationId} from './resolveOrganizationId.js'
 import {heldSyncHint} from './syncOutput.js'
 import {type SyncTarget} from './waitForSourceSync.js'
 import {formatJobFailure, watchJob} from './watchJob.js'
@@ -86,7 +90,10 @@ export function contextCommand(id: ContextCommandId) {
   const operation = operations[entry.operationId]
   if (!operation) throw new Error(`No operation "${entry.operationId}" in the generated operations`)
   const debug = subdebug(id.replaceAll(' ', ':'))
-  const flags = operationFlags(operation, entry)
+  const flags: FlagInput = {
+    ...operationFlags(operation, entry),
+    ...(entry.blueprintOrganization ? getBlueprintsFlag() : {}),
+  }
 
   return class ContextOperationCommand extends SanityCommand<typeof ContextOperationCommand> {
     static override args = operationArgs(operation, entry)
@@ -172,13 +179,32 @@ export function contextCommand(id: ContextCommandId) {
     public async run(): Promise<void> {
       const values: Values = {...this.flags}
       const args: Values = {...this.args}
-      const organizationId = needsOrganization(operation)
-        ? await resolveOrganizationId({
-            configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
-            flagOrganizationId: stringValue(values, 'organization'),
-            unattended: this.isUnattended(),
-          })
-        : undefined
+      let organizationId
+      if (needsOrganization(operation)) {
+        const organization = stringValue(values, 'organization')
+        const mode = resolveBlueprintMode(entry.blueprintOrganization && values.blueprints === true)
+        let configuredOrganizationId
+        if (mode === 'classic') {
+          configuredOrganizationId = (await this.tryGetCliConfig()).app?.organizationId
+        } else if (!organization) {
+          try {
+            const link = getCheckoutBlueprint()
+            if (link && 'scopeId' in link && link.scopeType === 'organization') {
+              configuredOrganizationId = link.scopeId
+            }
+          } catch (cause) {
+            debug('Error reading the local Blueprint Stack link', cause)
+            throw new MissingOrganizationError(
+              'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
+            )
+          }
+        }
+        organizationId = await resolveOrganizationId({
+          configuredOrganizationId,
+          flagOrganizationId: organization,
+          unattended: mode === 'blueprints' || this.isUnattended(),
+        })
+      }
 
       const promptsSkipped =
         entry.promptUnless !== undefined && values[flagName({name: entry.promptUnless})] === true

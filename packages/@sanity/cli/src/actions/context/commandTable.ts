@@ -14,6 +14,8 @@ export interface ContextCommandEntry {
   /** The Context API operation the command calls */
   readonly operationId: string
 
+  /** The command can take its organization from the linked Blueprint Stack */
+  readonly blueprintOrganization?: true
   /** Columns of the table a list renders, in order; the item's scalar fields when left out */
   readonly columns?: readonly string[]
   /** A check that runs before the request, such as refusing a resource a blueprint manages */
@@ -120,7 +122,11 @@ export const contextCommandTable = [
   {id: 'context instructions edit', operationId: 'updateInstruction'},
   {id: 'context instructions delete', operationId: 'deleteInstruction'},
 
-  {id: 'context mcp initial-context', operationId: 'getMcpEndpointInitialContext'},
+  {
+    blueprintOrganization: true,
+    id: 'context mcp initial-context',
+    operationId: 'getMcpEndpointInitialContext',
+  },
 ] as const satisfies readonly ContextCommandEntry[]
 
 export type ContextCommandId = (typeof contextCommandTable)[number]['id']
