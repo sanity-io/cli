@@ -3,9 +3,11 @@ import {defineApplication} from '@sanity/workbench-cli'
 import {cleanAll} from 'nock'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {buildApp} from '../../actions/build/buildApp.js'
 import {buildStudio} from '../../actions/build/buildStudio.js'
 import {BuildCommand} from '../build.js'
 
+vi.mock('../../actions/build/buildApp.js', () => ({buildApp: vi.fn()}))
 vi.mock('../../actions/build/buildStudio.js', () => ({buildStudio: vi.fn()}))
 
 const mocks = {
@@ -56,5 +58,25 @@ describe('#build', () => {
     if (error) throw error
     expect(buildStudio).toHaveBeenCalled()
     expect(stdout).not.toContain('built in')
+  })
+
+  test('prints the upgrade notice after building an app without defineApplication', async () => {
+    mockApi({
+      apiVersion: 'v2026-11-07',
+      uri: '/organizations/org-1/preferences/dashboard.dashboard-2-org-opt-in',
+    }).reply(200, {activeValue: true})
+    vi.mocked(buildApp).mockResolvedValue({mfManifest: undefined})
+
+    const {error, stdout} = await testCommand(BuildCommand, ['--yes'], {
+      mocks: {
+        ...mocks,
+        cliConfig: {app: {organizationId: 'org-1', title: 'Product Catalog'}},
+        projectRoot: {...mocks.projectRoot, path: '/test/path/sanity.cli.ts', type: 'app' as const},
+      },
+    })
+
+    if (error) throw error
+    expect(buildApp).toHaveBeenCalled()
+    expect(stdout).toContain('↑ Upgrade available for Product Catalog')
   })
 })

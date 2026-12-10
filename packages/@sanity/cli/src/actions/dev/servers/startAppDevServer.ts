@@ -6,6 +6,7 @@ import {
   isWorkbenchConfig as determineIsWorkbenchConfig,
 } from '@sanity/workbench-cli'
 import {type DevSummary} from '@sanity/workbench-cli/dev'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {startDevServer} from '../../../server/devServer.js'
 import {gracefulServerDeath} from '../../../server/gracefulServerDeath.js'
@@ -47,6 +48,7 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     if (!quiet) output.log('Starting dev server')
 
     const startTime = Date.now()
+    const upgradeNotice = getUpgradeNotice(cliConfig)
     const appTitle = cliConfig && 'app' in cliConfig ? cliConfig.app?.title : undefined
     const {close, server, url} = await startDevServer({
       ...config,
@@ -57,6 +59,7 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     const serverUrl = new URL(url).origin
     const summary: DevSummary = {
       durationMs: Date.now() - startTime,
+      notices: [],
       organizationId,
       serverUrl,
       title: appTitle ?? null,
@@ -72,6 +75,13 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
       output.log(`Dev server started on port ${server.config.server.port}`)
       output.log(`View your app in the Sanity dashboard here:`)
       output.log(styleText(['blue', 'underline'], summary.url))
+    }
+
+    const upgrade = await upgradeNotice
+
+    if (upgrade) {
+      output.log(upgrade.text)
+      summary.notices.push(upgrade.notice)
     }
 
     return {close, server, started: true, summary}

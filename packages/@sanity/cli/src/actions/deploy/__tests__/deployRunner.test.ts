@@ -144,6 +144,7 @@ describe('runDeploy real deploy', () => {
 
     expect(lastJson(output)).toEqual({
       deployed: true,
+      notices: [],
       reason: null,
       warnings: ['Auto-updates are disabled'],
       ...result,
