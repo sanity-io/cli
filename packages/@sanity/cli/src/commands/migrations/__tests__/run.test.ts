@@ -1,10 +1,19 @@
 import {readdir} from 'node:fs/promises'
 
+import {getProjectCliClient} from '@sanity/cli-core'
 import {testCommand} from '@sanity/cli-test'
 import {type Migration, UnknownTransactionOutcomeError} from '@sanity/migrate'
 import {afterEach, beforeAll, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {RunMigrationCommand} from '../run.js'
+
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 const mocks = vi.hoisted(() => {
   const spinnerInstance = {
@@ -130,6 +139,9 @@ describe('#migration:run', () => {
   })
   afterEach(() => {
     vi.clearAllMocks()
+    getCheckoutBlueprint.mockReset()
+    getDeployedStack.mockReset()
+    hasBlueprintConfig.mockReset()
     mockSpinner.text = ''
   })
 
@@ -224,6 +236,84 @@ describe('#migration:run', () => {
       )
     },
   )
+
+  test.each([
+    {args: ['--blueprints'], dataset: 'linked-dataset', projectId: 'linked-project'},
+    {
+      args: ['--blueprints', '--project', 'flag-project', '--dataset', 'flag-dataset'],
+      dataset: 'flag-dataset',
+      projectId: 'flag-project',
+    },
+    {args: ['--no-blueprints'], dataset: 'classic-dataset', projectId: 'classic-project'},
+  ])('dry runs against $projectId/$dataset with $args', async ({args, dataset, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
+    })
+
+    const {error} = await testCommand(RunMigrationCommand, ['my-migration', ...args], {
+      mocks: {
+        ...defaultMocks,
+        cliConfig: {api: {dataset: 'classic-dataset', projectId: 'classic-project'}},
+      },
+    })
+
+    expect(error).toBeUndefined()
+    expect(getProjectCliClient).toHaveBeenCalledWith(expect.objectContaining({projectId}))
+    expect(mockDryRun).toHaveBeenCalledWith(
+      expect.objectContaining({api: expect.objectContaining({dataset, projectId})}),
+      expect.objectContaining({title: 'My Migration'}),
+    )
+  })
+
+  test('confirms and runs a live migration against the Stack target', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
+    })
+    mockConfirm.mockResolvedValueOnce(true)
+    mockRun.mockResolvedValueOnce(undefined)
+
+    const {error} = await testCommand(
+      RunMigrationCommand,
+      ['my-migration', '--blueprints', '--no-dry-run'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(mockConfirm).toHaveBeenCalledWith({
+      message: expect.stringMatching(/linked-dataset.*linked-project/),
+    })
+    expect(mockRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        api: expect.objectContaining({dataset: 'linked-dataset', projectId: 'linked-project'}),
+      }),
+      expect.objectContaining({title: 'My Migration'}),
+    )
+  })
+
+  test('requires a paired explicit target even in Blueprints mode', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    const {error} = await testCommand(
+      RunMigrationCommand,
+      ['my-migration', '--blueprints', '--dataset', 'flag-dataset'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('both must be provided')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+    expect(mockDryRun).not.toHaveBeenCalled()
+  })
 
   test('shows warning when user does not provide migration id', async () => {
     const {error, stderr, stdout} = await testCommand(RunMigrationCommand, [], {

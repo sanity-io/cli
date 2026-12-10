@@ -564,20 +564,22 @@ describe('#deploy app', () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
       method: 'post',
