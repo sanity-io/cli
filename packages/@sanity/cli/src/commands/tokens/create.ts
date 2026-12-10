@@ -83,7 +83,8 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
     },
     {
       command: '<%= config.bin %> <%= command.id %> "Frontend Token" --role=viewer-published --yes',
-      description: 'Create a project token that reads only published documents',
+      description:
+        'Create a project token for a production site that reads only published documents',
     },
     {
       command: '<%= config.bin %> <%= command.id %> "Build Token" --expires-at 2027-01-01',
@@ -117,7 +118,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
     }),
     role: Flags.string({
       description:
-        'Role to assign on the project. Use viewer-published to read only published documents, or viewer to also read drafts and versions. Without --role, unattended mode uses viewer and warns',
+        'Role to assign on the project. viewer-published reads only published documents, for production sites and apps. viewer also reads drafts and release versions, for previews and Visual Editing. Without --role, unattended mode uses viewer and warns',
       helpValue: 'viewer-published',
     }),
     yes: Flags.boolean({
@@ -414,7 +415,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
   private warnViewerDefault(rolePrefix: string): void {
     this.warn(
-      `No role given, so this token gets viewer access, which can read drafts, versions and other unpublished documents. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access. A future release will require a role.`,
+      `No role given, so this token gets viewer access. Anyone with this token can read unpublished content, like drafts and release versions. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access. A future release will require a role.`,
     )
   }
 }
