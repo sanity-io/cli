@@ -14,12 +14,14 @@ import {isAssetAspect, type SchemaValidationProblem} from '@sanity/types'
 
 import {getMediaLibraryConfig} from '../../actions/media/getMediaLibraryConfig.js'
 import {importAspects} from '../../actions/media/importAspects.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {selectMediaLibrary} from '../../prompts/selectMediaLibrary.js'
 import {deployAspects} from '../../services/mediaLibraries.js'
 import {NO_MEDIA_LIBRARY_ASPECTS_PATH} from '../../util/errorMessages.js'
 import {pluralize} from '../../util/pluralize.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deployAspectDebug = subdebug('media:deploy-aspect')
 
@@ -45,6 +47,7 @@ export class MediaDeployAspectCommand extends SanityCommand<typeof MediaDeployAs
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to deploy media aspect to',
       semantics: 'override',
@@ -62,7 +65,7 @@ export class MediaDeployAspectCommand extends SanityCommand<typeof MediaDeployAs
 
   public async run(): Promise<void> {
     const {aspectName} = this.args
-    const {all, 'media-library-id': mediaLibraryIdFlag} = this.flags
+    const {all, blueprints, 'media-library-id': mediaLibraryIdFlag, project} = this.flags
 
     // Validation: must provide either aspect name or --all flag
     if (!all && !aspectName) {
@@ -97,7 +100,11 @@ export class MediaDeployAspectCommand extends SanityCommand<typeof MediaDeployAs
       this.error(NO_MEDIA_LIBRARY_ASPECTS_PATH, {exit: exitCodes.RUNTIME_ERROR})
     }
 
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
+    const mode = resolveBlueprintMode(blueprints)
+    const projectId =
+      mode === 'blueprints'
+        ? (await resolveCommandTarget({mode, project, unattended: this.isUnattended()})).projectId
+        : await this.getProjectId({fallback: () => promptForProject({})})
 
     try {
       // Determine target media library

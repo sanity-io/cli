@@ -15,6 +15,12 @@ import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
 import {NO_MEDIA_LIBRARY_ASPECTS_PATH} from '../../../util/errorMessages.js'
 import {MediaDeployAspectCommand} from '../deploy-aspect.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const mockFsAccess = vi.hoisted(() => vi.fn())
 const mockFsReaddir = vi.hoisted(() => vi.fn())
 const mockImportModule = vi.hoisted(() => vi.fn())
@@ -517,7 +523,20 @@ describe('#media:deploy-aspect', () => {
     expect(error?.oclif?.exit).toBe(1)
   })
 
-  test('should fetch and present media libraries for selection', async () => {
+  test.each([
+    {flags: [], projectId: 'test-project-id'},
+    {flags: ['--no-blueprints'], projectId: 'test-project-id'},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('selects a media library in $projectId with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/project',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+
     setupFileSystemMock([{filename: 'myAspect.ts', isFile: true}])
 
     setupImportModuleMock({
@@ -530,7 +549,7 @@ describe('#media:deploy-aspect', () => {
     mockApi({
       apiVersion: MEDIA_LIBRARY_API_VERSION,
       method: 'get',
-      query: {projectId: 'test-project-id'},
+      query: {projectId},
       uri: '/media-libraries',
     }).reply(200, {
       data: [
@@ -552,8 +571,11 @@ describe('#media:deploy-aspect', () => {
 
     mockSelect.mockResolvedValue('selected-library-id')
 
-    await testCommand(MediaDeployAspectCommand, ['myAspect'], {mocks: defaultMocks})
+    const {error} = await testCommand(MediaDeployAspectCommand, ['myAspect', ...flags], {
+      mocks: defaultMocks,
+    })
 
+    expect(error).toBeUndefined()
     expect(mockSelect).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Select media library',
