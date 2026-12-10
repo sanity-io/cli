@@ -6,6 +6,12 @@ import {contextRoutes} from '../../__tests__/contextRoutes.js'
 import {DeleteMcpEndpointCommand} from '../delete.js'
 import {mcpDoc, withConfig} from './fixtures.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 const mockDelete = vi.hoisted(() => vi.fn())
 const mockGet = vi.hoisted(() => vi.fn())
 const mockRequest = vi.hoisted(() => vi.fn())
@@ -32,7 +38,7 @@ describe('context mcp delete', () => {
         fetch: mockGet,
         request: contextRoutes({
           'DELETE /organizations/{organizationId}/mcp/{mcpEndpoint}': ({params}) =>
-            mockDelete({name: params?.mcpEndpoint}),
+            mockDelete({name: params?.mcpEndpoint, organizationId: params?.organizationId}),
         }),
       },
       request: mockRequest,
@@ -47,6 +53,88 @@ describe('context mcp delete', () => {
     vi.clearAllMocks()
   })
 
+  test.each([
+    {flags: ['--blueprints'], organizationId: 'org-linked', readsLink: true},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      organizationId: 'org-explicit',
+      readsLink: false,
+    },
+    {flags: ['--no-blueprints'], organizationId: 'org-classic', readsLink: false},
+  ])(
+    'checks ownership and deletes in $organizationId with $flags',
+    async ({flags, organizationId, readsLink}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/blueprints',
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+
+      const {error} = await testCommand(DeleteMcpEndpointCommand, ['support', '--yes', ...flags], {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false},
+      })
+
+      expect(error).toBeUndefined()
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(readsLink ? 1 : 0)
+      expect(mockGet).toHaveBeenCalledWith(expect.any(String), {
+        nameOrId: 'support',
+        org: organizationId,
+      })
+      expect(mockRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: {'x-sanity-scope-id': organizationId, 'x-sanity-scope-type': 'organization'},
+          url: '/blueprints/resources/search',
+        }),
+      )
+      expect(mockConfirm).not.toHaveBeenCalled()
+      expect(mockDelete).toHaveBeenCalledWith({name: 'support', organizationId})
+    },
+  )
+
+  test('requires an explicit organization for a project-scoped Stack', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/blueprints',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+
+    const {error} = await testCommand(
+      DeleteMcpEndpointCommand,
+      ['support', '--blueprints', '--yes'],
+      {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: true},
+      },
+    )
+
+    expect(error?.message).toBe(
+      'Organization ID is required. Provide it with the --organization flag.',
+    )
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(mockDelete).not.toHaveBeenCalled()
+  })
+
+  test('reports an unreadable link before looking up the endpoint', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('Invalid link')
+    })
+
+    const {error} = await testCommand(DeleteMcpEndpointCommand, [
+      'support',
+      '--blueprints',
+      '--yes',
+    ])
+
+    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('--organization')
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(mockDelete).not.toHaveBeenCalled()
+  })
+
   test('deletes the endpoint after confirmation', async () => {
     mockConfirm.mockResolvedValue(true)
 
@@ -58,7 +146,7 @@ describe('context mcp delete', () => {
     expect(mockConfirm).toHaveBeenCalledWith(
       expect.objectContaining({message: expect.stringContaining('Delete MCP endpoint "support"?')}),
     )
-    expect(mockDelete).toHaveBeenCalledWith({name: 'support'})
+    expect(mockDelete).toHaveBeenCalledWith({name: 'support', organizationId: 'org-abc123'})
     expect(stdout).toContain('MCP endpoint deleted')
   })
 
@@ -79,7 +167,7 @@ describe('context mcp delete', () => {
 
     if (error) throw error
     expect(mockConfirm).not.toHaveBeenCalled()
-    expect(mockDelete).toHaveBeenCalledWith({name: 'support'})
+    expect(mockDelete).toHaveBeenCalledWith({name: 'support', organizationId: 'org-abc123'})
   })
 
   test('requires --yes when unattended', async () => {
@@ -194,7 +282,7 @@ describe('context mcp delete', () => {
     expect(mockSelect).toHaveBeenCalledWith(
       expect.objectContaining({message: 'Select organization:'}),
     )
-    expect(mockDelete).toHaveBeenCalledWith({name: 'support'})
+    expect(mockDelete).toHaveBeenCalledWith({name: 'support', organizationId: 'org-abc123'})
   })
 
   test('rejects a blank name', async () => {
