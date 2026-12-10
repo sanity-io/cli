@@ -7,6 +7,12 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
 import {MediaDeleteAspectCommand} from '../delete-aspect.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
   return {
@@ -66,44 +72,61 @@ describe('#media:delete-aspect', () => {
     expect(error?.oclif?.exit).toBe(1)
   })
 
-  test('should successfully delete an aspect with confirmation', async () => {
-    // Mock the media libraries API call
-    mockApi({
-      apiVersion: MEDIA_LIBRARY_API_VERSION,
-      method: 'get',
-      query: {projectId: 'test-project-id'},
-      uri: '/media-libraries',
-    }).reply(200, {
-      data: [
-        {
-          id: 'test-library-id',
-          organizationId: 'test-org-id',
-          status: 'active',
-        },
-      ],
-    })
+  test.each([
+    {flags: [], projectId: 'test-project-id'},
+    {flags: ['--no-blueprints'], projectId: 'test-project-id'},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])(
+    'deletes an aspect with confirmation in $projectId with $flags',
+    async ({flags, projectId}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/project',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
 
-    mockSelect.mockResolvedValue('test-library-id')
-    mockConfirm.mockResolvedValue(true)
+      // Mock the media libraries API call
+      mockApi({
+        apiVersion: MEDIA_LIBRARY_API_VERSION,
+        method: 'get',
+        query: {projectId},
+        uri: '/media-libraries',
+      }).reply(200, {
+        data: [
+          {
+            id: 'test-library-id',
+            organizationId: 'test-org-id',
+            status: 'active',
+          },
+        ],
+      })
 
-    mockApi({
-      apiVersion: MEDIA_LIBRARY_API_VERSION,
-      method: 'post',
-      uri: '/media-libraries/test-library-id/mutate',
-    }).reply(200, {results: [{id: 'myAspect'}]})
+      mockSelect.mockResolvedValue('test-library-id')
+      mockConfirm.mockResolvedValue(true)
 
-    const {stdout} = await testCommand(MediaDeleteAspectCommand, ['myAspect'], {
-      mocks: defaultMocks,
-    })
+      mockApi({
+        apiVersion: MEDIA_LIBRARY_API_VERSION,
+        method: 'post',
+        uri: '/media-libraries/test-library-id/mutate',
+      }).reply(200, {results: [{id: 'myAspect'}]})
 
-    expect(mockConfirm).toHaveBeenCalledWith({
-      default: false,
-      message: expect.stringContaining('Are you absolutely sure'),
-    })
-    expect(stdout).toContain('✓')
-    expect(stdout).toContain('Deleted aspect')
-    expect(stdout).toContain('myAspect')
-  })
+      const {error, stdout} = await testCommand(MediaDeleteAspectCommand, ['myAspect', ...flags], {
+        mocks: defaultMocks,
+      })
+
+      expect(error).toBeUndefined()
+      expect(mockConfirm).toHaveBeenCalledWith({
+        default: false,
+        message: expect.stringContaining('Are you absolutely sure'),
+      })
+      expect(stdout).toContain('✓')
+      expect(stdout).toContain('Deleted aspect')
+      expect(stdout).toContain('myAspect')
+    },
+  )
 
   test('should skip confirmation with --yes flag', async () => {
     mockApi({
