@@ -6,13 +6,14 @@ import {Flags} from '@oclif/core'
 import {exitCodes} from '@sanity/cli-core'
 import {ProjectRootNotFoundError} from '@sanity/cli-core/errors'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
-import {type CliConfig} from '@sanity/cli-core/types'
 import {confirm, logSymbols} from '@sanity/cli-core/ux'
 
 import {type Level} from '../../actions/documents/types.js'
 import {validateDocuments} from '../../actions/documents/validate.js'
 import {reporters} from '../../actions/documents/validation/reporters/index.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocumentsCommand> {
@@ -42,6 +43,7 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
   ]
 
   static flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description:
         'Override the project ID used. By default, this is derived from the given workspace',
@@ -91,6 +93,7 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
   public async run(): Promise<void> {
     const {flags} = await this.parse(ValidateDocumentsCommand)
     const {
+      blueprints,
       dataset,
       file,
       format,
@@ -100,14 +103,17 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
       project: projectId,
       workspace,
     } = flags
+    const mode = resolveBlueprintMode(blueprints)
     const unattendedMode = this.isUnattended()
 
     let workDir: string
-    let cliConfig: CliConfig
+    let studioHost: string | undefined
     try {
       const root = await this.getProjectRoot()
       workDir = root.directory
-      cliConfig = await this.getCliConfig()
+      if (mode === 'classic') {
+        studioHost = (await this.getCliConfig()).studioHost
+      }
     } catch (err) {
       if (err instanceof ProjectRootNotFoundError) {
         return this.output.error(
@@ -181,23 +187,38 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
       }
     }
 
+    const target =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: projectId,
+            unattended: unattendedMode,
+          })
+        : {dataset, projectId}
+
     try {
       const overallLevel = await validateDocuments({
-        dataset,
+        dataset: target.dataset,
         level,
         maxCustomValidationConcurrency,
         maxFetchConcurrency,
         ndjsonFilePath,
-        projectId,
+        projectId: target.projectId,
         reporter: (worker) => {
           const reporter =
             format && format in reporters
               ? reporters[format as keyof typeof reporters]
               : reporters.pretty
 
-          return reporter({flags, output: this.output, worker})
+          return reporter({
+            flags: {...flags, dataset: target.dataset, project: target.projectId},
+            output: this.output,
+            worker,
+          })
         },
-        studioHost: cliConfig.studioHost,
+        studioHost,
         workDir,
         workspace,
       })
