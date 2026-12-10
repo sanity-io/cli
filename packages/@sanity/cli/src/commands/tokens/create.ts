@@ -24,6 +24,7 @@ import {
   parseGrant,
   projectGrantKey,
   toMemberships,
+  VIEWER_PUBLISHED_ROLE,
 } from '../../actions/tokens/grants.js'
 import {type RobotWithToken} from '../../actions/tokens/types.js'
 import {validateRole} from '../../actions/tokens/validateRole.js'
@@ -413,7 +414,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
   private warnViewerDefault(rolePrefix: string): void {
     this.logDiagnostic(
-      `Warning: No role given, so this token gets viewer access, which can read drafts, versions and other unpublished documents. Pass ${rolePrefix}viewer-published to read only published documents, or ${rolePrefix}viewer to keep that access. A future release will require a role.`,
+      `Warning: No role given, so this token gets viewer access, which can read drafts, versions and other unpublished documents. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access. A future release will require a role.`,
     )
   }
 }

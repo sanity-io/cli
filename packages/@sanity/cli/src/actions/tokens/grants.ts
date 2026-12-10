@@ -11,6 +11,8 @@ export const DEFAULT_ROLE = {
   title: 'Viewer',
 } satisfies SelectedTokenRole
 
+export const VIEWER_PUBLISHED_ROLE = 'viewer-published'
+
 const PROJECT_PREFIX = 'project:'
 
 const viewer = (roleName: string): OrgRole => ({

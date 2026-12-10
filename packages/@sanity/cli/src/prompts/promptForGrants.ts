@@ -6,12 +6,11 @@ import {
   ORG_PERMISSIONS,
   type OrgPermission,
   projectGrantKey,
+  VIEWER_PUBLISHED_ROLE,
 } from '../actions/tokens/grants.js'
 import {getTokenRoles} from '../services/tokens.js'
 
 type Project = {displayName: string; id: string}
-
-const VIEWER_PUBLISHED_ROLE = 'viewer-published'
 
 const defaultRole = {title: DEFAULT_ROLE.title, value: DEFAULT_ROLE.name}
 
