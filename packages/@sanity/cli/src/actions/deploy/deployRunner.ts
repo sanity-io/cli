@@ -2,6 +2,7 @@ import {CLIError} from '@oclif/core/errors'
 import {exitCodes, type Output} from '@sanity/cli-core'
 import {JsonOutputError} from '@sanity/cli-core/errors'
 import {type WorkbenchDeployPayload} from '@sanity/workbench-cli/deploy'
+import {type CliNotice} from '@sanity/workbench-cli/notices'
 
 import {createCollectingReporter, createFailFastReporter} from '../../util/checks.js'
 import {toStderrOutput} from '../../util/toStderrOutput.js'
@@ -25,6 +26,7 @@ export interface DeployResult {
   deployedBy?: string | null
   /** Resolved server-side, so it stays out of the local payload. */
   installationId?: string
+  notices?: CliNotice[]
   organizationName?: string | null
   url?: string | null
 }
@@ -101,7 +103,7 @@ export async function runDeploy(options: DeployAppOptions, spec: DeploySpec): Pr
       },
     })
 
-    if (json && result) emitJson({deployed: true, reason: null, warnings, ...result})
+    if (json && result) emitJson({deployed: true, notices: [], reason: null, warnings, ...result})
   } catch (error) {
     const failure = normalizeFailure(error, spec.type)
     // Preserve the blocked plan or the existing deployment failure envelope.

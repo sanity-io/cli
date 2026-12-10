@@ -14,6 +14,11 @@ import {checkDir} from '../../../src/actions/deploy/checkDir.js'
 import {DeployCommand} from '../../../src/commands/deploy.js'
 import {USER_APPLICATIONS_API_VERSION} from '../../../src/services/userApplications.js'
 import {dirIsEmptyOrNonExistent} from '../../../src/util/dirIsEmptyOrNonExistent.js'
+import {
+  APPLICATIONS_API_VERSION,
+  toApplicationsApiApplication,
+  toApplicationsApiList,
+} from '../../helpers/applicationsApi.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 const mockReadBuiltManifest = vi.hoisted(() => vi.fn())
@@ -203,24 +208,26 @@ describe('#deploy app', () => {
         organizationId,
         projectId: null,
         title: 'New App',
-        type: 'coreApp',
+        type: 'coreApp' as const,
         updatedAt: '2026-01-01T00:00:00Z',
-        urlType: 'internal',
+        urlType: 'internal' as const,
       }
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
-        query: {appType: 'coreApp', organizationId},
-        uri: '/user-applications',
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+        uri: '/applications',
       })
         .optionally()
         .reply(
           200,
-          Array.from({length: existingCount}, (_, index) => ({
-            ...application,
-            appHost: `existing-${index}`,
-            id: `existing-${index}`,
-          })),
+          toApplicationsApiList(
+            Array.from({length: existingCount}, (_, index) => ({
+              ...application,
+              appHost: `existing-${index}`,
+              id: `existing-${index}`,
+            })),
+          ),
         )
       const create = mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -268,10 +275,10 @@ describe('#deploy app', () => {
       expect(mockConfirm).not.toHaveBeenCalled()
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/new-app-id',
-      }).reply(200, application)
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: `/applications/new-app-id`,
+      }).reply(200, toApplicationsApiApplication(application))
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
         method: 'post',
@@ -359,10 +366,23 @@ describe('#deploy app', () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp', organizationId},
-      uri: '/user-applications',
-    }).reply(200, [{id: 'existing-app', title: 'Existing App'}])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'existing-host',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: 'existing-app',
+          title: 'Existing App',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     const {stdout} = await testCommand(DeployCommand, ['--title', 'New App', '--json'], {
       config: {root: cwd},
@@ -385,22 +405,23 @@ describe('#deploy app', () => {
     mockDirIsEmptyOrNonExistent.mockResolvedValue(false)
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -458,22 +479,23 @@ describe('#deploy app', () => {
     process.cwd = () => cwd
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -504,20 +526,23 @@ describe('#deploy app', () => {
     process.cwd = () => cwd
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run', '--json'], {
       config: {root: cwd},
@@ -535,6 +560,53 @@ describe('#deploy app', () => {
     ])
   })
 
+  test('--json lists the upgrade notice for an app without defineApplication and prints the human notice on stderr', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+    mockApi({
+      apiVersion: USER_APPLICATIONS_API_VERSION,
+      query: {appType: 'coreApp'},
+      uri: `/user-applications/${appId}`,
+    }).reply(200, {
+      appHost: 'existing-host',
+      createdAt: '2024-01-01T00:00:00Z',
+      id: appId,
+      organizationId,
+      projectId: null,
+      title: 'Existing App',
+      type: 'coreApp',
+      updatedAt: '2024-01-01T00:00:00Z',
+      urlType: 'internal',
+    })
+    mockApi({
+      apiVersion: USER_APPLICATIONS_API_VERSION,
+      method: 'post',
+      query: {appType: 'coreApp'},
+      uri: `/user-applications/${appId}/deployments`,
+    }).reply(201, {id: 'deployment-id'}, {location: 'https://existing-host.sanity.app/'})
+    mockApi({
+      apiVersion: 'v2026-11-07',
+      uri: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
+    }).reply(200, {activeValue: true})
+
+    const {error, stderr, stdout} = await testCommand(DeployCommand, ['--json'], {
+      config: {root: cwd},
+      mocks: defaultMocks,
+    })
+
+    if (error) throw error
+    expect(JSON.parse(stdout).notices).toStrictEqual([
+      {
+        code: 'dashboard-app-upgrade-available',
+        docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+        fix: 'Move your config to defineApplication and run sanity deploy',
+        message:
+          'Upgrade available for Existing App. Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
+      },
+    ])
+    expect(stderr).toContain('↑ Upgrade available for Existing App')
+  })
+
   test('should report the target and files in a dry run without deploying', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
@@ -545,20 +617,23 @@ describe('#deploy app', () => {
     // Read-only target lookup; no deployment POST is mocked, so a real ship
     // would fail nock — proving the dry run never mutates.
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
       config: {root: cwd},
@@ -1285,20 +1360,23 @@ describe('#deploy app', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1349,20 +1427,23 @@ describe('#deploy app', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: sameTitle,
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: sameTitle,
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     // No PATCH mock - deploy should go straight to POST deployments
     mockApi({
@@ -1410,13 +1491,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Test App')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1484,10 +1562,10 @@ describe('#deploy app', () => {
 
     // No existing apps and no appId, but app.title in config supplies the name.
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp', organizationId},
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     let createBody: {title?: string} | undefined
     mockApi({
@@ -1535,22 +1613,23 @@ describe('#deploy app', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1587,22 +1666,23 @@ describe('#deploy app', () => {
     mockCheckDir.mockRejectedValue(new Error('Directory check failed'))
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     const {error} = await testCommand(DeployCommand, ['--no-build'], {
       config: {root: cwd},
@@ -1630,11 +1710,9 @@ describe('#deploy app', () => {
 
     // Simulate API returning 403 Forbidden for the given org
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${anotherAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${anotherAppId}`,
     }).reply(403, {
       error: 'Forbidden',
     })
@@ -1666,11 +1744,9 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
     }).reply(500, {
       error: 'Internal server error',
     })
@@ -1698,11 +1774,9 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
     })
       .times(6)
       .reply(503, '<html><body><h1>503 Service Temporarily Unavailable</h1></body></html>', {
@@ -1736,11 +1810,9 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
     }).replyWithError({code: 'ECONNREFUSED', message: 'connect ECONNREFUSED'})
 
     const {error} = await testCommand(DeployCommand, ['--no-build'], {
@@ -1769,22 +1841,23 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1820,22 +1893,23 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1872,11 +1946,9 @@ describe('#deploy app', () => {
 
     // Simulate API returning no user application for the given app.id
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${nonExistentAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${nonExistentAppId}`,
     }).reply(404, {
       error: 'Not found',
     })
@@ -1980,13 +2052,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Test App')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2057,13 +2126,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Test App')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2103,36 +2169,36 @@ describe('#deploy app', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [
-      {
-        appHost: 'existing-host-1',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId1,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 1',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-      {
-        appHost: 'existing-host-2',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId2,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 2',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-    ])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'existing-host-1',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId1,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 1',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+        {
+          appHost: 'existing-host-2',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId2,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 2',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2175,36 +2241,36 @@ describe('#deploy app', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [
-      {
-        appHost: 'existing-host-1',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId1,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 1',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-      {
-        appHost: 'existing-host-2',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId2,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 2',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-    ])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'existing-host-1',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId1,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 1',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+        {
+          appHost: 'existing-host-2',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId2,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 2',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2291,22 +2357,23 @@ describe('#deploy app', () => {
     mockExtractCoreAppManifest.mockResolvedValue(manifest)
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     // Manifest title differs from existing app, so deploy PATCHes to update title
     mockApi({
@@ -2355,13 +2422,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Valid App Title')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,

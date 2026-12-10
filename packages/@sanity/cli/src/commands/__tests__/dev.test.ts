@@ -36,6 +36,7 @@ describe('#dev', () => {
   test('--json prints the dev summary as JSON and sends logs and warnings to stderr', async () => {
     const summary = {
       durationMs: 120,
+      notices: [],
       organizationId: null,
       serverUrl: 'http://localhost:3333',
       title: null,
