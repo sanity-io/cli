@@ -52,6 +52,13 @@ const viewerRole = {
   title: 'Viewer',
 }
 
+const viewerPublishedRole = {
+  ...viewerRole,
+  description: 'Can read published documents',
+  name: 'viewer-published',
+  title: 'Viewer (published)',
+}
+
 const editorRole = {
   appliesToRobots: true,
   appliesToUsers: true,
@@ -149,6 +156,10 @@ describe('#tokens:create', () => {
       {role: 'editor', value: `project:${testProjectId}`},
       {role: 'viewer', value: 'project:catalog'},
     ])
+    mockApi({apiVersion: TOKENS_API_VERSION, uri: '/access/project/catalog/roles'}).reply(200, {
+      data: [viewerRole, editorRole],
+      nextCursor: null,
+    })
 
     const request = mockRobotCreation('/access/organization/org-1/robots')
 
@@ -164,6 +175,8 @@ describe('#tokens:create', () => {
     ])
     expect(sections[1].items.some(({checked}) => checked)).toBe(false)
     expect(mockedListProjects).toHaveBeenCalledWith({onlyExplicitMembership: false})
+    // Catalog has no viewer-published role, so only the expiry prompt runs
+    expect(mockedSelect).toHaveBeenCalledTimes(1)
     const {expiresAt} = request.body as {expiresAt: string}
     expect(request.body).toEqual({
       expiresAt: expect.any(String),
@@ -191,6 +204,43 @@ describe('#tokens:create', () => {
       `tokens create CI --organization org-1 --expires-at ${expiresAt} --grant context=developer --grant blueprints --grant project:${testProjectId}=editor --grant project:catalog=viewer --yes`,
     )
   })
+
+  test.each(['viewer-published', 'viewer'])(
+    'asks which documents a viewer token reads when the project has viewer-published (%s)',
+    async (roleName) => {
+      mockedListProjects.mockResolvedValueOnce([
+        {displayName: 'Website', id: testProjectId, organizationId: 'org-1'},
+      ] as Awaited<ReturnType<typeof listProjects>>)
+      mockedSelect.mockResolvedValueOnce('never').mockResolvedValueOnce(roleName)
+      mockedRoleChecklist.mockResolvedValueOnce([
+        {role: 'viewer', value: `project:${testProjectId}`},
+      ])
+      mockApi({
+        apiVersion: TOKENS_API_VERSION,
+        uri: `/access/project/${testProjectId}/roles`,
+      }).reply(200, {data: [viewerRole, viewerPublishedRole], nextCursor: null})
+      const request = mockRobotCreation(`/access/project/${testProjectId}/robots`)
+
+      const {error} = await testCommand(CreateTokenCommand, ['CI'], {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      const prompt = mockedSelect.mock.calls[1][0]
+      expect(prompt.message).toBe('Which documents can this token read in Website?')
+      expect(prompt.default).toBeUndefined()
+      expect(prompt.choices).toEqual([
+        {name: 'Published documents only', value: 'viewer-published'},
+        expect.objectContaining({
+          description: expect.stringContaining('unpublished or private content'),
+          name: 'All documents, including drafts',
+          value: 'viewer',
+        }),
+      ])
+      expect(request.body).toEqual({
+        label: 'CI',
+        memberships: [{resourceId: testProjectId, resourceType: 'project', roleNames: [roleName]}],
+      })
+    },
+  )
 
   test('rejects a --project outside the organization before prompting', async () => {
     mockedListProjects.mockResolvedValueOnce([
@@ -240,6 +290,27 @@ describe('#tokens:create', () => {
           roleNames: ['editor', 'deploy-studio'],
         },
       ],
+    })
+  })
+
+  test('warns when a project grant has no role', async () => {
+    const request = mockRobotCreation('/access/project/p1/robots')
+
+    const {error, stderr} = await testCommand(
+      CreateTokenCommand,
+      ['CI', '--grant=project:p1', '--yes'],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(stderr).toContain(
+      'Pass --grant project:p1=viewer-published to read only published documents, or --grant project:p1=viewer to keep that access.',
+    )
+    expect(request.body).toEqual({
+      label: 'CI',
+      memberships: [{resourceId: 'p1', resourceType: 'project', roleNames: ['viewer']}],
     })
   })
 
@@ -326,10 +397,11 @@ describe('#tokens:create', () => {
       uri: '/access/project/test-project/robots',
     }).reply(201, robotWithToken)
 
-    const {stdout} = await testCommand(CreateTokenCommand, ['JSON Token', '--json'], {
+    const {stderr, stdout} = await testCommand(CreateTokenCommand, ['JSON Token', '--json'], {
       mocks: defaultMocks,
     })
 
+    expect(stderr).toContain('Warning: No role given, so this token gets viewer access')
     const parsedOutput = JSON.parse(stdout)
     expect(parsedOutput).toEqual(robotWithToken)
     expect(mockedSelect).not.toHaveBeenCalled()
@@ -352,10 +424,13 @@ describe('#tokens:create', () => {
       }),
     )
 
-    const {stdout} = await testCommand(CreateTokenCommand, ['Unattended Token', '--yes'], {
+    const {stderr, stdout} = await testCommand(CreateTokenCommand, ['Unattended Token', '--yes'], {
       mocks: defaultMocks,
     })
 
+    expect(stderr).toContain(
+      'Pass --role viewer-published to read only published documents, or --role viewer to keep that access. A future release will require a role.',
+    )
     expect(stdout).toContain('API token created')
     expect(stdout).toContain('Label: Unattended Token')
     expect(stdout).toContain('Role: Viewer')

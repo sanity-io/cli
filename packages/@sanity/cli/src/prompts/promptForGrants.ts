@@ -1,4 +1,4 @@
-import {type ChecklistItem, roleChecklist} from '@sanity/cli-core/ux'
+import {type ChecklistItem, roleChecklist, select} from '@sanity/cli-core/ux'
 
 import {
   DEFAULT_ROLE,
@@ -10,6 +10,8 @@ import {
 import {getTokenRoles} from '../services/tokens.js'
 
 type Project = {displayName: string; id: string}
+
+const VIEWER_PUBLISHED_ROLE = 'viewer-published'
 
 const defaultRole = {title: DEFAULT_ROLE.title, value: DEFAULT_ROLE.name}
 
@@ -62,8 +64,32 @@ export async function promptForGrants({
     ],
   })
 
-  return answers.map(({role, value}) => ({
-    key: value,
-    roles: role ? [role] : [],
-  }))
+  const grants: Grant[] = []
+  for (const {role, value} of answers) {
+    const project = projects.find(({id}) => projectGrantKey(id) === value)
+    const finalRole =
+      project && role === DEFAULT_ROLE.name ? await promptForViewerAccess(project) : role
+    grants.push({key: value, roles: finalRole ? [finalRole] : []})
+  }
+  return grants
+}
+
+async function promptForViewerAccess(project: Project): Promise<string> {
+  const roles = await getTokenRoles(project.id)
+  const hasViewerPublished = roles.some(
+    (role) => role.appliesToRobots && role.name === VIEWER_PUBLISHED_ROLE,
+  )
+  if (!hasViewerPublished) return DEFAULT_ROLE.name
+
+  return select({
+    choices: [
+      {name: 'Published documents only', value: VIEWER_PUBLISHED_ROLE},
+      {
+        description: 'Can expose unpublished or private content, like drafts and release versions',
+        name: 'All documents, including drafts',
+        value: DEFAULT_ROLE.name,
+      },
+    ],
+    message: `Which documents can this token read in ${project.displayName}?`,
+  })
 }

@@ -20,6 +20,7 @@ import {
   formatGrant,
   getProjectTokenMembership,
   type Grant,
+  isProjectGrant,
   parseGrant,
   projectGrantKey,
   toMemberships,
@@ -80,6 +81,10 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       description: 'Create a project token in unattended mode',
     },
     {
+      command: '<%= config.bin %> <%= command.id %> "Frontend Token" --role=viewer-published --yes',
+      description: 'Create a project token that reads only published documents',
+    },
+    {
       command: '<%= config.bin %> <%= command.id %> "Build Token" --expires-at 2027-01-01',
       description: 'Create a token that expires on a given date',
     },
@@ -110,8 +115,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       multiple: true,
     }),
     role: Flags.string({
-      description: 'Role to assign on the project (defaults to viewer in unattended mode)',
-      helpValue: 'viewer',
+      description:
+        'Role to assign on the project. Use viewer-published to read only published documents, or viewer to also read drafts and versions. Without --role, unattended mode uses viewer and warns',
+      helpValue: 'viewer-published',
     }),
     yes: Flags.boolean({
       char: 'y',
@@ -236,6 +242,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       return {grants}
     }
 
+    if (!role) {
+      this.warnViewerDefault('--role ')
+    }
     const projectRole = role ? await validateRole(role, projectId, this.output) : DEFAULT_ROLE
 
     return {
@@ -258,9 +267,14 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
   }
 
   private parseGrantFlag(value: string): Grant {
-    const parsed = parseGrant(value.trim())
+    const trimmed = value.trim()
+    const parsed = parseGrant(trimmed)
     if ('error' in parsed) {
       this.error(parsed.error, {exit: exitCodes.USAGE_ERROR})
+    }
+
+    if (isProjectGrant(parsed.grant) && !trimmed.includes('=')) {
+      this.warnViewerDefault(`--grant ${trimmed}=`)
     }
 
     return parsed.grant
@@ -395,6 +409,12 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
         {exit: exitCodes.USAGE_ERROR},
       )
     }
+  }
+
+  private warnViewerDefault(rolePrefix: string): void {
+    this.logDiagnostic(
+      `Warning: No role given, so this token gets viewer access, which can read drafts, versions and other unpublished documents. Pass ${rolePrefix}viewer-published to read only published documents, or ${rolePrefix}viewer to keep that access. A future release will require a role.`,
+    )
   }
 }
 
