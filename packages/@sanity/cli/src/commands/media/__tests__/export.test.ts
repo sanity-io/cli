@@ -11,6 +11,12 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
 import {MediaExportCommand} from '../export.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 vi.mock('@sanity/export', () => ({
   exportDataset: vi.fn().mockResolvedValue(undefined),
 }))
@@ -128,6 +134,39 @@ describe('#media:export', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    {args: ['--blueprints'], projectId: 'linked-project'},
+    {args: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+    {args: ['--no-blueprints'], projectId: TEST_CONFIG.PROJECT_ID},
+  ])('exports media from $projectId with $args', async ({args, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    mockApi({
+      apiVersion: MEDIA_LIBRARY_API_VERSION,
+      query: {projectId},
+      uri: '/media-libraries',
+    }).reply(200, {
+      data: [{id: TEST_CONFIG.MEDIA_LIBRARY_ID, organizationId: 'org-1', status: 'active'}],
+    })
+    const ctx = createTestContext()
+    createTestToken('test-token')
+
+    const {error, stdout} = await testCommand(
+      MediaExportCommand,
+      [TEST_OUTPUTS.TAR_GZ, '--media-library-id', TEST_CONFIG.MEDIA_LIBRARY_ID, ...args],
+      {mocks: {...ctx.mocks, isInteractive: false}},
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Export finished')
+    expect(mockExportDataset.mock.lastCall?.[0].client?.config()).toMatchObject({projectId})
   })
 
   test('should export with provided destination', async () => {

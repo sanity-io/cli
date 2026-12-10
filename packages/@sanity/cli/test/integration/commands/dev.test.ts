@@ -59,6 +59,11 @@ vi.mock('@sanity/cli-core', async () => {
   }
 })
 
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
+}))
+
 const mockCheckRequiredDependencies = vi.mocked(checkRequiredDependencies)
 const mockCompareDependencyVersions = vi.mocked(compareDependencyVersions)
 const mockUpgradePackages = vi.mocked(upgradePackages)

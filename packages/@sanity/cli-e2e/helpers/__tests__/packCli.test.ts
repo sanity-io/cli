@@ -45,6 +45,7 @@ describe('installFromTarball', () => {
   })
 
   test('rechecks the registry after npm cannot find a version', async () => {
+    vi.spyOn(Math, 'random').mockReturnValueOnce(0.5)
     vi.mocked(execFileSync).mockImplementationOnce(() => {
       throw missingVersion
     })
@@ -54,7 +55,7 @@ describe('installFromTarball', () => {
       join(installDir, 'node_modules', '.bin', 'create-sanity'),
     )
 
-    expect(setTimeout).toHaveBeenCalledExactlyOnceWith(30_000)
+    expect(setTimeout).toHaveBeenCalledExactlyOnceWith(35_000)
     expect(execFileSync).toHaveBeenCalledTimes(2)
     expect(execFileSync).toHaveBeenNthCalledWith(
       2,
@@ -65,6 +66,9 @@ describe('installFromTarball', () => {
   })
 
   test('surfaces the last npm error if the version is still missing after both retries', async () => {
+    vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(1 - Number.EPSILON)
     const finalError = Object.assign(new Error('final npm install failed'), {
       stderr: missingVersion.stderr,
     })
@@ -82,7 +86,7 @@ describe('installFromTarball', () => {
     await expect(installFromTarball(cliTarball, installDir)).rejects.toBe(finalError)
 
     expect(execFileSync).toHaveBeenCalledTimes(3)
-    expect(vi.mocked(setTimeout).mock.calls).toEqual([[30_000], [60_000]])
+    expect(vi.mocked(setTimeout).mock.calls).toEqual([[30_000], [70_000]])
   })
 
   test.each([
