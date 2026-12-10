@@ -2,6 +2,7 @@ import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
 import {type CoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {type CliConfig, type Output} from '@sanity/cli-core'
 import {resolveTitleUpdate} from '@sanity/cli-test/mocks/cli-build/manifest'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -35,6 +36,10 @@ vi.mock(import('@sanity/blueprints/resolve'), async () => ({
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
   getLocalPackageVersion: vi.fn(async () => '1.0.0'),
+}))
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
 }))
 vi.mock('../../../services/userApplications.js', () => ({
   createDeployment: vi.fn(),
@@ -418,5 +423,45 @@ describe('deployApp (blueprint-managed app)', () => {
       exit: 1,
     })
     expect(createDeployment).not.toHaveBeenCalled()
+  })
+})
+
+const upgradeNotice = {
+  notice: {
+    code: 'dashboard-app-upgrade-available' as const,
+    docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+    fix: 'Move your config to defineApplication and run sanity deploy',
+    message: 'Upgrade available for My App. Upgrade this app for better integration.',
+  },
+  text: '↑ Upgrade available for My App',
+}
+
+describe('deployApp (upgrade available)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockFindBlueprintFile.mockReset().mockReturnValue(undefined)
+    mockFindUserApplication.mockReset().mockResolvedValue(existingApp)
+    vi.mocked(getUpgradeNotice).mockReset().mockResolvedValue(upgradeNotice)
+  })
+
+  test('names the app by the title the deploy renames it to', async () => {
+    const renamed = {...existingApp, title: 'Catalog Admin'}
+    resolveTitleUpdate.mockReturnValueOnce({from: 'My App', to: 'Catalog Admin'})
+    vi.mocked(updateUserApplication).mockResolvedValue(renamed)
+    const options = deployOptions()
+
+    await deployApp(options)
+
+    expect(getUpgradeNotice).toHaveBeenCalledWith(options.cliConfig, renamed)
+  })
+
+  test('a dry run does not read the Dashboard 2 preference', async () => {
+    vi.mocked(resolveAppDeployTarget).mockResolvedValue({application: existingApp, type: 'found'})
+    const options = deployOptions({'dry-run': true})
+
+    await deployApp(options)
+
+    expect(resolveAppDeployTarget).toHaveBeenCalled()
+    expect(getUpgradeNotice).not.toHaveBeenCalled()
   })
 })

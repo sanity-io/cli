@@ -11,6 +11,11 @@ import {buildStudio} from '../../../src/actions/build/buildStudio.js'
 import {checkDir} from '../../../src/actions/deploy/checkDir.js'
 import {DeployCommand} from '../../../src/commands/deploy.js'
 import {USER_APPLICATIONS_API_VERSION} from '../../../src/services/userApplications.js'
+import {
+  APPLICATIONS_API_VERSION,
+  toApplicationsApiApplication,
+  toApplicationsApiList,
+} from '../../helpers/applicationsApi.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 const mockReadBuiltManifest = vi.hoisted(() => vi.fn())
@@ -134,22 +139,30 @@ describe('#deploy studio', () => {
     mockCheckDir.mockRejectedValue(new Error('Directory check failed'))
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioAppId,
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     const {error} = await testCommand(DeployCommand, ['--no-build'], {
       config: {root: cwd},
@@ -178,22 +191,30 @@ describe('#deploy studio', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioAppId,
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -242,19 +263,30 @@ describe('#deploy studio', () => {
     // The target lookup is read-only; no deployment POST is mocked, so a real
     // ship would fail nock — proving the dry run never mutates.
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appHost: studioHost, appType: 'studio'},
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: 'studio-app-id',
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: 'studio-app-id',
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
       config: {root: cwd},
@@ -280,19 +312,30 @@ describe('#deploy studio', () => {
     await writeFile(join(cwd, 'dist', 'index.html'), '<html></html>')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appHost: studioHost, appType: 'studio'},
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: 'studio-app-id',
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: 'studio-app-id',
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run', '--json'], {
       config: {root: cwd},
@@ -321,19 +364,30 @@ describe('#deploy studio', () => {
     await writeFile(join(cwd, 'dist', 'index.html'), '<html></html>')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appHost: studioHost, appType: 'studio'},
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: 'studio-app-id',
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
+      },
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: 'studio-app-id',
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     await testCommand(DeployCommand, ['--dry-run'], {
       config: {root: cwd},
@@ -350,12 +404,15 @@ describe('#deploy studio', () => {
     process.cwd = () => cwd
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: 'new-studio-host',
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'new-studio-host',
+        type: 'studio',
       },
-      uri: `/projects/test-project-id/user-applications`,
+      uri: `/projects/test-project-id/applications`,
     }).reply(404, {
       message: 'Not found',
     })
@@ -417,12 +474,15 @@ describe('#deploy studio', () => {
     const studioHost = 'taken-studio-host'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
+      uri: `/projects/${projectId}/applications`,
     }).reply(404, {
       message: 'Not found',
     })
@@ -466,33 +526,34 @@ describe('#deploy studio', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'studio',
-      },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, [
-      {
-        appHost: 'studio-one',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioOneId,
-        projectId,
-        title: 'Studio One',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-      {
-        appHost: 'studio-two',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioTwoId,
-        projectId,
-        title: 'Studio Two',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-    ])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'studio-one',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioOneId,
+          projectId,
+          title: 'Studio One',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+        {
+          appHost: 'studio-two',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioTwoId,
+          projectId,
+          title: 'Studio Two',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -544,25 +605,26 @@ describe('#deploy studio', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'studio',
-      },
-      uri: `/projects/${projectId}/user-applications`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+      uri: `/projects/${projectId}/applications`,
     })
       .once()
-      .reply(200, [
-        {
-          appHost: 'existing-studio',
-          createdAt: '2024-01-01T00:00:00Z',
-          id: existingStudioId,
-          projectId,
-          title: 'Existing Studio',
-          type: 'studio',
-          updatedAt: '2024-01-01T00:00:00Z',
-          urlType: 'internal',
-        },
-      ])
+      .reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: 'existing-studio',
+            createdAt: '2024-01-01T00:00:00Z',
+            id: existingStudioId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -654,12 +716,10 @@ describe('#deploy studio', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'studio',
-      },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+      uri: `/projects/${projectId}/applications`,
+    }).reply(200, toApplicationsApiList([]))
 
     // First API call fails (hostname taken)
     mockApi({
@@ -750,12 +810,10 @@ describe('#deploy studio', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'studio',
-      },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+      uri: `/projects/${projectId}/applications`,
+    }).reply(200, toApplicationsApiList([]))
 
     // First API call fails (hostname taken)
     mockApi({
@@ -818,22 +876,30 @@ describe('#deploy studio', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'Test Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioAppId,
+          projectId,
+          title: 'Test Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -894,12 +960,15 @@ describe('#deploy studio', () => {
     const studioHost = 'existing-studio'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
+      uri: `/projects/${projectId}/applications`,
     }).reply(500, {
       error: 'Internal server error',
     })
@@ -920,7 +989,7 @@ describe('#deploy studio', () => {
     expect(error?.oclif?.exit).toBe(1)
   })
 
-  test('explains when the user-applications endpoint is unavailable for studio', async () => {
+  test('explains when the applications endpoint is unavailable for studio', async () => {
     const cwd = await testFixture('basic-studio')
     process.cwd = () => cwd
 
@@ -928,12 +997,15 @@ describe('#deploy studio', () => {
     const studioHost = 'existing-studio'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
+      uri: `/projects/${projectId}/applications`,
     }).reply(504, '<html><body><h1>504 Gateway Time-out</h1></body></html>', {
       'Content-Type': 'text/html',
     })
@@ -966,22 +1038,30 @@ describe('#deploy studio', () => {
     const studioAppId = 'studio-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioAppId,
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1018,12 +1098,15 @@ describe('#deploy studio', () => {
     const studioHost = 'new-studio-host'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
+      uri: `/projects/${projectId}/applications`,
     }).reply(404, {
       message: 'Not found',
     })
@@ -1064,12 +1147,15 @@ describe('#deploy studio', () => {
     const studioHost = 'new-studio-host'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
+      uri: `/projects/${projectId}/applications`,
     }).reply(404, {
       message: 'Not found',
     })
@@ -1122,12 +1208,10 @@ describe('#deploy studio', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'studio',
-      },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+      uri: `/projects/${projectId}/applications`,
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1190,22 +1274,30 @@ describe('#deploy studio', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
+      apiVersion: APPLICATIONS_API_VERSION,
       query: {
-        appHost: studioHost,
-        appType: 'studio',
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: studioHost,
+        type: 'studio',
       },
-      uri: `/projects/${projectId}/user-applications`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'Existing Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      uri: `/projects/${projectId}/applications`,
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: studioHost,
+          createdAt: '2024-01-01T00:00:00Z',
+          id: studioAppId,
+          projectId,
+          title: 'Existing Studio',
+          type: 'studio',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1247,18 +1339,22 @@ describe('#deploy studio', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      uri: `/projects/${projectId}/user-applications/${studioAppId}`,
-    }).reply(200, {
-      appHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'My Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/projects/${projectId}/applications/${studioAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost,
+        createdAt: '2024-01-01T00:00:00Z',
+        id: studioAppId,
+        projectId,
+        title: 'My Studio',
+        type: 'studio',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1302,18 +1398,22 @@ describe('#deploy studio', () => {
 
     // Should call by appId, NOT by appHost
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      uri: `/projects/${projectId}/user-applications/${studioAppId}`,
-    }).reply(200, {
-      appHost: studioHost,
-      createdAt: '2024-01-01T00:00:00Z',
-      id: studioAppId,
-      projectId,
-      title: 'My Studio',
-      type: 'studio',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/projects/${projectId}/applications/${studioAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: studioHost,
+        createdAt: '2024-01-01T00:00:00Z',
+        id: studioAppId,
+        projectId,
+        title: 'My Studio',
+        type: 'studio',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1355,8 +1455,9 @@ describe('#deploy studio', () => {
     const studioAppId = 'non-existent-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      uri: `/projects/${projectId}/user-applications/${studioAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/projects/${projectId}/applications/${studioAppId}`,
     }).reply(404, {
       message: 'Application not found',
     })
@@ -1390,8 +1491,9 @@ describe('#deploy studio', () => {
 
     // appId lookup fails
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      uri: `/projects/${projectId}/user-applications/${studioAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/projects/${projectId}/applications/${studioAppId}`,
     }).reply(404, {
       message: 'Application not found',
     })
@@ -1430,22 +1532,30 @@ describe('#deploy studio', () => {
       const deploymentId = 'deployment-id'
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'My Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'My Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1484,22 +1594,30 @@ describe('#deploy studio', () => {
 
       // The stripped hostname should be used for lookup
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'My Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'My Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1539,22 +1657,30 @@ describe('#deploy studio', () => {
       const deploymentId = 'deployment-id'
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'My Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'My Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1595,22 +1721,30 @@ describe('#deploy studio', () => {
 
       // The stripped hostname should be used for lookup
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'My Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'My Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1651,22 +1785,30 @@ describe('#deploy studio', () => {
 
       // The --url value should be used for lookup, not the studioHost config
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'URL Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'URL Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1769,12 +1911,12 @@ describe('#deploy studio', () => {
 
       // No apps exist for this project
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
-        query: {appType: 'studio'},
-        uri: `/projects/${projectId}/user-applications`,
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+        uri: `/projects/${projectId}/applications`,
       })
         .once()
-        .reply(200, [])
+        .reply(200, toApplicationsApiList([]))
 
       const {error} = await testCommand(DeployCommand, ['--yes'], {
         config: {root: cwd},
@@ -1801,33 +1943,36 @@ describe('#deploy studio', () => {
 
       // Return multiple internal apps
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
-        query: {appType: 'studio'},
-        uri: `/projects/${projectId}/user-applications`,
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio', legacy: 'only', limit: 'none', type: 'studio'},
+        uri: `/projects/${projectId}/applications`,
       })
         .once()
-        .reply(200, [
-          {
-            appHost: 'studio-one',
-            createdAt: '2024-01-01T00:00:00Z',
-            id: 'app-1',
-            projectId,
-            title: 'Studio One',
-            type: 'studio',
-            updatedAt: '2024-01-01T00:00:00Z',
-            urlType: 'internal',
-          },
-          {
-            appHost: 'studio-two',
-            createdAt: '2024-01-01T00:00:00Z',
-            id: 'app-2',
-            projectId,
-            title: 'Studio Two',
-            type: 'studio',
-            updatedAt: '2024-01-01T00:00:00Z',
-            urlType: 'internal',
-          },
-        ])
+        .reply(
+          200,
+          toApplicationsApiList([
+            {
+              appHost: 'studio-one',
+              createdAt: '2024-01-01T00:00:00Z',
+              id: 'app-1',
+              projectId,
+              title: 'Studio One',
+              type: 'studio',
+              updatedAt: '2024-01-01T00:00:00Z',
+              urlType: 'internal',
+            },
+            {
+              appHost: 'studio-two',
+              createdAt: '2024-01-01T00:00:00Z',
+              id: 'app-2',
+              projectId,
+              title: 'Studio Two',
+              type: 'studio',
+              updatedAt: '2024-01-01T00:00:00Z',
+              urlType: 'internal',
+            },
+          ]),
+        )
 
       const {error} = await testCommand(DeployCommand, ['--yes'], {
         config: {root: cwd},
@@ -1857,22 +2002,30 @@ describe('#deploy studio', () => {
       const deploymentId = 'deployment-id'
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'My Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'My Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1922,22 +2075,30 @@ describe('#deploy studio', () => {
       })
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       const {error} = await testCommand(DeployCommand, [], {
         config: {root: cwd},
@@ -1967,22 +2128,30 @@ describe('#deploy studio', () => {
       })
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       const {error} = await testCommand(DeployCommand, [], {
         config: {root: cwd},
@@ -2009,22 +2178,30 @@ describe('#deploy studio', () => {
       mockStudioWorkerTask.mockRejectedValue(new Error('worker crashed'))
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       const {error} = await testCommand(DeployCommand, [], {
         config: {root: cwd},
@@ -2054,22 +2231,30 @@ describe('#deploy studio', () => {
       })
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       const {error} = await testCommand(DeployCommand, [], {
         config: {root: cwd},
@@ -2095,22 +2280,30 @@ describe('#deploy studio', () => {
       const deploymentId = 'deployment-id'
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2154,22 +2347,30 @@ describe('#deploy studio', () => {
       const deploymentId = 'deployment-id'
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2213,22 +2414,30 @@ describe('#deploy studio', () => {
       const deploymentId = 'deployment-id'
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -2275,22 +2484,30 @@ describe('#deploy studio', () => {
       } as never)
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
+        apiVersion: APPLICATIONS_API_VERSION,
         query: {
-          appHost: studioHost,
-          appType: 'studio',
+          include: 'config.studio',
+          legacy: 'only',
+          limit: 'none',
+          slug: studioHost,
+          type: 'studio',
         },
-        uri: `/projects/${projectId}/user-applications`,
-      }).reply(200, {
-        appHost: studioHost,
-        createdAt: '2024-01-01T00:00:00Z',
-        id: studioAppId,
-        projectId,
-        title: 'Existing Studio',
-        type: 'studio',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      })
+        uri: `/projects/${projectId}/applications`,
+      }).reply(
+        200,
+        toApplicationsApiList([
+          {
+            appHost: studioHost,
+            createdAt: '2024-01-01T00:00:00Z',
+            id: studioAppId,
+            projectId,
+            title: 'Existing Studio',
+            type: 'studio',
+            updatedAt: '2024-01-01T00:00:00Z',
+            urlType: 'internal',
+          },
+        ]),
+      )
 
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,

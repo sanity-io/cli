@@ -139,6 +139,7 @@ export async function startStudioDevServer(
     const serverUrl = new URL(url).origin
     const summary: DevSummary = {
       durationMs: Date.now() - startTime,
+      notices: [],
       organizationId: organizationId ?? null,
       serverUrl,
       title: null,

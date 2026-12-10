@@ -9,11 +9,13 @@ import {boxen, input, spinner} from '@sanity/cli-core/ux'
 import {exportDataset, type ExportOptions, type ExportProgress} from '@sanity/export'
 import prettyMs from 'pretty-ms'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForMediaLibrary} from '../../prompts/promptForMediaLibrary.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getMediaLibraries} from '../../services/mediaLibraries.js'
 import {absolutify} from '../../util/absolutify.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const noop = () => null
 const exportDebug = subdebug('media:export')
@@ -43,6 +45,7 @@ export class MediaExportCommand extends SanityCommand<typeof MediaExportCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to export media from',
       semantics: 'override',
@@ -70,7 +73,17 @@ export class MediaExportCommand extends SanityCommand<typeof MediaExportCommand>
     const {args, flags} = await this.parse(MediaExportCommand)
     const {destination: targetDestination} = args
 
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const projectId =
+      mode === 'blueprints'
+        ? (
+            await resolveCommandTarget({
+              mode,
+              project: flags.project,
+              unattended: this.isUnattended(),
+            })
+          ).projectId
+        : await this.getProjectId({fallback: () => promptForProject()})
 
     const projectClient = await getProjectCliClient({
       apiVersion: 'v2025-02-19',
