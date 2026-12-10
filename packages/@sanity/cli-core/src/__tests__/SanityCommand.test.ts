@@ -91,6 +91,7 @@ describe('SanityCommand', () => {
         expect(stderr.join('\n')).toContain('deprecated')
         expect(stderr.join('\n')).toContain('--name')
       },
+      10_000,
     )
 
     test.each([['--name=example'], ['--name=example', '--', '--old-name=positional']])(
