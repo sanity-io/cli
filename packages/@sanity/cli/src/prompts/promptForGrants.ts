@@ -82,9 +82,14 @@ async function promptForViewerAccess(project: Project): Promise<string> {
 
   return select({
     choices: [
-      {name: 'Published documents only', value: VIEWER_PUBLISHED_ROLE},
       {
-        description: 'Can expose unpublished or private content, like drafts and release versions',
+        description: 'For production sites and apps. Leaves out drafts and release versions',
+        name: 'Published documents only',
+        value: VIEWER_PUBLISHED_ROLE,
+      },
+      {
+        description:
+          'For previews and Visual Editing. Anyone with the token can read unpublished content, so keep it on a server',
         name: 'All documents, including drafts',
         value: DEFAULT_ROLE.name,
       },

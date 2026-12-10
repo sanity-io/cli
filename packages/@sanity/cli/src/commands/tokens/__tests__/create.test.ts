@@ -228,9 +228,9 @@ describe('#tokens:create', () => {
       expect(prompt.message).toBe('Which documents can this token read in Website?')
       expect(prompt.default).toBeUndefined()
       expect(prompt.choices).toEqual([
-        {name: 'Published documents only', value: 'viewer-published'},
+        expect.objectContaining({name: 'Published documents only', value: 'viewer-published'}),
         expect.objectContaining({
-          description: expect.stringContaining('unpublished or private content'),
+          description: expect.stringContaining('can read unpublished content'),
           name: 'All documents, including drafts',
           value: 'viewer',
         }),
