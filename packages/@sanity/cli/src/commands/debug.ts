@@ -13,6 +13,8 @@ import {
 } from '../actions/debug/gatherDebugInfo.js'
 import {formatKeyValue, sectionHeader} from '../actions/debug/output.js'
 import {type StudioWorkspace, type UserInfo} from '../actions/debug/types.js'
+import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprint.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 type ConfigLoadResult<T> = {error: Error; value?: never} | {error?: never; value: T}
 
@@ -25,6 +27,7 @@ export class Debug extends SanityCommand<typeof Debug> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     secrets: Flags.boolean({
       default: false,
       description: 'Include API keys in output',
@@ -81,6 +84,10 @@ export class Debug extends SanityCommand<typeof Debug> {
     // Section 3: CLI
     await this.printCliSection()
 
+    if (flags.blueprints) {
+      this.printBlueprintSection()
+    }
+
     // Section 4: Project
     this.printProjectSection(project, cliConfigLoad, studioLoad)
 
@@ -102,6 +109,29 @@ export class Debug extends SanityCommand<typeof Debug> {
 
     if (!includeSecrets) {
       this.log('  (run with --secrets to reveal token)')
+    }
+    this.log('')
+  }
+
+  private printBlueprintSection(): void {
+    this.log(sectionHeader('Blueprint'))
+    try {
+      const link = getCheckoutBlueprint()
+      if (!link) {
+        const message = hasBlueprintConfig()
+          ? 'This Blueprint has no linked Stack. Run `sanity blueprints config --edit` to link one.'
+          : 'No Blueprint found in this checkout.'
+        this.log(`  ${message}`)
+      } else if ('incompleteLink' in link) {
+        this.log(
+          '  The Stack link is incomplete. Run `sanity blueprints config --edit` to update it.',
+        )
+      } else {
+        this.log(formatKeyValue('Stack', link.stackId, {padTo: 5}))
+        this.log(formatKeyValue('Scope', `${link.scopeType} ${link.scopeId}`, {padTo: 5}))
+      }
+    } catch {
+      this.log('  Could not read the local Stack link. Check `.sanity/blueprint.config.json`.')
     }
     this.log('')
   }

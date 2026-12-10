@@ -15,6 +15,12 @@ import {PROJECTS_API_VERSION} from '../../services/projects.js'
 import {USERS_API_VERSION} from '../../services/user.js'
 import {Debug} from '../debug.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+
 // Mock fs/promises for findCliConfigFile
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
@@ -93,6 +99,87 @@ afterEach(() => {
 })
 
 describe('#debug', () => {
+  describe('Blueprint section', () => {
+    beforeEach(() => {
+      vi.mocked(getCliToken).mockResolvedValue(undefined)
+      vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
+      hasBlueprintConfig.mockReturnValue(true)
+    })
+
+    test.each(['project', 'organization'])(
+      'reports the linked %s Stack and scope',
+      async (scopeType) => {
+        getCheckoutBlueprint.mockReturnValueOnce({
+          directory: '/test/project',
+          scopeId: 'linked-scope',
+          scopeType,
+          stackId: 'ST-checkout',
+        })
+
+        const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+          mocks: {...defaultMocks, token: undefined},
+        })
+
+        expect(error).toBeUndefined()
+        expect(stdout).toContain('Blueprint:')
+        expect(stdout).toContain('Stack: ST-checkout')
+        expect(stdout).toContain(`Scope: ${scopeType} linked-scope`)
+      },
+    )
+
+    test.each([
+      {link: undefined, message: 'This Blueprint has no linked Stack.'},
+      {link: {incompleteLink: true}, message: 'The Stack link is incomplete.'},
+    ])('reports local link status when $message', async ({link, message}) => {
+      getCheckoutBlueprint.mockReturnValueOnce(link)
+
+      const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain(message)
+      expect(stdout).toContain('sanity blueprints config --edit')
+    })
+
+    test('reports when the checkout has no Blueprint', async () => {
+      getCheckoutBlueprint.mockReturnValueOnce(undefined)
+      hasBlueprintConfig.mockReturnValueOnce(false)
+
+      const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Blueprint:')
+      expect(stdout).toContain('No Blueprint found in this checkout.')
+    })
+
+    test('keeps the other diagnostics available when the Stack link cannot be read', async () => {
+      getCheckoutBlueprint.mockImplementationOnce(() => {
+        throw new Error('Invalid link')
+      })
+
+      const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Could not read the local Stack link.')
+      expect(stdout).toContain('Project:')
+    })
+
+    test('skips the Blueprint section with --no-blueprints', async () => {
+      const {error, stdout} = await testCommand(Debug, ['--no-blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).not.toContain('Blueprint:')
+      expect(getCheckoutBlueprint).not.toHaveBeenCalled()
+    })
+  })
+
   describe('User section', () => {
     test('shows user info when logged in with project context', async () => {
       vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
