@@ -8,9 +8,15 @@ import {
   mcpEndpointNameArg,
   mcpEndpointOrganizationFlag,
 } from '../../../actions/context/mcpEndpoint.js'
-import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
+import {
+  MissingOrganizationError,
+  resolveOrganizationId,
+} from '../../../actions/context/resolveOrganizationId.js'
 import {formatKeyValue} from '../../../actions/debug/output.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {getMcpEndpointStatus, type McpEndpointStatus} from '../../../services/context.js'
+import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
+import {getBlueprintsFlag} from '../../../util/sharedFlags.js'
 
 const statusMcpDebug = subdebug('context:mcp:status')
 
@@ -32,17 +38,34 @@ export class McpEndpointStatusCommand extends SanityCommand<typeof McpEndpointSt
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...mcpEndpointOrganizationFlag,
   } satisfies FlagInput
 
   public async run(): Promise<void> {
     const {name} = this.args
-    const {json, organization} = this.flags
+    const {blueprints, json, organization} = this.flags
 
+    const mode = resolveBlueprintMode(blueprints)
+    let configuredOrganizationId
+    if (mode === 'classic') {
+      configuredOrganizationId = (await this.tryGetCliConfig()).app?.organizationId
+    } else if (!organization) {
+      try {
+        const link = getCheckoutBlueprint()
+        if (link && 'scopeId' in link && link.scopeType === 'organization') {
+          configuredOrganizationId = link.scopeId
+        }
+      } catch {
+        throw new MissingOrganizationError(
+          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
+        )
+      }
+    }
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
+      configuredOrganizationId,
       flagOrganizationId: organization,
-      unattended: this.isUnattended(),
+      unattended: mode === 'blueprints' || this.isUnattended(),
     })
 
     const endpoint = await findMcpEndpoint(organizationId, name)
