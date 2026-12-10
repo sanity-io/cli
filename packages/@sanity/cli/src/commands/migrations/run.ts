@@ -23,8 +23,10 @@ import {
   isLoadableMigrationScript,
   resolveMigrationScript,
 } from '../../actions/migration/resolveMigrationScript.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {Table} from '../../util/responsiveTable.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const runMigrationDebug = subdebug('migration:run')
@@ -82,6 +84,7 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'api-version': Flags.string({
       description: `API version to use when migrating. Defaults to ${DEFAULT_API_VERSION}.`,
     }),
@@ -175,10 +178,6 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
       this.exit(exitCodes.RUNTIME_ERROR)
     }
 
-    const cliConfig = await this.getCliConfig()
-    const projectId = await this.getProjectId()
-    const datasetFromConfig = cliConfig.api?.dataset
-
     const fromExport = flags['from-export']
     const dry = flags['dry-run']
     const dataset = flags.dataset
@@ -191,19 +190,17 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
       })
     }
 
-    if (!project && !projectId) {
-      this.error(
-        'sanity.cli.js does not contain a project identifier ("api.projectId") and no --project option was provided.',
-        {exit: exitCodes.RUNTIME_ERROR},
-      )
-    }
-
-    if (!dataset && !datasetFromConfig) {
-      this.error(
-        'sanity.cli.js does not contain a dataset identifier ("api.dataset") and no --dataset option was provided.',
-        {exit: exitCodes.RUNTIME_ERROR},
-      )
-    }
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const target =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project,
+            unattended: this.isUnattended(),
+          })
+        : await this.resolveClassicTarget({dataset, project})
 
     const candidates = await resolveMigrationScript(workDir, id)
     const resolvedScripts = candidates.filter((candidate) => isLoadableMigrationScript(candidate))
@@ -266,7 +263,7 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
 
     const projectClient = await getProjectCliClient({
       apiVersion,
-      projectId: (project ?? projectId)!,
+      projectId: target.projectId,
       requireUser: true,
     })
     const projectConfig = projectClient.config()
@@ -274,8 +271,8 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
     const apiConfig: APIConfig = {
       apiHost: projectConfig.apiHost,
       apiVersion,
-      dataset: (dataset ?? datasetFromConfig)!,
-      projectId: (project ?? projectId)!,
+      dataset: target.dataset,
+      projectId: target.projectId,
       token: projectConfig.token!,
     } as const
     if (dry) {
@@ -455,5 +452,33 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
       runMigrationDebug('User aborted migration')
       this.exit(exitCodes.RUNTIME_ERROR)
     }
+  }
+
+  private async resolveClassicTarget({
+    dataset,
+    project,
+  }: {
+    dataset?: string
+    project?: string
+  }): Promise<{dataset: string; projectId: string}> {
+    const cliConfig = await this.getCliConfig()
+    const projectId = project ?? (await this.getProjectId())
+    const targetDataset = dataset ?? cliConfig.api?.dataset
+
+    if (!projectId) {
+      this.error(
+        'sanity.cli.js does not contain a project identifier ("api.projectId") and no --project option was provided.',
+        {exit: exitCodes.RUNTIME_ERROR},
+      )
+    }
+
+    if (!targetDataset) {
+      this.error(
+        'sanity.cli.js does not contain a dataset identifier ("api.dataset") and no --dataset option was provided.',
+        {exit: exitCodes.RUNTIME_ERROR},
+      )
+    }
+
+    return {dataset: targetDataset, projectId}
   }
 }
