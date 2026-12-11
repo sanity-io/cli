@@ -2,7 +2,6 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
-import {exitCodes} from '@sanity/cli-core'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {defineApplication, definePanelView} from '@sanity/workbench-cli'
@@ -907,7 +906,7 @@ describe('#deploy app', () => {
     expect(error?.message).toContain('Deploy blocked by failing checks.')
   })
 
-  test('a redeploy of an externally hosted app moves it to Sanity hosting at app.slug once confirmed', async () => {
+  test('a redeploy of an externally hosted app moves it to Sanity hosting at app.slug without prompting', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
     mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, {
@@ -918,51 +917,7 @@ describe('#deploy app', () => {
       title: 'Workbench App',
       type: 'coreApp',
     })
-    mockConfirm.mockResolvedValueOnce(true)
-
     const {error} = await testCommand(DeployCommand, [], {
-      config: {root: cwd},
-      mocks: {
-        cliConfig: {
-          app: defineApplication({
-            entry: './src/App.tsx',
-            organizationId,
-            slug: 'drop-desk-host',
-            title: 'Workbench App',
-          }),
-          deployment: {appId: 'app_existing'},
-        },
-        isInteractive: true,
-      },
-    })
-
-    if (error) throw error
-    expect(mockConfirm).toHaveBeenCalledWith({
-      default: false,
-      message: 'Move "Workbench App" to Sanity hosting?',
-    })
-    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({
-        applicationId: 'app_existing',
-        moveToSanityHosting: true,
-        slug: 'drop-desk-host',
-      }),
-    )
-  })
-
-  test('--yes moves an externally hosted app to Sanity hosting without prompting', async () => {
-    const cwd = await testFixture('basic-app')
-    process.cwd = () => cwd
-    mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, {
-      externalUrl: 'https://drop-desk.example.com',
-      id: 'app_existing',
-      organizationId,
-      slug: 'drop-desk-old',
-      title: 'Workbench App',
-      type: 'coreApp',
-    })
-
-    const {error} = await testCommand(DeployCommand, ['--yes'], {
       config: {root: cwd},
       mocks: {
         cliConfig: {
@@ -981,43 +936,12 @@ describe('#deploy app', () => {
     if (error) throw error
     expect(mockConfirm).not.toHaveBeenCalled()
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({applicationId: 'app_existing', moveToSanityHosting: true}),
+      expect.objectContaining({
+        applicationId: 'app_existing',
+        moveToSanityHosting: true,
+        slug: 'drop-desk-host',
+      }),
     )
-  })
-
-  test('declining the move to Sanity hosting cancels the deploy before anything is built', async () => {
-    const cwd = await testFixture('basic-app')
-    process.cwd = () => cwd
-    mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, {
-      externalUrl: 'https://drop-desk.example.com',
-      id: 'app_existing',
-      organizationId,
-      slug: 'drop-desk-old',
-      title: 'Workbench App',
-      type: 'coreApp',
-    })
-    mockConfirm.mockResolvedValueOnce(false)
-
-    const {error} = await testCommand(DeployCommand, [], {
-      config: {root: cwd},
-      mocks: {
-        cliConfig: {
-          app: defineApplication({
-            entry: './src/App.tsx',
-            organizationId,
-            slug: 'drop-desk-host',
-            title: 'Workbench App',
-          }),
-          deployment: {appId: 'app_existing'},
-        },
-        isInteractive: true,
-      },
-    })
-
-    expect(error?.message).toContain('Deploy cancelled. "Workbench App" is unchanged.')
-    expect(error?.oclif?.exit).toBe(exitCodes.USER_ABORT)
-    expect(mockBuildApp).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
   })
 
   test('a redeploy skips creation and deploys to the configured appId', async () => {

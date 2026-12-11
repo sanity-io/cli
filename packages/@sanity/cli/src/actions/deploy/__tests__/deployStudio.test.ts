@@ -7,7 +7,6 @@ import {SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
 import {type CliConfig, exitCodes, type Output} from '@sanity/cli-core'
 import {readBuiltManifest} from '@sanity/workbench-cli/build'
 import {
-  confirmMoveToSanityHosting,
   createStudio,
   deployWorkbenchApp,
   fetchOrganizationSummary,
@@ -35,7 +34,6 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
   confirmDashboard2Replacement: vi.fn(),
-  confirmMoveToSanityHosting: vi.fn(),
   createStudio: vi.fn(),
   deployWorkbenchApp: vi.fn(),
   fetchDeploySummaryDetails: vi.fn(async () => ({
@@ -61,7 +59,6 @@ vi.mock('../deployStudioSchemasAndManifests.js', () => ({
 }))
 vi.mock('../../../services/userApplications.js', () => ({createDeployment: vi.fn()}))
 
-const mockConfirmMoveToSanityHosting = vi.mocked(confirmMoveToSanityHosting)
 const mockCreateStudio = vi.mocked(createStudio)
 const mockDeployWorkbenchApp = vi.mocked(deployWorkbenchApp)
 const mockGetApplication = vi.mocked(getApplication)
@@ -540,15 +537,12 @@ describe('deployStudio --external (federated studio)', () => {
     )
     const options = deployOptions({
       cliConfig: {deployment: {appId: 'studio-9'}},
-      flags: {build: false, json: false, yes: true},
+      flags: {build: false, json: false},
     })
 
     await deployStudio(options)
 
     expect(mockCreateStudio).not.toHaveBeenCalled()
-    expect(mockConfirmMoveToSanityHosting).toHaveBeenCalledWith(
-      expect.objectContaining({title: 'Test App', yes: true}),
-    )
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
       expect.objectContaining({
         applicationId: 'studio-9',
@@ -577,7 +571,6 @@ describe('deployStudio --external (federated studio)', () => {
     await deployStudio(deployOptions({flags: {...externalFlags, url: undefined}}))
 
     expect(mockCreateStudio).not.toHaveBeenCalled()
-    expect(mockConfirmMoveToSanityHosting).not.toHaveBeenCalled()
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
       expect.objectContaining({
         applicationId: 'studio-9',

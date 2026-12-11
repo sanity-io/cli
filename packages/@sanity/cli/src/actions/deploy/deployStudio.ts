@@ -10,7 +10,6 @@ import {
   type BrettAccess,
   type BrettWorkspace,
   confirmDashboard2Replacement,
-  confirmMoveToSanityHosting,
   createStudio,
   deployWorkbenchApp,
   fetchDeploySummaryDetails,
@@ -151,14 +150,6 @@ async function runStudioDeployment(
     }))
   }
   const moveToSanityHosting = !isExternal && !!workbenchApp?.externalUrl
-  if (moveToSanityHosting) {
-    await confirmMoveToSanityHosting({
-      output,
-      title: appTitle,
-      warn: (message) => reporter.report({message, status: 'warn'}),
-      yes: flags.yes,
-    })
-  }
 
   // A first deploy mints the app id and the build inlines it; --no-build would
   // ship an existing bundle carrying a different id, so it can't be a first deploy.

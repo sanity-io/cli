@@ -14,7 +14,6 @@ import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
   confirmDashboard2Replacement,
-  confirmMoveToSanityHosting,
   createCoreApp,
   deployConfig,
   deployWorkbenchApp,
@@ -193,14 +192,6 @@ async function runAppDeployment(
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
   }
   const moveToSanityHosting = !!workbenchApp?.externalUrl
-  if (moveToSanityHosting) {
-    await confirmMoveToSanityHosting({
-      output,
-      title: appTitle,
-      warn: (message) => reporter.report({message, status: 'warn'}),
-      yes: flags.yes,
-    })
-  }
 
   // A first deploy mints the app id and the build inlines it; --no-build would
   // ship an existing bundle carrying a different id, so it can't be a first deploy.
