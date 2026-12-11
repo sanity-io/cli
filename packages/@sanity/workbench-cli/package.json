@@ -96,6 +96,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@module-federation/sdk": "2.9.7",
     "@repo/oxc-config": "workspace:*",
     "@repo/package.config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
