@@ -10,6 +10,7 @@ import {
   type BrettAccess,
   type BrettWorkspace,
   confirmDashboard2Replacement,
+  confirmMoveToSanityHosting,
   createStudio,
   deployWorkbenchApp,
   fetchDeploySummaryDetails,
@@ -149,8 +150,15 @@ async function runStudioDeployment(
       reporter,
     }))
   }
-  // A redeploy follows how the application was registered, so --external is only needed once.
-  const isExternallyHosted = isExternal || !!workbenchApp?.externalUrl
+  const moveToSanityHosting = !isExternal && !!workbenchApp?.externalUrl
+  if (moveToSanityHosting) {
+    await confirmMoveToSanityHosting({
+      output,
+      title: appTitle,
+      warn: (message) => reporter.report({message, status: 'warn'}),
+      yes: flags.yes,
+    })
+  }
 
   // A first deploy mints the app id and the build inlines it; --no-build would
   // ship an existing bundle carrying a different id, so it can't be a first deploy.
@@ -249,9 +257,10 @@ async function runStudioDeployment(
         icon: appIcon,
         isApp: false,
         isAutoUpdating,
-        isExternal: isExternallyHosted,
+        isExternal,
         label: 'Deploying studio',
         mfManifest,
+        moveToSanityHosting,
         // Once the deployment is live, a metadata-sync failure must not delete
         // the studio.
         onDeployed: () => {
@@ -286,7 +295,7 @@ async function runStudioDeployment(
           userName,
         }),
       )
-      if (isExternallyHosted)
+      if (isExternal)
         logExternalHost({
           built: flags.build,
           hostSlug,

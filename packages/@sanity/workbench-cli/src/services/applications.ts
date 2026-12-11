@@ -224,6 +224,8 @@ export async function createDeployment(options: {
   interfaces: readonly BrettInterface[]
   isAutoUpdating: boolean
   mfManifest: Record<string, unknown>
+  /** The slug to host an externally hosted application at when the tarball moves it to Sanity hosting. */
+  slug?: string
   tarball?: Readable
   version: string
   workspaces?: readonly BrettWorkspace[]
@@ -234,12 +236,14 @@ export async function createDeployment(options: {
     interfaces,
     isAutoUpdating,
     mfManifest,
+    slug,
     tarball,
     version,
     workspaces,
   } = options
   const formData = new FormData()
   formData.append('isAutoUpdating', isAutoUpdating.toString())
+  if (slug) formData.append('slug', slug)
   appendDeploymentParts(formData, {access, interfaces, mfManifest, tarball, version, workspaces})
   return request(`/applications/${applicationId}/deployments`, formData)
 }

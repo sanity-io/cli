@@ -14,6 +14,7 @@ import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
   confirmDashboard2Replacement,
+  confirmMoveToSanityHosting,
   createCoreApp,
   deployConfig,
   deployWorkbenchApp,
@@ -158,7 +159,7 @@ async function runAppDeployment(
 
   let application: UserApplicationResolved | null = null
   let appCreated = false
-  let workbenchApp: object | undefined
+  let workbenchApp: {externalUrl?: string | null} | undefined
   let targetAppId = appId
   if (flags.external) {
     reporter.report({
@@ -190,6 +191,15 @@ async function runAppDeployment(
     }
   } else if (deployApplication) {
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
+  }
+  const moveToSanityHosting = !!workbenchApp?.externalUrl
+  if (moveToSanityHosting) {
+    await confirmMoveToSanityHosting({
+      output,
+      title: appTitle,
+      warn: (message) => reporter.report({message, status: 'warn'}),
+      yes: flags.yes,
+    })
   }
 
   // A first deploy mints the app id and the build inlines it; --no-build would
@@ -430,6 +440,7 @@ async function runAppDeployment(
         isApp: true,
         isAutoUpdating,
         mfManifest,
+        moveToSanityHosting,
         // Once the deployment is live, a metadata-sync or later config failure
         // must not delete the app.
         onDeployed: () => {

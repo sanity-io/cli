@@ -116,7 +116,8 @@ export async function createStudio(options: {
  * application once it has an active deployment.
  *
  * `isExternal` skips the tarball: the customer serves the build from the
- * application's registered origin.
+ * application's registered origin. `moveToSanityHosting` sends `slug` with the
+ * tarball, so an externally hosted application moves to Sanity hosting at it.
  * @internal
  */
 export async function deployWorkbenchApp(options: {
@@ -129,6 +130,7 @@ export async function deployWorkbenchApp(options: {
   isExternal?: boolean
   label?: string
   mfManifest: Record<string, unknown>
+  moveToSanityHosting?: boolean
   onDeployed?: () => void
   /**
    * The address from config. Only `createApplication` used to send it, so an
@@ -152,6 +154,7 @@ export async function deployWorkbenchApp(options: {
     isExternal = false,
     label = 'Deploying...',
     mfManifest,
+    moveToSanityHosting = false,
     onDeployed,
     slug,
     sourceDir,
@@ -182,6 +185,7 @@ export async function deployWorkbenchApp(options: {
       interfaces: interfaces.map(({brett}) => brett),
       isAutoUpdating,
       mfManifest,
+      slug: moveToSanityHosting ? slug : undefined,
       tarball,
       version,
       workspaces,

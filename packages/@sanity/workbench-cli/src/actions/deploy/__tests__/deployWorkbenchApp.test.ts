@@ -780,4 +780,47 @@ describe('deployWorkbenchApp', () => {
     expect(fields.map(([name]) => name)).toContain('interfaces')
     expect(fields.map(([name]) => name)).not.toContain('tarball')
   })
+
+  test('sends the slug before the tarball when the deploy moves the application to Sanity hosting', async () => {
+    mockClient.request.mockResolvedValueOnce({id: 'dep_1'}).mockResolvedValueOnce(undefined)
+
+    await deployWorkbenchApp({
+      app,
+      applicationId: 'app_1',
+      isApp: true,
+      isAutoUpdating: false,
+      mfManifest,
+      moveToSanityHosting: true,
+      slug: 'drop-desk',
+      sourceDir,
+      title: 'Drop Desk',
+      version: '1.0.0',
+      workDir: sourceDir,
+    })
+
+    const names = appendedFields().map(([name]) => name)
+    expect(appendedFields()).toContainEqual(['slug', 'drop-desk'])
+    expect(names.indexOf('slug')).toBeLessThan(names.indexOf('tarball'))
+  })
+
+  test('keeps the slug out of a deployment that does not move the application', async () => {
+    mockClient.request.mockResolvedValueOnce({id: 'dep_1'}).mockResolvedValueOnce(undefined)
+
+    await deployWorkbenchApp({
+      app,
+      applicationId: 'app_1',
+      isApp: true,
+      isAutoUpdating: false,
+      mfManifest,
+      slug: 'drop-desk',
+      sourceDir,
+      title: 'Drop Desk',
+      version: '1.0.0',
+      workDir: sourceDir,
+    })
+
+    const names = appendedFields().map(([name]) => name)
+    expect(names).toContain('tarball')
+    expect(names).not.toContain('slug')
+  })
 })

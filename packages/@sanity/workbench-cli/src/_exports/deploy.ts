@@ -1,4 +1,5 @@
 export {confirmDashboard2Replacement} from '../actions/deploy/confirmDashboard2Replacement.js'
+export {confirmMoveToSanityHosting} from '../actions/deploy/confirmMoveToSanityHosting.js'
 export {
   deployConfig,
   resolveInstallationId,

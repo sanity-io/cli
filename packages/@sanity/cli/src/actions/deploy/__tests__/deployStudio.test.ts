@@ -7,6 +7,7 @@ import {SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
 import {type CliConfig, exitCodes, type Output} from '@sanity/cli-core'
 import {readBuiltManifest} from '@sanity/workbench-cli/build'
 import {
+  confirmMoveToSanityHosting,
   createStudio,
   deployWorkbenchApp,
   fetchOrganizationSummary,
@@ -34,6 +35,7 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
   confirmDashboard2Replacement: vi.fn(),
+  confirmMoveToSanityHosting: vi.fn(),
   createStudio: vi.fn(),
   deployWorkbenchApp: vi.fn(),
   fetchDeploySummaryDetails: vi.fn(async () => ({
@@ -59,6 +61,7 @@ vi.mock('../deployStudioSchemasAndManifests.js', () => ({
 }))
 vi.mock('../../../services/userApplications.js', () => ({createDeployment: vi.fn()}))
 
+const mockConfirmMoveToSanityHosting = vi.mocked(confirmMoveToSanityHosting)
 const mockCreateStudio = vi.mocked(createStudio)
 const mockDeployWorkbenchApp = vi.mocked(deployWorkbenchApp)
 const mockGetApplication = vi.mocked(getApplication)
@@ -524,28 +527,35 @@ describe('deployStudio --external (federated studio)', () => {
     expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
   })
 
-  test('a redeploy of an external studio ships its manifest without --external', async () => {
+  test('a redeploy of an external studio without --external moves it to Sanity hosting at app.slug', async () => {
     mockGetApplication.mockResolvedValue(
       toApplication({
         externalUrl: 'https://studio.example.com',
         id: 'studio-9',
         organizationId: 'org-1',
-        slug: 'my-studio',
+        slug: 'my-studio-old',
         title: 'My Studio',
         type: 'studio',
       }),
     )
     const options = deployOptions({
       cliConfig: {deployment: {appId: 'studio-9'}},
-      flags: {build: false, json: false},
+      flags: {build: false, json: false, yes: true},
     })
 
     await deployStudio(options)
 
     expect(mockCreateStudio).not.toHaveBeenCalled()
-    expect(mockBuildStudio).not.toHaveBeenCalled()
+    expect(mockConfirmMoveToSanityHosting).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Test App', yes: true}),
+    )
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({applicationId: 'studio-9', isExternal: true}),
+      expect.objectContaining({
+        applicationId: 'studio-9',
+        isExternal: false,
+        moveToSanityHosting: true,
+        slug: 'my-studio',
+      }),
     )
     const logged = vi.mocked(options.output.log).mock.calls.map(([line]) => line)
     expect(logged.join('\n')).not.toContain('copy it to your host')
@@ -567,8 +577,13 @@ describe('deployStudio --external (federated studio)', () => {
     await deployStudio(deployOptions({flags: {...externalFlags, url: undefined}}))
 
     expect(mockCreateStudio).not.toHaveBeenCalled()
+    expect(mockConfirmMoveToSanityHosting).not.toHaveBeenCalled()
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({applicationId: 'studio-9', isExternal: true}),
+      expect.objectContaining({
+        applicationId: 'studio-9',
+        isExternal: true,
+        moveToSanityHosting: false,
+      }),
     )
   })
 })
