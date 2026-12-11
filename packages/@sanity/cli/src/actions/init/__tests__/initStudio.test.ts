@@ -5,6 +5,16 @@ import {initStudio} from '../initStudio.js'
 const mockUpdateProjectInitializedAt = vi.hoisted(() => vi.fn())
 const mockScaffoldAndInstall = vi.hoisted(() => vi.fn())
 const mockSelectTemplate = vi.hoisted(() => vi.fn())
+const mockGetCliToken = vi.hoisted(() => vi.fn())
+const mockImportRun = vi.hoisted(() => vi.fn())
+
+vi.mock('@sanity/cli-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sanity/cli-core')>()),
+  getCliToken: mockGetCliToken,
+}))
+vi.mock('../../../commands/datasets/import.js', () => ({
+  ImportDatasetCommand: {run: mockImportRun},
+}))
 
 vi.mock('../../../services/projects.js', () => ({
   updateProjectInitializedAt: mockUpdateProjectInitializedAt,
@@ -44,6 +54,7 @@ beforeEach(() => {
     useTypeScript: true,
   })
   mockScaffoldAndInstall.mockResolvedValue({pkgManager: 'npm'})
+  mockGetCliToken.mockResolvedValue('user-token')
 })
 
 describe('initStudio', () => {
@@ -73,5 +84,44 @@ describe('initStudio', () => {
 
     const lines = mockOutputLog.mock.calls.flat().join('\n')
     expect(lines).toContain('Get started by running npm install, then npm run dev')
+  })
+
+  test('imports sample data with a temporary project token, not the user token', async () => {
+    mockSelectTemplate.mockResolvedValue({
+      template: {datasetUrl: 'https://example.com/data.tar.gz'},
+      templateName: 'moviedb',
+      useTypeScript: true,
+    })
+
+    await initStudio({
+      ...args,
+      options: {...args.options, importDataset: true},
+      projectToken: 'temporary-token',
+    } as never)
+
+    expect(mockImportRun).toHaveBeenCalledWith(
+      expect.arrayContaining(['--token', 'temporary-token']),
+      expect.anything(),
+    )
+    // The user's account can't access a temporary project.
+    expect(mockUpdateProjectInitializedAt).not.toHaveBeenCalled()
+  })
+
+  test('skips sample data and project metadata without a project', async () => {
+    mockSelectTemplate.mockResolvedValue({
+      template: {datasetUrl: 'https://example.com/data.tar.gz'},
+      templateName: 'moviedb',
+      useTypeScript: true,
+    })
+
+    await initStudio({
+      ...args,
+      options: {...args.options, importDataset: true},
+      projectId: '',
+    } as never)
+
+    expect(mockScaffoldAndInstall).toHaveBeenCalled()
+    expect(mockImportRun).not.toHaveBeenCalled()
+    expect(mockUpdateProjectInitializedAt).not.toHaveBeenCalled()
   })
 })

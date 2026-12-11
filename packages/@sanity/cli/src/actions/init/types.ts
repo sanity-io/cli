@@ -48,8 +48,10 @@ export interface InitOptions {
   projectPlan?: string
   provider?: string
   reconfigure?: boolean
+  skipProject?: boolean
   template?: string
   templateToken?: string
+  temporaryProject?: boolean
   typescript?: boolean
   visibility?: 'private' | 'public'
   withBlueprints?: boolean
@@ -93,8 +95,10 @@ interface InitCommandFlags {
   'project-plan'?: string
   provider?: string
   reconfigure?: boolean
+  'skip-project'?: boolean
   template?: string
   'template-token'?: string
+  'temporary-project'?: boolean
   typescript?: boolean
   visibility?: string
 }
@@ -151,8 +155,10 @@ export function flagsToInitOptions(
     provider: flags.provider,
     reconfigure: flags.reconfigure,
     skillsMode,
+    skipProject: flags['skip-project'],
     template: flags.template,
     templateToken: flags['template-token'],
+    temporaryProject: flags['temporary-project'],
     typescript: flags.typescript,
     unattended: isUnattended,
     visibility: narrowVisibility(flags.visibility),

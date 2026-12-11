@@ -298,9 +298,8 @@ describe('#init: oclif command setup', () => {
     )
 
     expect(error?.message).toBe(
-      'Project is required in unattended mode. Pass it with `--project <id>` or `--project-name <name>`.\n' +
-        'Error: Organization is required when creating a project in unattended mode. ' +
-        'Pass it with `--organization <id>`.',
+      'Project is required in unattended mode. Pass `--project <id>`, or `--project-name <name>` ' +
+        'with `--organization <id>` to create one.',
     )
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
@@ -340,9 +339,8 @@ describe('#init: oclif command setup', () => {
     expect(error?.message).toBe(
       'Output path is required in unattended mode. Pass it with `--output-path <path>`.\n' +
         'Error: Project is required in unattended mode. ' +
-        'Pass it with `--project <id>` or `--project-name <name>`.\n' +
-        'Error: Organization is required when creating a project in unattended mode. ' +
-        'Pass it with `--organization <id>`.',
+        'Pass `--project <id>`, or `--project-name <name>` with `--organization <id>` to create one. ' +
+        'To set up without an account, pass `--temporary-project` or `--skip-project` instead.',
     )
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
     expect(mocks.getById).not.toHaveBeenCalled()
