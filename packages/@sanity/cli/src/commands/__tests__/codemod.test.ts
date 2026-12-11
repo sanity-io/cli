@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import cliPackage from '../../../package.json' with {type: 'json'}
 import {dashboardViewsV1} from '../../actions/codemods/dashboardViewsV1.js'
+import {CodeModFinalizeError} from '../../actions/codemods/types.js'
 import {CodemodRunTrace} from '../../telemetry/codemod.telemetry.js'
 import {CodemodCommand, gitIgnorePatterns, JSCODESHIFT, parseAnswers} from '../codemod.js'
 
@@ -489,6 +490,45 @@ describe('#codemod', () => {
       })
       expect(spawnMock).not.toHaveBeenCalled()
       expect(mockDashboardFinalize).not.toHaveBeenCalled()
+    })
+
+    test('reports a failed finalize step with what it returned', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({
+        options: {},
+        paths: ['/project/sanity.cli.ts'],
+        result: {asked: 'nothing'},
+      })
+      mockDashboardFinalize.mockRejectedValueOnce(
+        new CodeModFinalizeError('Could not upgrade sanity', {reportFile: 'report.json'}),
+      )
+
+      const {stdout} = await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      expect(process.exitCode).toBe(1)
+      expect(JSON.parse(stdout)).toEqual({
+        codemod: 'dashboard',
+        dry: false,
+        error: 'Could not upgrade sanity',
+        finalize: {reportFile: 'report.json'},
+        prepare: {asked: 'nothing'},
+        status: 'failed',
+      })
+    })
+
+    test('reports a failed finalize step without a result as just the error', async () => {
+      setupBasicMocks()
+      mockDashboardPrepare.mockResolvedValue({options: {}, paths: ['/project/sanity.cli.ts']})
+      mockDashboardFinalize.mockRejectedValueOnce(new Error('Could not upgrade sanity'))
+
+      const {stdout} = await testCommand(CodemodCommand, ['dashboard', '--json'])
+
+      expect(JSON.parse(stdout)).toEqual({
+        codemod: 'dashboard',
+        dry: false,
+        error: 'Could not upgrade sanity',
+        status: 'failed',
+      })
     })
 
     test('reports a failed transform', async () => {
