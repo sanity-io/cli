@@ -425,7 +425,7 @@ describe('#tokens:create', () => {
       mocks: defaultMocks,
     })
 
-    expect(stderr).toContain('Warning: No role given')
+    expect(stderr).toContain('Warning: Creating a token without a role is deprecated')
     expect(stdout).toContain('API token created')
     expect(stdout).toContain('Label: Unattended Token')
     expect(stdout).toContain('Role: Viewer')
