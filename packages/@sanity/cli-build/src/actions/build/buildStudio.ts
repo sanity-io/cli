@@ -1,15 +1,15 @@
-import {rm} from 'node:fs/promises'
+import {mkdir, rm, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 
 import {getLocalPackageVersion} from '@sanity/cli-core/package-manager'
 import {getCliTelemetry} from '@sanity/cli-core/telemetry'
 import {type CliConfig, type Output, type UserViteConfig} from '@sanity/cli-core/types'
-import {isInteractive} from '@sanity/cli-core/util'
+import {isInteractive, isTrueish} from '@sanity/cli-core/util'
 import {getTimer, logSymbols} from '@sanity/cli-core/ux'
 import {readBuiltManifest, type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {parse as semverParse} from 'semver'
 
-import {StudioBuildTrace} from '../../telemetry/build.telemetry.js'
+import {StudioBuildTrace, StudioExportUsageTrace} from '../../telemetry/build.telemetry.js'
 import {
   CompareDependencyVersions,
   CompareDependencyVersionsResult,
@@ -21,11 +21,17 @@ import {buildStaticFiles} from './buildStaticFiles.js'
 import {checkRequiredDependencies} from './checkRequiredDependencies.js'
 import {checkStudioDependencyVersions} from './checkStudioDependencyVersions.js'
 import {type BuildEventListener, type MessageFunc} from './eventListener.js'
+import {createExportUsageCollector} from './exportUsage/createExportUsageCollector.js'
+import {readDeprecatedExports} from './exportUsage/readDeprecatedExports.js'
+import {type ExportUsage} from './exportUsage/types.js'
 import {getApiPreconnectOrigin} from './getApiPreconnectOrigin.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getStudioEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
+
+/** Written to the `static` folder of the build output. */
+export const EXPORT_USAGE_FILE_NAME = 'sanity-export-usage.json'
 
 export interface BuildStudioEventListener extends BuildEventListener {
   onBuildEnd: MessageFunc
@@ -74,6 +80,8 @@ export interface BuildOptions {
    * determine the API origin hinted with `preconnect` in the emitted `index.html`.
    */
   api?: {apiHost?: unknown; projectId?: unknown}
+  /** The build runs as part of `sanity deploy`. Reported with the export usage. */
+  calledFromDeploy?: boolean
   /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
   documentComponent?: boolean
   exposes?: WorkbenchExposes
@@ -84,6 +92,13 @@ export interface BuildOptions {
    * `sanity build`/`dev`/`preview` never emits it.
    */
   isBlueprints?: boolean
+  /** The organization the studio is deployed to. Reported with the export usage. */
+  organizationId?: string
+  /**
+   * The id of the application being deployed, reported with the export usage.
+   * Defaults to `appId`.
+   */
+  telemetryAppId?: string
 
   /** The workbench app's bus identity (`__SANITY_APP_ID__`). */
   workbenchAppId?: string
@@ -255,6 +270,10 @@ export async function buildStudio(
   const trace = getCliTelemetry().trace(StudioBuildTrace)
   trace.start()
 
+  const exportUsageTrace = getCliTelemetry().trace(StudioExportUsageTrace)
+  exportUsageTrace.start()
+  const exportUsage = createExportUsageCollector({deprecated: await readDeprecatedExports(workDir)})
+
   let autoUpdates
   if (autoUpdatesEnabled) {
     autoUpdates = {
@@ -273,6 +292,7 @@ export async function buildStudio(
       basePath,
       cwd: workDir,
       documentComponent: options.documentComponent,
+      exportUsage,
       exposes,
       isBlueprints: options.isBlueprints,
       isWorkbenchApp: options.isWorkbenchApp,
@@ -296,6 +316,18 @@ export async function buildStudio(
     onBuildEnd({message: `Build Sanity Studio (${buildDuration.toFixed(0)}ms)`})
 
     trace.complete()
+
+    const usage = exportUsage.getUsage(installedSanityVersion)
+    exportUsageTrace.log({
+      ...usage,
+      appId: options.telemetryAppId ?? appId,
+      autoUpdates: autoUpdatesEnabled,
+      calledFromDeploy: Boolean(options.calledFromDeploy),
+      organizationId: options.organizationId,
+    })
+    exportUsageTrace.complete()
+    await writeExportUsageFile(outputDir, usage)
+
     if (stats) {
       output.log('\nLargest module files:')
       output.log(formatModuleSizes(sortModulesBySize(bundle.chunks).slice(0, 15)))
@@ -303,9 +335,29 @@ export async function buildStudio(
     return {mfManifest}
   } catch (error) {
     trace.error(error)
+    exportUsageTrace.error(error)
     const message = error instanceof Error ? error.message : String(error)
     buildDebug(`Failed to build Sanity Studio`, {error})
     onBuildFail({message: `Failed to build Sanity Studio: ${message}`})
     return {mfManifest: undefined}
+  }
+}
+
+/**
+ * Writes the export usage into the build output, where `sanity deploy` uploads it with the studio.
+ * Skipped when `DO_NOT_TRACK` is set, and never fails the build.
+ */
+async function writeExportUsageFile(outputDir: string, usage: ExportUsage): Promise<void> {
+  if (isTrueish(process.env.DO_NOT_TRACK)) return
+
+  try {
+    const staticDir = path.join(outputDir, 'static')
+    await mkdir(staticDir, {recursive: true})
+    await writeFile(
+      path.join(staticDir, EXPORT_USAGE_FILE_NAME),
+      `${JSON.stringify(usage, null, 2)}\n`,
+    )
+  } catch (error) {
+    buildDebug('Failed to write export usage file', {error})
   }
 }

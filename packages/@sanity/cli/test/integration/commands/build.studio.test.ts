@@ -178,6 +178,42 @@ describe('#build studio', {timeout: (platform() === 'win32' ? 120 : 60) * 1000},
     },
   )
 
+  test.each([
+    {args: ['--yes'], name: 'with auto-updates'},
+    {args: ['--yes', '--no-auto-updates'], name: 'without auto-updates'},
+  ])('writes the sanity internals the studio imports $name', async ({args}) => {
+    const cwd = await testFixture('basic-studio')
+    process.chdir(cwd)
+    vi.stubEnv('DO_NOT_TRACK', '')
+
+    const internals = 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver'
+    const config = await readFile(join(cwd, 'sanity.config.ts'), 'utf8')
+    await writeFile(
+      join(cwd, 'sanity.config.ts'),
+      `import * as internals from '${internals}'\nconsole.log(internals)\n${config}`,
+    )
+
+    const {error} = await testCommand(BuildCommand, args, {config: {root: cwd}})
+    if (error) throw error
+
+    const usage = JSON.parse(
+      await readFile(join(cwd, 'dist', 'static', 'sanity-export-usage.json'), 'utf8'),
+    )
+    // The installed sanity ships no deprecated exports list, so only internals are reported.
+    // Without auto-updates `@sanity/vision` is bundled too, so its own internals imports show up.
+    expect(usage).toEqual({
+      imports: expect.arrayContaining([
+        {entry: internals, importers: ['project'], kind: 'internal', name: '*'},
+      ]),
+      sanityVersion: expect.any(String),
+      version: 1,
+    })
+    for (const {importers, kind} of usage.imports) {
+      expect(kind).toBe('internal')
+      for (const importer of importers) expect(importer).toMatch(/^(project|@sanity\/vision@.+)$/)
+    }
+  })
+
   test("should build the 'worst-case-studio' example", async () => {
     const cwd = await testFixture('worst-case-studio')
     process.chdir(cwd)
