@@ -129,6 +129,21 @@ describe('#documents:query', () => {
     expect(mockFetch).toHaveBeenCalledWith('*[_type == "movie"]')
   })
 
+  test.each([
+    {output: 'false', query: 'false', result: false},
+    {output: '0', query: 'count([])', result: 0},
+    {output: '""', query: '""', result: ''},
+  ])('prints $output for query $query', async ({output, query, result}) => {
+    mockFetch.mockResolvedValue(result)
+
+    const {error, stdout} = await testCommand(QueryDocumentCommand, [query], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe(`${output}\n`)
+  })
+
   test('executes query with pretty flag for colorized output', async () => {
     const mockResults = [{_id: 'test', title: 'Test Movie'}]
 
@@ -243,8 +258,8 @@ describe('#documents:query', () => {
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
 
-  test('fails when query returns null/undefined', async () => {
-    mockFetch.mockResolvedValue(null)
+  test.each([null, undefined])('fails when query returns %s', async (result) => {
+    mockFetch.mockResolvedValue(result)
 
     const {error} = await testCommand(QueryDocumentCommand, ['*[_type == "nonexistent"]'], {
       mocks: defaultMocks,

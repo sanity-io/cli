@@ -105,7 +105,7 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
 
       const docs = await projectClient.fetch(query)
 
-      if (!docs) {
+      if (docs === null || docs === undefined) {
         this.error('Query returned no results', {exit: exitCodes.RUNTIME_ERROR})
       }
 
