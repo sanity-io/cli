@@ -49,7 +49,6 @@ import {
   type AspectSyncPlan,
   planAspectSync,
 } from '../media/aspectSync/syncAspects.js'
-import {checkBlueprintManaged} from './blueprintManaged.js'
 import {createUserApplication} from './createUserApplication.js'
 import {
   checkAppId,
@@ -144,8 +143,6 @@ async function runAppDeployment(
   )
 
   checkAppId(reporter, {cliConfig})
-
-  await checkBlueprintManaged(reporter, {kind: 'coreApp', projectRootDir: workDir})
 
   // Every Dashboard URL below is built on the org's host slug (`--json` included); the
   // deployer lookup overlaps the build.

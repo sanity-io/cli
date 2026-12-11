@@ -29,7 +29,6 @@ import {createDeployment, type UserApplication} from '../../services/userApplica
 import {getAppId} from '../../util/appId.js'
 import {NO_ORGANIZATION_ID, NO_PROJECT_ID} from '../../util/errorMessages.js'
 import {buildStudio} from '../build/buildStudio.js'
-import {checkBlueprintManaged} from './blueprintManaged.js'
 import {createStudioUserApplication} from './createUserApplication.js'
 import {
   checkAutoUpdates,
@@ -94,8 +93,6 @@ async function runStudioDeployment(
           status: 'fail',
         },
   )
-
-  await checkBlueprintManaged(reporter, {kind: 'studio', projectRootDir: workDir})
 
   // Workbench studios deploy to Brett (which needs the org); plain studios
   // resolve/create on user-applications, unchanged.
