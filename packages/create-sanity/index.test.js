@@ -44,6 +44,7 @@ beforeEach(() => {
     'CONTINUOUS_INTEGRATION',
     'DO_NOT_TRACK',
     'SANITY_AUTH_TOKEN',
+    'SANITY_CLI_BLUEPRINTS_ENABLED',
   ]) {
     vi.stubEnv(name, '')
   }
@@ -59,13 +60,17 @@ afterEach(() => {
 
 test.each([
   {flags: ['--blueprints'], warnings: []},
+  {env: 'true', flags: [], warnings: []},
+  {env: 'YES', flags: [], warnings: []},
+  {env: 'false', flags: ['--blueprints'], warnings: []},
   {
     flags: ['--with-blueprints'],
     warnings: ['Warning: The --with-blueprints flag is deprecated. Use --blueprints instead.\n'],
   },
   {flags: ['--no-blueprints', '--blueprints'], warnings: []},
-])('reports standalone setup with $flags', async ({flags, warnings}) => {
+])('reports standalone setup with $flags and env $env', async ({env, flags, warnings}) => {
   vi.stubEnv('SANITY_AUTH_TOKEN', 'private-token')
+  vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', env)
   const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
   bootstrapBlueprint.mockImplementationOnce(() => {
     expect(reportBlueprintSetup).not.toHaveBeenCalled()
@@ -87,8 +92,19 @@ test.each([
 test.each([
   {args: [], invocation: 'without flags'},
   {args: [...blueprintArgs, '--no-blueprints'], invocation: 'with --no-blueprints'},
-])('delegates to Studio init $invocation', async ({args}) => {
+  {
+    args: blueprintArgs.slice(1),
+    env: 'false',
+    invocation: 'with the environment variable set to false',
+  },
+  {
+    args: [...blueprintArgs.slice(1), '--no-blueprints'],
+    env: 'true',
+    invocation: 'with --no-blueprints overriding the environment variable',
+  },
+])('delegates to Studio init $invocation', async ({args, env}) => {
   vi.stubEnv('SANITY_AUTH_TOKEN', 'private-token')
+  vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', env)
 
   expect(await run(args)).toBe(originalExitCode)
 

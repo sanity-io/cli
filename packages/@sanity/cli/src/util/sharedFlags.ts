@@ -134,6 +134,7 @@ export function getBlueprintsFlag(
       allowNo: true,
       deprecateAliases: true,
       description: 'Use Blueprints mode',
+      env: 'SANITY_CLI_BLUEPRINTS_ENABLED',
       hidden: true,
       ...options,
     }),
