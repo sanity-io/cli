@@ -1,5 +1,22 @@
 # @sanity/workbench-cli
 
+## 2.24.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.1...workbench-cli-v2.24.0)
+
+_2026-12-11_
+
+### Features
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+- **cli:** tell developers a legacy app can be upgraded ([#2489](https://github.com/sanity-io/cli/pull/2489)) ([b207585](https://github.com/sanity-io/cli/commit/b2075851a72df793ce0072255554dd3ef3fbfdc1))
+
+### Bug Fixes
+
+- Print valid Dashboard URLs for IPv6 hosts ([#2462](https://github.com/sanity-io/cli/pull/2462)) ([d24da95](https://github.com/sanity-io/cli/commit/d24da952e190e32b6b2ef6ead2d793fd357d29b9))
+- **deps:** update dependency @module-federation/vite to v1.25.4 ([#2518](https://github.com/sanity-io/cli/pull/2518)) ([df8f7ce](https://github.com/sanity-io/cli/commit/df8f7ce91d5487ca873569e98b95d5405c7e2480))
+- **workbench-cli:** preload Dashboard startup chunks ([#2532](https://github.com/sanity-io/cli/pull/2532)) ([40d6bcb](https://github.com/sanity-io/cli/commit/40d6bcbd2d8552d5c19feac6c6b5db1f3a5ecd25))
+
 ## 2.23.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.0...workbench-cli-v2.23.1)
