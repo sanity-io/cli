@@ -59,6 +59,7 @@ describe('generated context commands', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
     getCheckoutBlueprint.mockReset()
     hasBlueprintConfig.mockReset()
     mockBlueprintsRequest.mockReset()
@@ -123,9 +124,8 @@ describe('generated context commands', () => {
     expect(mockRequest).not.toHaveBeenCalled()
   })
 
-  test('keeps the Blueprints flag specific to initial context', () => {
-    expect(GetMcpEndpointInitialContextCommand.flags).toHaveProperty('blueprints')
-    expect(ListKnowledgeBasesCommand.flags).not.toHaveProperty('blueprints')
+  test('omits the Blueprints flag for commands with a knowledge base ID', () => {
+    expect(ListSourcesCommand.flags).not.toHaveProperty('blueprints')
   })
 
   test('reports an unreadable link before requesting initial context', async () => {
@@ -258,6 +258,41 @@ describe('generated context commands', () => {
     })
     expect(stdout).toContain('No results')
   })
+
+  test.each([
+    {flags: ['--blueprints'], organizationId: 'org-linked', setting: undefined},
+    {flags: [], organizationId: 'org-linked', setting: 'true'},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      organizationId: 'org-explicit',
+      setting: undefined,
+    },
+    {flags: ['--no-blueprints'], organizationId: 'org-classic', setting: 'true'},
+    {flags: [], organizationId: 'org-classic', setting: undefined},
+  ])(
+    'lists knowledge bases in $organizationId with $flags and env $setting',
+    async ({flags, organizationId, setting}) => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/blueprints',
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+      mockRequest.mockResolvedValueOnce({data: [], nextCursor: null})
+
+      const {error} = await testCommand(ListKnowledgeBasesCommand, flags, {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false},
+      })
+
+      if (error) throw error
+      expect(mockRequest).toHaveBeenCalledWith('GET /knowledge-bases', {
+        params: {},
+        query: {limit: '200', organizationId},
+      })
+    },
+  )
 
   test('sends body flags, nesting crawl options under the stored ones', async () => {
     mockRequest.mockImplementation(
