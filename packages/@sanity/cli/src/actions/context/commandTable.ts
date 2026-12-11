@@ -41,6 +41,7 @@ export interface ContextCommandEntry {
 
 export const contextCommandTable = [
   {
+    blueprintOrganization: true,
     columns: ['publicId', 'title', 'state', 'openIssueCount', 'updatedAt'],
     id: 'context list',
     operationId: 'listKnowledgeBases',
