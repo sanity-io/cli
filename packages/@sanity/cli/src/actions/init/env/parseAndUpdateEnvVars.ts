@@ -41,15 +41,14 @@ export function parseAndUpdateEnvVars({
   for (const [key, value] of Object.entries(updatedKeys)) {
     if (existingKeys[key]) {
       const existingValue = existingKeys[key]
+      const assignment = new RegExp(String.raw`^\s*(?:export\s+)?${key}(?:: | *=)`)
 
       updatedEnv = updatedEnv
         .split('\n')
         .map((line) => {
-          if (
-            !line.trim().startsWith('#') && // ignore comments
-            new RegExp(String.raw`(^\s*${key})((: )|( *=))`).test(line) // match key
-          ) {
-            return line.replace(existingValue, value)
+          const prefix = line.match(assignment)?.[0]
+          if (prefix) {
+            return prefix + line.slice(prefix.length).replace(existingValue, value)
           }
           return line
         })
