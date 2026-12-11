@@ -1521,6 +1521,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@module-federation/sdk':
+        specifier: 2.9.7
+        version: 2.9.7
       '@repo/oxc-config':
         specifier: workspace:*
         version: link:../../@repo/oxc-config

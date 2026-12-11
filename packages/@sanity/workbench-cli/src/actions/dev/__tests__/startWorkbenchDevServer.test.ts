@@ -13,6 +13,7 @@ import {
 
 const mockCreateServer = vi.hoisted(() => vi.fn())
 const mockWriteWorkbenchRuntime = vi.hoisted(() => vi.fn())
+const mockFetchStartupAssets = vi.hoisted(() => vi.fn())
 const mockAcquireWorkbenchLock = vi.hoisted(() => vi.fn())
 const mockGetRegisteredServers = vi.hoisted(() => vi.fn())
 const mockWaitForWorkbenchLock = vi.hoisted(() => vi.fn())
@@ -20,6 +21,7 @@ const mockWatchRegistry = vi.hoisted(() => vi.fn())
 
 vi.mock('vite', () => ({createServer: mockCreateServer}))
 vi.mock('@vitejs/plugin-react', () => ({default: vi.fn(() => [])}))
+vi.mock('../fetchStartupAssets.js', () => ({fetchStartupAssets: mockFetchStartupAssets}))
 vi.mock('../writeWorkbenchRuntime.js', () => ({
   writeWorkbenchRuntime: mockWriteWorkbenchRuntime,
 }))
@@ -36,6 +38,7 @@ vi.mock('../registry.js', async (importOriginal) => ({
 describe('startWorkbenchDevServer', () => {
   beforeEach(() => {
     mockWriteWorkbenchRuntime.mockResolvedValue('/tmp/sanity-project/.sanity/workbench')
+    mockFetchStartupAssets.mockResolvedValue(undefined)
     mockAcquireWorkbenchLock.mockReturnValue({release: vi.fn(), updatePort: vi.fn()})
     mockGetRegisteredServers.mockReturnValue([])
     mockWaitForWorkbenchLock.mockResolvedValue(undefined)
@@ -88,6 +91,19 @@ describe('startWorkbenchDevServer', () => {
       app: workbenchApp({organizationId: 'org-test'}),
     } as const
 
+    async function startAndGetHook() {
+      mockCreateServer.mockResolvedValue(createMockViteServer())
+      vi.stubEnv('SANITY_INTERNAL_WORKBENCH_REMOTE_URL', '')
+
+      await startWorkbenchDevServer(createDevOptions({cliConfig: federationConfig}))
+
+      const plugin = mockCreateServer.mock.calls[0][0].plugins.find(
+        (item: {name?: string}) => item.name === 'sanity:workbench-startup-assets-preload',
+      )
+
+      return plugin?.transformIndexHtml as (() => Promise<unknown>) | undefined
+    }
+
     test('returns the provided httpHost and Vite’s actual bound port', async () => {
       // Vite may bind a different port than requested (3333 occupied → 3334); the
       // result must report the bound port, not the requested one, and pass the
@@ -137,6 +153,103 @@ describe('startWorkbenchDevServer', () => {
       expect(mockWriteWorkbenchRuntime).toHaveBeenCalledWith(
         expect.objectContaining({remoteUrl: 'http://localhost:5173/mf-manifest.json'}),
       )
+    })
+
+    test.each([
+      ['production', 'https://workbench--apps--osyh1iet5.sanity.run/mf-manifest.json'],
+      ['staging', 'https://workbench--apps--of5p8qpku.run.sanity.work/mf-manifest.json'],
+    ])(
+      'hints the deployed %s Dashboard when no remote override is set',
+      async (env, manifestUrl) => {
+        mockCreateServer.mockResolvedValue(createMockViteServer())
+        vi.stubEnv('SANITY_INTERNAL_WORKBENCH_REMOTE_URL', '')
+        vi.stubEnv('SANITY_INTERNAL_ENV', env)
+
+        await startWorkbenchDevServer(createDevOptions({cliConfig: federationConfig}))
+
+        expect(mockWriteWorkbenchRuntime).toHaveBeenCalledWith(
+          expect.objectContaining({remoteUrl: manifestUrl}),
+        )
+      },
+    )
+
+    describe('startup asset hints', () => {
+      const startupAssets = {
+        css: ['https://workbench.example/static/ui-VnaW8mhS.css'],
+        js: ['https://workbench.example/remoteEntry-Cx0xOzVH.js'],
+      }
+
+      beforeEach(() => {
+        vi.useFakeTimers()
+        mockFetchStartupAssets.mockResolvedValue(startupAssets)
+      })
+
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      test('adds the remote startup files to the index document', async () => {
+        const transformIndexHtml = await startAndGetHook()
+
+        await expect(transformIndexHtml?.()).resolves.toEqual([
+          {
+            attrs: {
+              href: 'https://workbench.example/remoteEntry-Cx0xOzVH.js',
+              rel: 'modulepreload',
+            },
+            injectTo: 'head',
+            tag: 'link',
+          },
+          {
+            attrs: {
+              as: 'style',
+              crossorigin: '',
+              href: 'https://workbench.example/static/ui-VnaW8mhS.css',
+              rel: 'preload',
+            },
+            injectTo: 'head',
+            tag: 'link',
+          },
+        ])
+      })
+
+      test('adds no links when the manifest cannot be read', async () => {
+        const transformIndexHtml = await startAndGetHook()
+        mockFetchStartupAssets.mockResolvedValue(undefined)
+        vi.setSystemTime(Date.now() + 120_000)
+
+        await expect(transformIndexHtml?.()).resolves.toEqual([])
+      })
+
+      test('reads the manifest again after a minute, so a Dashboard deploy shows up', async () => {
+        const transformIndexHtml = await startAndGetHook()
+
+        await transformIndexHtml?.()
+        await transformIndexHtml?.()
+        expect(mockFetchStartupAssets).toHaveBeenCalledTimes(1)
+
+        vi.setSystemTime(Date.now() + 61_000)
+        await transformIndexHtml?.()
+        expect(mockFetchStartupAssets).toHaveBeenCalledTimes(2)
+      })
+
+      test('does not read the manifest while the server starts', async () => {
+        await startAndGetHook()
+
+        expect(mockFetchStartupAssets).not.toHaveBeenCalled()
+      })
+
+      test('adds no links for a remote override', async () => {
+        mockCreateServer.mockResolvedValue(createMockViteServer())
+        vi.stubEnv('SANITY_INTERNAL_WORKBENCH_REMOTE_URL', 'http://localhost:5173/mf-manifest.json')
+
+        await startWorkbenchDevServer(createDevOptions({cliConfig: federationConfig}))
+
+        const names = mockCreateServer.mock.calls[0][0].plugins.map(
+          (item: {name?: string}) => item.name,
+        )
+        expect(names).not.toContain('sanity:workbench-startup-assets-preload')
+      })
     })
 
     test('passes organizationId from cliConfig.app.organizationId', async () => {

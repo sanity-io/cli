@@ -1,25 +1,10 @@
+import {type Manifest} from '@module-federation/sdk'
 import {subdebug} from '@sanity/cli-core'
 
 const devDebug = subdebug('dev')
 
 /** The Dashboard module the CLI's runtime loads, as named in the manifest's `exposes`. */
 const exposeName = 'App'
-
-interface FileList {
-  async?: string[]
-  sync?: string[]
-}
-
-interface Assets {
-  css?: FileList
-  js?: FileList
-}
-
-interface Manifest {
-  exposes: {assets?: Assets; name: string}[]
-  metaData: {publicPath?: string; remoteEntry: {name: string; path: string}}
-  shared: {assets?: Assets}[]
-}
 
 export interface StartupAssets {
   css: string[]
@@ -40,35 +25,28 @@ export async function fetchStartupAssets(manifestUrl: string): Promise<StartupAs
     const response = await fetch(manifestUrl, {signal: AbortSignal.timeout(3000)})
     if (!response.ok) return undefined
 
-    const manifest: Manifest = await response.json()
+    const manifest = (await response.json()) as Manifest
     const expose = manifest.exposes.find((item) => item.name === exposeName)
     if (!expose) return undefined
 
-    const {publicPath, remoteEntry} = manifest.metaData
+    const {metaData} = manifest
+    // `getPublicPath` is code to run in the browser, so the files can't be resolved here.
+    if (!('publicPath' in metaData)) return undefined
+
     // `auto` resolves relative to the manifest, as the federation runtime does.
-    const base = new URL(publicPath && publicPath !== 'auto' ? publicPath : '.', manifestUrl)
-    const resolve = (files: string[]) => files.map((file) => new URL(file, base).href)
+    const base = new URL(metaData.publicPath === 'auto' ? '.' : metaData.publicPath, manifestUrl)
+    const {remoteEntry} = metaData
+    const resolve = (files: string[]) => [...new Set(files.map((file) => new URL(file, base).href))]
     // The exposed module's lazy chunks (routes, icons) load on demand, so only its static ones count.
     const shared = manifest.shared.map((item) => item.assets)
 
     return {
-      css: [
-        ...new Set(
-          resolve([expose.assets, ...shared].flatMap((assets) => assets?.css?.sync ?? [])),
-        ),
-      ],
-      js: [
-        ...new Set(
-          resolve([
-            `${remoteEntry.path}${remoteEntry.name}`,
-            ...(expose.assets?.js?.sync ?? []),
-            ...shared.flatMap((assets) => [
-              ...(assets?.js?.sync ?? []),
-              ...(assets?.js?.async ?? []),
-            ]),
-          ]),
-        ),
-      ],
+      css: resolve([expose.assets, ...shared].flatMap((assets) => assets.css.sync)),
+      js: resolve([
+        `${remoteEntry.path}${remoteEntry.name}`,
+        ...expose.assets.js.sync,
+        ...shared.flatMap((assets) => [...assets.js.sync, ...assets.js.async]),
+      ]),
     }
   } catch (error) {
     devDebug('Could not read the Dashboard manifest for startup hints: %s', error)

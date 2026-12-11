@@ -123,24 +123,5 @@ describe('writeWorkbenchRuntime', () => {
       expect(html).not.toContain('rel="preconnect"')
       expect(html).not.toContain('rel="preload"')
     })
-
-    test('preloads the startup chunks and styles', async () => {
-      await writeWorkbenchRuntime({
-        cwd: CWD,
-        reactStrictMode: false,
-        startupAssets: {
-          css: ['https://workbench.example/static/ui-VnaW8mhS.css'],
-          js: ['https://workbench.example/remoteEntry-Cx0xOzVH.js'],
-        },
-      })
-
-      const html = written('index.html')
-      expect(html).toContain(
-        '<link rel="modulepreload" href="https://workbench.example/remoteEntry-Cx0xOzVH.js" />',
-      )
-      expect(html).toContain(
-        '<link rel="preload" as="style" href="https://workbench.example/static/ui-VnaW8mhS.css" crossorigin />',
-      )
-    })
   })
 })
