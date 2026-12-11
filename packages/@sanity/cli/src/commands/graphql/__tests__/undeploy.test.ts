@@ -266,33 +266,40 @@ describe('graphql undeploy', () => {
     expect(error?.message).toContain('cannot also be provided when using --api')
   })
 
-  test('warns when both --api and --tag are specified', async () => {
-    mockConfirm.mockResolvedValue(true)
-
-    mockGetGraphQLAPIs.mockResolvedValueOnce([
-      {
-        dataset: 'production',
-        id: 'ios',
-        projectId: 'test-project',
-
-        tag: 'mobile',
-      },
-    ])
-
-    mockApi({
-      apiVersion: GRAPHQL_API_VERSION,
-      method: 'delete',
-      projectId: 'test-project',
-      uri: '/apis/graphql/production/beta',
-    }).reply(204)
-
-    const {stderr, stdout} = await testCommand(Undeploy, ['--api', 'ios', '--tag', 'beta'], {
-      mocks: defaultMocks,
-    })
-
-    expect(stdout).toBe('GraphQL API deleted\n')
-    expect(stderr).toContain('Both --api and --tag specified, using --tag beta')
+  test('documents that --tag defaults to "default"', () => {
+    expect(Undeploy.flags.tag.description).toContain('(defaults to "default")')
   })
+
+  test.each(['beta', 'default'])(
+    'uses explicit --tag %s over the API tag and warns',
+    async (tag) => {
+      mockConfirm.mockResolvedValue(true)
+
+      mockGetGraphQLAPIs.mockResolvedValueOnce([
+        {
+          dataset: 'production',
+          id: 'ios',
+          projectId: 'test-project',
+
+          tag: 'mobile',
+        },
+      ])
+
+      mockApi({
+        apiVersion: GRAPHQL_API_VERSION,
+        method: 'delete',
+        projectId: 'test-project',
+        uri: `/apis/graphql/production/${tag}`,
+      }).reply(204)
+
+      const {stderr, stdout} = await testCommand(Undeploy, ['--api', 'ios', '--tag', tag], {
+        mocks: defaultMocks,
+      })
+
+      expect(stdout).toBe('GraphQL API deleted\n')
+      expect(stderr).toContain(`Both --api and --tag specified, using --tag ${tag}`)
+    },
+  )
 
   test('throws error when dataset is not defined and not in config', async () => {
     const {error} = await testCommand(Undeploy, ['--force'], {
