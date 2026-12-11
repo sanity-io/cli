@@ -7,6 +7,7 @@ import {exitCodes} from '@sanity/cli-core'
 import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {spinner} from '@sanity/cli-core/ux'
 import {
+  type Application,
   type BrettAccess,
   type BrettWorkspace,
   confirmDashboard2Replacement,
@@ -101,7 +102,7 @@ async function runStudioDeployment(
   // resolve/create on user-applications, unchanged.
   let application: UserApplication | null = null
   let studioCreated = false
-  let workbenchApp: {externalUrl?: string | null} | undefined
+  let workbenchApp: Partial<Pick<Application, 'externalUrl'>> | undefined
   let externalUrl: string | undefined
   let targetAppId = appId
   // Every Dashboard URL below is built on the org's host slug (`--json` included); the

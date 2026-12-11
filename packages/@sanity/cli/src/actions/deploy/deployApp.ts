@@ -13,6 +13,7 @@ import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
+  type Application,
   confirmDashboard2Replacement,
   createCoreApp,
   deployConfig,
@@ -158,7 +159,7 @@ async function runAppDeployment(
 
   let application: UserApplicationResolved | null = null
   let appCreated = false
-  let workbenchApp: {externalUrl?: string | null} | undefined
+  let workbenchApp: Partial<Pick<Application, 'externalUrl'>> | undefined
   let targetAppId = appId
   if (flags.external) {
     reporter.report({
