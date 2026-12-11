@@ -15,7 +15,6 @@ import {
   requestAllPages,
   requestContext,
 } from '../../services/context.js'
-import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {getBlueprintsFlag} from '../../util/sharedFlags.js'
 import {type CommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 import {resolveBlueprintMode} from '../targets/blueprintMode.js'
@@ -36,7 +35,7 @@ import {
 } from './operationInput.js'
 import {type ContextOperation} from './operationTypes.js'
 import {renderOperationResult} from './renderOperationResult.js'
-import {MissingOrganizationError, resolveOrganizationId} from './resolveOrganizationId.js'
+import {resolveOrganizationId} from './resolveOrganizationId.js'
 import {heldSyncHint} from './syncOutput.js'
 import {type SyncTarget} from './waitForSourceSync.js'
 import {formatJobFailure, watchJob} from './watchJob.js'
@@ -181,28 +180,13 @@ export function contextCommand(id: ContextCommandId) {
       const args: Values = {...this.args}
       let organizationId
       if (needsOrganization(operation)) {
-        const organization = stringValue(values, 'organization')
         const mode = resolveBlueprintMode(entry.blueprintOrganization && values.blueprints === true)
-        let configuredOrganizationId
-        if (mode === 'classic') {
-          configuredOrganizationId = (await this.tryGetCliConfig()).app?.organizationId
-        } else if (!organization) {
-          try {
-            const link = getCheckoutBlueprint()
-            if (link && 'scopeId' in link && link.scopeType === 'organization') {
-              configuredOrganizationId = link.scopeId
-            }
-          } catch (cause) {
-            debug('Error reading the local Blueprint Stack link', cause)
-            throw new MissingOrganizationError(
-              'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
-            )
-          }
-        }
         organizationId = await resolveOrganizationId({
-          configuredOrganizationId,
-          flagOrganizationId: organization,
-          unattended: mode === 'blueprints' || this.isUnattended(),
+          configuredOrganizationId:
+            mode === 'classic' ? (await this.tryGetCliConfig()).app?.organizationId : undefined,
+          flagOrganizationId: stringValue(values, 'organization'),
+          mode,
+          unattended: this.isUnattended(),
         })
       }
 
