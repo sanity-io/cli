@@ -4,6 +4,8 @@ import path from 'node:path'
 import {subdebug} from '@sanity/cli-core'
 import {isStaging} from '@sanity/cli-core/util'
 
+import {type StartupAssets} from './fetchStartupAssets.js'
+
 const devDebug = subdebug('dev')
 
 const workbenchJsTemplate = `\
@@ -48,8 +50,9 @@ export async function writeWorkbenchRuntime(options: {
   organizationId?: string
   reactStrictMode: boolean
   remoteUrl?: string
+  startupAssets?: StartupAssets
 }): Promise<string> {
-  const {cwd, organizationId, reactStrictMode, remoteUrl} = options
+  const {cwd, organizationId, reactStrictMode, remoteUrl, startupAssets} = options
   const workbenchDir = path.join(cwd, '.sanity', 'workbench')
 
   const workbenchJs = workbenchJsTemplate
@@ -59,7 +62,7 @@ export async function writeWorkbenchRuntime(options: {
     )
     .replace(/%SANITY_WORKBENCH_REACT_STRICT_MODE%/, JSON.stringify(reactStrictMode))
 
-  const prefetchHints = buildPrefetchHints(remoteUrl)
+  const prefetchHints = buildPrefetchHints(remoteUrl, startupAssets)
 
   // The runtime flag builds get via decorateIndexWithStagingScript — a vite
   // `define` never reaches pre-bundled dependencies like the SDK.
@@ -79,16 +82,26 @@ export async function writeWorkbenchRuntime(options: {
   return workbenchDir
 }
 
-function buildPrefetchHints(remoteUrl: string | undefined): string {
-  if (!remoteUrl) return ''
+function buildPrefetchHints(remoteUrl: string | undefined, startupAssets?: StartupAssets): string {
+  const hints: string[] = []
 
   try {
-    const url = new URL(remoteUrl)
-    return [
+    const url = new URL(remoteUrl ?? '')
+    hints.push(
       `    <link rel="preconnect" href="${url.origin}" />`,
       `    <link rel="preload" as="fetch" href="${url.toString()}" crossorigin />`,
-    ].join('\n')
+    )
   } catch {
-    return ''
+    // No usable remote URL: no remote hints.
   }
+
+  for (const href of startupAssets?.js ?? []) {
+    hints.push(`    <link rel="modulepreload" href="${href}" />`)
+  }
+
+  for (const href of startupAssets?.css ?? []) {
+    hints.push(`    <link rel="preload" as="style" href="${href}" crossorigin />`)
+  }
+
+  return hints.join('\n')
 }

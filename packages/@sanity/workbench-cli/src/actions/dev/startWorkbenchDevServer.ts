@@ -7,7 +7,9 @@ import {createServer, type InlineConfig, type Plugin, type ViteDevServer} from '
 import {z} from 'zod/mini'
 
 import {isWorkbenchApp, isWorkbenchConfig} from '../../defineApp.js'
+import {getDeployedRemoteUrl} from '../../deployedRemoteUrl.js'
 import {createExposesTracker} from './exposesSetId.js'
+import {fetchStartupAssets} from './fetchStartupAssets.js'
 import {
   acquireWorkbenchLock,
   type DevServerManifest,
@@ -250,12 +252,15 @@ async function createWorkbenchViteServer(
 
   const remoteUrl = parseRemoteUrl(process.env.SANITY_INTERNAL_WORKBENCH_REMOTE_URL)
 
+  const hintedRemoteUrl = remoteUrl ?? getDeployedRemoteUrl(isStaging())
+
   devDebug('Writing workbench runtime files')
   const root = await writeWorkbenchRuntime({
     cwd: workDir,
     organizationId,
     reactStrictMode,
-    remoteUrl,
+    remoteUrl: hintedRemoteUrl,
+    startupAssets: await fetchStartupAssets(hintedRemoteUrl),
   })
 
   const viteConfig: InlineConfig = {
