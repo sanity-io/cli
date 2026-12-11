@@ -23,8 +23,8 @@ catalog:
   groq-js: ^2.0.4
 
   # Sanity
-  sanity: ^6.28.0
-  '@sanity/vision': ^6.28.0
+  sanity: ^7.0.0
+  '@sanity/vision': ^7.0.0
   '@sanity/types': ^6.28.0 || ^7.0.0
   '@sanity/schema': ^6.28.0 || ^7.0.0
   '@sanity/util': ^6.28.0 || ^7.0.0
