@@ -7,10 +7,17 @@ import {CreateKnowledgeBaseCommand} from '../../../commands/context/create.js'
 import {DeleteKnowledgeBaseCommand} from '../../../commands/context/delete.js'
 import {ApplyIssuesCommand} from '../../../commands/context/issues/apply.js'
 import {ListKnowledgeBasesCommand} from '../../../commands/context/list.js'
+import {GetMcpEndpointInitialContextCommand} from '../../../commands/context/mcp/initial-context.js'
 import {UpdateSourceCommand} from '../../../commands/context/sources/edit.js'
 import {ListSourcesCommand} from '../../../commands/context/sources/list.js'
 import {StartSyncCommand} from '../../../commands/context/sources/sync.js'
 import {UpdateKnowledgeBaseCommand} from '../../../commands/context/update.js'
+
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 
 const mockRequest = vi.hoisted(() => vi.fn())
 const mockBlueprintsRequest = vi.hoisted(() => vi.fn())
@@ -52,8 +59,89 @@ describe('generated context commands', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    getCheckoutBlueprint.mockReset()
+    hasBlueprintConfig.mockReset()
     mockBlueprintsRequest.mockReset()
     mockRequest.mockReset()
+  })
+
+  test.each([
+    {flags: ['--blueprints'], organizationId: 'org-linked', readsLink: true},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      organizationId: 'org-explicit',
+      readsLink: false,
+    },
+    {flags: ['--no-blueprints'], organizationId: 'org-classic', readsLink: false},
+  ])(
+    'reads initial context in $organizationId with $flags',
+    async ({flags, organizationId, readsLink}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/blueprints',
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+      mockRequest.mockResolvedValue('## Initial context')
+
+      const {error, stdout} = await testCommand(
+        GetMcpEndpointInitialContextCommand,
+        ['support', ...flags, '--heading_offset', '2'],
+        {mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false}},
+      )
+
+      if (error) throw error
+      expect(stdout).toBe('## Initial context\n')
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+      expect(mockRequest).toHaveBeenCalledWith(
+        'GET /organizations/{organizationId}/mcp/{mcpEndpoint}/initial-context',
+        {params: {mcpEndpoint: 'support', organizationId}, query: {heading_offset: '2'}},
+      )
+    },
+  )
+
+  test('requires --organization for initial context in a project-scoped Stack', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/blueprints',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+
+    const {error} = await testCommand(
+      GetMcpEndpointInitialContextCommand,
+      ['support', '--blueprints'],
+      {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: true},
+      },
+    )
+
+    expect(error?.message).toContain('--organization')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  test('keeps the Blueprints flag specific to initial context', () => {
+    expect(GetMcpEndpointInitialContextCommand.flags).toHaveProperty('blueprints')
+    expect(ListKnowledgeBasesCommand.flags).not.toHaveProperty('blueprints')
+  })
+
+  test('reports an unreadable link before requesting initial context', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('Invalid link')
+    })
+
+    const {error} = await testCommand(GetMcpEndpointInitialContextCommand, [
+      'support',
+      '--blueprints',
+    ])
+
+    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(mockRequest).not.toHaveBeenCalled()
   })
 
   test('drains every page of a list and renders the table columns', async () => {
