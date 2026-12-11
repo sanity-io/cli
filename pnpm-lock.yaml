@@ -859,8 +859,8 @@ importers:
         specifier: '>=0.39.0 <1.0.0'
         version: 0.39.0(@sanity/cli-core@packages+@sanity+cli-core)(@sanity/workflows@0.39.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1)(typescript@6.0.3)(vitest@5.1.1))(react@19.3.1)(vitest@5.1.1)
       '@vercel/frameworks':
-        specifier: 3.29.0
-        version: 3.29.0
+        specifier: 3.35.1
+        version: 3.35.1
       chokidar:
         specifier: ^5.0.0
         version: 5.0.0
@@ -6280,11 +6280,11 @@ packages:
     resolution: {integrity: sha512-0krENrjuitlW8s6TJu0MlqCevyCU7K7JK63jZAf7xZ6n17tx+vUEwzHT3sTxawtwZxaW21hu+oFUpoOrm49FsQ==}
     engines: {node: '>=14'}
 
-  '@vercel/error-utils@2.2.0':
-    resolution: {integrity: sha512-WFWiRxfPzoYWYifaj4thSKvAaZZwUOqD4k5GINRIgZgCiS2E3iAJbWbIsIZmkQdTecWFHcWGA6q48CjisgpOBA==}
+  '@vercel/error-utils@2.2.1':
+    resolution: {integrity: sha512-9DhP8jP7raLML4hGsBemxX5fXuQnu5xxMV+HjGygGbzEmVK/+KyJ3QP2Cw7PdF0uXdb9N0Qa4c3tRGH34ZX6vw==}
 
-  '@vercel/frameworks@3.29.0':
-    resolution: {integrity: sha512-qqkIhTkSkWdaGOs6+oOTliY/1bLd8cLLNQYCBVYSRFU5RiPjm5pM2fhZGFJaosQpFBBBOLEKeCZqYhTcphs6OQ==}
+  '@vercel/frameworks@3.35.1':
+    resolution: {integrity: sha512-BdmtfPOd+jw6G2CinSdbDAnD1z7JGQ0iYb8GsbhPYtBpyMoCPmybXQYW1hKd8hzmw7sXqz4APehXRWcvdzm92A==}
 
   '@vercel/stega@1.1.0':
     resolution: {integrity: sha512-DFOm3Gk78nKDkppQEG5aj8Wj8R8hPKu/xrz4Rtp0AfiaNbZNCoJbxn7VI6iMxqhGeLdUDy/8mTuTWMz/izAtPA==}
@@ -16337,11 +16337,11 @@ snapshots:
 
   '@vercel/detect-agent@1.2.5': {}
 
-  '@vercel/error-utils@2.2.0': {}
+  '@vercel/error-utils@2.2.1': {}
 
-  '@vercel/frameworks@3.29.0':
+  '@vercel/frameworks@3.35.1':
     dependencies:
-      '@vercel/error-utils': 2.2.0
+      '@vercel/error-utils': 2.2.1
       js-yaml: 3.13.1
       smol-toml: 1.5.2
 
