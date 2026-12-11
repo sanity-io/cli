@@ -198,6 +198,57 @@ describe('generated context commands', () => {
     expect(JSON.parse(stdout)).toEqual([{id: 'src1'}])
   })
 
+  describe('knowledge base creation in a Blueprint checkout', () => {
+    beforeEach(() => {
+      hasBlueprintConfig.mockReturnValue(true)
+    })
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    test.each([
+      {flags: ['--blueprints'], setting: undefined},
+      {flags: [], setting: 'true'},
+    ])(
+      'directs creation to the Blueprint with $flags and env $setting',
+      async ({flags, setting}) => {
+        vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+
+        const {error} = await testCommand(CreateKnowledgeBaseCommand, flags, {
+          mocks: {isInteractive: true},
+        })
+
+        expect(error?.message).toContain('defineContextKnowledgeBase')
+        expect(error?.message).toContain('sanity blueprints deploy')
+        expect(error?.message).toContain('--no-blueprints')
+        expect(error?.oclif?.exit).toBe(2)
+        expect(mockPromptForText).not.toHaveBeenCalled()
+        expect(mockGetGlobalCliClient).not.toHaveBeenCalled()
+      },
+    )
+
+    test('creates directly with --no-blueprints', async () => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+      mockRequest.mockResolvedValue({publicId: 'kb-new'})
+
+      const {error} = await testCommand(CreateKnowledgeBaseCommand, [
+        '--no-blueprints',
+        '--organization',
+        'org-classic',
+        '--draft',
+      ])
+
+      if (error) throw error
+      expect(mockRequest).toHaveBeenCalledWith(
+        'POST /knowledge-bases',
+        expect.objectContaining({
+          body: expect.objectContaining({draft: true, organizationId: 'org-classic'}),
+        }),
+      )
+    })
+  })
+
   describe('interactive prompts', () => {
     let interactive: ReturnType<typeof vi.spyOn>
     afterEach(() => interactive.mockRestore())
