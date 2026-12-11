@@ -93,6 +93,17 @@ describe('#listDatasets', () => {
     expect(mockClient.datasets.list).toHaveBeenCalledWith()
     expect(result).toBe(mockDatasets)
   })
+
+  test('uses an explicit token for listing datasets', async () => {
+    await listDatasets('test-project', 'test-token')
+
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith({
+      apiVersion: DATASET_API_VERSION,
+      projectId: 'test-project',
+      requireUser: true,
+      token: 'test-token',
+    })
+  })
 })
 
 describe('#deleteDataset', () => {
@@ -204,6 +215,21 @@ describe('#createDataset', () => {
       apiVersion: DATASET_API_VERSION,
       projectId: 'test-project',
       requireUser: true,
+    })
+  })
+
+  test('uses an explicit token for creating a dataset', async () => {
+    await createDataset({
+      datasetName: 'test-dataset',
+      projectId: 'test-project',
+      token: 'test-token',
+    })
+
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith({
+      apiVersion: DATASET_API_VERSION,
+      projectId: 'test-project',
+      requireUser: true,
+      token: 'test-token',
     })
   })
 })
