@@ -1,5 +1,21 @@
 # Changelog
 
+## 7.7.4
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.3...cli-build-v7.7.4)
+
+_2026-12-11_
+
+### Bug Fixes
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.0
+
 ## 7.7.3
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.2...cli-build-v7.7.3)

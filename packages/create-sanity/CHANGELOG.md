@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.1.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.82...create-sanity-v6.1.0)
+
+_2026-12-11_
+
+### Features
+
+- enable blueprints mode via an environment variable ([#2531](https://github.com/sanity-io/cli/pull/2531)) ([74827d4](https://github.com/sanity-io/cli/commit/74827d4dd79dcff6195f6136dbc380204a3932d8))
+
 ## 6.0.82
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.81...create-sanity-v6.0.82)
