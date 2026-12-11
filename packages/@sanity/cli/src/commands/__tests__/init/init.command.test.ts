@@ -20,15 +20,23 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
 })
 
 describe('Blueprint setup', () => {
-  afterEach(() => vi.clearAllMocks())
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.unstubAllEnvs()
+  })
 
   test.each([
     {argv: [], withBlueprints: undefined},
     {argv: ['--blueprints'], withBlueprints: true},
     {argv: ['--with-blueprints'], withBlueprints: true},
-    {argv: ['--no-blueprints', '--template', 'clean'], withBlueprints: false},
+    {argv: [], env: 'true', withBlueprints: true},
+    {argv: [], env: 'YES', withBlueprints: true},
+    {argv: [], env: 'false', withBlueprints: false},
+    {argv: ['--blueprints'], env: 'false', withBlueprints: true},
+    {argv: ['--no-blueprints', '--template', 'clean'], env: 'true', withBlueprints: false},
     {argv: ['--blueprints', '--no-blueprints'], withBlueprints: false},
-  ])('sets Blueprint mode from $argv', async ({argv, withBlueprints}) => {
+  ])('sets Blueprint mode from $argv with env $env', async ({argv, env, withBlueprints}) => {
+    vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', env)
     mockInitAction.mockResolvedValue(undefined)
 
     const {error} = await testCommand(InitCommand, argv, {

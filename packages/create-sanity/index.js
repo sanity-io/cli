@@ -13,7 +13,9 @@ const flags = separator === -1 ? args : args.slice(0, separator)
 const blueprintFlag = flags.findLast((flag) =>
   ['--blueprints', '--no-blueprints', '--no-with-blueprints', '--with-blueprints'].includes(flag),
 )
-const useBlueprints = blueprintFlag === '--blueprints' || blueprintFlag === '--with-blueprints'
+const useBlueprints = blueprintFlag
+  ? blueprintFlag === '--blueprints' || blueprintFlag === '--with-blueprints'
+  : /^(1|true|y|yes)$/i.test(process.env.SANITY_CLI_BLUEPRINTS_ENABLED ?? '')
 const shouldReport =
   useBlueprints && !flags.includes('--help') && !flags.includes('-h') && !getLocalTelemetryDenial()
 const startedAt = shouldReport ? performance.now() : 0
