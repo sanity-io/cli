@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import {gunzipSync, gzipSync} from 'node:zlib'
 
 import {type CliConfig, getProjectCliClient, ProjectRootNotFoundError} from '@sanity/cli-core'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
@@ -205,13 +206,38 @@ describe('#dataset:export', () => {
     test('exports to stdout with dash', async () => {
       const {mocks} = createTestContext({datasets: [{name: 'production'}]})
 
-      await testCommand(DatasetExportCommand, ['production', '-'], {mocks})
+      const payload = '{"_id":"test-document"}\n'
+      const gzip = gzipSync(payload)
+      mockExportDataset.mockImplementationOnce(async ({onProgress, outputPath}) => {
+        onProgress?.({current: 1, step: 'Exporting documents', total: 1})
+        if (typeof outputPath !== 'string') outputPath?.write(gzip)
+        return {assetCount: 0, documentCount: 1, outputPath: '-'}
+      })
 
+      const stdoutChunks: Buffer[] = []
+      // The command helper captures text. Keep the original bytes for gunzip.
+      using stdoutWrite = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+        stdoutChunks.push(Buffer.from(chunk))
+        return true
+      })
+
+      const {error, stderr} = await testCommand(DatasetExportCommand, ['production', '-'], {
+        capture: {print: true},
+        mocks,
+      })
+      stdoutWrite.mockRestore()
+
+      expect(error).toBeUndefined()
       expect(mockExportDataset).toHaveBeenCalledWith(
         expect.objectContaining({
           outputPath: process.stdout,
         }),
       )
+      expect(gunzipSync(Buffer.concat(stdoutChunks)).toString()).toBe(payload)
+      expect(stderr).toContain('projectId: test-project')
+      expect(stderr).toContain('dataset: production')
+      expect(stderr).toContain('Exporting documents')
+      expect(stderr).toContain('Export finished')
     })
 
     test('prompts for destination when not provided as argument', async () => {
