@@ -17,6 +17,7 @@ export {
 } from '../actions/build/resource-bindings.js'
 export {buildFederatedApp} from '../actions/build/vite/discover-shared-dependencies.js'
 export {workbenchOptimizeDeps} from '../actions/build/vite/optimize-deps.js'
+export {collectExports} from '../actions/build/vite/plugins/plugin-sanity-auto-updates.js'
 export {workbenchVitePlugins} from '../actions/build/vite/workbench-vite-plugins.js'
 export {buildAppId} from '../appId.js'
 export {

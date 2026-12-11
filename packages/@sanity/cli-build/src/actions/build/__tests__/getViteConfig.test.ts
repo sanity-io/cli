@@ -12,6 +12,7 @@ import {
   finalizeViteConfig,
   getViteConfig,
 } from '../getViteConfig.js'
+import {sanityImportMapExports} from '../vite/plugin-sanity-import-map-exports.js'
 import {sanityVendorChunks} from '../vite/plugin-sanity-vendor-chunks.js'
 
 const mockExtractSchemaPlugin = vi.hoisted(() => vi.fn())
@@ -80,6 +81,10 @@ vi.mock('../vite/plugin-sanity-runtime-rewrite.js', () => ({
 
 vi.mock('../vite/plugin-sanity-vendor-chunks.js', () => ({
   sanityVendorChunks: vi.fn(() => ({name: 'sanity-vendor-chunks'})),
+}))
+
+vi.mock('../vite/plugin-sanity-import-map-exports.js', () => ({
+  sanityImportMapExports: vi.fn(() => ({name: 'sanity/import-map-exports'})),
 }))
 
 vi.mock('../../schema/vite/plugin-schema-extraction.js', () => ({
@@ -539,10 +544,42 @@ describe('#getViteConfig', () => {
     })
 
     expect(sanityVendorChunks).not.toHaveBeenCalled()
+    expect(sanityImportMapExports).not.toHaveBeenCalled()
     expect(config.build?.rolldownOptions?.input).toEqual({
       sanity: join(mockTestCwd, '.sanity/runtime/app.js'),
     })
   })
+
+  test.each([
+    {isWorkbenchApp: false, name: 'a studio'},
+    {isWorkbenchApp: true, name: 'a workbench app'},
+  ])(
+    'links the imports of import-mapped packages in an auto-updating build of $name',
+    async ({isWorkbenchApp}) => {
+      const autoUpdates = {
+        imports: {sanity: 'https://cdn.example/sanity', 'sanity/': 'https://cdn.example/sanity/'},
+        vendor: {entries: {}, namesByChunkName: {}, specifiersByChunkName: {}},
+      }
+
+      const config = await getViteConfig({
+        autoUpdates,
+        cwd: mockTestCwd,
+        entries: mockEntries,
+        getEnvironmentVariables,
+        isWorkbenchApp,
+        mode: 'production' as const,
+        reactCompiler: undefined,
+      })
+
+      const names = config.plugins?.map((plugin) => (plugin as Plugin).name)
+      expect(sanityImportMapExports).toHaveBeenCalledWith(autoUpdates)
+      expect(names).toContain('sanity/import-map-exports')
+      // Its `resolveId` has to run ahead of the vendor chunks' `esmExternalRequirePlugin`
+      expect(names?.indexOf('sanity/import-map-exports')).toBe(
+        names!.indexOf('sanity-vendor-chunks') - 1,
+      )
+    },
+  )
 
   test('should configure favicon plugin with correct paths', async () => {
     const options = {

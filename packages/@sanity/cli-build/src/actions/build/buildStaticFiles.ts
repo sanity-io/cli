@@ -12,6 +12,7 @@ import {
   getStudioEnvironmentVariables,
 } from './getEnvironmentVariables.js'
 import {extendViteConfigWithUserConfig, finalizeViteConfig, getViteConfig} from './getViteConfig.js'
+import {addTombstoneHints} from './tombstoneHints.js'
 import {writeFavicons} from './writeFavicons.js'
 import {resolveEntries, writeSanityRuntime} from './writeSanityRuntime.js'
 
@@ -234,7 +235,12 @@ export async function buildStaticFiles(
   await writeFavicons(faviconBasePath, staticPath)
 
   buildDebug('Bundling using vite')
-  const bundle = await build(viteConfig)
+  let bundle: Awaited<ReturnType<typeof build>>
+  try {
+    bundle = await build(viteConfig)
+  } catch (error) {
+    throw await addTombstoneHints(error)
+  }
   buildDebug('Bundling complete')
 
   // For typescript only - this shouldn't ever be the case given we're not watching

@@ -11,7 +11,7 @@ import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-import {parseSync, type Plugin, type Rolldown} from 'vite'
+import {parseSync, type Plugin} from 'vite'
 
 import {FEDERATION_DIR_NAME} from '../constants.js'
 
@@ -122,8 +122,9 @@ export {${names.map((name, index) => `e${index} as ${JSON.stringify(name)}`).joi
 `
 }
 
-async function collectExports(
-  context: Rolldown.PluginContext,
+/** The export names of an installed module, following `export *` through the given resolver. */
+export async function collectExports(
+  context: {resolve: (source: string, importer: string) => Promise<{id: string} | null>},
   id: string,
   seen = new Set<string>(),
 ): Promise<string[]> {
