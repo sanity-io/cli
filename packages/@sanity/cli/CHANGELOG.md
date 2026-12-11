@@ -1,5 +1,23 @@
 # Change Log
 
+## 8.42.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.41.0...cli-v8.42.0)
+
+_2026-12-11_
+
+### Features
+
+- **cli:** support blueprints targeting in graphql undeploy ([#2526](https://github.com/sanity-io/cli/pull/2526)) ([8e98b3e](https://github.com/sanity-io/cli/commit/8e98b3e4d9439d74e705666dff575c938284e7ae))
+- **cli:** support blueprints targeting in documents validate ([#2528](https://github.com/sanity-io/cli/pull/2528)) ([fae0a69](https://github.com/sanity-io/cli/commit/fae0a69a1a12ebe4518af5d15021f4a37ffe43c2))
+- **cli:** support blueprints targeting in context list ([#2539](https://github.com/sanity-io/cli/pull/2539)) ([92598b1](https://github.com/sanity-io/cli/commit/92598b1182e899fabfb9d189c4c3f1a736aebaa9))
+- **cli:** support blueprints targeting in context query ([#2541](https://github.com/sanity-io/cli/pull/2541)) ([e7c2388](https://github.com/sanity-io/cli/commit/e7c2388c829006a808224afde54f5c6b16df35ff))
+
+### Bug Fixes
+
+- **cli:** direct undeploy to the blueprint workflow in blueprints mode ([#2521](https://github.com/sanity-io/cli/pull/2521)) ([92f53d4](https://github.com/sanity-io/cli/commit/92f53d4eca781ae46b742ebc16df4e4618195e61))
+- **cli:** direct deploy to the blueprint workflow in blueprints mode ([#2522](https://github.com/sanity-io/cli/pull/2522)) ([567e3e1](https://github.com/sanity-io/cli/commit/567e3e1377b5821d79fe41d124607618072ae342))
+
 ## 8.41.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.40.1...cli-v8.41.0)
