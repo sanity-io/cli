@@ -68,6 +68,10 @@ export default defineConfig({
           name: '@sanity/cli-e2e/unit',
         },
       },
+      {
+        root: './packages/@sanity/cli-evals',
+        test: {include: ['src/**/__tests__/**/*.test.ts'], name: '@sanity/cli-evals/unit'},
+      },
       'packages/@sanity/cli-setup/vitest.config.ts',
       'packages/@sanity/cli-test/vitest.config.ts',
       'packages/@sanity/workbench-cli/vitest.config.ts',

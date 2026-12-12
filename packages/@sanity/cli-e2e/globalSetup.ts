@@ -2,11 +2,11 @@ import {mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
-import setupPackage from '@sanity/cli-setup/package.json' with {type: 'json'}
 import {setup as setupFixtures, teardown as teardownFixtures} from '@sanity/cli-test/vitest'
 import {type TestProject} from 'vitest/node'
 
-import {findBinaryPath, installFromTarball, packCli, packPackage} from './helpers/packCli.js'
+import {packCliWorkspace} from '../../../scripts/pack-cli.js'
+import {findBinaryPath, installFromTarball} from './helpers/installCli.js'
 
 let cleanupDir: string | undefined
 
@@ -41,35 +41,7 @@ async function setupCli(): Promise<void> {
     const tmpDir = mkdtempSync(join(tmpdir(), 'cli-e2e-'))
     cleanupDir = tmpDir
 
-    console.log('Packing @sanity/cli-core...')
-    const cliCoreTarball = packPackage('@sanity/cli-core', tmpDir)
-
-    console.log('Packing @sanity/cli-setup...')
-    const cliSetupTarball = packPackage(setupPackage.name, tmpDir)
-
-    console.log('Packing @sanity/cli-build...')
-    const cliBuildTarball = packPackage('@sanity/cli-build', tmpDir)
-
-    // `@sanity/cli` and `@sanity/cli-build` depend on `@sanity/workbench-cli`,
-    // so pack it too — otherwise the install resolves the published version
-    // from npm and the e2e wouldn't exercise this PR's workbench-cli build
-    // (same reason the packages above are packed instead of installed from npm).
-    console.log('Packing @sanity/workbench-cli...')
-    const workbenchCliTarball = packPackage('@sanity/workbench-cli', tmpDir)
-
-    console.log('Packing @sanity/cli...')
-    const cliTarball = packCli(tmpDir)
-
-    console.log('Packing create-sanity...')
-    const createSanityTarball = packPackage('create-sanity', tmpDir)
-    const tarballPaths = [
-      cliCoreTarball,
-      cliSetupTarball,
-      cliBuildTarball,
-      workbenchCliTarball,
-      cliTarball,
-      createSanityTarball,
-    ]
+    const tarballPaths = packCliWorkspace(tmpDir)
 
     console.log(`Installing tarballs into ${tmpDir}...`)
     const binaryPath = await installFromTarball(tarballPaths, tmpDir, 'sanity')

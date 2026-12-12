@@ -1,0 +1,30 @@
+{
+  "name": "@sanity/cli-evals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pack:evals": "tsx src/pack.ts",
+    "test:evals": "tsx src/run.ts",
+    "check:types": "tsc --noEmit",
+    "lint": "oxlint -c oxlint.config.ts"
+  },
+  "devDependencies": {
+    "@ai-sdk/anthropic": "^3.0.146",
+    "@openrouter/ai-sdk-provider": "^2.10.0",
+    "@repo/oxc-config": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "@sanity/agent-evals": "^0.0.7",
+    "@sanity/client": "catalog:",
+    "@types/node": "catalog:",
+    "ai": "^6.0.343",
+    "braintrust": "^0.4.10",
+    "oxlint": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.11"
+  }
+}
