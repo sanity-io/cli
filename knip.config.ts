@@ -105,6 +105,7 @@ const baseConfig = {
       project: ['helpers/**/*.{js,ts}', '__tests__/**/*.{js,ts}'],
     },
     'packages/@sanity/cli-evals': {
+      entry: ['src/fixtures/datasets/content-lake.mjs'],
       project: ['src/**/*.{ts,mjs}'],
     },
     'packages/@sanity/cli-test': {

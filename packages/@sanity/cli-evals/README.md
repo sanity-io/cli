@@ -35,6 +35,17 @@ Read the attempt JSON under `<model>/<suite>/<case>/<trial>.json` and the model'
 
 For comparisons, keep the seed and turn limit fixed. Each model receives matching fixture content for the same case and trial. The default turn limit is ten steps, including the final reply.
 
+## Dataset suite
+
+The `datasets` suite asks an agent to import sample articles into a Blueprint-linked preview dataset. The `single-dataset` case starts at the workspace root. The `multiple-datasets` case starts in a subdirectory and includes an older copy of an existing article. The checks verify that the new articles reach preview, the existing edit survives, and the other dataset stays untouched.
+
+```sh
+pnpm test:evals --packages "$eval_dir/packages" --output "$eval_dir/datasets-smoke" \
+  --suite datasets --smoke
+```
+
+The suite uses a local Content Lake fixture and defaults to Blueprint mode. Pass `--no-blueprints` to try the legacy workflow with explicit targets. To run the multi-dataset case with a model, use a new output directory and replace `--smoke` with `--case multiple-datasets`.
+
 ## Add an eval
 
 Define a case in `src/evals/` and register its suite in `src/evals/registry.ts`. Put test data and fixture setup in `src/fixtures/`. Use short kebab-case suite and case names because they become output paths.
