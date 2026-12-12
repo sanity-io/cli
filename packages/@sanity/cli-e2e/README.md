@@ -212,7 +212,7 @@ If a test needs a new credential or configuration value:
 ## Package layout
 
 - `__tests__/` — test files. Single-file commands live at the top level (`help.test.ts`); commands with multiple flows get a folder (`init/`), with non-interactive and interactive variants split into separate files for sharding.
-- `helpers/` — `runCli.ts` (public API), `spawnProcess.ts` / `spawnPty.ts` (transports), `packCli.ts` (used by `globalSetup`), and small utilities for env/keys/binary resolution.
+- `helpers/` — `runCli.ts` (public API), `spawnProcess.ts` / `spawnPty.ts` (transports), `installCli.ts` (used by `globalSetup`), and small utilities for env/keys/binary resolution.
 - `globalSetup.ts` — packs and installs the CLI before any test runs.
 - `vitest.config.ts`, `.env.example`, `package.json`.
 

@@ -95,9 +95,17 @@ const baseConfig = {
     },
     'packages/@sanity/cli-e2e': {
       entry: [],
-      // @sanity/cli, @sanity/cli-build and create-sanity are resolved dynamically via require.resolve() in packCli.ts
-      ignoreDependencies: ['@sanity/cli', '@sanity/cli-build', 'create-sanity'],
+      // The shared pack script selects these packages by name with pnpm.
+      ignoreDependencies: [
+        '@sanity/cli',
+        '@sanity/cli-build',
+        '@sanity/cli-setup',
+        'create-sanity',
+      ],
       project: ['helpers/**/*.{js,ts}', '__tests__/**/*.{js,ts}'],
+    },
+    'packages/@sanity/cli-evals': {
+      project: ['src/**/*.{ts,mjs}'],
     },
     'packages/@sanity/cli-test': {
       entry: ['package.config.ts'],

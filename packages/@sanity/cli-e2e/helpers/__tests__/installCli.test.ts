@@ -5,7 +5,7 @@ import {setTimeout} from 'node:timers/promises'
 
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {installFromTarball} from '../packCli.js'
+import {installFromTarball} from '../installCli.js'
 
 vi.mock(import('node:child_process'), () => ({execFileSync: vi.fn()}))
 vi.mock(import('node:fs'), () => ({existsSync: vi.fn()}))
