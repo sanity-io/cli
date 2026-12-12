@@ -1,0 +1,12 @@
+{
+  "extends": "@repo/tsconfig/base.json",
+  "include": [
+    "src/**/*.ts"
+  ],
+  "compilerOptions": {
+    "rootDir": "../../.."
+  },
+  "exclude": [
+    "oxlint.config.ts"
+  ]
+}
