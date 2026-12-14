@@ -150,9 +150,7 @@ export default unstable_defineView("panel", {
         );
       }"
     `)
-    expect(report).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('Moved the panel `title` into `AppPanel.Header`'),
-    )
+    expect(report).not.toHaveBeenCalled()
   })
 
   test('reads panel props with usePanel and reports that a panel without an outer component needs a SanityApp', () => {

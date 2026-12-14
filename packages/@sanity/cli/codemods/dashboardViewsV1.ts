@@ -98,11 +98,6 @@ function migrateView(
     if (title === false) return false
 
     if (j.ReturnStatement.check(result)) result.argument = wrapInAppPanel(j, api, element, title)
-    if (title) {
-      api.report(
-        'Moved the panel `title` into `AppPanel.Header`, which renders it inside its own heading. Remove the heading, text styles and providers it no longer needs.',
-      )
-    }
     addImport(j, root, {kind: 'value', name: 'AppPanel', source: '@sanity/sdk-react/components'})
   }
 
