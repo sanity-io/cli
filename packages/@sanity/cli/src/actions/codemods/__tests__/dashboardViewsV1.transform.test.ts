@@ -103,7 +103,7 @@ export default unstable_defineView("asset_source", {
     `)
   })
 
-  test('renders a panel in AppPanel inside its outer component and removes the title component and its imports', () => {
+  test('renders a panel in AppPanel inside its outer component with the title component in AppPanel.Header', () => {
     expect(
       migrate(`import { Box, Text } from "@sanity/ui";
 import { unstable_defineView } from "sanity/workbench";
@@ -126,16 +126,22 @@ export default unstable_defineView("panel", {
   ),
 });`),
     ).toMatchInlineSnapshot(`
-      "import { AppShell } from "../AppShell";
-      import { NotificationsPanel } from "../notifications/NotificationsPanel";
+      "import { Box, Text } from "@sanity/ui";
+      import { AppShell, Chrome } from "../AppShell";
 
+      import { NotificationsPanel } from "../notifications/NotificationsPanel";
       import { AppPanel } from "@sanity/sdk-react/components";
 
       export default function Panel() {
         return (
           <AppShell>
             <AppPanel>
-              <AppPanel.Header />
+              <AppPanel.Header
+                title={<Chrome>
+                  <Box paddingX={2}>
+                    <Text as="h3">Notifications</Text>
+                  </Box>
+                </Chrome>} />
               <AppPanel.Body>
                 <NotificationsPanel />
               </AppPanel.Body>
@@ -145,7 +151,7 @@ export default unstable_defineView("panel", {
       }"
     `)
     expect(report).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('Removed the panel `title`'),
+      expect.stringContaining('Moved the panel `title` into `AppPanel.Header`'),
     )
   })
 
@@ -172,6 +178,45 @@ export default unstable_defineView("panel", {
     `)
     expect(report).toHaveBeenCalledWith(
       expect.stringContaining('`AppPanel` needs a `SanityApp` or `ResourceProvider` above it'),
+    )
+  })
+
+  test('reads title component props with usePanel and renders it in AppPanel.Header', () => {
+    expect(
+      migrate(`${VIEW}export default unstable_defineView("panel", {
+  title: ({ view }) => <Text>{view.title}</Text>,
+  panel: () => <Inbox />,
+});`),
+    ).toMatchInlineSnapshot(`
+      "import { usePanel } from "@sanity/sdk-react/dashboard";
+      import { AppPanel } from "@sanity/sdk-react/components";
+
+      const Title = () => {
+        const { view } = usePanel();
+        return <Text>{view.title}</Text>;
+      };
+
+      export default function Panel() {
+        return (
+          <AppPanel>
+            <AppPanel.Header title={<Title />} />
+            <AppPanel.Body>
+              <Inbox />
+            </AppPanel.Body>
+          </AppPanel>
+        );
+      }"
+    `)
+  })
+
+  test('renders an imported title component in AppPanel.Header and reports its props', () => {
+    expect(
+      migrate(`${VIEW}import { InboxTitle } from "./InboxTitle";
+
+export default unstable_defineView("panel", { title: InboxTitle, panel: () => <Inbox /> });`),
+    ).toContain('<AppPanel.Header title={<Title />} />')
+    expect(report).toHaveBeenCalledWith(
+      '`Title` no longer receives props. Read them with `usePanel()` instead.',
     )
   })
 

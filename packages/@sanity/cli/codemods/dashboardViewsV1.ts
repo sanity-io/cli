@@ -8,7 +8,6 @@ import {
   type ExportDefaultDeclaration,
   type FileInfo,
   type ImportDeclaration,
-  type ImportDefaultSpecifier,
   type ImportSpecifier,
   type JSCodeshift,
   type JSXElement,
@@ -95,7 +94,15 @@ function migrateView(
       return false
     }
 
-    if (j.ReturnStatement.check(result)) result.argument = wrapInAppPanel(j, api, element)
+    const title = panelTitle(j, root, api, exportDefault, components)
+    if (title === false) return false
+
+    if (j.ReturnStatement.check(result)) result.argument = wrapInAppPanel(j, api, element, title)
+    if (title) {
+      api.report(
+        'Moved the panel `title` into `AppPanel.Header`, which renders it inside its own heading. Remove the heading, text styles and providers it no longer needs.',
+      )
+    }
     addImport(j, root, {kind: 'value', name: 'AppPanel', source: '@sanity/sdk-react/components'})
   }
 
@@ -110,39 +117,96 @@ function migrateView(
 
   exportDefault.declaration = j.functionDeclaration(id, [], body)
 
-  const title =
-    surfaceName === 'panel' && j.ObjectExpression.check(components)
-      ? components.properties.find(
-          (property) =>
-            j.ObjectProperty.check(property) &&
-            j.Identifier.check(property.key) &&
-            property.key.name === 'title',
-        )
-      : undefined
-  if (title) {
-    const names = new Set(
-      [...j(title).find(j.Identifier).nodes(), ...j(title).find(j.JSXIdentifier).nodes()].map(
-        (node) => node.name,
-      ),
-    )
-    const imports = [
-      ...root.find(j.ImportSpecifier).paths(),
-      ...root.find(j.ImportDefaultSpecifier).paths(),
-    ].filter(({node}) => names.has(String(node.local?.name)))
-    for (const specifier of imports) removeUnusedImport(j, root, specifier)
+  return true
+}
 
-    api.report(
-      'Removed the panel `title` component: `AppPanel.Header` shows the view title. Move anything else it rendered to the `actions` or `below` props of `AppPanel.Header`.',
-    )
+function panelTitle(
+  j: JSCodeshift,
+  root: Collection,
+  api: API,
+  exportDefault: ExportDefaultDeclaration,
+  components: CallExpression['arguments'][number] | undefined,
+): false | JSXElement | JSXFragment | undefined {
+  const slot = j.ObjectExpression.check(components)
+    ? components.properties.find(
+        (property) =>
+          j.ObjectProperty.check(property) &&
+          j.Identifier.check(property.key) &&
+          property.key.name === 'title',
+      )
+    : undefined
+  if (!j.ObjectProperty.check(slot)) return undefined
+
+  const component = slot.value
+  const isFunction =
+    j.ArrowFunctionExpression.check(component) || j.FunctionExpression.check(component)
+  const [statement, ...statements] =
+    isFunction && j.BlockStatement.check(component.body) ? component.body.body : []
+  const element =
+    !isFunction || component.params.length > 0
+      ? undefined
+      : j.BlockStatement.check(component.body)
+        ? statements.length === 0 && j.ReturnStatement.check(statement)
+          ? statement.argument
+          : undefined
+        : component.body
+  if (j.JSXElement.check(element) || j.JSXFragment.check(element)) {
+    return unparenthesized(j, element)
   }
 
-  return true
+  if (
+    !isFunction &&
+    !j.Identifier.check(component) &&
+    !j.MemberExpression.check(component) &&
+    !j.CallExpression.check(component)
+  ) {
+    api.report('Left `unstable_defineView` unchanged: the panel `title` must be a component.')
+    return false
+  }
+
+  const name = uniqueName(j, root, 'Title')
+  root
+    .find(j.ExportDefaultDeclaration)
+    .filter((path) => path.node === exportDefault)
+    .insertBefore(
+      j.variableDeclaration('const', [j.variableDeclarator(j.identifier(name), component)]),
+    )
+
+  const [props, ...rest] = isFunction ? component.params : []
+  if (
+    isFunction &&
+    rest.length === 0 &&
+    (j.Identifier.check(props) || j.ObjectPattern.check(props))
+  ) {
+    component.params = []
+    component.body = j.blockStatement([
+      j.variableDeclaration('const', [
+        j.variableDeclarator(props, j.callExpression(j.identifier('usePanel'), [])),
+      ]),
+      ...(j.BlockStatement.check(component.body)
+        ? component.body.body
+        : [j.returnStatement(component.body)]),
+    ])
+    addImport(j, root, {kind: 'value', name: 'usePanel', source: '@sanity/sdk-react/dashboard'})
+  } else if (props || !isFunction) {
+    api.report(`\`${name}\` no longer receives props. Read them with \`usePanel()\` instead.`)
+  }
+
+  return j.jsxElement(j.jsxOpeningElement(j.jsxIdentifier(name), [], true))
+}
+
+// A copy, because recast prints an arrow body's parentheses, which are text inside a JSX child
+function unparenthesized(j: JSCodeshift, element: JSXElement | JSXFragment) {
+  return j.JSXElement.check(element)
+    ? j.jsxElement(element.openingElement, element.closingElement, element.children)
+    : j.jsxFragment(element.openingFragment, element.closingFragment, element.children)
 }
 
 function wrapInAppPanel(
   j: JSCodeshift,
   api: API,
   element: JSXElement | JSXFragment,
+  title: JSXElement | JSXFragment | undefined,
 ): JSXElement | JSXFragment {
   const tag = (part?: string) =>
     part
@@ -152,7 +216,13 @@ function wrapInAppPanel(
   const layout = (children: JSXElement['children']) =>
     j.jsxElement(j.jsxOpeningElement(tag()), j.jsxClosingElement(tag()), [
       line,
-      j.jsxElement(j.jsxOpeningElement(tag('Header'), [], true)),
+      j.jsxElement(
+        j.jsxOpeningElement(
+          tag('Header'),
+          title ? [j.jsxAttribute(j.jsxIdentifier('title'), j.jsxExpressionContainer(title))] : [],
+          true,
+        ),
+      ),
       line,
       j.jsxElement(j.jsxOpeningElement(tag('Body')), j.jsxClosingElement(tag('Body')), [
         ...(children ?? []).flatMap((child) =>
@@ -180,10 +250,7 @@ function wrapInAppPanel(
     '`AppPanel` needs a `SanityApp` or `ResourceProvider` above it. Wrap the migrated panel in one.',
   )
 
-  if (j.JSXFragment.check(element)) return layout(element.children)
-
-  // A copy, because recast prints the arrow body's parentheses, which are text inside a child
-  return layout([j.jsxElement(element.openingElement, element.closingElement, element.children)])
+  return layout(j.JSXFragment.check(element) ? element.children : [unparenthesized(j, element)])
 }
 
 function migrateWebWorker(
@@ -250,20 +317,14 @@ function addImport(j: JSCodeshift, root: Collection, {kind, name, source}: Impor
   root.find(j.ImportDeclaration).paths().at(-1)?.insertAfter(declaration)
 }
 
-function removeUnusedImport(
-  j: JSCodeshift,
-  root: Collection,
-  path: ASTPath<ImportDefaultSpecifier | ImportSpecifier>,
-) {
+function removeUnusedImport(j: JSCodeshift, root: Collection, path: ASTPath<ImportSpecifier>) {
   const {local} = path.node
   const isUsed =
     j.Identifier.check(local) &&
     root
       .find(j.Identifier, {name: local.name})
       .filter((identifier) => identifier.parent.node !== path.node)
-      .size() +
-      root.find(j.JSXIdentifier, {name: local.name}).size() >
-      0
+      .size() > 0
   if (isUsed) return
 
   const declaration: ASTPath<ImportDeclaration> = path.parent
