@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 24
 
-      - uses: rexxars/bundle-stats@fbc602dee7144657bb1c3185c47d17f2c24b0465 # v2.0.2
+      - uses: rexxars/bundle-stats@4647595b50cfb15865b8c83174fadc9ce25531e8 # v2.0.3
         with:
           config: bundle-stats.config.mjs
           comment-id: '@sanity/cli, @sanity/cli-core, @sanity/cli-build, create-sanity'
