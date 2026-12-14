@@ -1,4 +1,4 @@
-import {targetingFlags, type TargetingMode} from './config.js'
+import {type TargetingMode} from './config.js'
 
 interface TargetingCommands {
   targetingCommands: readonly string[]
@@ -17,8 +17,10 @@ export function checkTargeting(
   targeting: TargetingMode,
   {targetingCommands, taskCommands}: TargetingCommands,
 ) {
-  const expected = targetingFlags[targeting]
-  const opposite = targetingFlags[targeting === 'blueprints' ? 'classic' : 'blueprints']
+  const opposite =
+    targeting === 'blueprints'
+      ? new Set(['--no-blueprints', '--no-with-blueprints'])
+      : new Set(['--blueprints', '--with-blueprints'])
   const relevant = calls
     .map((args) => {
       const separator = args.indexOf('--')
@@ -33,6 +35,6 @@ export function checkTargeting(
 
   return (
     relevant.some((args) => matchesCommand(args, taskCommands)) &&
-    relevant.every((args) => args.includes(expected) && !args.includes(opposite))
+    relevant.every((args) => !args.some((arg) => opposite.has(arg)))
   )
 }

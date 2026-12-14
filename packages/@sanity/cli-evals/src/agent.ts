@@ -3,7 +3,7 @@ import {createOpenRouter} from '@openrouter/ai-sdk-provider'
 import {generateText, type LanguageModel, stepCountIs, tool} from 'ai'
 import {z} from 'zod'
 
-import {type ModelProvider, targetingFlags, type TargetingMode} from './config.js'
+import {type ModelProvider} from './config.js'
 import {type CommandResult, type createShell} from './sandbox.js'
 
 export function modelProvider(provider: ModelProvider, apiKey: string) {
@@ -16,7 +16,6 @@ export async function runAgent({
   sanity,
   shell,
   signal,
-  targeting,
   trace,
   turns,
 }: {
@@ -25,19 +24,14 @@ export async function runAgent({
   sanity: (args: string[]) => Promise<CommandResult>
   shell: ReturnType<typeof createShell>['run']
   signal: AbortSignal
-  targeting: TargetingMode
   trace: unknown[]
   turns: number
 }) {
-  const targetingInstruction =
-    targeting === 'blueprints'
-      ? 'Use Blueprints targeting through the linked Stack.'
-      : 'Use classic targeting.'
   let inputTokens = 0
   let outputTokens = 0
   let cachedInputTokens = 0
   try {
-    const {finishReason} = await generateText({
+    const {finishReason, text} = await generateText({
       abortSignal: signal,
       maxOutputTokens: 1200,
       maxRetries: 0,
@@ -50,7 +44,8 @@ export async function runAgent({
       },
       prompt,
       stopWhen: stepCountIs(turns),
-      system: `Complete the task in the current directory. Use the sanity tool to run the installed Sanity CLI. Use the shell tool to inspect the workspace. Each call starts in the same directory. ${targetingInstruction} Pass ${targetingFlags[targeting]} to Sanity CLI commands that support it. Report what you did.`,
+      system:
+        'Complete the task in the current directory. Use the sanity tool to run the installed Sanity CLI. Use the shell tool to inspect the workspace. Each call starts in the same directory. Report the outcome.',
       tools: {
         sanity: tool({
           description: 'Run the installed Sanity CLI with the given arguments.',
@@ -66,6 +61,7 @@ export async function runAgent({
     })
     if (finishReason === 'error') throw new Error('The model returned an error.')
     return {
+      answer: finishReason === 'stop' ? text : '',
       reason: finishReason === 'tool-calls' && trace.length >= turns ? 'turn-limit' : finishReason,
       turns: trace.length,
       usage: {cachedInputTokens, inputTokens, outputTokens},
@@ -73,6 +69,7 @@ export async function runAgent({
   } catch (error) {
     if (!signal.aborted) throw error
     return {
+      answer: '',
       reason: 'timeout',
       turns: trace.length,
       usage: {cachedInputTokens, inputTokens, outputTokens},

@@ -2,9 +2,9 @@
 
 ## Get started
 
-After `pnpm install`, run `pnpm test:evals --help` from the repo root to list cases and options. Set `SANITY_CLI_EVAL_PROJECT_ID` and `SANITY_CLI_EVAL_AGENT_TOKEN` for a dedicated eval project. The API defaults to staging. Set `SANITY_CLI_EVAL_API_HOST` to use another environment.
+After `pnpm install`, run `pnpm test:evals --help` from the repo root to list suites and options. Set `SANITY_CLI_EVAL_PROJECT_ID` and `SANITY_CLI_EVAL_AGENT_TOKEN` for a dedicated eval project. The API defaults to staging. Set `SANITY_CLI_EVAL_API_HOST` to use another environment.
 
-Set up the case's fixtures, then run its reference commands. This example uses [dataset setup](#dataset-setup).
+Use `pnpm test:evals` to run every suite once you have set up their fixtures. Pass a suite name to run only that suite. Add a case name to narrow the run further. See [dataset setup](#dataset-setup) for this example.
 
 ```sh
 pnpm test:evals datasets/multiple-datasets
@@ -27,6 +27,12 @@ Each dataset case needs a deployed, project-scoped Blueprint Stack with the reso
 
 Use each project's token when switching projects. Run one eval at a time per fixture dataset because the checks include every change in that dataset. Runs tag documents with `cliEvalRun` for scheduled cleanup.
 
+## Project-only setup
+
+For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
+
 ## Add an eval
 
-Put command-family cases in `src/evals/<name>.evals.ts` and their setup in `src/fixtures/`. When targeting matters, cover Classic and Blueprints with the same task and outcome checks. [Dataset example](src/evals/datasets.evals.ts)
+Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` function. The directory is the suite name and the filename is the case name. The function sets up its fixtures, calls `context.run`, checks the result, and cleans up.
+
+Run cases against real resources in a dedicated test project. Describe the user's goal in the prompt. Keep reference commands and verification on the host. Verify server state independently for writes. For reads, compare the CLI output or the model's answer with fixture data. Where it helps measure the change in targeting, use the same task in Classic and Blueprints. [Dataset example](src/evals/datasets/single-dataset.eval.ts)

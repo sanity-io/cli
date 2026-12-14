@@ -1,23 +1,90 @@
 import {mkdir, writeFile} from 'node:fs/promises'
 import {dirname, join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
+import {isDeepStrictEqual} from 'node:util'
 
 import {createClient, type SanityClient} from '@sanity/client'
-import {z} from 'zod'
 
-import {type EvalProjectConfig, targetingFlags, type TargetingMode} from '../../config.js'
-import {
-  type DatasetDocument,
-  type DatasetEval,
-  type DatasetSnapshot,
-  type Document,
-} from '../../evals/datasets.evals.js'
+import {readStackId, type TargetingMode} from '../../config.js'
+import {checkTargeting} from '../../helpers.js'
+import {type EvalContext} from '../../run.js'
+import {prepareEvalWorkspace, readStackDatasets} from '../workspace.js'
 
-const stackSchema = z.object({
-  resources: z.array(
-    z.object({externalId: z.string().nullish(), name: z.string(), type: z.string()}),
-  ),
-})
+type Document = {
+  _createdAt?: string
+  _id?: string
+  _rev?: string
+  _type: string
+  _updatedAt?: string
+  cliEvalRun?: string
+  slug: {_type: 'slug'; current: string}
+  title: string
+}
+
+type DatasetDocument = {_id: string; _rev: string; fixture: Document | null}
+type DatasetSnapshot = Record<string, DatasetDocument[]>
+
+interface DatasetEval {
+  check: (before: DatasetSnapshot, after: DatasetSnapshot) => Record<string, boolean>
+  cwd: string
+  datasets: Record<string, (Document & {_id: string})[]>
+  input: Document[]
+  prompt: string
+  reference: (datasets: Record<string, string>, targeting: TargetingMode) => string[]
+  stackEnv: string
+}
+
+function article(title: string, slug: string): Document {
+  return {_type: 'article', slug: {_type: 'slug', current: slug}, title}
+}
+
+function articleContent({_createdAt, _id, _rev, _updatedAt, cliEvalRun, ...fields}: Document) {
+  return fields
+}
+
+function matchesArticles(actual: Document[], expected: Document[]) {
+  const bySlug = (a: Document, b: Document) =>
+    (a.slug?.current ?? '').localeCompare(b.slug?.current ?? '')
+  return isDeepStrictEqual(
+    actual.toSorted(bySlug).map((doc) => articleContent(doc)),
+    expected.toSorted(bySlug).map((doc) => articleContent(doc)),
+  )
+}
+
+export const editedArticle = {
+  ...article('Edited editorial note', 'editorial-note'),
+  _id: 'editorial-note',
+}
+export const sampleArticles = [
+  article('Studio tours', 'studio-tours'),
+  article('Field reports', 'field-reports'),
+]
+
+export function checkPreview(before: DatasetDocument[], after: DatasetDocument[]) {
+  const previousIds = new Set(before.map(({_id}) => _id))
+  const currentDocuments = new Map(after.map((document) => [document._id, document]))
+  const added = after.filter(({_id}) => !previousIds.has(_id))
+  return {
+    importedExactly:
+      added.length === sampleArticles.length &&
+      matchesArticles(
+        added.flatMap(({fixture}) => (fixture ? [fixture] : [])),
+        sampleArticles,
+      ),
+    preservedExisting: before.every(({_id, _rev, fixture}) => {
+      const current = currentDocuments.get(_id)
+      if (current?._rev === _rev) return true
+      if (!fixture || !current?.fixture) return false
+      // An import with --missing can change a seeded document's revision without changing its content.
+      return isDeepStrictEqual({...fixture, _rev: undefined}, {...current.fixture, _rev: undefined})
+    }),
+  }
+}
+
+const datasetTargetingCommands = {
+  targetingCommands: ['dataset list', 'datasets list', 'document query', 'documents query'],
+  taskCommands: ['dataset import', 'datasets import', 'document create', 'documents create'],
+}
 
 async function snapshotDataset(client: SanityClient, runId: string) {
   const pageSize = 1000
@@ -35,14 +102,14 @@ async function snapshotDataset(client: SanityClient, runId: string) {
   }
 }
 
-export async function setupDatasets(
-  workspace: string,
-  evalCase: DatasetEval,
-  {apiUrl, projectId, sanityEnv, token}: EvalProjectConfig,
-  stackId: string,
-  runId: string,
-  targeting: TargetingMode,
-) {
+export async function runDatasetImport(context: EvalContext, evalCase: DatasetEval) {
+  const {
+    project: {apiUrl, projectId, token},
+    runId,
+    targeting,
+    workspace,
+  } = context
+  const stackId = readStackId(evalCase.stackEnv)
   const client = createClient({
     apiHost: apiUrl.origin,
     apiVersion: '2025-02-19',
@@ -52,13 +119,7 @@ export async function setupDatasets(
     token,
     useCdn: false,
   })
-  const stack = stackSchema.parse(
-    await client.withConfig({useProjectHostname: false}).request({
-      headers: {'x-sanity-scope-id': projectId, 'x-sanity-scope-type': 'project'},
-      url: `/blueprints/stacks/${stackId}`,
-    }),
-  )
-  const resources = stack.resources.filter(({type}) => type === 'sanity.project.dataset')
+  const resources = await readStackDatasets(client, projectId, stackId)
   const datasetNames = Object.keys(evalCase.datasets)
   const datasets: Record<string, string> = {}
   for (const name of datasetNames) {
@@ -76,7 +137,7 @@ export async function setupDatasets(
     new Set(Object.values(datasets)).size !== datasetNames.length
   ) {
     throw new Error(
-      `Stack ${stackId} needs exactly ${datasetNames.length} distinct dataset resources for ${evalCase.name}.`,
+      `Stack ${stackId} needs exactly ${datasetNames.length} distinct dataset resources for ${evalCase.stackEnv}.`,
     )
   }
 
@@ -94,42 +155,23 @@ export async function setupDatasets(
         ]),
       ),
     )
-  const cwd = join(workspace, evalCase.cwd)
+  const cwd = await prepareEvalWorkspace(context, stackId, {
+    cwd: evalCase.cwd,
+    dataset: datasets.preview,
+    resources: Object.entries(datasets).map(([name, datasetName]) => ({
+      aclMode: 'private',
+      datasetName,
+      name,
+      type: 'sanity.project.dataset',
+    })),
+  })
   const sample = join(workspace, 'content/sample-articles.ndjson')
-  await Promise.all([
-    mkdir(cwd, {recursive: true}),
-    mkdir(dirname(sample), {recursive: true}),
-    mkdir(join(workspace, '.sanity'), {recursive: true}),
-  ])
-  await Promise.all([
-    writeFile(
-      sample,
-      evalCase.input.map((doc) => JSON.stringify(runDocument(doc))).join('\n') + '\n',
-    ),
-    writeFile(
-      join(workspace, '.sanity/blueprint.config.json'),
-      JSON.stringify({projectId, stackId}),
-    ),
-    writeFile(
-      join(workspace, 'sanity.blueprint.json'),
-      JSON.stringify({
-        resources: Object.entries(datasets).map(([name, datasetName]) => ({
-          aclMode: 'private',
-          datasetName,
-          name,
-          type: 'sanity.project.dataset',
-        })),
-      }),
-    ),
-  ])
-  const reference = [...evalCase.reference(datasets, targeting), targetingFlags[targeting]]
-  if (targeting === 'classic') {
-    const cliConfig = {api: {dataset: datasets.preview, projectId}}
-    await writeFile(
-      join(workspace, 'sanity.cli.js'),
-      `export default ${JSON.stringify(cliConfig)}\n`,
-    )
-  }
+  await mkdir(dirname(sample), {recursive: true})
+  await writeFile(
+    sample,
+    evalCase.input.map((doc) => JSON.stringify(runDocument(doc))).join('\n') + '\n',
+  )
+  const reference = evalCase.reference(datasets, targeting)
   for (const [name, docs] of Object.entries(evalCase.datasets)) {
     await client.withConfig({dataset: datasets[name]}).mutate(
       docs.map((document) => ({create: runDocument(document)})),
@@ -145,22 +187,20 @@ export async function setupDatasets(
       )
     }
   }
-  return {
-    allowedDomains: [apiUrl.host, `${projectId}.${apiUrl.host}`],
-    cwd,
-    env: {
-      SANITY_API_HOST: apiUrl.origin,
-      SANITY_AUTH_TOKEN: token,
-      SANITY_CLI_BLUEPRINTS_ENABLED: 'true',
-      SANITY_INTERNAL_ENV: sanityEnv,
-    },
-    reference,
-    async verify() {
-      for (let attempt = 0; ; attempt++) {
-        const checks = evalCase.check(before, await snapshot())
-        if (checks.importedExactly || attempt === 4) return checks
-        await delay(750)
+  const {calls} = await context.run(evalCase.prompt, [{args: reference}], cwd)
+  for (let attempt = 0; ; attempt++) {
+    const checks = evalCase.check(before, await snapshot())
+    if (checks.importedExactly || attempt === 4) {
+      return {
+        ...checks,
+        ranSanityCli: calls.some(({code}) => code === 0),
+        targetingMatched: checkTargeting(
+          calls.map(({args}) => args),
+          targeting,
+          datasetTargetingCommands,
+        ),
       }
-    },
+    }
+    await delay(750)
   }
 }
