@@ -42,6 +42,4 @@ export type {
   WorkbenchApp,
   WorkbenchConfig,
 } from '../defineApp.js'
-export {unstable_defineService, unstable_defineView} from '../removedViewHelpers.js'
-export type {ServiceBus} from '../removedViewHelpers.js'
 export type {WebWorkerProps} from '@sanity/sdk/dashboard'

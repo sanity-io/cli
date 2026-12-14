@@ -8,15 +8,5 @@
 //
 // `defineApplication` is config-time (Node) and stays on the main `@sanity/cli`
 // entry; only the runtime helpers live here.
-export type {
-  ServiceBus,
-  TileSize,
-  ViewSurface,
-  WebWorkerProps,
-  WebWorkerType,
-} from '@sanity/workbench-cli'
-export {
-  defineDashboardConfig,
-  unstable_defineService,
-  unstable_defineView,
-} from '@sanity/workbench-cli'
+export type {TileSize, ViewSurface, WebWorkerProps, WebWorkerType} from '@sanity/workbench-cli'
+export {defineDashboardConfig} from '@sanity/workbench-cli'
