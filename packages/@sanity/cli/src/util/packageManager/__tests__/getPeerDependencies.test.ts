@@ -42,6 +42,20 @@ describe('getPeerDependencies', () => {
     expect(result).toEqual(['next@^16.0.0', 'react@^19.0.0', 'react-dom@^19.0.0'])
   })
 
+  test('uses the highest version when the range matches several', async () => {
+    mockGetPartialEnvWithNpmPath.mockReturnValue({PATH: '/mock/path'})
+    mockExeca.mockResolvedValueOnce({
+      stdout: JSON.stringify([
+        {react: '^19.2.3', sanity: '^5.29.0'},
+        {react: '^19.2.3', sanity: '^5.29.0 || ^6.0.0 || ^7.0.0-0'},
+      ]),
+    } as unknown as Result)
+
+    const result = await getPeerDependencies('next-sanity@13', cwd)
+
+    expect(result).toEqual(['react@^19.2.3', 'sanity@^5.29.0 || ^6.0.0 || ^7.0.0-0'])
+  })
+
   test('returns empty array when package has no peer dependencies', async () => {
     mockGetPartialEnvWithNpmPath.mockReturnValue({PATH: '/mock/path'})
     mockExeca.mockResolvedValueOnce({
