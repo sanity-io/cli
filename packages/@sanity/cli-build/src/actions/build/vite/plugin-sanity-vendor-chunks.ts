@@ -55,10 +55,6 @@ export function sanityVendorChunks({imports, vendor}: AutoUpdatesBuildConfig): P
         ? {
             build: {
               rolldownOptions: {
-                // Expose Rolldown's native MagicString on `renderChunk`'s `meta` so
-                // the vendor named-exports plugin can edit chunks without a JS
-                // dependency.
-                experimental: {nativeMagicString: true},
                 // App-style builds default to `preserveEntrySignatures: false`, which
                 // treeshakes the exports off entry chunks. Vendor chunks are loaded by
                 // the browser via the import map, so their exports must survive (e.g.

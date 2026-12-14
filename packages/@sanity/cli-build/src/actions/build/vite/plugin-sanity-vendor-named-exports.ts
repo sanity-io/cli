@@ -22,8 +22,7 @@ import {injectNamedExports} from './injectNamedExports.js'
  * not support. A generated proxy-entry module was the other option; instead we
  * complete the transform on the real emitted chunk: in `renderChunk` we parse
  * the output with `this.parse` and append the named exports using the native
- * MagicString (`meta.magicString`, enabled via `experimental.nativeMagicString`
- * on the vendor build).
+ * MagicString (`meta.magicString`).
  *
  * @param namesByChunkName - Map of entry chunk name (e.g. `react/index`) to the
  *   named exports its CommonJS source declares (see `getCjsNamedExports`).
@@ -45,8 +44,7 @@ export function createVendorNamedExportsPlugin(
       const {magicString} = meta
       if (!magicString) {
         throw new Error(
-          `[vendor-named-exports] Native MagicString unavailable while rendering chunk '${chunk.name}'. ` +
-            `Ensure 'experimental.nativeMagicString' is enabled for the vendor build.`,
+          `[vendor-named-exports] Native MagicString unavailable while rendering chunk '${chunk.name}'.`,
         )
       }
 
