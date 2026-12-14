@@ -36,7 +36,7 @@ afterEach(() => {
 })
 
 describe('sanityExtensionArtifacts', () => {
-  it('emits one render-contract artifact per component of each view', () => {
+  it('emits one render-contract artifact for a panel view', () => {
     const root = makeRoot()
     runConfigResolved(
       sanityExtensionArtifacts({
@@ -47,12 +47,11 @@ describe('sanityExtensionArtifacts', () => {
       root,
     )
 
-    // A panel exposes `title` and `panel` — one island, one artifact each.
     const feedDir = path.join(root, '.sanity/federation/views/feed')
-    expect(fs.readdirSync(feedDir).toSorted()).toEqual(['panel.js', 'title.js'])
+    expect(fs.readdirSync(feedDir)).toEqual(['panel.js'])
   })
 
-  it('binds each artifact to its component and exposes the island render', () => {
+  it('writes a panel artifact that imports the view and exports render', () => {
     const root = makeRoot()
     runConfigResolved(
       sanityExtensionArtifacts({
@@ -66,14 +65,11 @@ describe('sanityExtensionArtifacts', () => {
     const panel = fs.readFileSync(path.join(root, '.sanity/federation/views/feed/panel.js'), 'utf8')
     // From .sanity/federation/views/feed/panel.js back up to <root>/src/panel.tsx.
     expect(panel).toContain('import view from "../../../../src/panel.tsx"')
-    expect(panel).toContain('view.components["panel"]')
+    expect(panel).toContain('const App = () => React.createElement(view)')
     expect(panel).toContain('export function render(rootElement, props')
     // The artifact is its own HMR boundary so view edits hot-reload in place
     // instead of triggering a full page reload.
     expect(panel).toContain('import.meta.hot.accept')
-
-    const title = fs.readFileSync(path.join(root, '.sanity/federation/views/feed/title.js'), 'utf8')
-    expect(title).toContain('view.components["title"]')
   })
 
   it('emits a single render-contract artifact for an asset_source view', () => {
@@ -95,7 +91,6 @@ describe('sanityExtensionArtifacts', () => {
 
     const picker = fs.readFileSync(path.join(libraryDir, 'asset_source.js'), 'utf8')
     expect(picker).toContain('import view from "../../../../src/picker.tsx"')
-    expect(picker).toContain('view.components["asset_source"]')
     expect(picker).toContain('export function render(rootElement, props')
     expect(picker).toContain('import.meta.hot.accept')
   })
@@ -119,7 +114,6 @@ describe('sanityExtensionArtifacts', () => {
 
     const tile = fs.readFileSync(path.join(agentDir, 'tile.js'), 'utf8')
     expect(tile).toContain('import view from "../../../../src/tile.tsx"')
-    expect(tile).toContain('view.components["tile"]')
     expect(tile).toContain('export function render(rootElement, props')
     expect(tile).toContain('import.meta.hot.accept')
   })

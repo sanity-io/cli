@@ -21,11 +21,11 @@ import {sanityAppId} from '../vite/plugins/plugin-sanity-app-id.js'
 describe('renderRemote', () => {
   test('exports a render entry that mounts the bound App into the host node', () => {
     const source = renderRemote({
-      app: 'view.components["panel"]',
+      app: '() => React.createElement(view)',
       preamble: 'import view from "./view.js"',
-      version: '1',
+      version: '2',
     })
-    expect(source).toContain('const App = view.components["panel"]')
+    expect(source).toContain('const App = () => React.createElement(view)')
     expect(source).toContain('export function render(rootElement, props, renderOptions)')
     expect(source).toContain('React.createElement(App, args.props)')
   })
@@ -35,10 +35,10 @@ describe('renderRemote', () => {
   // unasserted line. The output is a code blob, so the snapshot is the contract.
   test('assembles the full render-contract module (app + version + HMR)', () => {
     const source = renderRemote({
-      app: 'view.components["panel"]',
+      app: '() => React.createElement(view)',
       hmr: true,
       preamble: 'import view from "./view.js"',
-      version: 'view.version',
+      version: '2',
     })
     expect(source).toMatchInlineSnapshot(`
       "// This file is auto-generated on 'sanity build' / 'sanity dev'
@@ -48,9 +48,9 @@ describe('renderRemote', () => {
       const StyleSheetManager = undefined
       import view from "./view.js"
 
-      const App = view.components["panel"]
+      const App = () => React.createElement(view)
 
-      export const version = view.version
+      export const version = 2
 
       // The SDK reads this slot via getDashboardRootContext(), so its symbol, key and value are a
       // contract. Keyed by createContext, not the React namespace: Vite dev pre-bundling can give two

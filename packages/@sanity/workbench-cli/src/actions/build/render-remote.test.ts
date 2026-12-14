@@ -1,7 +1,6 @@
 import {memo} from 'react'
 import {afterEach, describe, expect, test} from 'vitest'
 
-import {unstable_defineView} from '../../defineView.js'
 import {renderRemote} from './render-remote.js'
 import {viewArtifacts} from './views/artifact.js'
 
@@ -321,7 +320,7 @@ describe('renderRemote root context', () => {
   })
 
   test('the generated wrapper never imports the SDK', () => {
-    const source = renderRemote({app: APP, hmr: true, preamble: '', version: 'view.version'})
+    const source = renderRemote({app: APP, hmr: true, preamble: '', version: '2'})
     expect(source).not.toMatch(/@sanity\/sdk/)
   })
 
@@ -414,7 +413,7 @@ describe('renderRemote root context', () => {
 const Panel = () => 'panel'
 
 describe('viewArtifacts', () => {
-  const [, panelArtifact] = viewArtifacts([{name: 'feed', src: './feed.tsx', surface: 'panel'}])
+  const [panelArtifact] = viewArtifacts([{name: 'feed', src: './feed.tsx', surface: 'panel'}])
   const panelSource = panelArtifact.source({resolveImport: (src) => src})
   const props = {view: {name: 'feed'}}
 
@@ -462,16 +461,5 @@ describe('viewArtifacts', () => {
       props: undefined,
       type: Panel,
     })
-  })
-
-  test('renders an unstable_defineView slot as contract v1, with the host props', () => {
-    const React = makeReact()
-    const mod = loadWrapper(panelSource, React, {
-      view: unstable_defineView('panel', {panel: Panel, title: () => 'title'}),
-    })
-    mod.render({}, props)
-
-    expect(mod.version).toBe(1)
-    expect(appOf(mod.rendered[0])).toEqual({children: [], props, type: Panel})
   })
 })
