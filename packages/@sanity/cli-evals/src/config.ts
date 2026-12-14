@@ -2,11 +2,11 @@ import {parseArgs} from 'node:util'
 
 import {z} from 'zod'
 
-export const help = `Usage: pnpm test:evals [case] [options]
+export const help = `Usage: pnpm test:evals [suite-or-case] [options]
 
-Runs reference workflows in classic and Blueprints targeting against an eval project.
+Run all suites by default. Pass a suite name or suite/case to narrow the run.
 
-  --help                         List cases and options
+  --help                         List suites and options
   --provider anthropic|openrouter  Run a model with SANITY_CLI_EVALS_API_KEY
   --model ID                     Override the provider's default model
   --turns N                      Maximum model turns (default: 10)
@@ -14,7 +14,6 @@ Runs reference workflows in classic and Blueprints targeting against an eval pro
 
 export const targetingModes = ['blueprints', 'classic'] as const
 export type TargetingMode = (typeof targetingModes)[number]
-export const targetingFlags = {blueprints: '--blueprints', classic: '--no-blueprints'} as const
 
 const providers = {
   anthropic: 'claude-haiku-5-5',
@@ -32,7 +31,8 @@ export function readOptions() {
       turns: {default: '10', type: 'string'},
     },
   })
-  if (positionals.length > 1) throw new Error('Pass one case name or omit it to run all cases.')
+  if (positionals.length > 1)
+    throw new Error('Pass one suite or case name, or omit it to run all cases.')
   const provider = z.enum(['anthropic', 'openrouter']).optional().parse(values.provider)
   if (values.model && !provider) throw new Error('Pass --provider to use --model.')
   const model = provider ? (values.model ?? providers[provider]) : undefined

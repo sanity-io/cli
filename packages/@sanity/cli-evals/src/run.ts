@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto'
 import {mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join, sep} from 'node:path'
 
 import {type LanguageModel} from 'ai'
 import {execa} from 'execa'
@@ -13,17 +13,13 @@ import {
   readEvalProjectConfig,
   readModelApiKey,
   readOptions,
-  readStackId,
   type TargetingMode,
   targetingModes,
 } from './config.js'
-import {type DatasetEval, datasetEvals, datasetTargetingCommands} from './evals/datasets.evals.js'
-import {setupDatasets} from './fixtures/datasets/setup.js'
-import {checkTargeting} from './helpers.js'
 import {createShell, openSandbox, runSanity} from './sandbox.js'
 
 type EvalResult = {
-  agent?: Awaited<ReturnType<typeof runAgent>>
+  agent?: Omit<Awaited<ReturnType<typeof runAgent>>, 'answer'>
   checks?: Record<string, boolean>
   error?: string
   name: string
@@ -34,7 +30,31 @@ type EvalResult = {
   targeting: TargetingMode
 }
 
-type EvalTarget = {evalCase: DatasetEval; stackId: string; targeting: TargetingMode}
+export type EvalCall = Awaited<ReturnType<typeof runSanity>> & {args: readonly string[]}
+
+export interface EvalContext {
+  project: EvalProjectConfig
+  run: (
+    prompt: string,
+    reference: readonly {args: readonly string[]; exitCode?: number}[],
+    cwd?: string,
+  ) => Promise<{answer?: string; calls: readonly EvalCall[]}>
+  runId: string
+  targeting: TargetingMode
+  workspace: string
+}
+
+export type Eval = (context: EvalContext) => Promise<Record<string, boolean>>
+
+const caseSuffix = '.eval.ts'
+
+async function discoverCases() {
+  const files = await readdir(new URL('evals/', import.meta.url), {recursive: true})
+  return files
+    .filter((file) => file.endsWith(caseSuffix))
+    .map((file) => file.slice(0, -caseSuffix.length).split(sep).join('/'))
+    .toSorted()
+}
 
 const git = async (...args: string[]) => (await execa('git', args)).stdout.trim()
 
@@ -71,70 +91,82 @@ async function installCli(root: string, scratch: string) {
 }
 
 async function runCase(
-  {evalCase, stackId, targeting}: EvalTarget,
+  {evaluate, name, targeting}: {evaluate: Eval; name: string; targeting: TargetingMode},
   workspace: string,
   toolchain: string,
   project: EvalProjectConfig,
   model: LanguageModel | undefined,
   turns: number,
 ): Promise<EvalResult> {
-  const {name, prompt} = evalCase
+  let prompt = ''
+  let agent: EvalResult['agent']
   const steps: unknown[] = []
+  const calls: EvalCall[] = []
   const runId = `cli-eval-${randomBytes(8).toString('hex')}`
-  try {
-    const fixture = await setupDatasets(workspace, evalCase, project, stackId, runId, targeting)
-    const {reference} = fixture
-    const closeSandbox = await openSandbox(workspace, toolchain, fixture.allowedDomains)
+
+  const run: EvalContext['run'] = async (task, reference, cwd = workspace) => {
+    prompt = task
+    const {apiUrl, projectId, sanityEnv, token} = project
+    const closeSandbox = await openSandbox(workspace, toolchain, [
+      apiUrl.host,
+      `${projectId}.${apiUrl.host}`,
+    ])
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)])
     const {run: shell, waitForCommands} = createShell({
-      cwd: fixture.cwd,
-      env: fixture.env,
+      cwd,
+      env: {
+        SANITY_API_HOST: apiUrl.origin,
+        SANITY_AUTH_TOKEN: token,
+        SANITY_CLI_BLUEPRINTS_ENABLED: String(targeting === 'blueprints'),
+        SANITY_INTERNAL_ENV: sanityEnv,
+      },
       signal,
       toolchain,
       workspace,
     })
-    try {
-      const sanityCalls: string[][] = []
-      let ranSanityCli = false
-      const sanity = async (args: string[]) => {
-        sanityCalls.push(args)
-        const result = await runSanity(shell, toolchain, args)
-        ranSanityCli ||= result.code === 0
-        return result
-      }
+    const sanity = async (args: readonly string[]) => {
+      const result = await runSanity(shell, toolchain, args)
+      calls.push({args, ...result})
+      return result
+    }
 
-      let agent
+    try {
       if (model) {
-        agent = await runAgent({
+        const {answer, ...result} = await runAgent({
           model,
           prompt,
           sanity,
           shell,
           signal,
-          targeting,
           trace: steps,
           turns,
         })
-      } else {
-        const result = await sanity(reference)
-        steps.push({args: reference, ...result})
-        if (result.code) throw new Error(`Reference command exited with status ${result.code}.`)
+        agent = result
+        return {answer, calls}
       }
-
-      await waitForCommands()
-      const checks = {
-        ...(await fixture.verify()),
-        ranSanityCli,
-        targetingMatched: checkTargeting(sanityCalls, targeting, datasetTargetingCommands),
+      for (const {args, exitCode = 0} of reference) {
+        const result = await sanity(args)
+        steps.push({args, ...result})
+        if (result.code !== exitCode) {
+          throw new Error(
+            `Reference command exited with status ${result.code}. Expected ${exitCode}. See the run report for command output.`,
+          )
+        }
       }
-      const status = Object.values(checks).every(Boolean) ? 'passed' : 'failed'
-      return {agent, checks, name, prompt, runId, status, steps, targeting}
+      return {calls}
     } finally {
       controller.abort()
       await waitForCommands()
       await closeSandbox()
     }
+  }
+
+  try {
+    const verified = await evaluate({project, run, runId, targeting, workspace})
+    const checks = {ranSanityCli: calls.length > 0, ...verified}
+    const status = Object.values(checks).every(Boolean) ? 'passed' : 'failed'
+    return {agent, checks, name, prompt, runId, status, steps, targeting}
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : String(error),
@@ -150,20 +182,32 @@ async function runCase(
 
 async function main() {
   const config = readOptions()
+  const cases = await discoverCases()
   if (config.help) {
-    console.log(
-      `${help.trimEnd()}\n\nCases:\n${datasetEvals.map(({name}) => `  ${name}`).join('\n')}`,
-    )
+    const suites = [...new Set(cases.map((name) => name.split('/')[0]))]
+    console.log(`${help.trimEnd()}\n\nSuites:\n${suites.map((name) => `  ${name}`).join('\n')}`)
     return 0
   }
-  const selected = datasetEvals.filter(({name}) => !config.caseName || name === config.caseName)
-  if (selected.length === 0) throw new Error('No matching case. Run pnpm test:evals --help.')
+  const selector = config.caseName
+  const selected = cases.filter(
+    (name) => !selector || name === selector || name.startsWith(`${selector}/`),
+  )
+  if (selected.length === 0) {
+    throw new Error(
+      'No matching suite or case. Run pnpm test:evals --help to see available suites.',
+    )
+  }
+  const targets = (
+    await Promise.all(
+      selected.map(async (name) => {
+        // oxlint-disable-next-line eslint-js/no-restricted-syntax -- Load local TypeScript cases before building the CLI.
+        const {evaluate}: {evaluate: Eval} = await import(`./evals/${name}${caseSuffix}`)
+        return targetingModes.map((targeting) => ({evaluate, name, targeting}))
+      }),
+    )
+  ).flat()
 
   const project = readEvalProjectConfig()
-  const targets = selected.flatMap((evalCase) => {
-    const stackId = readStackId(evalCase.stackEnv)
-    return targetingModes.map((targeting) => ({evalCase, stackId, targeting}))
-  })
   const apiKey = config.provider ? readModelApiKey() : undefined
   delete process.env.SANITY_CLI_EVAL_AGENT_TOKEN
   delete process.env.SANITY_CLI_EVALS_API_KEY
@@ -191,7 +235,7 @@ async function main() {
     for (const [index, target] of targets.entries()) {
       if (showProgress) {
         const turnLimit = model ? ` · turn limit ${config.turns}` : ''
-        console.log(`Running ${target.evalCase.name} · ${target.targeting}${turnLimit}`)
+        console.log(`Running ${target.name} · ${target.targeting}${turnLimit}`)
       }
       const result = await runCase(
         target,

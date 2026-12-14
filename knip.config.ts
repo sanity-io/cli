@@ -99,6 +99,9 @@ const baseConfig = {
       ignoreDependencies: ['@sanity/cli', '@sanity/cli-build', 'create-sanity'],
       project: ['helpers/**/*.{js,ts}', '__tests__/**/*.{js,ts}'],
     },
+    'packages/@sanity/cli-evals': {
+      entry: ['src/evals/**/*.eval.ts'],
+    },
     'packages/@sanity/cli-test': {
       entry: ['package.config.ts'],
       project,

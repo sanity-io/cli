@@ -187,7 +187,7 @@ ${command}`,
 export function runSanity(
   shell: ReturnType<typeof createShell>['run'],
   toolchain: string,
-  args: string[],
+  args: readonly string[],
 ) {
   const command = [join(toolchain, 'bin', 'sanity'), ...args]
     .map((arg) => "'" + arg.replaceAll("'", String.raw`'\''`) + "'")
