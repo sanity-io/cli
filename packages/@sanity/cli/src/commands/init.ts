@@ -5,25 +5,10 @@ import {getTelemetryTokenDigest} from '@sanity/cli-setup/telemetry'
 
 import {initAction} from '../actions/init/initAction.js'
 import {InitError} from '../actions/init/initError.js'
-import {flagsToInitOptions} from '../actions/init/types.js'
+import {flagsToInitOptions, PROJECT_SETUP_EXCLUSIVE} from '../actions/init/types.js'
 import {CLAIM_WINDOW_HOURS} from '../util/mintProjectConstants.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
-
-/**
- * Flags that pick or configure an account's project, which can't pair with a projectless setup.
- * initAction rejects the other unsupported setups (apps, Blueprints, `--bare`, `--env`).
- */
-const PROJECT_SETUP_EXCLUSIVE = [
-  'coupon',
-  'create-project',
-  'dataset',
-  'dataset-default',
-  'organization',
-  'project',
-  'project-plan',
-  'visibility',
-]
 
 export class InitCommand extends SanityCommand<typeof InitCommand> {
   static override args = {type: Args.string({hidden: true})}

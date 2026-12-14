@@ -138,6 +138,7 @@ export async function initAction(options: InitOptions, context: InitContext) {
   // Temporary and skipped projects only scaffold built-in Studio templates, which
   // need nothing from an account beyond the project itself.
   const supportsProjectlessSetup =
+    !options.requiresAccount &&
     !isAppTemplate &&
     !isBlueprint &&
     !isNextJs &&
@@ -207,7 +208,7 @@ export async function initAction(options: InitOptions, context: InitContext) {
     const name =
       options.projectName?.trim() ||
       (options.unattended ? DEFAULT_PROJECT_NAME : await promptForTemporaryProjectName())
-    temporaryProject = await createTemporaryProject(name, output)
+    temporaryProject = await createTemporaryProject(name, output, options.outputPath)
     projectDetails = {
       datasetName: temporaryProject.datasetName,
       displayName: name,
@@ -407,17 +408,27 @@ export async function initAction(options: InitOptions, context: InitContext) {
     workDir,
   }
 
-  await (isAppTemplate
-    ? initApp({...sharedParams, datasetName, projectId})
-    : initStudio({
-        ...sharedParams,
-        datasetName,
-        displayName,
-        isFirstProject,
-        projectId,
-        projectToken: temporaryProject?.token,
-      }))
+  try {
+    await (isAppTemplate
+      ? initApp({...sharedParams, datasetName, projectId})
+      : initStudio({
+          ...sharedParams,
+          datasetName,
+          displayName,
+          isFirstProject,
+          projectId,
+          projectToken: temporaryProject?.token,
+        }))
+  } catch (err) {
+    if (temporaryProject) {
+      output.warn(
+        `Run \`sanity projects unclaimed --project ${temporaryProject.resourceId}\` to recover the project token.`,
+      )
+    }
+    throw err
+  }
 
+  // Write the token after the scaffold's initial Git commit, even with a custom .gitignore.
   if (temporaryProject) {
     await writeTemporaryProjectEnv(outputPath, temporaryProject)
     printTemporaryProjectNextSteps(output, temporaryProject)
@@ -593,7 +604,9 @@ async function ensureAuthenticated(
   }
 
   if (supportsProjectlessSetup) {
-    const projectSetup = await promptForProjectSetup()
+    const projectSetup = await promptForProjectSetup({
+      allowSkip: options.projectName === undefined && options.importDataset === undefined,
+    })
     trace.log({selectedOption: projectSetup, step: 'login'})
     if (projectSetup !== 'account') return {projectSetup}
   } else {

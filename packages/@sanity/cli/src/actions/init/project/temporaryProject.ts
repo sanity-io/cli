@@ -1,3 +1,4 @@
+import {existsSync} from 'node:fs'
 import {writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {styleText} from 'node:util'
@@ -17,7 +18,11 @@ export type ProjectSetup = 'account' | 'skip' | 'temporary'
 
 const TEMPORARY_PROJECT_ENV_FILE = '.env.local'
 
-export async function promptForProjectSetup(): Promise<ProjectSetup> {
+export async function promptForProjectSetup({
+  allowSkip,
+}: {
+  allowSkip: boolean
+}): Promise<ProjectSetup> {
   return select<ProjectSetup>({
     choices: [
       {name: 'Log in or create a free account', value: 'account'},
@@ -25,7 +30,9 @@ export async function promptForProjectSetup(): Promise<ProjectSetup> {
         name: `Use a temporary project, no account needed (claim it within ${CLAIM_WINDOW_HOURS} hours to keep it)`,
         value: 'temporary',
       },
-      {name: "Skip the project, I'll connect one later", value: 'skip'},
+      ...(allowSkip
+        ? [{name: "Skip the project, I'll connect one later", value: 'skip' as const}]
+        : []),
     ],
     message: 'You are not logged in. How do you want to set up your project?',
   })
@@ -39,7 +46,16 @@ export async function promptForTemporaryProjectName(): Promise<string> {
 export async function createTemporaryProject(
   displayName: string,
   output: Output,
+  outputPath: string | undefined,
 ): Promise<MintedProject> {
+  // Prompted paths must be empty. Check explicit destinations before minting credentials.
+  if (outputPath && existsSync(path.join(outputPath, TEMPORARY_PROJECT_ENV_FILE))) {
+    throw new InitError(
+      `The output directory already contains ${TEMPORARY_PROJECT_ENV_FILE}. Choose a different directory with --output-path.`,
+      2,
+    )
+  }
+
   const spin = spinner('Creating a temporary project').start()
   let project: MintedProject
   try {
@@ -81,7 +97,10 @@ export async function writeTemporaryProjectEnv(
     `SANITY_PROJECT_ID="${project.resourceId}"`,
   ]
   try {
-    await writeFile(path.join(outputPath, TEMPORARY_PROJECT_ENV_FILE), `${lines.join('\n')}\n`)
+    await writeFile(path.join(outputPath, TEMPORARY_PROJECT_ENV_FILE), `${lines.join('\n')}\n`, {
+      flag: 'wx',
+      mode: 0o600,
+    })
   } catch (err) {
     throw new InitError(
       `The Studio was created, but saving its project token failed: ${getErrorMessage(err)}. Run \`sanity projects unclaimed --project ${project.resourceId}\` to find it.`,

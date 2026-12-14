@@ -2,7 +2,7 @@
  * Setting up a Studio without an account: a temporary (unclaimed) project, or no project at all.
  * Collaborators around the setup choice are mocked; `initAction`'s own control flow is real.
  */
-import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -11,7 +11,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {initAction} from '../initAction.js'
 import {InitError} from '../initError.js'
-import {type InitContext, type InitOptions} from '../types.js'
+import {flagsToInitOptions, type InitContext, type InitOptions} from '../types.js'
 
 const mockGetProjectDetails = vi.hoisted(() => vi.fn())
 const mockGetProjectOutputPath = vi.hoisted(() => vi.fn())
@@ -148,6 +148,48 @@ describe('initAction without an account', () => {
     expect(loggedLines(context)).toContain(mintedProject.claimUrl)
   })
 
+  test('preserves an existing .env.local before minting a project', async () => {
+    const file = path.join(outputPath, '.env.local')
+    await writeFile(file, 'EXISTING=value')
+    await expect(
+      initAction(
+        {
+          ...baseOptions,
+          outputPath,
+          overwriteFiles: false,
+          temporaryProject: true,
+          unattended: true,
+        },
+        createTestContext(),
+      ),
+    ).rejects.toThrow(/already contains .env.local/)
+    expect(mockMint).not.toHaveBeenCalled()
+    expect(await readFile(file, 'utf8')).toBe('EXISTING=value')
+  })
+
+  test('does not replace an env file created during setup', async () => {
+    const file = path.join(outputPath, '.env.local')
+    mockInitStudio.mockImplementationOnce(() => writeFile(file, 'EXISTING=value'))
+    await expect(
+      initAction(
+        {...baseOptions, outputPath, temporaryProject: true, unattended: true},
+        createTestContext(),
+      ),
+    ).rejects.toThrow(/sanity projects unclaimed --project tmp123/)
+    expect(await readFile(file, 'utf8')).toBe('EXISTING=value')
+  })
+
+  test('reports how to recover the token when Studio setup fails', async () => {
+    const context = createTestContext()
+    mockInitStudio.mockRejectedValueOnce(new Error('Install failed'))
+    await expect(
+      initAction({...baseOptions, outputPath, temporaryProject: true, unattended: true}, context),
+    ).rejects.toThrow('Install failed')
+    expect(context.output.warn).toHaveBeenCalledWith(
+      expect.stringContaining('sanity projects unclaimed --project tmp123'),
+    )
+  })
+
   test('--skip-project scaffolds the Studio without a project or account', async () => {
     const context = createTestContext()
     await initAction({...baseOptions, outputPath, skipProject: true, unattended: true}, context)
@@ -205,6 +247,56 @@ describe('initAction without an account', () => {
     expect(mockLogin).not.toHaveBeenCalled()
     expect(mockMint).toHaveBeenCalledWith({displayName: 'My Sanity project'})
   })
+
+  test('requires login for an explicit project and dataset', async () => {
+    const options = flagsToInitOptions(
+      {
+        'auto-updates': true,
+        bare: false,
+        dataset: 'staging',
+        'dataset-default': false,
+        'from-create': false,
+        install: true,
+        mcp: false,
+        'no-git': false,
+        project: 'example123',
+        skills: false,
+      },
+      false,
+      undefined,
+      'skip',
+      'skip',
+    )
+    mockGetProjectDetails.mockResolvedValue({
+      datasetName: 'staging',
+      displayName: 'Existing',
+      isFirstProject: false,
+      projectId: 'example123',
+    })
+    await initAction({...options, outputPath}, createTestContext())
+    expect(select).not.toHaveBeenCalled()
+    expect(mockLogin).toHaveBeenCalled()
+    expect(mockInitStudio).toHaveBeenCalledWith(
+      expect.objectContaining({datasetName: 'staging', projectId: 'example123'}),
+    )
+  })
+
+  test.each([{projectName: 'Movie night'}, {importDataset: true}])(
+    'offers temporary but not skip for %o',
+    async (extra) => {
+      vi.mocked(select).mockResolvedValue('temporary')
+      vi.mocked(input).mockResolvedValue('Movie night')
+      await initAction({...baseOptions, ...extra, outputPath}, createTestContext())
+      expect(select).toHaveBeenCalledWith(
+        expect.objectContaining({
+          choices: [
+            expect.objectContaining({value: 'account'}),
+            expect.objectContaining({value: 'temporary'}),
+          ],
+        }),
+      )
+    },
+  )
 
   test('logs in when the account option is chosen', async () => {
     vi.mocked(select).mockResolvedValue('account')
