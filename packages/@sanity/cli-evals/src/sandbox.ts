@@ -61,12 +61,17 @@ export async function openSandbox(workspace: string, toolchain: string, allowedD
       strictAllowlist: true,
     },
   }
-  await SandboxManager.initialize(policy)
-  // The Linux read deny masks /tmp, where Sandbox Runtime starts its proxy bridge.
-  const bridge = SandboxManager.getLinuxHttpSocketPath()
-  if (bridge) {
-    policy.filesystem.allowRead.push(bridge)
-    SandboxManager.updateConfig(policy)
+  try {
+    await SandboxManager.initialize(policy)
+    // The Linux read deny masks /tmp, where Sandbox Runtime starts its proxy bridge.
+    const bridge = SandboxManager.getLinuxHttpSocketPath()
+    if (bridge) {
+      policy.filesystem.allowRead.push(bridge)
+      SandboxManager.updateConfig(policy)
+    }
+  } catch (error) {
+    await SandboxManager.reset()
+    throw error
   }
   return () => SandboxManager.reset()
 }
@@ -85,7 +90,7 @@ export function createShell({
   workspace: string
 }) {
   const token = env.SANITY_AUTH_TOKEN
-  return async (command: string) => {
+  const execute = async (command: string) => {
     signal.throwIfAborted()
     if (!SandboxManager.isSandboxingEnabled())
       throw new Error('The process sandbox is not initialized.')
@@ -164,10 +169,23 @@ ${command}`,
       })
     })
   }
+
+  let pending = Promise.resolve()
+  return {
+    run(command: string) {
+      const result = pending.then(() => execute(command))
+      pending = result.then(
+        () => {},
+        () => {},
+      )
+      return result
+    },
+    waitForCommands: () => pending,
+  }
 }
 
 export function runSanity(
-  shell: ReturnType<typeof createShell>,
+  shell: ReturnType<typeof createShell>['run'],
   toolchain: string,
   args: string[],
 ) {

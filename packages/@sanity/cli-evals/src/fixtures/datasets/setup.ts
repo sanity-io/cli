@@ -2,17 +2,38 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import {dirname, join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 
-import {createClient} from '@sanity/client'
+import {createClient, type SanityClient} from '@sanity/client'
 import {z} from 'zod'
 
 import {type EvalProjectConfig, targetingFlags, type TargetingMode} from '../../config.js'
-import {type DatasetEval, type DatasetSnapshot, type Document} from '../../evals/datasets.evals.js'
+import {
+  type DatasetDocument,
+  type DatasetEval,
+  type DatasetSnapshot,
+  type Document,
+} from '../../evals/datasets.evals.js'
 
 const stackSchema = z.object({
   resources: z.array(
     z.object({externalId: z.string().nullish(), name: z.string(), type: z.string()}),
   ),
 })
+
+async function snapshotDataset(client: SanityClient, runId: string) {
+  const pageSize = 1000
+  const documents: DatasetDocument[] = []
+  let lastId = ''
+  for (;;) {
+    const page = await client.fetch<DatasetDocument[]>(
+      `*[_id > $lastId] | order(_id)[0...${pageSize}]{_id, _rev, "fixture": select(cliEvalRun == $runId => @)}`,
+      {lastId, runId},
+    )
+    documents.push(...page)
+    const last = page.at(-1)
+    if (!last || page.length < pageSize) return documents
+    lastId = last._id
+  }
+}
 
 export async function setupDatasets(
   workspace: string,
@@ -64,21 +85,13 @@ export async function setupDatasets(
     ...(document._id ? {_id: `${runId}-${document._id}`} : {}),
     cliEvalRun: runId,
   })
-  const seedIds = Object.values(evalCase.datasets)
-    .flat()
-    .flatMap((doc) => (doc._id ? [`${runId}-${doc._id}`] : []))
   const snapshot = async (): Promise<DatasetSnapshot> =>
     Object.fromEntries(
       await Promise.all(
-        Object.entries(datasets).map(async ([name, dataset]) => {
-          const documents = await client
-            .withConfig({dataset})
-            .fetch<(Document & {cliEvalRun?: string})[]>(
-              '*[cliEvalRun == $runId || _id in $seedIds] | order(_id)',
-              {runId, seedIds},
-            )
-          return [name, documents.map(({cliEvalRun, ...document}) => document)]
-        }),
+        Object.entries(datasets).map(async ([name, dataset]) => [
+          name,
+          await snapshotDataset(client.withConfig({dataset}), runId),
+        ]),
       ),
     )
   const cwd = join(workspace, evalCase.cwd)
@@ -125,7 +138,8 @@ export async function setupDatasets(
   }
   const before = await snapshot()
   for (const [name, docs] of Object.entries(evalCase.datasets)) {
-    if (docs.length !== before[name].length) {
+    const taggedIds = new Set(before[name].filter(({fixture}) => fixture).map(({_id}) => _id))
+    if (!docs.every(({_id}) => taggedIds.has(`${runId}-${_id}`))) {
       throw new Error(
         `Couldn't verify the starting documents in ${datasets[name]}. Check token permissions and retry.`,
       )

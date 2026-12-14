@@ -85,15 +85,16 @@ async function runCase(
     const fixture = await setupDatasets(workspace, evalCase, project, stackId, runId, targeting)
     const {reference} = fixture
     const closeSandbox = await openSandbox(workspace, toolchain, fixture.allowedDomains)
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)])
+    const {run: shell, waitForCommands} = createShell({
+      cwd: fixture.cwd,
+      env: fixture.env,
+      signal,
+      toolchain,
+      workspace,
+    })
     try {
-      const signal = AbortSignal.timeout(180_000)
-      const shell = createShell({
-        cwd: fixture.cwd,
-        env: fixture.env,
-        signal,
-        toolchain,
-        workspace,
-      })
       const sanityCalls: string[][] = []
       let ranSanityCli = false
       const sanity = async (args: string[]) => {
@@ -121,6 +122,7 @@ async function runCase(
         if (result.code) throw new Error(`Reference command exited with status ${result.code}.`)
       }
 
+      await waitForCommands()
       const checks = {
         ...(await fixture.verify()),
         ranSanityCli,
@@ -129,6 +131,8 @@ async function runCase(
       const status = Object.values(checks).every(Boolean) ? 'passed' : 'failed'
       return {agent, checks, name, prompt, runId, status, steps, targeting}
     } finally {
+      controller.abort()
+      await waitForCommands()
       await closeSandbox()
     }
   } catch (error) {

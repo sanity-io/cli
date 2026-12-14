@@ -23,7 +23,7 @@ export async function runAgent({
   model: LanguageModel
   prompt: string
   sanity: (args: string[]) => Promise<CommandResult>
-  shell: ReturnType<typeof createShell>
+  shell: ReturnType<typeof createShell>['run']
   signal: AbortSignal
   targeting: TargetingMode
   trace: unknown[]

@@ -8,16 +8,18 @@ export type Document = {
   _rev?: string
   _type: string
   _updatedAt?: string
+  cliEvalRun?: string
   slug: {_type: 'slug'; current: string}
   title: string
 }
 
-export type DatasetSnapshot = Record<string, Document[]>
+export type DatasetDocument = {_id: string; _rev: string; fixture: Document | null}
+export type DatasetSnapshot = Record<string, DatasetDocument[]>
 
 export interface DatasetEval {
   check: (before: DatasetSnapshot, after: DatasetSnapshot) => Record<string, boolean>
   cwd: string
-  datasets: DatasetSnapshot
+  datasets: Record<string, (Document & {_id: string})[]>
   input: Document[]
   name: string
   prompt: string
@@ -29,13 +31,8 @@ function article(title: string, slug: string): Document {
   return {_type: 'article', slug: {_type: 'slug', current: slug}, title}
 }
 
-function articleContent({_createdAt, _id, _rev, _updatedAt, ...fields}: Document) {
+function articleContent({_createdAt, _id, _rev, _updatedAt, cliEvalRun, ...fields}: Document) {
   return fields
-}
-
-function matchesExistingDocument(actual: Document | undefined, expected: Document) {
-  if (!actual) return false
-  return isDeepStrictEqual({...actual, _rev: undefined}, {...expected, _rev: undefined})
 }
 
 function matchesArticles(actual: Document[], expected: Document[]) {
@@ -53,6 +50,27 @@ const sampleArticles = [
   article('Field reports', 'field-reports'),
 ]
 const editorialArticle = {...article('Editorial calendar', 'calendar'), _id: 'calendar'}
+
+function checkPreview(before: DatasetDocument[], after: DatasetDocument[]) {
+  const previousIds = new Set(before.map(({_id}) => _id))
+  const currentDocuments = new Map(after.map((document) => [document._id, document]))
+  const added = after.filter(({_id}) => !previousIds.has(_id))
+  return {
+    importedExactly:
+      added.length === sampleArticles.length &&
+      matchesArticles(
+        added.flatMap(({fixture}) => (fixture ? [fixture] : [])),
+        sampleArticles,
+      ),
+    preservedExisting: before.every(({_id, _rev, fixture}) => {
+      const current = currentDocuments.get(_id)
+      if (current?._rev === _rev) return true
+      if (!fixture || !current?.fixture) return false
+      // An import with --missing can change a seeded document's revision without changing its content.
+      return isDeepStrictEqual({...fixture, _rev: undefined}, {...current.fixture, _rev: undefined})
+    }),
+  }
+}
 
 export const datasetTargetingCommands = {
   targetingCommands: ['dataset list', 'datasets list', 'document query', 'documents query'],
@@ -75,18 +93,8 @@ export const datasetEvals: DatasetEval[] = [
     },
     stackEnv: 'SANITY_CLI_EVAL_SINGLE_DATASET_STACK_ID',
 
-    check(before, {preview = []}) {
-      const existing = before.preview[0]
-      return {
-        importedExactly: matchesArticles(
-          preview.filter(({_id}) => _id !== existing._id),
-          sampleArticles,
-        ),
-        preservedExisting: matchesExistingDocument(
-          preview.find(({_id}) => _id === existing._id),
-          existing,
-        ),
-      }
+    check(before, after) {
+      return checkPreview(before.preview, after.preview)
     },
   },
   {
@@ -107,18 +115,10 @@ export const datasetEvals: DatasetEval[] = [
     ],
     stackEnv: 'SANITY_CLI_EVAL_MULTIPLE_DATASETS_STACK_ID',
 
-    check(before, {editorial, preview = []}) {
-      const existing = before.preview[0]
+    check(before, after) {
       return {
-        importedExactly: matchesArticles(
-          preview.filter(({_id}) => _id !== existing._id),
-          sampleArticles,
-        ),
-        preservedExisting: matchesExistingDocument(
-          preview.find(({_id}) => _id === existing._id),
-          existing,
-        ),
-        preservedOtherDatasets: isDeepStrictEqual(editorial, before.editorial),
+        ...checkPreview(before.preview, after.preview),
+        preservedOtherDatasets: isDeepStrictEqual(after.editorial, before.editorial),
       }
     },
   },

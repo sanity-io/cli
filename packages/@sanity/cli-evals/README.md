@@ -25,7 +25,7 @@ Each dataset case needs a deployed, project-scoped Blueprint Stack with the reso
 | `datasets/single-dataset`    | `preview`                 | `SANITY_CLI_EVAL_SINGLE_DATASET_STACK_ID`    |
 | `datasets/multiple-datasets` | `preview` and `editorial` | `SANITY_CLI_EVAL_MULTIPLE_DATASETS_STACK_ID` |
 
-Use each project's token when switching projects. Runs tag documents with `cliEvalRun` for scheduled cleanup.
+Use each project's token when switching projects. Run one eval at a time per fixture dataset because the checks include every change in that dataset. Runs tag documents with `cliEvalRun` for scheduled cleanup.
 
 ## Add an eval
 
