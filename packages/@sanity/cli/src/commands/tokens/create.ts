@@ -20,9 +20,11 @@ import {
   formatGrant,
   getProjectTokenMembership,
   type Grant,
+  isProjectGrant,
   parseGrant,
   projectGrantKey,
   toMemberships,
+  VIEWER_PUBLISHED_ROLE,
 } from '../../actions/tokens/grants.js'
 import {type RobotWithToken} from '../../actions/tokens/types.js'
 import {validateRole} from '../../actions/tokens/validateRole.js'
@@ -80,6 +82,11 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       description: 'Create a project token in unattended mode',
     },
     {
+      command: '<%= config.bin %> <%= command.id %> "Frontend Token" --role=viewer-published --yes',
+      description:
+        'Create a project token for a production site that reads only published documents',
+    },
+    {
       command: '<%= config.bin %> <%= command.id %> "Build Token" --expires-at 2027-01-01',
       description: 'Create a token that expires on a given date',
     },
@@ -110,8 +117,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       multiple: true,
     }),
     role: Flags.string({
-      description: 'Role to assign on the project (defaults to viewer in unattended mode)',
-      helpValue: 'viewer',
+      description:
+        'Role to assign on the project. viewer-published reads only published documents, for production sites and apps. viewer also reads drafts and release versions, for previews and Visual Editing. Without --role, unattended mode uses viewer and warns',
+      helpValue: 'viewer-published',
     }),
     yes: Flags.boolean({
       char: 'y',
@@ -236,6 +244,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       return {grants}
     }
 
+    if (!role) {
+      this.warnViewerDefault('--role ')
+    }
     const projectRole = role ? await validateRole(role, projectId, this.output) : DEFAULT_ROLE
 
     return {
@@ -258,9 +269,14 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
   }
 
   private parseGrantFlag(value: string): Grant {
-    const parsed = parseGrant(value.trim())
+    const trimmed = value.trim()
+    const parsed = parseGrant(trimmed)
     if ('error' in parsed) {
       this.error(parsed.error, {exit: exitCodes.USAGE_ERROR})
+    }
+
+    if (isProjectGrant(parsed.grant) && !trimmed.includes('=')) {
+      this.warnViewerDefault(`--grant ${trimmed}=`)
     }
 
     return parsed.grant
@@ -395,6 +411,12 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
         {exit: exitCodes.USAGE_ERROR},
       )
     }
+  }
+
+  private warnViewerDefault(rolePrefix: string): void {
+    this.warn(
+      `Creating a token without a role is deprecated and will be an error in a future major version. This token gets viewer access, so anyone with it can read unpublished content, like drafts and release versions. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access.`,
+    )
   }
 }
 
