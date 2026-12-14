@@ -82,7 +82,7 @@ catalog:
   tar: ^8.1.2
 
   # Build Tools
-  '@swc/core': ^1.16.22
+  '@swc/core': ^1.16.30
   '@swc/cli': ^0.8.2
   rimraf: ^6.0.1
   '@sanity/pkg-utils': ^14.3.5
