@@ -7,9 +7,13 @@ import {getCliUserConfigPath} from '@sanity/cli-core/config'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 import {createFlow, input} from '@sanity/cli-core/ux'
 
+import {type NewProjectResult, toNewProjectResult} from '../actions/init/newProjectResult.js'
+import {printNewInstructions} from '../actions/init/printNewInstructions.js'
 import {
   FRONTEND_DIR,
   FRONTEND_ENV_FILE,
+  frontendDevCommand,
+  frontendInstallCommand,
   getUnavailableScaffoldTarget,
   scaffoldProject,
   type ScaffoldResult,
@@ -17,11 +21,6 @@ import {
   STUDIO_ENV_FILE,
 } from '../actions/scaffold/scaffoldProject.js'
 import {type MintedProject, mintUnclaimedProject} from '../services/mintProject.js'
-import {
-  fetchNewInstructions,
-  INSTRUCTIONS_URL,
-  InstructionsUnavailableError,
-} from '../services/newInstructions.js'
 import {formatClaimDeadline} from '../util/formatClaimDeadline.js'
 import {
   CLAIM_WINDOW_HOURS,
@@ -32,12 +31,6 @@ import {renderNewCommandSplash} from '../util/newCommandSplash.js'
 import {recordUnclaimedProject} from '../util/unclaimedProjects.js'
 
 const HELP_DESCRIPTION_WIDTH = 78
-
-/**
- * Prepended to the fetched instructions so an agent cannot read this command's success as the
- * project already existing. The only addition to an otherwise verbatim document.
- */
-const INSTRUCTIONS_HEADER = '# Nothing has been created yet — follow these steps.'
 
 function formatHelpDescription(...paragraphs: string[]): string {
   return paragraphs
@@ -58,65 +51,6 @@ function formatHelpDescription(...paragraphs: string[]): string {
       return lines.join('\n')
     })
     .join('\n\n')
-}
-
-const FRONTEND_DEV_COMMANDS: Record<
-  NonNullable<ScaffoldResult['frontendPackageManager']>,
-  string
-> = {
-  bun: 'bun dev',
-  manual: 'npm run dev',
-  npm: 'npm run dev',
-  pnpm: 'pnpm dev',
-  yarn: 'yarn dev',
-}
-
-function frontendDevCommand(packageManager: ScaffoldResult['frontendPackageManager']): string {
-  return packageManager ? FRONTEND_DEV_COMMANDS[packageManager] : 'npm run dev'
-}
-
-function frontendInstallCommand(packageManager: ScaffoldResult['frontendPackageManager']): string {
-  switch (packageManager) {
-    case 'bun': {
-      return 'bun add next-sanity'
-    }
-    case 'pnpm': {
-      return 'pnpm add --save-prod next-sanity'
-    }
-    case 'yarn': {
-      return 'yarn add next-sanity'
-    }
-    default: {
-      return 'npm install next-sanity'
-    }
-  }
-}
-
-export interface NewProjectResult {
-  apiHost: string
-  claimApiUrl: string
-  claimToken: string
-  claimUrl: string
-  dataset: string
-  expiresAt: string
-  projectId: string
-  terms: {
-    notice: string
-    url: string
-  }
-}
-
-function toResult(project: MintedProject): NewProjectResult {
-  return {
-    apiHost: project.apiHost,
-    claimApiUrl: project.claimApiUrl,
-    claimToken: project.claimToken,
-    claimUrl: project.claimUrl,
-    dataset: project.datasetName,
-    expiresAt: project.expiresAt,
-    projectId: project.resourceId,
-    terms: {notice: project.termsNotice, url: project.termsUrl},
-  }
 }
 
 export class NewCommand extends SanityCommand<typeof NewCommand> {
@@ -213,7 +147,7 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
         })
       }
 
-      await this.printInstructions()
+      await printNewInstructions(output)
       return undefined
     }
 
@@ -423,31 +357,6 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       flow.link(SANITY_NEW_URL, {label: 'visit', outro: true})
     }
 
-    return toResult(project)
-  }
-
-  /**
-   * Dumps the guide from sanity.new verbatim, so an agent gets the whole document rather than a
-   * summary produced by whatever fetched it.
-   */
-  private async printInstructions(): Promise<void> {
-    let instructions: string
-    try {
-      instructions = await fetchNewInstructions()
-    } catch (err) {
-      if (err instanceof InstructionsUnavailableError) {
-        throw new CLIError(err.message, {
-          code: 'INSTRUCTIONS_UNAVAILABLE',
-          exit: exitCodes.RUNTIME_ERROR,
-          suggestions: [
-            `Fetch them directly: curl -sSL ${INSTRUCTIONS_URL}`,
-            `Or open ${SANITY_NEW_URL} in a browser`,
-          ],
-        })
-      }
-      throw err
-    }
-
-    this.output.log(`${INSTRUCTIONS_HEADER}\n\n${instructions}`)
+    return toNewProjectResult(project)
   }
 }

@@ -2,20 +2,24 @@
  * Setting up a Studio without an account: a temporary (unclaimed) project, or no project at all.
  * Collaborators around the setup choice are mocked; `initAction`'s own control flow is real.
  */
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
 import {input, select} from '@sanity/cli-core/ux'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {FrontendScaffoldError} from '../../scaffold/createFrontend.js'
 import {initAction} from '../initAction.js'
 import {InitError} from '../initError.js'
 import {flagsToInitOptions, type InitContext, type InitOptions} from '../types.js'
 
+const mockDetectFramework = vi.hoisted(() => vi.fn())
 const mockGetProjectDetails = vi.hoisted(() => vi.fn())
 const mockGetProjectOutputPath = vi.hoisted(() => vi.fn())
 const mockInitStudio = vi.hoisted(() => vi.fn())
+const mockCreateFrontend = vi.hoisted(() => vi.fn())
+const mockInstallFrontendDeps = vi.hoisted(() => vi.fn())
 const mockLogin = vi.hoisted(() => vi.fn())
 const mockMint = vi.hoisted(() => vi.fn())
 const mockRecordUnclaimedProject = vi.hoisted(() => vi.fn())
@@ -23,7 +27,7 @@ const mockValidateSession = vi.hoisted(() => vi.fn())
 
 vi.mock('@sanity/cli-core/ux', async () => import('@sanity/cli-test/mocks/cli-core/ux'))
 vi.mock('../../../util/detectFramework.js', () => ({
-  detectFrameworkRecord: vi.fn().mockResolvedValue(null),
+  detectFrameworkRecord: mockDetectFramework,
 }))
 vi.mock('../../../util/getProjectDefaults.js', () => ({
   getProjectDefaults: vi.fn().mockResolvedValue({}),
@@ -45,6 +49,11 @@ vi.mock('../../mcp/setupMCP.js', () => ({
     skillsToInstall: [],
     skipped: true,
   }),
+}))
+vi.mock('../../scaffold/createFrontend.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../scaffold/createFrontend.js')>()),
+  createFrontend: mockCreateFrontend,
+  installFrontendDeps: mockInstallFrontendDeps,
 }))
 vi.mock('../initStudio.js', () => ({initStudio: mockInitStudio}))
 vi.mock('../project/getProjectDetails.js', () => ({getProjectDetails: mockGetProjectDetails}))
@@ -106,7 +115,11 @@ let outputPath: string
 
 beforeEach(async () => {
   outputPath = await mkdtemp(path.join(tmpdir(), 'init-projectless-'))
-  mockGetProjectOutputPath.mockResolvedValue(outputPath)
+  mockGetProjectOutputPath.mockImplementation(async (args) => args.outputPath ?? outputPath)
+  mockInitStudio.mockImplementation(async (args) => {
+    await mkdir(args.outputPath, {recursive: true})
+    return 'pnpm'
+  })
   mockMint.mockResolvedValue(mintedProject)
   mockRecordUnclaimedProject.mockReturnValue(true)
   mockValidateSession.mockResolvedValue(null)
@@ -146,7 +159,100 @@ describe('initAction without an account', () => {
     expect(env).toContain('SANITY_AUTH_TOKEN="temporary-token"')
     expect(env).toContain('SANITY_PROJECT_ID="tmp123"')
     expect(loggedLines(context)).toContain(mintedProject.claimUrl)
+    expect(loggedLines(context)).toContain(
+      `#token=$token&claim=${encodeURIComponent(mintedProject.claimUrl)}`,
+    )
+    expect(loggedLines(context)).not.toContain(mintedProject.token)
   })
+
+  test('provisions only with --bare and keeps the API token out of JSON', async () => {
+    const context = createTestContext()
+    await initAction(
+      {...baseOptions, bare: true, json: true, temporaryProject: true, unattended: true},
+      context,
+    )
+    expect(mockRecordUnclaimedProject).toHaveBeenCalledWith(mintedProject)
+    expect(mockInitStudio).not.toHaveBeenCalled()
+    expect(mockGetProjectOutputPath).not.toHaveBeenCalled()
+    expect(context.output.logJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        claimUrl: mintedProject.claimUrl,
+        dataset: 'production',
+        projectId: 'tmp123',
+      }),
+    )
+    expect(JSON.stringify(vi.mocked(context.output.logJson).mock.calls)).not.toContain(
+      mintedProject.token,
+    )
+  })
+
+  test('sets up the website with the Studio package manager and public project details', async () => {
+    const context = createTestContext()
+    context.workDir = outputPath
+    mockCreateFrontend.mockImplementationOnce(async ({dirName, workDir}) =>
+      mkdir(path.join(workDir, dirName)),
+    )
+    await initAction(
+      {...baseOptions, temporaryProject: true, unattended: true, withNextjs: true},
+      context,
+    )
+    const studioEnv = await readFile(path.join(outputPath, 'sanity', '.env.local'), 'utf8')
+    const webEnv = await readFile(path.join(outputPath, 'web', '.env.local'), 'utf8')
+    expect(studioEnv).toContain(mintedProject.token)
+    expect(webEnv).toContain('NEXT_PUBLIC_SANITY_PROJECT_ID="tmp123"')
+    expect(webEnv).toContain('NEXT_PUBLIC_SANITY_DATASET="production"')
+    expect(webEnv).not.toContain(mintedProject.token)
+    expect(mockInstallFrontendDeps).toHaveBeenCalledWith(
+      expect.objectContaining({packageManager: 'pnpm'}),
+    )
+    expect(loggedLines(context)).toContain('cd web && pnpm dev')
+  })
+
+  test('leaves a detected Next.js app alone and creates a standalone Studio', async () => {
+    const context = createTestContext()
+    context.workDir = outputPath
+    mockDetectFramework.mockResolvedValueOnce({name: 'Next.js', slug: 'nextjs'})
+    await writeFile(path.join(outputPath, 'web'), 'existing')
+    await initAction(
+      {...baseOptions, temporaryProject: true, unattended: true, withNextjs: true},
+      context,
+    )
+    expect(mockInitStudio).toHaveBeenCalledOnce()
+    expect(mockCreateFrontend).not.toHaveBeenCalled()
+    expect(await readFile(path.join(outputPath, 'web'), 'utf8')).toBe('existing')
+  })
+
+  test('keeps Studio credentials when the website fails', async () => {
+    const context = createTestContext()
+    context.workDir = outputPath
+    mockCreateFrontend.mockRejectedValueOnce(new FrontendScaffoldError('create-next-app failed'))
+    await expect(
+      initAction(
+        {...baseOptions, temporaryProject: true, unattended: true, withNextjs: true},
+        context,
+      ),
+    ).rejects.toThrow('create-next-app failed')
+    expect(await readFile(path.join(outputPath, 'sanity', '.env.local'), 'utf8')).toContain(
+      mintedProject.token,
+    )
+    expect(mockMint).toHaveBeenCalledOnce()
+  })
+
+  test.each(['sanity', 'web'])(
+    'checks ./%s before creating a temporary project',
+    async (target) => {
+      const context = createTestContext()
+      context.workDir = outputPath
+      await writeFile(path.join(outputPath, target), 'existing')
+      await expect(
+        initAction(
+          {...baseOptions, temporaryProject: true, unattended: true, withNextjs: true},
+          context,
+        ),
+      ).rejects.toThrow(`./${target}`)
+      expect(mockMint).not.toHaveBeenCalled()
+    },
+  )
 
   test('preserves an existing .env.local before minting a project', async () => {
     const file = path.join(outputPath, '.env.local')
@@ -217,7 +323,6 @@ describe('initAction without an account', () => {
   test.each([
     ['an app template', {template: 'app-quickstart'}],
     ['a Blueprint', {withBlueprints: true}],
-    ['--bare', {bare: true}],
   ])('rejects --temporary-project for %s', async (_name, extra) => {
     const error = await initAction(
       {...baseOptions, outputPath, temporaryProject: true, ...extra},

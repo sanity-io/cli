@@ -62,7 +62,7 @@ export async function initStudio({
   trace: TelemetryTrace<TelemetryUserProperties, InitStepResult>
   workbench: boolean
   workDir: string
-}): Promise<void> {
+}): Promise<PackageManager> {
   const {importDataset, install, unattended} = options
   const {
     template: resolvedTemplate,
@@ -149,7 +149,7 @@ export async function initStudio({
   }
 
   // `sanity new` owns the combined Studio/frontend outro.
-  if (preclaim) return
+  if (preclaim) return pkgManager
 
   const devCommandMap: Record<PackageManager, string> = {
     bun: 'bun dev',
@@ -194,4 +194,5 @@ export async function initStudio({
     output.log(`\nJoin the Sanity community: ${styleText('cyan', DISCORD_INVITE_LINK)}`)
     output.log('We look forward to seeing you there!\n')
   }
+  return pkgManager
 }

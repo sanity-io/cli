@@ -1,10 +1,11 @@
 import {Args, Command, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
-import {getCliToken, SanityCommand} from '@sanity/cli-core'
+import {exitCodes, getCliToken, SanityCommand} from '@sanity/cli-core'
 import {getTelemetryTokenDigest} from '@sanity/cli-setup/telemetry'
 
 import {initAction} from '../actions/init/initAction.js'
 import {InitError} from '../actions/init/initError.js'
+import {printNewInstructions} from '../actions/init/printNewInstructions.js'
 import {flagsToInitOptions, PROJECT_SETUP_EXCLUSIVE} from '../actions/init/types.js'
 import {CLAIM_WINDOW_HOURS} from '../util/mintProjectConstants.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../util/sharedFlags.js'
@@ -17,6 +18,14 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
 
   static override examples = [
     '<%= config.bin %> <%= command.id %>',
+    {
+      command: '<%= config.bin %> <%= command.id %> --temporary-project --with-nextjs --yes',
+      description: 'Set up a Studio and website without an account',
+    },
+    {
+      command: '<%= config.bin %> <%= command.id %> --temporary-project --bare --json',
+      description: 'Create a temporary project and print its claim details as JSON',
+    },
     {
       command: '<%= config.bin %> <%= command.id %> --dataset-default',
       description: 'Initialize a new project with a public dataset named "production"',
@@ -48,7 +57,7 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     }),
     bare: Flags.boolean({
       description:
-        'Skip the Studio initialization and only print the selected project ID and dataset name to stdout',
+        'Print project details without scaffolding a Studio. Use --temporary-project --bare --json for claim details.',
     }),
     ...getBlueprintsFlag({
       description: 'Set up a Blueprint workspace',
@@ -120,6 +129,9 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
       description: 'Install dependencies after scaffolding',
       exclusive: ['bare'],
     }),
+    instructions: Flags.boolean({
+      description: 'Print the setup guide for AI agents without creating a project or files',
+    }),
     mcp: Flags.boolean({
       allowNo: true,
       default: true,
@@ -172,6 +184,19 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
       helpValue: '<manager>',
       options: ['npm', 'yarn', 'pnpm'],
     }),
+    'with-nextjs': Flags.boolean({
+      dependsOn: ['temporary-project'],
+      description:
+        'Create a Studio in ./sanity with --temporary-project. Add a Next.js website in ./web unless an app already exists.',
+      exclusive: [
+        'bare',
+        'output-path',
+        'nextjs-add-config-files',
+        'nextjs-append-env',
+        'nextjs-embed-studio',
+      ],
+      helpGroup: 'Next.js',
+    }),
     ...getProjectIdFlag({
       description: 'Project ID to use for the studio',
       exclusive: ['create-project', 'project-name'],
@@ -214,6 +239,7 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
         'Set up the Studio without a project or account, and connect a project later (built-in Studio templates only)',
       exclusive: [
         ...PROJECT_SETUP_EXCLUSIVE,
+        'bare',
         'temporary-project',
         'project-name',
         'import-dataset',
@@ -267,6 +293,15 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
   })
 
   public async run(): Promise<void> {
+    if (this.flags.instructions) {
+      if (this.jsonEnabled()) {
+        throw new CLIError('Remove --json to print the setup guide with --instructions.', {
+          exit: exitCodes.USAGE_ERROR,
+        })
+      }
+      return printNewInstructions(this.output, {fromInit: true})
+    }
+
     let mcpMode: 'auto' | 'prompt' | 'skip' = 'prompt'
     if (!this.flags.mcp || !this.resolveIsInteractive()) {
       mcpMode = 'skip'

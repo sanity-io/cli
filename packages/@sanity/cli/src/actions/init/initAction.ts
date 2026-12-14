@@ -1,3 +1,4 @@
+import path from 'node:path'
 import {styleText} from 'node:util'
 
 import {
@@ -26,6 +27,14 @@ import {login} from '../auth/login/login.js'
 import {LOGIN_REQUIRED_MESSAGE} from '../auth/login/loginInstructions.js'
 import {detectAvailableEditors} from '../mcp/detectAvailableEditors.js'
 import {setupMCP} from '../mcp/setupMCP.js'
+import {
+  FRONTEND_DIR,
+  frontendDevCommand,
+  frontendInstallCommand,
+  isScaffoldTargetAvailable,
+  scaffoldFrontend,
+  STUDIO_DIR,
+} from '../scaffold/scaffoldProject.js'
 import {setupSkills} from '../skills/setupSkills.js'
 import {checkNextJsReactCompatibility} from './checkNextJsReactCompatibility.js'
 import {determineAppTemplate} from './determineAppTemplate.js'
@@ -37,6 +46,7 @@ import {InitError} from './initError.js'
 import {flagOrDefault, shouldPrompt, writeStagingEnvIfNeeded} from './initHelpers.js'
 import {initNextJs} from './initNextJs.js'
 import {initStudio} from './initStudio.js'
+import {toNewProjectResult} from './newProjectResult.js'
 import {getPlan} from './plan/getPlan.js'
 import {createProjectFromName} from './project/createProjectFromName.js'
 import {getProjectDetails} from './project/getProjectDetails.js'
@@ -100,7 +110,8 @@ export async function initAction(options: InitOptions, context: InitContext) {
     frameworkList: frameworks as readonly Framework[],
     rootPath: workDir,
   })
-  const isNextJs = detectedFramework?.slug === 'nextjs'
+  // The paired layout always puts the Studio in its own directory, never inside the app.
+  const isNextJs = detectedFramework?.slug === 'nextjs' && !options.withNextjs
   const isBlueprint = options.withBlueprints === true
   if (isBlueprint && (options.outputPath || options.unattended)) {
     checkBlueprintDestination(options.outputPath || workDir)
@@ -135,21 +146,39 @@ export async function initAction(options: InitOptions, context: InitContext) {
     output.warn('--dashboard is ignored for the media-library-config template')
   }
 
-  // Temporary and skipped projects only scaffold built-in Studio templates, which
-  // need nothing from an account beyond the project itself.
+  // Bare provisioning creates no files, so it also works inside an existing app.
+  const temporaryBare = options.bare && options.temporaryProject === true
   const supportsProjectlessSetup =
     !options.requiresAccount &&
     !isAppTemplate &&
     !isBlueprint &&
-    !isNextJs &&
+    (temporaryBare || (!isNextJs && !options.bare)) &&
     !remoteTemplateInfo &&
-    !options.bare &&
     !options.env
   if ((options.temporaryProject || options.skipProject) && !supportsProjectlessSetup) {
     throw new InitError(
-      `--${options.temporaryProject ? 'temporary-project' : 'skip-project'} only works when creating a Studio from a built-in template. It can't be used for apps, Blueprints, remote templates, Next.js projects, --bare or --env.`,
+      `--${options.temporaryProject ? 'temporary-project' : 'skip-project'} only works with built-in Studio templates or temporary project provisioning. Remove account and app options, Blueprints, remote templates and --env.`,
       exitCodes.USAGE_ERROR,
     )
+  }
+
+  if (options.withNextjs) {
+    if (!detectedFramework && !options.install) {
+      throw new InitError(
+        'Remove --no-install to create a Next.js website with --with-nextjs.',
+        exitCodes.USAGE_ERROR,
+      )
+    }
+    const targets = detectedFramework ? [STUDIO_DIR] : [STUDIO_DIR, FRONTEND_DIR]
+    for (const target of targets) {
+      if (!(await isScaffoldTargetAvailable(workDir, target))) {
+        throw new InitError(
+          `Cannot create ./${target}. Choose a directory where ./${target} is empty or does not exist.`,
+          exitCodes.USAGE_ERROR,
+        )
+      }
+    }
+    options = {...options, outputPath: path.join(workDir, STUDIO_DIR)}
   }
 
   if (options.unattended) {
@@ -209,6 +238,17 @@ export async function initAction(options: InitOptions, context: InitContext) {
       options.projectName?.trim() ||
       (options.unattended ? DEFAULT_PROJECT_NAME : await promptForTemporaryProjectName())
     temporaryProject = await createTemporaryProject(name, output, options.outputPath)
+    if (options.bare) {
+      if (options.json) {
+        output.logJson(toNewProjectResult(temporaryProject))
+      } else {
+        output.log(
+          `Find the saved token with \`sanity projects unclaimed --project ${temporaryProject.resourceId}\`.`,
+        )
+      }
+      trace.complete()
+      return
+    }
     projectDetails = {
       datasetName: temporaryProject.datasetName,
       displayName: name,
@@ -408,8 +448,9 @@ export async function initAction(options: InitOptions, context: InitContext) {
     workDir,
   }
 
+  let packageManager
   try {
-    await (isAppTemplate
+    packageManager = await (isAppTemplate
       ? initApp({...sharedParams, datasetName, projectId})
       : initStudio({
           ...sharedParams,
@@ -432,6 +473,32 @@ export async function initAction(options: InitOptions, context: InitContext) {
   if (temporaryProject) {
     await writeTemporaryProjectEnv(outputPath, temporaryProject)
     printTemporaryProjectNextSteps(output, temporaryProject)
+    if (options.withNextjs && detectedFramework) {
+      output.log(`Kept your existing ${detectedFramework.name} app unchanged.`)
+    } else if (options.withNextjs && packageManager) {
+      const website = await scaffoldFrontend({
+        dataset: datasetName,
+        output,
+        packageManager,
+        projectId,
+        studioPath: outputPath,
+        workDir,
+      })
+      if (website.frontendCreationError) {
+        throw new InitError(
+          `The Studio is ready, but website setup failed. ${website.frontendCreationError}`,
+        )
+      }
+      if (!website.frontendDependenciesInstalled) {
+        if (website.frontendDependencyError) output.warn(website.frontendDependencyError)
+        output.log(
+          `Finish website setup with \`cd ${FRONTEND_DIR} && ${frontendInstallCommand(packageManager)}\`.`,
+        )
+      }
+      output.log(
+        `From the project root, start your website with \`cd ${FRONTEND_DIR} && ${frontendDevCommand(packageManager)}\`.`,
+      )
+    }
   } else if (auth.projectSetup === 'skip') {
     printSkippedProjectNextSteps(output)
   }
