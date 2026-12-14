@@ -16,6 +16,7 @@
     "@sanity/client": "catalog:",
     "@types/node": "catalog:",
     "ai": "^6.0.344",
+    "execa": "catalog:",
     "oxlint": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

@@ -1,10 +1,10 @@
-import {execFileSync} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import {type LanguageModel} from 'ai'
+import {execa} from 'execa'
 
 import {modelProvider, runAgent} from './agent.js'
 import {
@@ -36,19 +36,17 @@ type EvalResult = {
 
 type EvalTarget = {evalCase: DatasetEval; stackId: string; targeting: TargetingMode}
 
-const git = (...args: string[]) => execFileSync('git', args, {encoding: 'utf8'}).trim()
+const git = async (...args: string[]) => (await execa('git', args)).stdout.trim()
 
 async function installCli(root: string, scratch: string) {
   const packages = join(scratch, 'packages')
   const toolchain = join(scratch, 'tools')
+  const run = execa({stdio: 'inherit'})
+  const runInRepo = run({cwd: root})
   await mkdir(packages)
   await mkdir(join(toolchain, 'bin'), {recursive: true})
   console.log('Building the CLI')
-  execFileSync(
-    'pnpm',
-    ['exec', 'turbo', 'run', 'build', '--filter=@sanity/cli', '--output-logs=errors-only'],
-    {cwd: root, stdio: 'inherit'},
-  )
+  await runInRepo`pnpm exec turbo run build --filter=@sanity/cli --output-logs=errors-only`
   console.log('Installing the packed CLI')
   const packageNames = [
     '@sanity/cli',
@@ -57,36 +55,16 @@ async function installCli(root: string, scratch: string) {
     '@sanity/cli-build',
     '@sanity/workbench-cli',
   ]
-  execFileSync(
-    'pnpm',
-    [
-      ...packageNames.flatMap((name) => ['--filter', name]),
-      '--fail-if-no-match',
-      'pack',
-      '--pack-destination',
-      packages,
-      '--silent',
-    ],
-    {cwd: root, stdio: 'inherit'},
-  )
+  const filters = packageNames.flatMap((name) => ['--filter', name])
+  await runInRepo`pnpm ${filters} --fail-if-no-match pack --pack-destination ${packages} --silent`
   const tarballs = (await readdir(packages)).filter((file) => file.endsWith('.tgz'))
   if (tarballs.length !== packageNames.length) {
     throw new Error('Missing CLI tarballs. Run pnpm install and retry.')
   }
-  execFileSync(
-    'npm',
-    [
-      'install',
-      '--ignore-scripts',
-      '--loglevel=error',
-      '--omit=dev',
-      '--no-audit',
-      '--no-fund',
-      '--prefer-offline',
-      ...tarballs.map((file) => join(packages, file)),
-    ],
-    {cwd: toolchain, stdio: 'inherit'},
-  )
+  const archives = tarballs.map((file) => join(packages, file))
+  await run({
+    cwd: toolchain,
+  })`npm install --ignore-scripts --loglevel=error --omit=dev --no-audit --no-fund --prefer-offline ${archives}`
   await symlink(await realpath(process.execPath), join(toolchain, 'bin', 'node'))
   await symlink('../node_modules/.bin/sanity', join(toolchain, 'bin', 'sanity'))
   return toolchain
@@ -193,9 +171,9 @@ async function main() {
     config.provider && config.model && apiKey
       ? modelProvider(config.provider, apiKey)(config.model)
       : undefined
-  const root = git('rev-parse', '--show-toplevel')
-  const commit = git('rev-parse', 'HEAD')
-  const dirty = Boolean(git('status', '--porcelain'))
+  const root = await git('rev-parse', '--show-toplevel')
+  const commit = await git('rev-parse', 'HEAD')
+  const dirty = Boolean(await git('status', '--porcelain'))
   const startedAt = new Date().toISOString().replaceAll(':', '-')
   const scratch = await mkdtemp(join(await realpath(tmpdir()), 'cli-evals-'))
   const showProgress =
