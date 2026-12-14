@@ -862,8 +862,8 @@ importers:
         specifier: 3.35.2
         version: 3.35.2
       chokidar:
-        specifier: ^5.0.0
-        version: 5.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       console-table-printer:
         specifier: ^2.16.1
         version: 2.16.1
@@ -996,7 +996,7 @@ importers:
         version: 14.3.5(@babel/runtime@7.29.7)(@types/node@22.20.8)(babel-plugin-react-compiler@1.0.0)(oxc-resolver@11.24.2)(oxc-transform-react@0.158.0)(rolldown@1.4.0)(supports-color@8.1.1)(typescript@6.0.3)(vite@8.4.1(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       '@swc/cli':
         specifier: 'catalog:'
-        version: 0.8.2(@swc/core@1.16.30(@swc/helpers@0.5.23))(chokidar@5.0.0)(supports-color@8.1.1)
+        version: 0.8.2(@swc/core@1.16.30(@swc/helpers@0.5.23))(chokidar@6.0.1)(supports-color@8.1.1)
       '@swc/core':
         specifier: 'catalog:'
         version: 1.16.30(@swc/helpers@0.5.23)
@@ -1106,8 +1106,8 @@ importers:
         specifier: ^4.29.6
         version: 4.29.6
       chokidar:
-        specifier: ^5.0.0
-        version: 5.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       cjs-module-lexer:
         specifier: ^2.3.0
         version: 2.3.0
@@ -1171,7 +1171,7 @@ importers:
         version: 4.4.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(styled-components@6.5.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1))
       '@swc/cli':
         specifier: 'catalog:'
-        version: 0.8.2(@swc/core@1.16.30(@swc/helpers@0.5.23))(chokidar@5.0.0)(supports-color@8.1.1)
+        version: 0.8.2(@swc/core@1.16.30(@swc/helpers@0.5.23))(chokidar@6.0.1)(supports-color@8.1.1)
       '@swc/core':
         specifier: 'catalog:'
         version: 1.16.30(@swc/helpers@0.5.23)
@@ -6821,6 +6821,10 @@ packages:
 
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
+    engines: {node: '>= 20.19.0'}
+
+  chokidar@6.0.1:
+    resolution: {integrity: sha512-DdCUGv60+pqzfkIoaZhg1n+tbyRB7BpSoBgcTX0d+rIVjrOqOC0VjBjkqMN207DzuCyzSpKOS4rqNCTS7VMCpA==}
     engines: {node: '>= 20.19.0'}
 
   chownr@3.0.0:
@@ -15880,6 +15884,26 @@ snapshots:
       - react-native-b4a
       - supports-color
 
+  '@swc/cli@0.8.2(@swc/core@1.16.30(@swc/helpers@0.5.23))(chokidar@6.0.1)(supports-color@8.1.1)':
+    dependencies:
+      '@swc/core': 1.16.30(@swc/helpers@0.5.23)
+      '@swc/counter': 0.1.3
+      '@xhmikosr/bin-wrapper': 14.5.1(supports-color@8.1.1)
+      commander: 8.3.0
+      minimatch: 9.0.9
+      piscina: 4.9.4
+      semver: 7.8.6
+      slash: 3.0.0
+      source-map: 0.7.6
+      tinyglobby: 0.2.17
+      write-file-atomic: 7.0.1
+    optionalDependencies:
+      chokidar: 6.0.1
+    transitivePeerDependencies:
+      - bare-abort-controller
+      - react-native-b4a
+      - supports-color
+
   '@swc/core-darwin-arm64@1.16.30':
     optional: true
 
@@ -16942,6 +16966,10 @@ snapshots:
       fsevents: 2.3.3
 
   chokidar@5.0.0:
+    dependencies:
+      readdirp: 5.1.1
+
+  chokidar@6.0.1:
     dependencies:
       readdirp: 5.1.1
 

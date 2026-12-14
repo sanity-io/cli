@@ -116,7 +116,7 @@
     "@sanity/workflows": ">=0.39.0 <1.0.0",
     "@sanity/workflows-cli": ">=0.39.0 <1.0.0",
     "@vercel/frameworks": "3.35.2",
-    "chokidar": "^5.0.0",
+    "chokidar": "^6.0.1",
     "console-table-printer": "^2.16.1",
     "empathic": "catalog:",
     "eventsource": "^5.1.7",
