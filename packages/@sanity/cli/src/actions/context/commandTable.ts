@@ -47,6 +47,7 @@ export const contextCommandTable = [
     operationId: 'listKnowledgeBases',
   },
   {
+    handWritten: true,
     id: 'context create',
     operationId: 'createKnowledgeBase',
     prompt: ['title', 'description'],
