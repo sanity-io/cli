@@ -213,7 +213,26 @@ export default unstable_defineView("panel", {
   title: ({ view } = {}) => <Text>{view.title}</Text>,
   panel: () => <Inbox />,
 });`),
-    ).toContain('const Title = () => {\n  const { view } = usePanel();')
+    ).toMatchInlineSnapshot(`
+      "import { usePanel } from "@sanity/sdk-react/dashboard";
+      import { AppPanel } from "@sanity/sdk-react/components";
+
+      const Title = () => {
+        const { view } = usePanel();
+        return <Text>{view.title}</Text>;
+      };
+
+      export default function Panel() {
+        return (
+          <AppPanel>
+            <AppPanel.Header title={<Title />} />
+            <AppPanel.Body>
+              <Inbox />
+            </AppPanel.Body>
+          </AppPanel>
+        );
+      }"
+    `)
   })
 
   test('reports that a panel inside an explicit Fragment needs a SanityApp', () => {
@@ -221,7 +240,19 @@ export default unstable_defineView("panel", {
       migrate(
         `${VIEW}export default unstable_defineView("panel", { panel: () => <React.Fragment><Inbox /></React.Fragment> });`,
       ),
-    ).toContain('<AppPanel.Body>\n        <React.Fragment>')
+    ).toMatchInlineSnapshot(`
+      "import { AppPanel } from "@sanity/sdk-react/components";
+      export default function Panel() {
+        return (
+          <AppPanel>
+            <AppPanel.Header />
+            <AppPanel.Body>
+              <React.Fragment><Inbox /></React.Fragment>
+            </AppPanel.Body>
+          </AppPanel>
+        );
+      }"
+    `)
     expect(report).toHaveBeenCalledWith(
       expect.stringContaining('`AppPanel` needs a `SanityApp` or `ResourceProvider` above it'),
     )
