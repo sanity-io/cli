@@ -103,6 +103,105 @@ export default unstable_defineView("asset_source", {
     `)
   })
 
+  test('renders a panel in AppPanel inside its outer component and removes the title component and its imports', () => {
+    expect(
+      migrate(`import { Box, Text } from "@sanity/ui";
+import { unstable_defineView } from "sanity/workbench";
+
+import { AppShell, Chrome } from "../AppShell";
+import { NotificationsPanel } from "../notifications/NotificationsPanel";
+
+export default unstable_defineView("panel", {
+  panel: () => (
+    <AppShell>
+      <NotificationsPanel />
+    </AppShell>
+  ),
+  title: () => (
+    <Chrome>
+      <Box paddingX={2}>
+        <Text as="h3">Notifications</Text>
+      </Box>
+    </Chrome>
+  ),
+});`),
+    ).toMatchInlineSnapshot(`
+      "import { AppShell } from "../AppShell";
+      import { NotificationsPanel } from "../notifications/NotificationsPanel";
+
+      import { AppPanel } from "@sanity/sdk-react/components";
+
+      export default function Panel() {
+        return (
+          <AppShell>
+            <AppPanel>
+              <AppPanel.Header />
+              <AppPanel.Body>
+                <NotificationsPanel />
+              </AppPanel.Body>
+            </AppPanel>
+          </AppShell>
+        );
+      }"
+    `)
+    expect(report).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Removed the panel `title`'),
+    )
+  })
+
+  test('reads panel props with usePanel and reports that a panel without an outer component needs a SanityApp', () => {
+    expect(
+      migrate(
+        `${VIEW}export default unstable_defineView("panel", { panel: ({ onClose }) => (<Inbox onClose={onClose} />) });`,
+      ),
+    ).toMatchInlineSnapshot(`
+      "import { AppPanel } from "@sanity/sdk-react/components";
+      import { usePanel } from "@sanity/sdk-react/dashboard";
+      export default function Panel() {
+        const { onClose } = usePanel();
+
+        return (
+          <AppPanel>
+            <AppPanel.Header />
+            <AppPanel.Body>
+              <Inbox onClose={onClose} />
+            </AppPanel.Body>
+          </AppPanel>
+        );
+      }"
+    `)
+    expect(report).toHaveBeenCalledWith(
+      expect.stringContaining('`AppPanel` needs a `SanityApp` or `ResourceProvider` above it'),
+    )
+  })
+
+  test('renders the children of a fragment panel in AppPanel.Body', () => {
+    expect(
+      migrate(`${VIEW}export default unstable_defineView("panel", {
+  panel: () => (
+    <>
+      <Toolbar />
+      <Inbox />
+    </>
+  ),
+});`),
+    ).toMatchInlineSnapshot(`
+      "import { AppPanel } from "@sanity/sdk-react/components";
+      export default function Panel() {
+        return (
+          <AppPanel>
+            <AppPanel.Header />
+            <AppPanel.Body>
+              <Toolbar />
+              <Inbox />
+            </AppPanel.Body>
+          </AppPanel>
+        );
+      }"
+    `)
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('needs a `SanityApp`'))
+  })
+
   test('renames the service prop to worker and types the props', () => {
     expect(
       migrate(
@@ -176,14 +275,24 @@ export default unstable_defineService("worker", function run(props) {
 
   test.each([
     [
-      'a panel view',
+      'a panel that does not return JSX',
       `${VIEW}export default unstable_defineView("panel", { panel: () => null });`,
-      'only tile and asset_source views with an inline component are migrated',
+      'the panel must return JSX from one return statement',
+    ],
+    [
+      'a panel with more than one return statement',
+      `${VIEW}export default unstable_defineView("panel", {
+  panel: ({ view }) => {
+    if (!view) return <Spinner />;
+    return <Inbox />;
+  },
+});`,
+      'the panel must return JSX from one return statement',
     ],
     [
       'an imported tile component',
       `${VIEW}export default unstable_defineView("tile", { tile: Tile });`,
-      'only tile and asset_source views with an inline component are migrated',
+      'only panel, tile and asset_source views with an inline component are migrated',
     ],
     [
       'a view that is not the default export',
