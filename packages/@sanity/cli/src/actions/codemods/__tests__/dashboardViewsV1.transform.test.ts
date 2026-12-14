@@ -207,6 +207,26 @@ export default unstable_defineView("panel", {
     `)
   })
 
+  test('reads defaulted title component props with usePanel', () => {
+    expect(
+      migrate(`${VIEW}export default unstable_defineView("panel", {
+  title: ({ view } = {}) => <Text>{view.title}</Text>,
+  panel: () => <Inbox />,
+});`),
+    ).toContain('const Title = () => {\n  const { view } = usePanel();')
+  })
+
+  test('reports that a panel inside an explicit Fragment needs a SanityApp', () => {
+    expect(
+      migrate(
+        `${VIEW}export default unstable_defineView("panel", { panel: () => <React.Fragment><Inbox /></React.Fragment> });`,
+      ),
+    ).toContain('<AppPanel.Body>\n        <React.Fragment>')
+    expect(report).toHaveBeenCalledWith(
+      expect.stringContaining('`AppPanel` needs a `SanityApp` or `ResourceProvider` above it'),
+    )
+  })
+
   test('renders an imported title component in AppPanel.Header and reports its props', () => {
     expect(
       migrate(`${VIEW}import { InboxTitle } from "./InboxTitle";

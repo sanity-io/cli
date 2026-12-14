@@ -167,7 +167,8 @@ function panelTitle(
       j.variableDeclaration('const', [j.variableDeclarator(j.identifier(name), component)]),
     )
 
-  const [props, ...rest] = isFunction ? component.params : []
+  const [param, ...rest] = isFunction ? component.params : []
+  const props = j.AssignmentPattern.check(param) ? param.left : param
   if (
     isFunction &&
     rest.length === 0 &&
@@ -183,7 +184,7 @@ function panelTitle(
         : [j.returnStatement(component.body)]),
     ])
     addImport(j, root, {kind: 'value', name: 'usePanel', source: '@sanity/sdk-react/dashboard'})
-  } else if (props || !isFunction) {
+  } else if (param || !isFunction) {
     api.report(`\`${name}\` no longer receives props. Read them with \`usePanel()\` instead.`)
   }
 
@@ -229,12 +230,13 @@ function wrapInAppPanel(
     ])
 
   // The view's outer component, such as an app shell, usually provides the SanityApp AppPanel needs
+  const {name} = j.JSXElement.check(element) ? element.openingElement : {name: undefined}
+  const tagName = j.JSXMemberExpression.check(name) ? name.property.name : name?.name
   const isWrapper =
     j.JSXElement.check(element) &&
-    !(
-      j.JSXIdentifier.check(element.openingElement.name) &&
-      /^[a-z]/.test(element.openingElement.name.name)
-    ) &&
+    typeof tagName === 'string' &&
+    /^[A-Z]/.test(tagName) &&
+    tagName !== 'Fragment' &&
     element.children?.some((child) => !j.JSXText.check(child) || child.value.trim())
   if (isWrapper) {
     element.children = [line, layout(element.children), line]
