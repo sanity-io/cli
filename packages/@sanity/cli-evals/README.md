@@ -31,6 +31,16 @@ Use each project's token when switching projects. Run one eval at a time per fix
 
 For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
 
+## Assets, documents, and migrations setup
+
+Use a project-scoped Stack with one deployed private preview dataset and a second private dataset outside that Stack. Set `SANITY_CLI_EVAL_CONTENT_STACK_ID` to the Stack ID and `SANITY_CLI_EVAL_CONTENT_DECOY_DATASET` to the second dataset's name. The eval token must be able to read the Stack and manage fixture content in both datasets.
+
+| Case                                       | Workflow                                                                               |
+| ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `assets/upload-supplier-price-list`        | Upload a local CSV and verify the original file in the preview dataset.                |
+| `documents/remove-retired-notice`          | Remove one notice and preserve the current notice and the archived copy.               |
+| `migrations/fill-missing-article-language` | Run a checked-in migration and verify that only the intended article gains a language. |
+
 ## Add an eval
 
 Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` function. The directory is the suite name and the filename is the case name. The function sets up its fixtures, calls `context.run`, checks the result, and cleans up.
