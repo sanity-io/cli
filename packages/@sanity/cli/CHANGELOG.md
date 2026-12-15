@@ -1,5 +1,41 @@
 # Change Log
 
+## 8.42.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.41.0...cli-v8.42.0)
+
+_2026-12-15_
+
+### Features
+
+- **tokens:** ask before a viewer token can read drafts, and warn when no role is given (SAGE-2462) ([#2517](https://github.com/sanity-io/cli/pull/2517)) ([a055590](https://github.com/sanity-io/cli/commit/a055590aff1765b117ff605d1d810bfe187d97fd))
+- **cli:** support blueprints targeting in graphql undeploy ([#2526](https://github.com/sanity-io/cli/pull/2526)) ([8e98b3e](https://github.com/sanity-io/cli/commit/8e98b3e4d9439d74e705666dff575c938284e7ae))
+- **cli:** support blueprints targeting in documents validate ([#2528](https://github.com/sanity-io/cli/pull/2528)) ([fae0a69](https://github.com/sanity-io/cli/commit/fae0a69a1a12ebe4518af5d15021f4a37ffe43c2))
+- **cli:** support blueprints targeting in context list ([#2539](https://github.com/sanity-io/cli/pull/2539)) ([92598b1](https://github.com/sanity-io/cli/commit/92598b1182e899fabfb9d189c4c3f1a736aebaa9))
+- **cli:** support blueprints targeting in context query ([#2541](https://github.com/sanity-io/cli/pull/2541)) ([e7c2388](https://github.com/sanity-io/cli/commit/e7c2388c829006a808224afde54f5c6b16df35ff))
+- **cli:** migrate panel views to plain exports ([#2551](https://github.com/sanity-io/cli/pull/2551)) ([728e891](https://github.com/sanity-io/cli/commit/728e891352cf690c6c4efd09d73c601e88c8d626))
+
+### Bug Fixes
+
+- **init:** start new projects on Sanity Studio v7 on every init path ([#2550](https://github.com/sanity-io/cli/pull/2550)) ([6b640ef](https://github.com/sanity-io/cli/commit/6b640efb905a3bc8feb41e6a6310b63c5caa84bd))
+
+  Running init inside a Next.js app now installs `sanity` and `@sanity/vision` 7 instead of 5, and raises `react` and `react-dom` to 19.3.1, the version Studio v7 needs, when the app is on an older React 19. `next-sanity` now installs in the same step as `sanity`, so an app already on an older `next-sanity` is upgraded instead of failing, and the yarn install no longer fails, or loosens the app's existing ranges, while adding `next-sanity`'s peer dependencies. The `media-library-config` template starts on `sanity` 7. The Shopify and Page Builder templates now use plugin versions that support Studio v7, so installing them with npm no longer fails with a peer dependency conflict.
+
+- **deps:** update dependency @vercel/frameworks to v3.35.2 ([#2203](https://github.com/sanity-io/cli/pull/2203)) ([0d67707](https://github.com/sanity-io/cli/commit/0d67707f3fafc83ba4e18ccb3eeb4cfc7b5cb069))
+- **deps:** update dependency string-argv to ^0.4.0 ([#2220](https://github.com/sanity-io/cli/pull/2220)) ([d702995](https://github.com/sanity-io/cli/commit/d7029954a9e190a5725c145af172a74a925cc8d3))
+- **cli:** direct undeploy to the blueprint workflow in blueprints mode ([#2521](https://github.com/sanity-io/cli/pull/2521)) ([92f53d4](https://github.com/sanity-io/cli/commit/92f53d4eca781ae46b742ebc16df4e4618195e61))
+- **cli:** direct deploy to the blueprint workflow in blueprints mode ([#2522](https://github.com/sanity-io/cli/pull/2522)) ([567e3e1](https://github.com/sanity-io/cli/commit/567e3e1377b5821d79fe41d124607618072ae342))
+- **cli:** guard context create in blueprints mode ([#2540](https://github.com/sanity-io/cli/pull/2540)) ([22e68b7](https://github.com/sanity-io/cli/commit/22e68b784f49d16c140c01199798432809ed4898))
+- **deps:** update dependency chokidar to v6 ([#2544](https://github.com/sanity-io/cli/pull/2544)) ([fbab658](https://github.com/sanity-io/cli/commit/fbab65822af2c70f9e7c8da0fadb92617111de63))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.1
+    - @sanity/cli-build bumped to 7.7.5
+    - @sanity/cli-core bumped to 3.19.1
+
 ## 8.41.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.40.1...cli-v8.41.0)
