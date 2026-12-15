@@ -1,4 +1,4 @@
-import {writeFile} from 'node:fs/promises'
+import {mkdir, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {testFixture, testHook} from '@sanity/cli-test'
@@ -59,6 +59,35 @@ describe('#injectEnvVariables', () => {
     expect(process.env.SANITY_APP_TEST_VAR).toBe('test')
     expect(process.env.MY_CUSTOM_VAR).toBe('test2')
   })
+
+  test.each([
+    {appEnabled: 'false', nestedOnly: undefined, target: 'studio'},
+    {appEnabled: 'true', nestedOnly: 'nested', target: 'nested'},
+  ])(
+    'loads the selected build environment from $target',
+    async ({appEnabled, nestedOnly, target}) => {
+      const cwd = await testFixture('basic-studio')
+      const nested = join(cwd, 'nested')
+      await mkdir(nested)
+      await writeFile(join(cwd, '.env.production'), 'SANITY_BUILD_TARGET=studio')
+      await writeFile(
+        join(nested, '.env.production'),
+        `SANITY_BUILD_TARGET=nested\nSANITY_NESTED_ONLY=nested\nAPP_ENABLED=${appEnabled}`,
+      )
+      await writeFile(
+        join(nested, 'sanity.cli.ts'),
+        'export default process.env.APP_ENABLED === "true" ? {app: {entry: "./src/App"}} : {}',
+      )
+      process.chdir(nested)
+      const {Command, config} = await getCommandAndConfig('build')
+
+      const {error} = await testHook<'prerun'>(injectEnvVariables, {Command, config})
+
+      if (error) throw error
+      expect(process.env.SANITY_BUILD_TARGET).toBe(target)
+      expect(process.env.SANITY_NESTED_ONLY).toBe(nestedOnly)
+    },
+  )
 
   test('should warn when running in production environment', async () => {
     const cwd = await testFixture('basic-studio')

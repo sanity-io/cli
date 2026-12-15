@@ -249,12 +249,24 @@ describe('#deploy studio', () => {
     expect(stdout).toContain('— "Existing Studio"')
   })
 
-  test('should report the target and files in a dry run without deploying', async () => {
+  test('uses the parent Studio for a direct dry run from a nested Blueprint checkout', async () => {
     const cwd = await testFixture('basic-studio')
-    process.cwd = () => cwd
-
     const projectId = 'test-project-id'
     const studioHost = 'existing-studio'
+    const scriptsDir = join(cwd, 'scripts')
+    await mkdir(scriptsDir)
+    await writeFile(join(scriptsDir, 'sanity.blueprint.ts'), 'export default {}')
+    await writeFile(join(scriptsDir, 'sanity.cli.ts'), 'export default {api: {dataset: "staging"}}')
+    await writeFile(
+      join(cwd, 'sanity.cli.ts'),
+      `export default ${JSON.stringify({api: {projectId}, studioHost})}`,
+    )
+    process.cwd = () => scriptsDir
+
+    const blueprintRun = await testCommand(DeployCommand, ['--blueprints', '--dry-run'], {
+      config: {root: cwd},
+    })
+    expect(blueprintRun.error?.message).toContain('run `sanity blueprints plan`')
 
     // A built output the deploy would pack.
     await mkdir(join(cwd, 'dist'), {recursive: true})
@@ -288,9 +300,9 @@ describe('#deploy studio', () => {
       ]),
     )
 
-    const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
+    const {error, stdout} = await testCommand(DeployCommand, ['--no-blueprints', '--dry-run'], {
       config: {root: cwd},
-      mocks: {cliConfig: {api: {projectId}, studioHost}},
+      mocks: {token: 'test-token'},
     })
 
     if (error) throw error
