@@ -2,6 +2,7 @@ import {dirname, resolve} from 'node:path'
 
 import {ProjectRootNotFoundError} from '../errors/ProjectRootNotFoundError.js'
 import {getCliExecutionContext} from '../executionContext.js'
+import {getCliConfigSync} from './cli/getCliConfigSync.js'
 import {findAppConfigPathSync, findStudioConfigPathSync} from './util/configPathsSync.js'
 import {ProjectRootResult} from './util/recursivelyResolveProjectRoot.js'
 
@@ -9,15 +10,17 @@ import {ProjectRootResult} from './util/recursivelyResolveProjectRoot.js'
  * Walks up from the given directory and returns the first project root found (synchronous version).
  *
  * @param basePath - The base path to start searching from
+ * @param findRootInDirectory - Function that looks for a project root in a single directory
  * @param iterations - Current iteration count, passed internally to prevent infinite recursion
  * @returns An object if a project root is found, false otherwise
  * @internal
  */
 function recursivelyResolveProjectRootSync(
   basePath: string,
+  findRootInDirectory: (directory: string) => ProjectRootResult | null | undefined,
   iterations = 0,
 ): false | ProjectRootResult {
-  const projectRoot = findProjectRootInDirectorySync(basePath)
+  const projectRoot = findRootInDirectory(basePath)
 
   if (projectRoot) {
     return projectRoot
@@ -29,15 +32,14 @@ function recursivelyResolveProjectRootSync(
     return false
   }
 
-  return recursivelyResolveProjectRootSync(parentDir, iterations + 1)
+  return recursivelyResolveProjectRootSync(parentDir, findRootInDirectory, iterations + 1)
 }
 
 /**
  * Resolve project root directory and type synchronously.
  *
- * Project root is the nearest directory, walking up from `cwd`, that is either:
- * - `studio` - A pre-blueprints Sanity studio root (containing `sanity.config.(ts|js)`)
- * - `app` - A Sanity app root (containing `sanity.cli.(ts|js)`, but no `sanity.config.(ts|js)`)
+ * Walks up from `cwd` to the nearest Studio config or CLI config with an `app`
+ * field. If neither exists, use the nearest CLI config for standalone CLI projects.
  *
  * If a Sanity Studio v2/v1 root is found (containing `sanity.json` with `root: true`),
  * an error is thrown, as v2/v1 is no longer supported.
@@ -56,12 +58,21 @@ export function findProjectRootSync(cwd: string): ProjectRootResult {
   }
 
   try {
-    const projectRoot = recursivelyResolveProjectRootSync(cwd)
-    if (projectRoot) {
-      return projectRoot
-    }
+    let nearestCliRoot: ProjectRootResult | undefined
+    const projectRoot = recursivelyResolveProjectRootSync(cwd, (directory) => {
+      const root = findProjectRootInDirectorySync(directory)
+      if (!root || root.type === 'studio') return root
 
-    // If nothing is found throw a specific error
+      nearestCliRoot ??= root
+      try {
+        return getCliConfigSync(directory).app ? root : null
+      } catch {
+        // A failed config load cannot establish a different project.
+        return nearestCliRoot
+      }
+    })
+    if (projectRoot) return projectRoot
+    if (nearestCliRoot) return nearestCliRoot
     throw new ProjectRootNotFoundError(`No project root found in ${cwd}`)
   } catch (err: unknown) {
     if (err instanceof ProjectRootNotFoundError) {

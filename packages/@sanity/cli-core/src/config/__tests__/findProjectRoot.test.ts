@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {runWithCliExecutionContext} from '../../executionContext'
 import {readJsonFile} from '../../util/readJsonFile'
+import {getCliConfig} from '../cli/getCliConfig.js'
 import {findProjectRoot} from '../findProjectRoot'
 
 function convertToSystemPath(unixPath: string): string {
@@ -25,12 +26,14 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('../../util/readJsonFile', () => ({
   readJsonFile: vi.fn(),
 }))
+vi.mock('../cli/getCliConfig.js', () => ({getCliConfig: vi.fn()}))
 
 describe('#findProjectRoot', () => {
   const mockCwd = convertToSystemPath('/mock/project/path')
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getCliConfig).mockResolvedValue({})
   })
 
   afterEach(() => {
@@ -200,8 +203,12 @@ describe('#findProjectRoot', () => {
     })
   })
 
-  test('resolves a nested app over a studio in an ancestor directory', async () => {
+  test.each([
+    {app: {entry: './src/App'}, type: 'app'},
+    {app: undefined, type: 'studio'},
+  ])('resolves the $type when a CLI config is nested inside a studio', async ({app, type}) => {
     const studioRoot = convertToSystemPath('/mock/project')
+    vi.mocked(getCliConfig).mockResolvedValue({app})
 
     vi.mocked(access).mockImplementation((path) => {
       if (
@@ -215,10 +222,12 @@ describe('#findProjectRoot', () => {
     })
 
     const result = await findProjectRoot(mockCwd)
+    const directory = type === 'studio' ? studioRoot : mockCwd
+    const filename = type === 'studio' ? 'sanity.config.ts' : 'sanity.cli.ts'
     expect(result).toEqual({
-      directory: mockCwd,
-      path: join(mockCwd, 'sanity.cli.ts'),
-      type: 'app',
+      directory,
+      path: join(directory, filename),
+      type,
     })
   })
 

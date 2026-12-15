@@ -61,31 +61,50 @@ describe('#injectEnvVariables', () => {
   })
 
   test.each([
-    {appEnabled: 'false', nestedOnly: undefined, target: 'studio'},
-    {appEnabled: 'true', nestedOnly: 'nested', target: 'nested'},
-  ])(
-    'loads the selected build environment from $target',
-    async ({appEnabled, nestedOnly, target}) => {
-      const cwd = await testFixture('basic-studio')
-      const nested = join(cwd, 'nested')
-      await mkdir(nested)
-      await writeFile(join(cwd, '.env.production'), 'SANITY_BUILD_TARGET=studio')
-      await writeFile(
-        join(nested, '.env.production'),
-        `SANITY_BUILD_TARGET=nested\nSANITY_NESTED_ONLY=nested\nAPP_ENABLED=${appEnabled}`,
-      )
-      await writeFile(
-        join(nested, 'sanity.cli.ts'),
-        'export default process.env.APP_ENABLED === "true" ? {app: {entry: "./src/App"}} : {}',
-      )
-      process.chdir(nested)
+    {appEnabled: 'false', command: 'build', mode: 'production', target: 'studio'},
+    {appEnabled: 'true', command: 'build', mode: 'production', target: 'nested'},
+    {appEnabled: 'false', command: 'dev', mode: 'development', target: 'studio'},
+    {appEnabled: 'true', command: 'dev', mode: 'development', target: 'nested'},
+  ])('loads the $target environment for $command', async ({appEnabled, command, mode, target}) => {
+    vi.stubEnv('NODE_ENV', 'test')
+    vi.stubEnv('SANITY_ACTIVE_ENV', undefined)
+    vi.stubEnv('VITE_USER_NODE_ENV', undefined)
+    const cwd = await testFixture('basic-studio')
+    const nested = join(cwd, 'nested')
+    await mkdir(nested)
+    await writeFile(join(cwd, `.env.${mode}`), 'SANITY_BUILD_TARGET=studio')
+    await writeFile(
+      join(nested, `.env.${mode}`),
+      `SANITY_BUILD_TARGET=nested\nSANITY_NESTED_ONLY=nested\nAPP_ENABLED=${appEnabled}\nNODE_ENV=development`,
+    )
+    await writeFile(
+      join(nested, 'sanity.cli.ts'),
+      'export default process.env.APP_ENABLED === "true" ? {app: {entry: "./src/App"}} : {}',
+    )
+    process.chdir(nested)
+    const {Command, config} = await getCommandAndConfig(command)
+
+    const {error} = await testHook<'prerun'>(injectEnvVariables, {Command, config})
+
+    if (error) throw error
+    expect(process.env.SANITY_BUILD_TARGET).toBe(target)
+    expect(process.env.SANITY_NESTED_ONLY).toBe(target === 'nested' ? 'nested' : undefined)
+    expect(process.env.VITE_USER_NODE_ENV).toBe(target === 'nested' ? 'development' : undefined)
+  })
+
+  test.each(['basic-app', 'basic-studio'])(
+    'fails the command when loading environment files fails in %s',
+    async (fixture) => {
+      const cwd = await testFixture(fixture)
+      process.chdir(cwd)
+      vi.stubEnv('SANITY_ACTIVE_ENV', 'local')
       const {Command, config} = await getCommandAndConfig('build')
 
       const {error} = await testHook<'prerun'>(injectEnvVariables, {Command, config})
 
-      if (error) throw error
-      expect(process.env.SANITY_BUILD_TARGET).toBe(target)
-      expect(process.env.SANITY_NESTED_ONLY).toBe(nestedOnly)
+      expect(error?.oclif?.exit).toBe(1)
+      expect(error?.message).toContain('Failed to load environment files')
+      expect(error?.message).toContain('"local" cannot be used as a mode name')
     },
   )
 
