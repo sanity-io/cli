@@ -14,6 +14,8 @@ import {type PackageManager} from '../../util/packageManager/packageManagerChoic
 import {initStudio} from '../init/initStudio.js'
 import {resolvePackageManager} from '../init/resolvePackageManager.js'
 import {type InitOptions} from '../init/types.js'
+import {type EditorName} from '../mcp/editorConfigs.js'
+import {setupMCP} from '../mcp/setupMCP.js'
 import {createFrontend, FrontendScaffoldError, installFrontendDeps} from './createFrontend.js'
 
 const debug = subdebug('scaffold')
@@ -96,6 +98,7 @@ export async function scaffoldProject({
   cancelSignal,
   dataset,
   displayName,
+  mcpMode = 'skip',
   output,
   packageManager,
   projectId,
@@ -106,6 +109,7 @@ export async function scaffoldProject({
   cancelSignal?: AbortSignal
   dataset: string
   displayName: string
+  mcpMode?: InitOptions['mcpMode']
   output: Output
   packageManager?: PackageManager
   projectId: string
@@ -135,7 +139,7 @@ export async function scaffoldProject({
     fromCreate: false,
     git: false,
     install: true,
-    mcpMode: 'skip',
+    mcpMode,
     outputPath: studioPath,
     packageManager: STUDIO_PACKAGE_MANAGERS.has(resolvedPackageManager)
       ? (resolvedPackageManager as InitOptions['packageManager'])
@@ -149,6 +153,33 @@ export async function scaffoldProject({
 
   const trace = telemetry.trace(CLIInitStepCompleted)
   trace.start()
+
+  // Like `sanity init`, add the token-free OAuth MCP entry before the Studio is installed. The
+  // project already exists, so a failed MCP setup warns and the scaffold carries on.
+  let mcpConfigured: EditorName[] = []
+  try {
+    const mcpResult = await setupMCP({mode: mcpMode, output})
+    trace.log({
+      configuredEditors: mcpResult.configuredEditors,
+      detectedEditors: mcpResult.detectedEditors,
+      skipped: mcpResult.skipped,
+      step: 'mcpSetup',
+    })
+    if (mcpResult.error) trace.error(mcpResult.error)
+    mcpConfigured = mcpResult.configuredEditors
+  } catch (err) {
+    if (err instanceof Error && err.name === 'ExitPromptError') throw err
+    trace.error(err instanceof Error ? err : new Error(String(err)))
+    output.warn(
+      `Could not set up Sanity MCP: ${getErrorMessage(err)}. Run \`npx sanity@latest mcp configure\` to try again.`,
+    )
+  }
+  if (mcpConfigured.length > 0) {
+    // An unclaimed project has no owner account, so the signed-in MCP cannot reach it yet.
+    output.log('Sanity MCP can reach this project once it is claimed.')
+  }
+  cancelSignal?.throwIfAborted()
+
   try {
     // To avoid changing Studio initialization internals, we're deferring passing `cancelSignal`
     // until post `sanity new` launch.
@@ -157,7 +188,7 @@ export async function scaffoldProject({
       defaults: await getProjectDefaults({isPlugin: false, workDir}),
       displayName,
       isFirstProject: false,
-      mcpConfigured: [],
+      mcpConfigured,
       options,
       organizationId: undefined,
       output,

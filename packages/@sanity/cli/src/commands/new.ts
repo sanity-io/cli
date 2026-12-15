@@ -2,7 +2,7 @@ import {styleText} from 'node:util'
 
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes} from '@sanity/cli-core'
+import {exitCodes, isCi} from '@sanity/cli-core'
 import {getCliUserConfigPath} from '@sanity/cli-core/config'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 import {createFlow, input} from '@sanity/cli-core/ux'
@@ -175,6 +175,12 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       default: false,
       description: `Print the full setup guide from ${SANITY_NEW_URL} and exit, creating nothing`,
     }),
+    mcp: Flags.boolean({
+      allowNo: true,
+      default: true,
+      description:
+        'Add the Sanity MCP server to AI editors found on this machine (on by default, skipped in CI)',
+    }),
     scaffold: Flags.boolean({
       allowNo: true,
       default: true,
@@ -325,6 +331,7 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
           cancelSignal: scaffoldController.signal,
           dataset: project.datasetName,
           displayName,
+          mcpMode: this.resolveMcpMode(),
           output,
           projectId: project.resourceId,
           telemetry: this.telemetry,
@@ -335,7 +342,7 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       } catch (err) {
         if (
           scaffoldController.signal.aborted ||
-          (err instanceof Error && err.message === 'SIGINT')
+          (err instanceof Error && (err.message === 'SIGINT' || err.name === 'ExitPromptError'))
         ) {
           throw err
         }
@@ -446,5 +453,11 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     }
 
     this.output.log(`${INSTRUCTIONS_HEADER}\n\n${instructions}`)
+  }
+
+  /** Matches `sanity init`: skip with --no-mcp or in CI, ask only when someone is at the terminal. */
+  private resolveMcpMode(): 'auto' | 'prompt' | 'skip' {
+    if (!this.flags.mcp || isCi()) return 'skip'
+    return this.isUnattended() ? 'auto' : 'prompt'
   }
 }

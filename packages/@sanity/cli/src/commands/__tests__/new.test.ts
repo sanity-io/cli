@@ -9,11 +9,16 @@ const mockGetUnavailableScaffoldTarget = vi.hoisted(() => vi.fn())
 const mockInput = vi.hoisted(() => vi.fn())
 const mockScaffoldProject = vi.hoisted(() => vi.fn())
 const mockFetchNewInstructions = vi.hoisted(() => vi.fn())
+const mockIsCi = vi.hoisted(() => vi.fn().mockReturnValue(false))
 
 vi.mock(
   '@sanity/cli-core/SanityCommand',
   () => import('@sanity/cli-test/mocks/cli-core/SanityCommand'),
 )
+vi.mock('@sanity/cli-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sanity/cli-core')>()),
+  isCi: mockIsCi,
+}))
 vi.mock('@sanity/cli-core/ux', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core/ux')>()),
   input: mockInput,
@@ -106,6 +111,7 @@ beforeEach(() => {
   })
   mockFetchNewInstructions.mockResolvedValue(INSTRUCTIONS_MARKDOWN)
   mocks.SanityCmdIsUnattended.mockReturnValue(true)
+  mockIsCi.mockReturnValue(false)
 })
 
 afterEach(() => {
@@ -387,6 +393,32 @@ describe('#new', () => {
     await NewCommand.run(['My New Project', '--no-scaffold'])
 
     expect(outputLines()).toContain(`│  Terms of Service: ${project.termsUrl}`)
+  })
+
+  test.each([
+    {argv: [], ci: false, expected: 'auto', name: 'unattended run outside CI', unattended: true},
+    {argv: [], ci: false, expected: 'prompt', name: 'interactive run', unattended: false},
+    {argv: [], ci: true, expected: 'skip', name: 'CI', unattended: true},
+    {argv: [], ci: true, expected: 'skip', name: 'CI with a terminal', unattended: false},
+    {argv: ['--no-mcp'], ci: false, expected: 'skip', name: '--no-mcp', unattended: true},
+  ])('sets up MCP in "$expected" mode for $name', async ({argv, ci, expected, unattended}) => {
+    mockIsCi.mockReturnValue(ci)
+    mocks.SanityCmdIsUnattended.mockReturnValue(unattended)
+    mockInput.mockResolvedValue('My New Project')
+
+    await NewCommand.run(['My New Project', ...argv])
+
+    expect(mockScaffoldProject).toHaveBeenCalledWith(expect.objectContaining({mcpMode: expected}))
+  })
+
+  test('exits without recovery output when the MCP prompt is cancelled', async () => {
+    const cancelled = Object.assign(new Error('User force closed the prompt'), {
+      name: 'ExitPromptError',
+    })
+    mockScaffoldProject.mockRejectedValue(cancelled)
+
+    await expect(NewCommand.run(['My New Project'])).rejects.toThrow(cancelled)
+    expect(outputText()).not.toContain('Automatic setup did not finish')
   })
 
   test('exits without additional recovery output when setup is cancelled', async () => {

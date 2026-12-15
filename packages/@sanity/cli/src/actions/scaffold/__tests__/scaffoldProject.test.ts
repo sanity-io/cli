@@ -14,6 +14,7 @@ const mockInitStudio = vi.hoisted(() => vi.fn())
 const mockResolvePackageManager = vi.hoisted(() => vi.fn())
 const mockCreateFrontend = vi.hoisted(() => vi.fn())
 const mockInstallFrontendDeps = vi.hoisted(() => vi.fn())
+const mockSetupMCP = vi.hoisted(() => vi.fn())
 
 vi.mock('node:fs', () => ({writeFileSync: mockWriteFileSync}))
 vi.mock('../../../util/detectFramework.js', () => ({
@@ -26,6 +27,7 @@ vi.mock('../../../util/getProjectDefaults.js', () => ({
   getProjectDefaults: mockGetProjectDefaults,
 }))
 vi.mock('../../init/initStudio.js', () => ({initStudio: mockInitStudio}))
+vi.mock('../../mcp/setupMCP.js', () => ({setupMCP: mockSetupMCP}))
 vi.mock('../../init/resolvePackageManager.js', () => ({
   resolvePackageManager: mockResolvePackageManager,
 }))
@@ -38,15 +40,23 @@ vi.mock('../createFrontend.js', async (importOriginal) => ({
 const trace = {
   complete: vi.fn(),
   error: vi.fn(),
+  log: vi.fn(),
   start: vi.fn(),
 }
 const telemetry = {trace: vi.fn(() => trace)} as never
-const output = {log: vi.fn(), warn: vi.fn()} as never
+const output = {log: vi.fn(), warn: vi.fn()}
+const mcpSkipped = {
+  alreadyConfiguredEditors: [],
+  configuredEditors: [],
+  detectedEditors: [],
+  skillsToInstall: [],
+  skipped: true,
+}
 
 const options = {
   dataset: 'production',
   displayName: 'My Project',
-  output,
+  output: output as never,
   projectId: 'abc123',
   telemetry,
   token: 'sk-token',
@@ -75,6 +85,7 @@ beforeEach(() => {
   mockResolvePackageManager.mockResolvedValue('npm')
   mockCreateFrontend.mockResolvedValue(undefined)
   mockInstallFrontendDeps.mockResolvedValue(undefined)
+  mockSetupMCP.mockResolvedValue(mcpSkipped)
 })
 
 describe('scaffoldProject', () => {
@@ -130,6 +141,61 @@ describe('scaffoldProject', () => {
       frontendEnvContents,
       'utf8',
     )
+  })
+
+  test('skips MCP setup unless asked', async () => {
+    await scaffoldProject(options)
+
+    expect(mockSetupMCP).toHaveBeenCalledWith(expect.objectContaining({mode: 'skip'}))
+    expect(mockInitStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mcpConfigured: [],
+        options: expect.objectContaining({mcpMode: 'skip'}),
+      }),
+    )
+  })
+
+  test('adds the MCP server to detected editors and says it works after claiming', async () => {
+    mockSetupMCP.mockResolvedValue({
+      ...mcpSkipped,
+      configuredEditors: ['Cursor'],
+      detectedEditors: ['Cursor'],
+      skipped: false,
+    })
+
+    await scaffoldProject({...options, mcpMode: 'auto'})
+
+    expect(mockSetupMCP).toHaveBeenCalledWith(expect.objectContaining({mode: 'auto'}))
+    expect(mockInitStudio).toHaveBeenCalledWith(
+      expect.objectContaining({mcpConfigured: ['Cursor']}),
+    )
+    expect(output.log).toHaveBeenCalledWith('Sanity MCP can reach this project once it is claimed.')
+    expect(trace.log).toHaveBeenCalledWith({
+      configuredEditors: ['Cursor'],
+      detectedEditors: ['Cursor'],
+      skipped: false,
+      step: 'mcpSetup',
+    })
+  })
+
+  test('keeps scaffolding when MCP setup fails', async () => {
+    mockSetupMCP.mockRejectedValue(new Error('disk full'))
+
+    await expect(scaffoldProject({...options, mcpMode: 'auto'})).resolves.toMatchObject({
+      studioPath: path.join(options.workDir, 'sanity'),
+    })
+    expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+    expect(mockInitStudio).toHaveBeenCalledWith(expect.objectContaining({mcpConfigured: []}))
+  })
+
+  test('stops when the MCP prompt is cancelled', async () => {
+    const cancelled = Object.assign(new Error('User force closed the prompt'), {
+      name: 'ExitPromptError',
+    })
+    mockSetupMCP.mockRejectedValue(cancelled)
+
+    await expect(scaffoldProject({...options, mcpMode: 'prompt'})).rejects.toThrow(cancelled)
+    expect(mockInitStudio).not.toHaveBeenCalled()
   })
 
   test('leaves a detected frontend unchanged', async () => {
