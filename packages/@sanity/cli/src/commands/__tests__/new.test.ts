@@ -10,11 +10,23 @@ const mockInput = vi.hoisted(() => vi.fn())
 const mockScaffoldProject = vi.hoisted(() => vi.fn())
 const mockFetchNewInstructions = vi.hoisted(() => vi.fn())
 const mockIsCi = vi.hoisted(() => vi.fn().mockReturnValue(false))
+const mockDetectAvailableEditors = vi.hoisted(() => vi.fn())
+const mockSetupMCP = vi.hoisted(() => vi.fn())
+const mockTrace = vi.hoisted(() => ({
+  complete: vi.fn(),
+  error: vi.fn(),
+  log: vi.fn(),
+  start: vi.fn(),
+}))
 
-vi.mock(
-  '@sanity/cli-core/SanityCommand',
-  () => import('@sanity/cli-test/mocks/cli-core/SanityCommand'),
-)
+vi.mock('@sanity/cli-core/SanityCommand', async () => {
+  const mocked = await import('@sanity/cli-test/mocks/cli-core/SanityCommand')
+  // The shared mock has no telemetry store, so give `sanity new` one to trace its MCP step into.
+  class SanityCommand extends mocked.SanityCommand {
+    telemetry = {trace: () => mockTrace}
+  }
+  return {...mocked, SanityCommand}
+})
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
   isCi: mockIsCi,
@@ -38,6 +50,10 @@ vi.mock('../../actions/scaffold/scaffoldProject.js', async (importOriginal) => (
   getUnavailableScaffoldTarget: mockGetUnavailableScaffoldTarget,
   scaffoldProject: mockScaffoldProject,
 }))
+vi.mock('../../actions/mcp/detectAvailableEditors.js', () => ({
+  detectAvailableEditors: mockDetectAvailableEditors,
+}))
+vi.mock('../../actions/mcp/setupMCP.js', () => ({setupMCP: mockSetupMCP}))
 
 const project = {
   apiHost: 'https://abc123.api.sanity.io',
@@ -97,6 +113,14 @@ function stderrText(): string {
   )
 }
 
+const mcpSkipped = {
+  alreadyConfiguredEditors: [],
+  configuredEditors: [],
+  detectedEditors: [],
+  skillsToInstall: [],
+  skipped: true,
+}
+
 beforeEach(() => {
   vi.stubEnv('SANITY_CLI_CONFIG_PATH', recoveryFile)
   vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
@@ -112,6 +136,8 @@ beforeEach(() => {
   mockFetchNewInstructions.mockResolvedValue(INSTRUCTIONS_MARKDOWN)
   mocks.SanityCmdIsUnattended.mockReturnValue(true)
   mockIsCi.mockReturnValue(false)
+  mockDetectAvailableEditors.mockResolvedValue([])
+  mockSetupMCP.mockResolvedValue(mcpSkipped)
 })
 
 afterEach(() => {
@@ -396,29 +422,132 @@ describe('#new', () => {
   })
 
   test.each([
-    {argv: [], ci: false, expected: 'auto', name: 'unattended run outside CI', unattended: true},
-    {argv: [], ci: false, expected: 'prompt', name: 'interactive run', unattended: false},
+    {argv: [], ci: false, expected: 'auto', name: 'an unattended run outside CI', unattended: true},
+    {argv: [], ci: false, expected: 'prompt', name: 'an interactive run', unattended: false},
     {argv: [], ci: true, expected: 'skip', name: 'CI', unattended: true},
     {argv: [], ci: true, expected: 'skip', name: 'CI with a terminal', unattended: false},
     {argv: ['--no-mcp'], ci: false, expected: 'skip', name: '--no-mcp', unattended: true},
   ])('sets up MCP in "$expected" mode for $name', async ({argv, ci, expected, unattended}) => {
     mockIsCi.mockReturnValue(ci)
     mocks.SanityCmdIsUnattended.mockReturnValue(unattended)
-    mockInput.mockResolvedValue('My New Project')
 
     await NewCommand.run(['My New Project', ...argv])
 
-    expect(mockScaffoldProject).toHaveBeenCalledWith(expect.objectContaining({mcpMode: expected}))
+    expect(mockSetupMCP).toHaveBeenCalledWith(expect.objectContaining({mode: expected}))
+    expect(mockDetectAvailableEditors).toHaveBeenCalledTimes(expected === 'skip' ? 0 : 1)
   })
 
-  test('exits without recovery output when the MCP prompt is cancelled', async () => {
-    const cancelled = Object.assign(new Error('User force closed the prompt'), {
-      name: 'ExitPromptError',
+  test('sets up MCP after scaffolding, once the scaffold SIGINT handler is removed', async () => {
+    const baseline = process.listenerCount('SIGINT')
+    let listenersDuringScaffold = 0
+    let listenersDuringMcp = 0
+    mockScaffoldProject.mockImplementation(async () => {
+      listenersDuringScaffold = process.listenerCount('SIGINT')
+      return {
+        frontendDependenciesInstalled: true,
+        frontendPackageManager: 'npm',
+        frontendPath: '/tmp/project/web',
+        studioPath: '/tmp/project/sanity',
+      }
     })
-    mockScaffoldProject.mockRejectedValue(cancelled)
+    mockSetupMCP.mockImplementation(async () => {
+      listenersDuringMcp = process.listenerCount('SIGINT')
+      return mcpSkipped
+    })
 
-    await expect(NewCommand.run(['My New Project'])).rejects.toThrow(cancelled)
-    expect(outputText()).not.toContain('Automatic setup did not finish')
+    await NewCommand.run(['My New Project'])
+
+    expect(listenersDuringScaffold).toBe(baseline + 1)
+    expect(listenersDuringMcp).toBe(baseline)
+    expect(mockScaffoldProject.mock.invocationCallOrder[0]).toBeLessThan(
+      mockSetupMCP.mock.invocationCallOrder[0],
+    )
+  })
+
+  test.each([
+    {argv: ['--no-scaffold'], name: '--no-scaffold'},
+    {argv: ['--json'], name: '--json'},
+  ])('does not set up MCP with $name', async ({argv}) => {
+    await NewCommand.run(['My New Project', ...argv])
+
+    expect(mockSetupMCP).not.toHaveBeenCalled()
+    expect(mockTrace.start).not.toHaveBeenCalled()
+  })
+
+  test('does not set up MCP when scaffolding fails', async () => {
+    mockScaffoldProject.mockRejectedValue(new Error('template failed'))
+
+    await NewCommand.run(['My New Project'])
+
+    expect(mockSetupMCP).not.toHaveBeenCalled()
+  })
+
+  test('prints the MCP result before the Studio, claim and terms details', async () => {
+    mockDetectAvailableEditors.mockResolvedValue([{name: 'Cursor'}])
+    mockSetupMCP.mockImplementation(async ({output}) => {
+      output.log('MCP configured for Cursor')
+      return {
+        ...mcpSkipped,
+        configuredEditors: ['Cursor'],
+        detectedEditors: ['Cursor'],
+        skipped: false,
+      }
+    })
+
+    await NewCommand.run(['My New Project'])
+
+    const lines = outputLines()
+    const mcpLine = lines.indexOf('│  MCP configured for Cursor')
+    expect(mcpLine).toBeGreaterThan(-1)
+    expect(lines.slice(mcpLine + 1, mcpLine + 4)).toEqual([
+      '│  Sanity MCP can reach this project once it is claimed.',
+      '│',
+      '◇  Created two folders',
+    ])
+    expect(mockTrace.log).toHaveBeenCalledWith({
+      configuredEditors: ['Cursor'],
+      detectedEditors: ['Cursor'],
+      skipped: false,
+      step: 'mcpSetup',
+    })
+    expect(mockTrace.complete).toHaveBeenCalledOnce()
+  })
+
+  test('skips MCP when its prompt is cancelled and still finishes the command', async () => {
+    mockDetectAvailableEditors.mockResolvedValue([{name: 'Cursor'}])
+    mockSetupMCP.mockRejectedValue(
+      Object.assign(new Error('User force closed the prompt'), {name: 'ExitPromptError'}),
+    )
+
+    await expect(NewCommand.run(['My New Project'])).resolves.toEqual(result)
+
+    expect(outputLines()).toContain(
+      '│  Skipped MCP setup. Run `npx sanity@latest mcp configure` to add it later.',
+    )
+    const output = outputText()
+    expect(output).toContain('Created two folders')
+    expect(output).toContain(`Terms of Service: ${project.termsUrl}`)
+    expect(output).toContain('visit https://sanity.new')
+    expect(mockTrace.log).toHaveBeenCalledWith({
+      configuredEditors: [],
+      detectedEditors: ['Cursor'],
+      skipped: true,
+      step: 'mcpSetup',
+    })
+    expect(mockTrace.complete).toHaveBeenCalledOnce()
+    expect(mockTrace.error).not.toHaveBeenCalled()
+  })
+
+  test('warns and still finishes the command when MCP setup fails', async () => {
+    mockSetupMCP.mockRejectedValue(new Error('editor detection failed'))
+
+    await expect(NewCommand.run(['My New Project'])).resolves.toEqual(result)
+
+    expect(mocks.SanityCmdOutput.warn).toHaveBeenCalledWith(
+      'Could not set up Sanity MCP: editor detection failed. Run `npx sanity@latest mcp configure` to try again.',
+    )
+    expect(mockTrace.error).toHaveBeenCalledOnce()
+    expect(outputText()).toContain(`Terms of Service: ${project.termsUrl}`)
   })
 
   test('exits without additional recovery output when setup is cancelled', async () => {
