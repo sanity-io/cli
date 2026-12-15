@@ -1,15 +1,11 @@
+import {spawnSync} from 'node:child_process'
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 
 import {type ApplicationType, type AppVisibility} from '@sanity/cli-core'
-import {
-  createProgram,
-  flattenDiagnosticMessageText,
-  getPreEmitDiagnostics,
-  parseJsonConfigFileContent,
-  readConfigFile,
-  sys,
-} from 'typescript'
 import {describe, expect, expectTypeOf, test} from 'vitest'
 
 import {
@@ -604,19 +600,53 @@ describe('type surface', () => {
 
   test('type-checks as `CliConfig` app with exactOptionalPropertyTypes', () => {
     const packageDir = join(dirname(fileURLToPath(import.meta.url)), '../..')
-    const fixture = join(packageDir, 'test/__fixtures__/exactOptionalPropertyTypes.ts')
-    const {options} = parseJsonConfigFileContent(
-      readConfigFile(join(packageDir, 'tsconfig.json'), sys.readFile).config,
-      sys,
-      packageDir,
-    )
-    const program = createProgram([fixture], {...options, exactOptionalPropertyTypes: true})
+    const fixtureRel = 'test/__fixtures__/exactOptionalPropertyTypes.ts'
+    const fixture = join(packageDir, fixtureRel)
+    const require = createRequire(import.meta.url)
+    const tscPath = join(dirname(require.resolve('typescript/package.json')), 'bin/tsc')
+    const typesRoot = dirname(dirname(require.resolve('@types/node/package.json')))
 
-    expect(
-      getPreEmitDiagnostics(program, program.getSourceFile(fixture)).map(({messageText}) =>
-        flattenDiagnosticMessageText(messageText, ' '),
-      ),
-    ).toEqual([])
+    const tempDir = mkdtempSync(join(tmpdir(), 'workbench-cli-tsc-'))
+    try {
+      const tsconfigPath = join(tempDir, 'tsconfig.json')
+      writeFileSync(
+        tsconfigPath,
+        JSON.stringify({
+          compilerOptions: {
+            exactOptionalPropertyTypes: true,
+            noEmit: true,
+            typeRoots: [typesRoot],
+          },
+          extends: join(packageDir, 'tsconfig.json'),
+          files: [fixture],
+          include: [],
+        }),
+      )
+
+      const result = spawnSync(
+        process.execPath,
+        [tscPath, '--noEmit', '--pretty', 'false', '-p', tsconfigPath],
+        {cwd: packageDir, encoding: 'utf8'},
+      )
+
+      if (result.error) {
+        throw result.error
+      }
+      if (result.status === null) {
+        throw new Error(`tsc terminated abnormally: ${result.stderr}`)
+      }
+      if (result.stderr) {
+        throw new Error(`tsc stderr: ${result.stderr}`)
+      }
+
+      const diagnostics = result.stdout
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith(`${fixtureRel}(`) || /^error TS\d+:/.test(line))
+
+      expect(diagnostics).toEqual([])
+    } finally {
+      rmSync(tempDir, {force: true, recursive: true})
+    }
   }, 30_000)
 })
 

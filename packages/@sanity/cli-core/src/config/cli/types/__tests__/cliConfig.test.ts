@@ -1,18 +1,10 @@
+import {spawnSync} from 'node:child_process'
+import {copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs'
+import {createRequire} from 'node:module'
+import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
-import {
-  type CompilerOptions,
-  createCompilerHost,
-  createProgram,
-  createSourceFile,
-  flattenDiagnosticMessageText,
-  getPreEmitDiagnostics,
-  ModuleKind,
-  ModuleResolutionKind,
-  resolveModuleName,
-  ScriptTarget,
-} from 'typescript'
 import {describe, expect, test} from 'vitest'
 
 import {type ReactCompilerConfig} from '../cliConfig.js'
@@ -35,25 +27,11 @@ import {type ReactCompilerConfig} from '../cliConfig.js'
  */
 
 const TYPES_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
-// TypeScript normalizes file paths to forward slashes internally, also on
-// Windows, so the probe path must use the normalized form (and host callbacks
-// compare through `isProbePath`) for the virtual file to be found there.
-const PROBE_PATH = path.join(TYPES_DIR, '__reactCompilerConfigProbe__.ts').replaceAll('\\', '/')
+const PROBE_FILE = '__reactCompilerConfigProbe__.ts'
+const OPTIONAL_PEERS = ['babel-plugin-react-compiler', 'oxc-transform-react'] as const
 
-function isProbePath(fileName: string): boolean {
-  return fileName.replaceAll('\\', '/') === PROBE_PATH
-}
-
-const COMPILER_OPTIONS: CompilerOptions = {
-  lib: ['lib.es2023.d.ts'],
-  module: ModuleKind.Preserve,
-  moduleResolution: ModuleResolutionKind.Bundler,
-  noEmit: true,
-  skipLibCheck: true,
-  strict: true,
-  target: ScriptTarget.ES2023,
-  types: [],
-}
+const require = createRequire(import.meta.url)
+const TSC_PATH = path.join(path.dirname(require.resolve('typescript/package.json')), 'bin/tsc')
 
 interface ProbeDiagnostic {
   code: number
@@ -67,44 +45,102 @@ interface ProbeDiagnostic {
  * the way they would in a project that doesn't install them. Returns the
  * diagnostics reported inside the probe file.
  *
- * `./userViteConfig` is always blocked: it drags in vite's large type graph,
- * and `UserViteConfig` is unrelated to `ReactCompilerConfig`.
+ * `./userViteConfig` is always omitted from the temp dir: it drags in vite's
+ * large type graph, and `UserViteConfig` is unrelated to `ReactCompilerConfig`.
  */
 function compileProbe(blockedModules: string[], probeSource: string): ProbeDiagnostic[] {
-  const blocked = new Set([...blockedModules, './userViteConfig'])
-  const host = createCompilerHost(COMPILER_OPTIONS)
-  const {fileExists, getSourceFile, readFile} = host
+  const blocked = new Set(blockedModules)
+  const tempDir = mkdtempSync(path.join(tmpdir(), 'cli-config-probe-'))
 
-  host.fileExists = (fileName) => isProbePath(fileName) || fileExists.call(host, fileName)
-  host.readFile = (fileName) =>
-    isProbePath(fileName) ? probeSource : readFile.call(host, fileName)
-  host.getSourceFile = (fileName, languageVersionOrOptions, ...rest) =>
-    isProbePath(fileName)
-      ? createSourceFile(fileName, probeSource, languageVersionOrOptions, true)
-      : getSourceFile.call(host, fileName, languageVersionOrOptions, ...rest)
-  host.resolveModuleNameLiterals = (moduleLiterals, containingFile) =>
-    moduleLiterals.map((literal) =>
-      blocked.has(literal.text)
-        ? {resolvedModule: undefined}
-        : resolveModuleName(literal.text, containingFile, COMPILER_OPTIONS, host),
+  try {
+    copyFileSync(path.join(TYPES_DIR, 'cliConfig.ts'), path.join(tempDir, 'cliConfig.ts'))
+    writeFileSync(path.join(tempDir, PROBE_FILE), probeSource)
+
+    const allowedPeers = OPTIONAL_PEERS.filter((pkg) => !blocked.has(pkg))
+    if (allowedPeers.length > 0) {
+      const nodeModulesDir = path.join(tempDir, 'node_modules')
+      mkdirSync(nodeModulesDir, {recursive: true})
+      for (const pkg of allowedPeers) {
+        const pkgDir = path.dirname(require.resolve(`${pkg}/package.json`))
+        symlinkSync(pkgDir, path.join(nodeModulesDir, pkg), 'junction')
+      }
+    }
+
+    const tsconfigPath = path.join(tempDir, 'tsconfig.json')
+    writeFileSync(
+      tsconfigPath,
+      JSON.stringify({
+        compilerOptions: {
+          lib: ['es2023'],
+          module: 'preserve',
+          moduleResolution: 'bundler',
+          noEmit: true,
+          skipLibCheck: true,
+          strict: true,
+          target: 'es2023',
+          types: [],
+        },
+        files: [PROBE_FILE],
+      }),
     )
 
-  const program = createProgram({
-    host,
-    options: COMPILER_OPTIONS,
-    rootNames: [PROBE_PATH],
-  })
+    const result = spawnSync(
+      process.execPath,
+      [TSC_PATH, '--noEmit', '--pretty', 'false', '-p', tsconfigPath],
+      {cwd: tempDir, encoding: 'utf8'},
+    )
 
-  return getPreEmitDiagnostics(program)
-    .filter((diagnostic) => diagnostic.file !== undefined && isProbePath(diagnostic.file.fileName))
-    .map((diagnostic) => ({
-      code: diagnostic.code,
-      line:
-        diagnostic.file && diagnostic.start !== undefined
-          ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line + 1
-          : -1,
-      message: flattenDiagnosticMessageText(diagnostic.messageText, ' '),
-    }))
+    if (result.error) {
+      throw result.error
+    }
+    if (result.status === null) {
+      throw new Error(`tsc terminated abnormally: ${result.stderr}`)
+    }
+    if (result.stderr) {
+      throw new Error(`tsc stderr: ${result.stderr}`)
+    }
+
+    const diagnostics: ProbeDiagnostic[] = []
+    let currentDiagnostic: ProbeDiagnostic | undefined
+
+    for (const line of result.stdout.split(/\r?\n/)) {
+      if (line.startsWith('  ')) {
+        if (currentDiagnostic) {
+          currentDiagnostic.message += ` ${line.trim()}`
+        }
+        continue
+      }
+
+      const probeMatch =
+        /^__reactCompilerConfigProbe__\.ts\((\d+),\d+\): error TS(\d+): (.*)$/.exec(line)
+      if (probeMatch) {
+        currentDiagnostic = {
+          code: Number(probeMatch[2]),
+          line: Number(probeMatch[1]),
+          message: probeMatch[3],
+        }
+        diagnostics.push(currentDiagnostic)
+        continue
+      }
+
+      const globalMatch = /^error TS(\d+): (.*)$/.exec(line)
+      if (globalMatch) {
+        currentDiagnostic = {
+          code: Number(globalMatch[1]),
+          line: -1,
+          message: globalMatch[2],
+        }
+        diagnostics.push(currentDiagnostic)
+        continue
+      }
+
+      currentDiagnostic = undefined
+    }
+
+    return diagnostics
+  } finally {
+    rmSync(tempDir, {force: true, recursive: true})
+  }
 }
 
 /** The 1-based lines of `probeSource` carrying a trailing `bad` marker comment. */
