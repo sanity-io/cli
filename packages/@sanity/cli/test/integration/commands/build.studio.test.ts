@@ -1,4 +1,4 @@
-import {readdir, readFile, writeFile} from 'node:fs/promises'
+import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises'
 import {platform} from 'node:os'
 import {join, relative, sep} from 'node:path'
 
@@ -89,6 +89,99 @@ describe('#build studio', {timeout: (platform() === 'win32' ? 120 : 60) * 1000},
     // Federation artifacts should NOT be present when federation is not enabled
     expect(files).not.toContain('federation')
     expect(files).not.toContain('mf-manifest.json')
+  })
+
+  test('fails on an export sanity does not have with the same error with and without auto-updates', async () => {
+    const cwd = await testFixture('basic-studio')
+    process.chdir(cwd)
+    await writeFile(
+      join(cwd, 'plugin.ts'),
+      `import {definePlugin, NotARealExport} from 'sanity'\n` +
+        `export const plugin = definePlugin(() => ({name: String(NotARealExport)}))\n`,
+    )
+    const configPath = join(cwd, 'sanity.config.ts')
+    const config = await readFile(configPath, 'utf8')
+    await writeFile(
+      configPath,
+      `import {plugin} from './plugin'\n${config.replace('visionTool()]', 'visionTool(), plugin()]')}`,
+    )
+
+    const autoUpdates = await testCommand(BuildCommand, ['--yes'], {config: {root: cwd}})
+    const bundled = await testCommand(BuildCommand, ['--yes', '--no-auto-updates'], {
+      config: {root: cwd},
+    })
+
+    expect(autoUpdates.stdout).toContain('Building with auto-updates enabled')
+    expect(autoUpdates.error?.message).toMatch(
+      /\[MISSING_EXPORT\] "NotARealExport" is not exported by "[^"]*sanity\/lib\/index\.js"/,
+    )
+    expect(autoUpdates.error?.message).toContain('plugin.ts:1:24')
+    expect(autoUpdates.error?.message).not.toContain('Help:')
+    expect(bundled.error?.message).toBe(autoUpdates.error?.message)
+    await expect(readdir(join(cwd, 'dist'))).resolves.not.toContain('index.html')
+  })
+
+  test('checks static imports reached only through dynamic imports the same way with and without auto-updates', async () => {
+    const cwd = await testFixture('basic-studio')
+    process.chdir(cwd)
+    const dependency = join(cwd, 'node_modules', 'lazy-dependency')
+    await mkdir(join(cwd, 'lazy'))
+    await mkdir(dependency)
+    await writeFile(
+      join(dependency, 'package.json'),
+      JSON.stringify({exports: './index.js', name: 'lazy-dependency', type: 'module'}),
+    )
+    await writeFile(
+      join(dependency, 'index.js'),
+      `import {NotInStructure} from 'sanity/structure'\nexport const fromDependency = NotInStructure\n`,
+    )
+    await writeFile(
+      join(cwd, 'lazy', 'Tool.tsx'),
+      `import {NotARealExport} from 'sanity'\n` +
+        `export default function Tool() {\n  return <div>{String(NotARealExport)}</div>\n}\n`,
+    )
+    await writeFile(
+      join(cwd, 'lazy', 'deep.ts'),
+      `import {AlsoNotReal} from 'sanity'\nexport const deep = AlsoNotReal\n`,
+    )
+    await writeFile(
+      join(cwd, 'lazy', 'Chunk.ts'),
+      `import {deep} from './deep'\nexport const chunk = deep\n`,
+    )
+    await writeFile(
+      join(cwd, 'lazy', 'WithDependency.ts'),
+      `import {fromDependency} from 'lazy-dependency'\nexport const withDependency = fromDependency\n`,
+    )
+    const configPath = join(cwd, 'sanity.config.ts')
+    const config = await readFile(configPath, 'utf8')
+    await writeFile(
+      configPath,
+      `import {lazy} from 'react'\n` +
+        `const Tool = lazy(() => import('./lazy/Tool'))\n` +
+        `export const loadChunk = () => import('./lazy/Chunk')\n` +
+        `export const loadWithDependency = () => import('./lazy/WithDependency')\n` +
+        config.replace(
+          'plugins: [',
+          `tools: [{name: 'lazy', title: 'Lazy', component: Tool}],\n  plugins: [`,
+        ),
+    )
+
+    const autoUpdates = await testCommand(BuildCommand, ['--yes'], {config: {root: cwd}})
+    const bundled = await testCommand(BuildCommand, ['--yes', '--no-auto-updates'], {
+      config: {root: cwd},
+    })
+
+    expect(autoUpdates.stdout).toContain('Building with auto-updates enabled')
+    expect(missingExports(autoUpdates.error?.message)).toEqual([
+      expect.stringMatching(/^"AlsoNotReal" is not exported by .*lazy\/deep\.ts:1:/s),
+      expect.stringMatching(/^"NotARealExport" is not exported by .*lazy\/Tool\.tsx:1:/s),
+      expect.stringMatching(
+        /^"NotInStructure" is not exported by .*lazy-dependency\/index\.js:1:/s,
+      ),
+    ])
+    expect(missingExports(bundled.error?.message)).toEqual(
+      missingExports(autoUpdates.error?.message),
+    )
   })
 
   // Skipped on Windows: forcing `@module-federation/vite`'s plugins to run
@@ -294,6 +387,16 @@ describe('#build studio', {timeout: (platform() === 'win32' ? 120 : 60) * 1000},
 })
 
 const CSS_MARKER = 'sanity-css-code-split-marker'
+
+// Rolldown lists the errors in the order it reaches the modules, which builds with and without
+// auto-updates don't share
+function missingExports(message = ''): string[] {
+  return message
+    .split('[MISSING_EXPORT]')
+    .slice(1)
+    .map((error) => error.trim())
+    .toSorted()
+}
 
 async function expectAutoUpdatingPage(dist: string) {
   const html = await readFile(join(dist, 'index.html'), 'utf8')

@@ -31,6 +31,7 @@ import {buildDebug} from './buildDebug.js'
 import {normalizeBasePath} from './normalizeBasePath.js'
 import {sanityBuildEntries} from './vite/plugin-sanity-build-entries.js'
 import {sanityFaviconsPlugin} from './vite/plugin-sanity-favicons.js'
+import {sanityImportMapExports} from './vite/plugin-sanity-import-map-exports.js'
 import {sanityRuntimeRewritePlugin} from './vite/plugin-sanity-runtime-rewrite.js'
 import {sanityVendorChunks} from './vite/plugin-sanity-vendor-chunks.js'
 import {getDefaultFaviconsPath} from './writeFavicons.js'
@@ -281,7 +282,9 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
               }),
               applyToEnvironment: (env) => env.name === 'client',
             } satisfies Plugin,
-            ...(autoUpdates ? [sanityVendorChunks(autoUpdates)] : []),
+            ...(autoUpdates
+              ? [sanityImportMapExports(autoUpdates), sanityVendorChunks(autoUpdates)]
+              : []),
           ]
         : [
             ...sharedPlugins,
@@ -348,7 +351,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
   // plugin configures its own environment and build entry point.
   if (mode === 'production' && !isWorkbenchApp) {
     if (autoUpdates) {
-      viteConfig.plugins!.push(sanityVendorChunks(autoUpdates))
+      viteConfig.plugins!.push(sanityImportMapExports(autoUpdates), sanityVendorChunks(autoUpdates))
     }
 
     viteConfig.build = {
