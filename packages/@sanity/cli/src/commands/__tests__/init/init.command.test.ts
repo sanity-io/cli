@@ -137,6 +137,7 @@ describe('skillsMode resolution', () => {
   afterEach(() => {
     vi.clearAllMocks()
     mockIsInteractive.mockReturnValue(true)
+    mockIsCi.mockReturnValue(false)
   })
 
   test('sets skillsMode to "auto" by default (interactive)', async () => {
@@ -178,6 +179,24 @@ describe('skillsMode resolution', () => {
     if (error) throw error
     expect(mockInitAction).toHaveBeenCalledWith(
       expect.objectContaining({skillsMode: 'skip'}),
+      expect.any(Object),
+    )
+  })
+
+  test.each([
+    {args: [], name: 'without --yes'},
+    {args: ['--yes'], name: 'with --yes'},
+  ])('sets skillsMode to "skip" in CI with a TTY $name', async ({args}) => {
+    mockIsCi.mockReturnValue(true)
+    mockInitAction.mockResolvedValue(undefined)
+
+    const {error} = await testCommand(InitCommand, args, {
+      mocks: {isInteractive: true, token: 'test-token'},
+    })
+
+    if (error) throw error
+    expect(mockInitAction).toHaveBeenCalledWith(
+      expect.objectContaining({mcpMode: 'skip', skillsMode: 'skip'}),
       expect.any(Object),
     )
   })

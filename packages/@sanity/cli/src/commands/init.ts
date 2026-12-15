@@ -260,9 +260,9 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
       mcpMode = 'auto'
     }
 
-    // Skills still require an interactive terminal.
+    // Skills still need an interactive terminal, and CI skips them even with one.
     let skillsMode: 'auto' | 'prompt' | 'skip' = 'auto'
-    if (!this.flags.skills || !this.resolveIsInteractive()) {
+    if (!this.flags.skills || isCi() || !this.resolveIsInteractive()) {
       skillsMode = 'skip'
     }
 
