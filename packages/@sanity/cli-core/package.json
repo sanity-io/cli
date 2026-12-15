@@ -135,7 +135,7 @@
     "lint": "oxlint -c oxlint.config.ts"
   },
   "dependencies": {
-    "@inquirer/core": "^12.1.1",
+    "@inquirer/core": "^12.1.2",
     "@inquirer/prompts": "^8.8.2",
     "@oclif/core": "catalog:",
     "@sanity/client": "catalog:",
