@@ -1,5 +1,21 @@
 # @sanity/workbench-cli
 
+## 2.24.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.24.0...workbench-cli-v2.24.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.26.0 ([#2535](https://github.com/sanity-io/cli/pull/2535)) ([aa7ca56](https://github.com/sanity-io/cli/commit/aa7ca56b4916e455fffc0d440f025e62da44230a))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.1
+
 ## 2.24.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.1...workbench-cli-v2.24.0)
