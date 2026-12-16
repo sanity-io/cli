@@ -185,7 +185,7 @@ describe('deriveInterfaces', () => {
     ])
   })
 
-  test('inherits global placement metadata, without its group on panels', () => {
+  test('inherits global placement metadata for panel and window views', () => {
     const app = workbenchApp({
       dock: {group: 'applications', order: 100},
       entry: './src/App.tsx',
@@ -199,7 +199,7 @@ describe('deriveInterfaces', () => {
           title: 'Settings',
         },
         {
-          dock: {order: 20},
+          dock: {group: 'system', order: 20},
           name: 'inbox',
           src: './src/Inbox.tsx',
           surface: 'panel',
@@ -217,7 +217,7 @@ describe('deriveInterfaces', () => {
         .map((iface) => ({metadata: iface.metadata, name: iface.name, surface: iface.surface})),
     ).toStrictEqual([
       {
-        metadata: {dock: {order: 100}},
+        metadata: {dock: {group: 'applications', order: 100}},
         name: 'feed',
         surface: 'panel',
       },
@@ -227,7 +227,7 @@ describe('deriveInterfaces', () => {
         surface: 'window',
       },
       {
-        metadata: {dock: {order: 20}},
+        metadata: {dock: {group: 'system', order: 20}},
         name: 'inbox',
         surface: 'panel',
       },
