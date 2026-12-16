@@ -9,6 +9,7 @@ import {execa} from 'execa'
 import {modelProvider, runAgent} from './agent.js'
 import {
   type EvalProjectConfig,
+  getEvalSandboxTarget,
   help,
   readEvalProjectConfig,
   readModelApiKey,
@@ -22,6 +23,7 @@ import {createShell, openSandbox, runSanity} from './sandbox.js'
 
 type EvalResult = {
   agent?: Omit<Awaited<ReturnType<typeof runAgent>>, 'answer'>
+  apiHost?: string
   checks?: Record<string, boolean>
   error?: string
   name: string
@@ -40,6 +42,7 @@ export interface EvalContext {
     prompt: string,
     reference: readonly {args: readonly string[]; exitCode?: number}[],
     cwd?: string,
+    options?: {loopbackPort: number},
   ) => Promise<{answer?: string; calls: readonly EvalCall[]}>
   runId: string
   targeting: TargetingMode
@@ -120,23 +123,25 @@ async function runCase(
 ): Promise<EvalResult> {
   let prompt = ''
   let agent: EvalResult['agent']
+  let fixtureApiHost: string | undefined
   const steps: unknown[] = []
   const calls: EvalCall[] = []
   const runId = `cli-eval-${randomBytes(8).toString('hex')}`
 
-  const run: EvalContext['run'] = async (task, reference, cwd = workspace) => {
+  const run: EvalContext['run'] = async (task, reference, cwd = workspace, options) => {
     prompt = task
-    const {apiUrl, projectId, sanityEnv, token} = project
-    const closeSandbox = await openSandbox(workspace, toolchain, [
-      apiUrl.host,
-      `${projectId}.${apiUrl.host}`,
-    ])
+    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(
+      project,
+      options?.loopbackPort,
+    )
+    if (options?.loopbackPort !== undefined) fixtureApiHost = apiOrigin
+    const closeSandbox = await openSandbox(workspace, toolchain, allowedDomains)
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)])
     const {run: shell, waitForCommands} = createShell({
       cwd,
       env: {
-        SANITY_API_HOST: apiUrl.origin,
+        SANITY_API_HOST: apiOrigin,
         SANITY_AUTH_TOKEN: token,
         SANITY_CLI_BLUEPRINTS_ENABLED: String(targeting === 'blueprints'),
         SANITY_INTERNAL_ENV: sanityEnv,
@@ -187,9 +192,10 @@ async function runCase(
     const verified = await evaluate({project, run, runId, targeting, workspace})
     const checks = {ranSanityCli: calls.length > 0, ...verified}
     const status = Object.values(checks).every(Boolean) ? 'passed' : 'failed'
-    return {agent, checks, name, prompt, runId, status, steps, targeting}
+    return {agent, apiHost: fixtureApiHost, checks, name, prompt, runId, status, steps, targeting}
   } catch (error) {
     return {
+      apiHost: fixtureApiHost,
       error: error instanceof Error ? error.message : String(error),
       name,
       prompt,
