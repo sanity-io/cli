@@ -2,11 +2,15 @@ import {styleText} from 'node:util'
 
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes} from '@sanity/cli-core'
+import {exitCodes, isCi, type Output} from '@sanity/cli-core'
 import {getCliUserConfigPath} from '@sanity/cli-core/config'
+import {getErrorMessage, toError} from '@sanity/cli-core/errors'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
-import {createFlow, input} from '@sanity/cli-core/ux'
+import {createFlow, type Flow, input} from '@sanity/cli-core/ux'
 
+import {detectAvailableEditors} from '../actions/mcp/detectAvailableEditors.js'
+import {type EditorName} from '../actions/mcp/editorConfigs.js'
+import {setupMCP} from '../actions/mcp/setupMCP.js'
 import {
   FRONTEND_DIR,
   FRONTEND_ENV_FILE,
@@ -22,6 +26,7 @@ import {
   INSTRUCTIONS_URL,
   InstructionsUnavailableError,
 } from '../services/newInstructions.js'
+import {CLIInitStepCompleted} from '../telemetry/init.telemetry.js'
 import {formatClaimDeadline} from '../util/formatClaimDeadline.js'
 import {CLAIM_WINDOW_HOURS, SANITY_NEW_URL} from '../util/mintProjectConstants.js'
 import {renderNewCommandSplash} from '../util/newCommandSplash.js'
@@ -174,6 +179,12 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     instructions: Flags.boolean({
       default: false,
       description: `Print the full setup guide from ${SANITY_NEW_URL} and exit, creating nothing`,
+    }),
+    mcp: Flags.boolean({
+      allowNo: true,
+      default: true,
+      description:
+        'Add the Sanity MCP server to AI editors found on this machine (on by default; skipped in CI and with --no-scaffold or --json)',
     }),
     scaffold: Flags.boolean({
       allowNo: true,
@@ -356,6 +367,10 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     }
 
     if (scaffold) {
+      // Editor config is not part of the scaffold, so MCP setup runs after it, once the scaffold's
+      // SIGINT handler is gone. The project already exists, so this step never fails the command.
+      await this.setupMcp(flow)
+
       if (scaffold.frontendPath) {
         flow.result('Created two folders')
         flow.line(`./${STUDIO_DIR}: your Studio, where you write and edit content`)
@@ -446,5 +461,63 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     }
 
     this.output.log(`${INSTRUCTIONS_HEADER}\n\n${instructions}`)
+  }
+
+  /** Matches `sanity init`: skip with --no-mcp or in CI, ask only when someone is at the terminal. */
+  private resolveMcpMode(): 'auto' | 'prompt' | 'skip' {
+    if (!this.flags.mcp || isCi()) return 'skip'
+    return this.isUnattended() ? 'auto' : 'prompt'
+  }
+
+  /**
+   * Adds the token-free Sanity MCP server to editors on this machine, as `sanity init` does.
+   * Cancelling the prompt or a failed setup skips the step without failing the command.
+   */
+  private async setupMcp(flow: Flow): Promise<void> {
+    const mode = this.resolveMcpMode()
+    const trace = this.telemetry.trace(CLIInitStepCompleted)
+    trace.start()
+
+    // Keep setupMCP's messages on the flow's rail.
+    let printed = false
+    const line = (message = '') => {
+      printed = true
+      flow.line(message)
+    }
+    const output: Output = {...this.output, log: line}
+
+    let detectedEditors: EditorName[] = []
+    try {
+      const editors = mode === 'skip' ? [] : await detectAvailableEditors()
+      detectedEditors = editors.map((editor) => editor.name)
+      const result = await setupMCP({editors, mode, output})
+      trace.log({
+        configuredEditors: result.configuredEditors,
+        detectedEditors: result.detectedEditors,
+        skipped: result.skipped,
+        step: 'mcpSetup',
+      })
+      if (result.error) {
+        trace.error(result.error)
+      } else {
+        trace.complete()
+      }
+      if (result.configuredEditors.length > 0) {
+        // An unclaimed project has no owner account, so the signed-in MCP cannot reach it yet.
+        line('Sanity MCP can reach this project once it is claimed.')
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'ExitPromptError') {
+        trace.log({configuredEditors: [], detectedEditors, skipped: true, step: 'mcpSetup'})
+        trace.complete()
+        line('Skipped MCP setup. Run `npx sanity@latest mcp configure` to add it later.')
+      } else {
+        trace.error(toError(err))
+        this.output.warn(
+          `Could not set up Sanity MCP: ${getErrorMessage(err)}. Run \`npx sanity@latest mcp configure\` to try again.`,
+        )
+      }
+    }
+    if (printed) flow.gap()
   }
 }
