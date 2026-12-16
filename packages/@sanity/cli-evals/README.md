@@ -4,7 +4,9 @@
 
 After `pnpm install`, run `pnpm test:evals --help` from the repo root to list suites and options. Set `SANITY_CLI_EVAL_PROJECT_ID` and `SANITY_CLI_EVAL_AGENT_TOKEN` for a dedicated eval project. The API defaults to staging. Set `SANITY_CLI_EVAL_API_HOST` to use another environment.
 
-Use `pnpm test:evals` to run every suite once you have set up their fixtures. Pass a suite name to run only that suite. Add a case name to narrow the run further. See [dataset setup](#dataset-setup) for this example.
+Run Backups separately with its [loopback fixture](src/fixtures/backups/README.md), which seeds backup history and exposes settings for verification.
+
+Pass a suite name to run its cases with the configured fixture. Add a case name to narrow the run further. See [dataset setup](#dataset-setup) for this example.
 
 ```sh
 pnpm test:evals datasets/multiple-datasets
