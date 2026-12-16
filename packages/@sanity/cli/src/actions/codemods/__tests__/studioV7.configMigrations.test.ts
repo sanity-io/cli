@@ -802,6 +802,67 @@ export default defineConfig({
   })
 })
 
+describe('useValidationStatus requirePublishedReferences (sanity#16066)', () => {
+  const file = '/p/src/actions/PublishAction.tsx'
+
+  test('reports each call that passes the boolean, under any local name', () => {
+    const {findings, messages, output} = run(
+      `import {useValidationStatus} from 'sanity'
+import {useValidationStatus as useStatus} from 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
+
+export function useBoth(id: string, type: string) {
+  const published = useValidationStatus(id, type, true)
+  const draft = useStatus(id, type, false)
+  return [published, draft]
+}
+`,
+      file,
+    )
+
+    expect(output).toBeUndefined()
+    expect(findings).toEqual([
+      'manual validation-status-published-references:5',
+      'manual validation-status-published-references:6',
+    ])
+    expect(messages[0]).toBe(
+      "Studio v7 ignores the third argument of `useValidationStatus` (`requirePublishedReferences`): validation sees saved changes only, whether it's `true` or `false`. Remove it. In a document action or input that should react to edits before they're saved, pass `{listener: 'document'}` instead.",
+    )
+  })
+
+  test('hedges for a third argument it cannot read', () => {
+    const {findings, messages} = run(
+      `import {useValidationStatus} from 'sanity'
+
+export const useStatus = (id: string, type: string, strict: boolean) =>
+  useValidationStatus(id, type, strict)
+`,
+      file,
+    )
+
+    expect(findings).toEqual(['manual validation-status-published-references:4'])
+    expect(messages[0]).toMatch(/^If the third argument of `useValidationStatus` is the/)
+  })
+
+  test('leaves calls without the boolean, and a hook of the same name from elsewhere', () => {
+    const {findings} = run(
+      `import {useValidationStatus} from 'sanity'
+import {useValidationStatus as useOwnStatus} from './validation'
+
+export function useStatuses(id: string, type: string) {
+  return [
+    useValidationStatus(id, type),
+    useValidationStatus(id, type, {listener: 'document'}),
+    useOwnStatus(id, type, true),
+  ]
+}
+`,
+      file,
+    )
+
+    expect(findings).toEqual([])
+  })
+})
+
 describe('options plugins set', () => {
   test('migrates the options a plugin module sets, and reports what a plugin cannot set', () => {
     const {findings, messages, output} = run(
