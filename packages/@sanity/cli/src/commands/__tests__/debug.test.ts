@@ -178,6 +178,7 @@ describe('#debug', () => {
       expect(error).toBeUndefined()
       expect(stdout).toContain(`Stack link: ${stackLink}`)
       expect(stdout).toContain('Could not read the local Stack link.')
+      expect(stdout).toContain('sanity blueprints config --edit')
       expect(stdout).toContain('Project:')
     })
 
@@ -197,6 +198,7 @@ describe('#debug', () => {
       expect(stdout).toContain('Targeting mode: blueprints')
       expect(stdout).toContain(`Stack link: ${stackLink}`)
       expect(stdout).toContain('The file contains invalid JSON.')
+      expect(stdout).toContain('sanity blueprints config --edit')
       expect(stdout).not.toContain(excerpt)
     })
 

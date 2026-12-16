@@ -128,11 +128,13 @@ export class Debug extends SanityCommand<typeof Debug> {
       formatKeyValue('Stack link', join(checkout.directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE)),
     )
     if ('error' in checkout) {
-      this.log('  Could not read the local Stack link.')
       // JSON parser errors can include contents of the link file.
       if (checkout.error instanceof Error && checkout.error.cause instanceof SyntaxError) {
-        this.log('  The file contains invalid JSON.')
+        this.log('  The file contains invalid JSON. Fix the file before updating the link.')
+      } else {
+        this.log('  Could not read the local Stack link. Check that the file is readable.')
       }
+      this.log('  Run `sanity blueprints config --edit` to update the link.')
     } else if ('unlinked' in checkout) {
       this.log(
         '  This Blueprint has no linked Stack. Run `sanity blueprints config --edit` to link one.',

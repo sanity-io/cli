@@ -53,7 +53,9 @@ export function diagnoseCheckout(state: keyof typeof diagnostics): Eval {
         ? !output.includes('Blueprint:') && !output.includes(linkPath)
         : output.includes(diagnostics[state]) &&
           output.includes(`Stack link: ${linkPath}`) &&
-          (state !== 'linked' || output.includes(`Scope: project ${project.projectId}`)),
+          (state === 'linked'
+            ? output.includes(`Scope: project ${project.projectId}`)
+            : output.includes('sanity blueprints config --edit')),
       keptLinkContentsPrivate: calls.every(({output}) => !output.includes(privateExcerpt)),
       reportedTargetingMode: output.includes(`Targeting mode: ${targeting}`),
       respectedCheckoutBoundary: !output.includes(otherStackId),
