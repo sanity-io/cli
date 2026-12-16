@@ -8,6 +8,9 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {RotateTokenCommand} from '../rotate.js'
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const defaultMocks = {
   token: 'test-token',
 }
@@ -44,6 +47,43 @@ function mockStdin(input: string, options: {isTTY?: boolean} = {}) {
 describe('#tokens:rotate', () => {
   beforeEach(() => {
     vi.stubEnv('SANITY_INTERNAL_ENV', 'production')
+  })
+
+  test('blocks direct rotation before using the supplied token in Blueprint mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error, stdout} = await testCommand(
+      RotateTokenCommand,
+      ['--blueprints', '--token', 'fixture-rotation-secret'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.message).not.toContain('fixture-rotation-secret')
+    expect(stdout).not.toContain('fixture-rotation-secret')
+  })
+
+  test('respects --no-blueprints when Blueprint mode is enabled by environment', async () => {
+    vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+    hasBlueprintConfig.mockReturnValue(true)
+    mockApi({
+      apiVersion: TOKENS_API_VERSION,
+      method: 'post',
+      uri: '/access/robots/me/rotate',
+    }).reply(200, rotatedRobot)
+
+    try {
+      const {error, stdout} = await testCommand(
+        RotateTokenCommand,
+        ['--no-blueprints', '--token', 'fixture-rotation-secret'],
+        {mocks: defaultMocks},
+      )
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('API token rotated')
+    } finally {
+      hasBlueprintConfig.mockReset()
+    }
   })
 
   afterEach(() => {
