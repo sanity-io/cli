@@ -16,15 +16,23 @@ export class MissingOrganizationError extends CLIError {
 
 /**
  * Resolve the organization from the flag, the linked Stack in Blueprints mode,
- * or the CLI config and interactive prompt in classic mode.
+ * or the CLI config and interactive prompt in classic mode. Callers can opt in
+ * to using their configured organization when the link has no organization.
  */
 export async function resolveOrganizationId(options: {
+  allowConfiguredOrganizationFallback?: boolean
   configuredOrganizationId: string | undefined
   flagOrganizationId: string | undefined
   mode?: BlueprintMode
   unattended: boolean
 }): Promise<string> {
-  const {configuredOrganizationId, flagOrganizationId, mode, unattended} = options
+  const {
+    allowConfiguredOrganizationFallback,
+    configuredOrganizationId,
+    flagOrganizationId,
+    mode,
+    unattended,
+  } = options
 
   if (flagOrganizationId) return flagOrganizationId
 
@@ -37,6 +45,9 @@ export async function resolveOrganizationId(options: {
       throw new MissingOrganizationError(
         'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
       )
+    }
+    if (allowConfiguredOrganizationFallback && configuredOrganizationId) {
+      return configuredOrganizationId
     }
   } else {
     if (configuredOrganizationId) return configuredOrganizationId

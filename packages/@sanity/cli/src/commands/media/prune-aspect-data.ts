@@ -130,6 +130,7 @@ export class MediaPruneAspectDataCommand extends SanityCommand<typeof MediaPrune
       // genuinely non-interactive run (CI, piped stdin) must not prompt.
       const unattended = !this.resolveIsInteractive()
       const organizationId = await resolveOrganizationId({
+        allowConfiguredOrganizationFallback: true,
         configuredOrganizationId: config.organizationId,
         flagOrganizationId: organization,
         mode: resolveBlueprintMode(blueprints),

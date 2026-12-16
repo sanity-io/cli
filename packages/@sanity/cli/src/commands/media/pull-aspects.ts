@@ -137,6 +137,7 @@ export class MediaPullAspectsCommand extends SanityCommand<typeof MediaPullAspec
     try {
       const unattended = this.isUnattended()
       const organizationId = await resolveOrganizationId({
+        allowConfiguredOrganizationFallback: true,
         configuredOrganizationId: config.organizationId,
         flagOrganizationId: organization,
         mode: resolveBlueprintMode(blueprints),
