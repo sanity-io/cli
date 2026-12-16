@@ -16,6 +16,7 @@ import {
   type TargetingMode,
   targetingModes,
 } from './config.js'
+import {getStudioPackageSpecs, linkStudioDependencies} from './fixtures/studio.js'
 import {createShell, openSandbox, runSanity} from './sandbox.js'
 
 type EvalResult = {
@@ -46,6 +47,14 @@ export interface EvalContext {
 
 export type Eval = (context: EvalContext) => Promise<Record<string, boolean>>
 
+interface EvalCase {
+  evaluate: Eval
+  name: string
+  targeting: TargetingMode
+
+  requiresStudio?: boolean
+}
+
 const caseSuffix = '.eval.ts'
 
 async function discoverCases() {
@@ -58,7 +67,8 @@ async function discoverCases() {
 
 const git = async (...args: string[]) => (await execa('git', args)).stdout.trim()
 
-async function installCli(root: string, scratch: string) {
+async function installCli(root: string, scratch: string, includeStudio: boolean) {
+  const studioPackages = includeStudio ? await getStudioPackageSpecs(root) : []
   const packages = join(scratch, 'packages')
   const toolchain = join(scratch, 'tools')
   const run = execa({stdio: 'inherit'})
@@ -82,16 +92,18 @@ async function installCli(root: string, scratch: string) {
     throw new Error('Missing CLI tarballs. Run pnpm install and retry.')
   }
   const archives = tarballs.map((file) => join(packages, file))
+  // Cached registry metadata can predate the Studio version pinned in the repo.
+  const npmCachePolicy = includeStudio ? '--prefer-online' : '--prefer-offline'
   await run({
     cwd: toolchain,
-  })`npm install --ignore-scripts --loglevel=error --omit=dev --no-audit --no-fund --prefer-offline ${archives}`
+  })`npm install --ignore-scripts --loglevel=error --omit=dev --no-audit --no-fund ${npmCachePolicy} ${archives} ${studioPackages}`
   await symlink(await realpath(process.execPath), join(toolchain, 'bin', 'node'))
-  await symlink('../node_modules/.bin/sanity', join(toolchain, 'bin', 'sanity'))
+  await symlink('../node_modules/@sanity/cli/bin/run.js', join(toolchain, 'bin', 'sanity'))
   return toolchain
 }
 
 async function runCase(
-  {evaluate, name, targeting}: {evaluate: Eval; name: string; targeting: TargetingMode},
+  {evaluate, name, requiresStudio, targeting}: EvalCase,
   workspace: string,
   toolchain: string,
   project: EvalProjectConfig,
@@ -163,6 +175,7 @@ async function runCase(
   }
 
   try {
+    if (requiresStudio) await linkStudioDependencies(workspace, toolchain)
     const verified = await evaluate({project, run, runId, targeting, workspace})
     const checks = {ranSanityCli: calls.length > 0, ...verified}
     const status = Object.values(checks).every(Boolean) ? 'passed' : 'failed'
@@ -200,9 +213,10 @@ async function main() {
   const targets = (
     await Promise.all(
       selected.map(async (name) => {
-        // oxlint-disable-next-line eslint-js/no-restricted-syntax -- Load local TypeScript cases before building the CLI.
-        const {evaluate}: {evaluate: Eval} = await import(`./evals/${name}${caseSuffix}`)
-        return targetingModes.map((targeting) => ({evaluate, name, targeting}))
+        const {evaluate, requiresStudio}: Pick<EvalCase, 'evaluate' | 'requiresStudio'> =
+          // oxlint-disable-next-line eslint-js/no-restricted-syntax -- Load local TypeScript cases before building the CLI.
+          await import(`./evals/${name}${caseSuffix}`)
+        return targetingModes.map((targeting) => ({evaluate, name, requiresStudio, targeting}))
       }),
     )
   ).flat()
@@ -230,7 +244,11 @@ async function main() {
     process.env.TERM !== 'dumb' &&
     !('CI' in process.env)
   try {
-    const toolchain = await installCli(root, scratch)
+    const toolchain = await installCli(
+      root,
+      scratch,
+      targets.some(({requiresStudio}) => requiresStudio),
+    )
     const results: EvalResult[] = []
     for (const [index, target] of targets.entries()) {
       if (showProgress) {
