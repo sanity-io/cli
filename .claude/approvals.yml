@@ -11,7 +11,7 @@ locals:
   studio: {claude: comments, seats: [{count: 1, from: [sanity-io/studio, "!pr/opened_by"]}]}
   sdk: {claude: comments, seats: [{count: 1, from: [sanity-io/sdk, "!pr/opened_by"]}]}
   runtime: {claude: comments, seats: [{count: 1, from: [sanity-io/runtime, "!pr/opened_by"]}]}
-  blueprints_rollout: {claude: approves, seats: [{count: 1, from: [shapirodaniel]}]}
+  blueprints_rollout: {claude: approves, seats: [{count: 1, from: [sanity-io/adx]}]}
   adx_authors: [sanity-io/adx, bot:squiggler-app]
   internal:
     - sanity-io/adx
@@ -66,7 +66,7 @@ rules:
       - "!packages/@sanity/workbench-cli/src/**"
     verdict: "@adx"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
 
   - purpose: "Require ADX for changes to CI, review rules, and agent configuration."
@@ -110,7 +110,7 @@ rules:
       - "!packages/@sanity/cli-evals/src/evals/datasets/**"
     verdict: "@adx"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
       - if: "rule/files_changed = pr/files_changed AND ALL pr/authors = @internal AND repo/low_risk = eligible"
         verdict: {claude: approves, seats: 0}
@@ -141,7 +141,7 @@ rules:
       - "packages/@sanity/cli/test/integration/actions/media/**"
     verdict: "@media_library"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
       - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.media_library = mechanical"
         verdict: "@adx"
@@ -160,7 +160,7 @@ rules:
       - "!packages/@sanity/cli/src/commands/documents/__tests__/query.test.ts"
     verdict: "@content_lake_ops"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
       - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.content_lake_ops = mechanical"
         verdict: "@adx"
@@ -174,7 +174,7 @@ rules:
       - "packages/@sanity/cli/src/services/embeddings.ts"
     verdict: "@content_lake_distribution"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
       - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.content_lake_distribution = mechanical"
         verdict: "@adx"
@@ -189,7 +189,7 @@ rules:
       - "packages/@sanity/cli/test/integration/commands/{manifest,schemas}/**"
     verdict: "@studio"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
       - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.studio = mechanical"
         verdict: "@adx"
@@ -201,7 +201,7 @@ rules:
       - "packages/@sanity/cli-e2e/__tests__/dev/dev.workbench.test.ts"
     verdict: "@sdk"
     override:
-      - if: "(pr/opened_by = 'shapirodaniel' OR ANY pr/approved_by = 'shapirodaniel') AND repo/blueprints_review = adoption"
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
         verdict: "@blueprints_rollout"
       - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.sdk = mechanical"
         verdict: "@adx"
