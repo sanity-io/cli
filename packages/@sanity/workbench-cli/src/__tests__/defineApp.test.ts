@@ -165,12 +165,12 @@ describe('view declaration helpers', () => {
     ).toMatchObject({dock: {group: 'applications', order: 10}, surface: 'window'})
     expect(
       definePanelView({
-        dock: {order: 20},
+        dock: {group: 'system', order: 20},
         name: 'feed',
         src: './src/Feed.tsx',
         title: 'Feed',
       }),
-    ).toMatchObject({dock: {order: 20}, surface: 'panel'})
+    ).toMatchObject({dock: {group: 'system', order: 20}, surface: 'panel'})
   })
 })
 
@@ -267,23 +267,16 @@ describe('DefineAppInputSchema (build-time validation)', () => {
     expect(DefineAppInputSchema.safeParse(validInput({dock: {group: 'user'}})).success).toBe(false)
   })
 
-  test("drops a panel view's group, keeping its order", () => {
+  test("keeps a panel view's group, rejecting an unknown one", () => {
+    const feed = {name: 'feed', src: './src/Feed.tsx', surface: 'panel', title: 'Feed'}
     const parsed = DefineAppInputSchema.parse(
-      validInput({
-        views: [
-          {
-            dock: {group: 'user', order: 20},
-            name: 'feed',
-            src: './src/Feed.tsx',
-            surface: 'panel',
-            title: 'Feed',
-          },
-        ],
-      }),
+      validInput({views: [{...feed, dock: {group: 'system', order: 20}}]}),
     )
-    expect(parsed.views).toStrictEqual([
-      {dock: {order: 20}, name: 'feed', src: './src/Feed.tsx', surface: 'panel', title: 'Feed'},
-    ])
+    expect(parsed.views).toStrictEqual([{...feed, dock: {group: 'system', order: 20}}])
+    expect(
+      DefineAppInputSchema.safeParse(validInput({views: [{...feed, dock: {group: 'user'}}]}))
+        .success,
+    ).toBe(false)
   })
 
   test('accepts a valid visibility, rejecting an out-of-set value', () => {
