@@ -15,6 +15,7 @@ import {type FSWatcher} from 'chokidar'
 import {createLogger, createServer, type InlineConfig, type ViteDevServer} from 'vite'
 
 import {serverDebug} from './serverDebug.js'
+import {sanityResourceBindingsPlugin} from './vite/plugin-resource-bindings.js'
 import {sanityTypegenPlugin} from './vite/plugin-typegen.js'
 
 const debug = serverDebug.extend('dev')
@@ -101,17 +102,20 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   }
 
   let viteConfig: InlineConfig = await getViteConfig({
-    // Add typegen when enabled
-    additionalPlugins: typegen?.enabled
-      ? [
-          sanityTypegenPlugin({
-            config: typegen,
-            output: logger,
-            telemetryLogger: getCliTelemetry(),
-            workDir: cwd,
-          }),
-        ]
-      : [],
+    additionalPlugins: [
+      sanityResourceBindingsPlugin({workDir: cwd}),
+      // Add typegen when enabled
+      ...(typegen?.enabled
+        ? [
+            sanityTypegenPlugin({
+              config: typegen,
+              output: logger,
+              telemetryLogger: getCliTelemetry(),
+              workDir: cwd,
+            }),
+          ]
+        : []),
+    ],
     basePath,
     cwd,
     entries,
