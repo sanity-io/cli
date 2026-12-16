@@ -6,9 +6,13 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {spinner} from '@sanity/cli-core/ux'
 
 import {resolveDataset} from '../../../actions/dataset/resolveDataset.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../../actions/targets/blueprintMode.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {getEmbeddingsSettings, setEmbeddingsSettings} from '../../../services/embeddings.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../../util/telemetry/commandTelemetry.js'
 import {validateProjection} from '../../../util/validateProjection.js'
 
@@ -46,6 +50,7 @@ export class DatasetEmbeddingsEnableCommand extends SanityCommand<
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to enable embeddings for',
       semantics: 'override',
@@ -66,6 +71,7 @@ export class DatasetEmbeddingsEnableCommand extends SanityCommand<
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DatasetEmbeddingsEnableCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     let {dataset} = args
     const {projection, wait} = flags
 

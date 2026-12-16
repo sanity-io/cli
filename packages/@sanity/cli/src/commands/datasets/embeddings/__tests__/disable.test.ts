@@ -4,10 +4,13 @@ import {testCommand} from '@sanity/cli-test'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {hasBlueprintConfig} from '../../../../util/checkoutBlueprint.js'
 import {DatasetEmbeddingsDisableCommand} from '../disable.js'
 
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockEditEmbeddingsSettings = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig: vi.fn()}))
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
@@ -51,7 +54,40 @@ describe('#dataset:embeddings:disable', () => {
     cleanAll()
     vi.clearAllMocks()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test('blocks direct changes with a complete target in Blueprints mode', async () => {
+    vi.mocked(hasBlueprintConfig).mockReturnValue(true)
+
+    const {error} = await testCommand(
+      DatasetEmbeddingsDisableCommand,
+      ['production', '--blueprints', '--project', testProjectId],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockListDatasets).not.toHaveBeenCalled()
+    expect(mockEditEmbeddingsSettings).not.toHaveBeenCalled()
+  })
+
+  test('changes the settings when explicitly opting out of Blueprints mode', async () => {
+    vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+    vi.mocked(hasBlueprintConfig).mockReturnValue(true)
+    mockListDatasets.mockResolvedValue([{name: 'production'}])
+    mockEditEmbeddingsSettings.mockResolvedValue(undefined)
+
+    const {error, stdout} = await testCommand(
+      DatasetEmbeddingsDisableCommand,
+      ['production', '--no-blueprints'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Disabled embeddings for dataset production')
+    expect(mockEditEmbeddingsSettings).toHaveBeenCalledWith('production', {enabled: false})
   })
 
   test('should disable embeddings for specified dataset', async () => {

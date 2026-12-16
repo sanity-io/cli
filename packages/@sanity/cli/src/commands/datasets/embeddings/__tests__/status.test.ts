@@ -4,21 +4,29 @@ import {testCommand} from '@sanity/cli-test'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {getDeployedStack} from '../../../../services/blueprints.js'
+import {getCheckoutBlueprint, hasBlueprintConfig} from '../../../../util/checkoutBlueprint.js'
 import {DatasetEmbeddingsStatusCommand} from '../status.js'
 
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockGetEmbeddingsSettings = vi.hoisted(() => vi.fn())
+const mockGetProjectCliClient = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    datasets: {getEmbeddingsSettings: mockGetEmbeddingsSettings, list: mockListDatasets},
+  }),
+)
+
+vi.mock('../../../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
   return {
     ...actual,
-    getProjectCliClient: vi.fn().mockResolvedValue({
-      datasets: {
-        getEmbeddingsSettings: mockGetEmbeddingsSettings,
-        list: mockListDatasets,
-      } as never,
-    }),
+    getProjectCliClient: mockGetProjectCliClient,
   }
 })
 
@@ -45,13 +53,87 @@ const defaultMocks = {
 
 const mockSelect = vi.mocked(select)
 
+function linkDatasets(datasets: string[]) {
+  const scopeId = 'stack-project'
+  const stackId = 'ST-checkout'
+  vi.mocked(hasBlueprintConfig).mockReturnValue(true)
+  vi.mocked(getCheckoutBlueprint).mockReturnValue({
+    directory: '/blueprint',
+    scopeId,
+    scopeType: 'project',
+    stackId,
+  })
+  vi.mocked(getDeployedStack).mockResolvedValue({
+    id: stackId,
+    name: 'Test Stack',
+    resources: datasets.map((name) => ({
+      externalId: `${scopeId}:${name}`,
+      id: `resource-${name}`,
+      name,
+      type: 'sanity.project.dataset',
+    })),
+    scopeId,
+    scopeType: 'project',
+  })
+}
+
 describe('#dataset:embeddings:status', () => {
   afterEach(() => {
     const pending = pendingMocks()
     cleanAll()
     vi.clearAllMocks()
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    {
+      dataset: 'preview',
+      flags: ['--blueprints'],
+      projectId: 'stack-project',
+    },
+    {
+      dataset: 'explicit',
+      flags: ['explicit', '--blueprints', '--project', 'explicit-project'],
+      projectId: 'explicit-project',
+    },
+    {
+      dataset: 'classic',
+      flags: ['classic', '--no-blueprints'],
+      projectId: testProjectId,
+    },
+  ])(
+    'checks embeddings in $projectId/$dataset with $flags',
+    async ({dataset, flags, projectId}) => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+      linkDatasets(['preview'])
+      mockListDatasets.mockResolvedValue([{name: dataset}])
+      mockGetEmbeddingsSettings.mockResolvedValue({enabled: false, status: 'inactive'})
+
+      const {error, stdout} = await testCommand(DatasetEmbeddingsStatusCommand, flags, {
+        mocks: {...defaultMocks, isInteractive: false},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain(`Dataset:    ${dataset}`)
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(expect.objectContaining({projectId}))
+      expect(mockGetEmbeddingsSettings).toHaveBeenCalledWith(dataset)
+      expect(getDeployedStack).toHaveBeenCalledTimes(projectId === 'stack-project' ? 1 : 0)
+    },
+  )
+
+  test('asks CI for the dataset argument when the Stack has multiple datasets', async () => {
+    linkDatasets(['preview', 'production'])
+
+    const {error} = await testCommand(DatasetEmbeddingsStatusCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toContain('Multiple deployed datasets match the linked Stack')
+    expect(error?.message).toContain('Try again with `<dataset>`')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockGetProjectCliClient).not.toHaveBeenCalled()
   })
 
   test('should display all fields for enabled dataset with projection', async () => {
