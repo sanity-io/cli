@@ -366,7 +366,7 @@ describe('deployWorkbenchApp', () => {
     const fields = appendedFields()
     expect(JSON.parse(String(fields.find(([name]) => name === 'interfaces')?.[1]))).toEqual([
       {
-        metadata: {dock: {group: 'applications', order: 20}},
+        metadata: {dock: {order: 20}},
         moduleId: 'views/feed',
         name: 'feed',
         title: 'Feed',

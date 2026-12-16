@@ -6,8 +6,10 @@ import {
   interfaceContractVersion,
   type InterfaceKind,
   interfaceModuleId,
+  type PanelViewDeclaration,
   type TileInterfaceMetadata,
   type ViewPlacementMetadata,
+  type WindowViewDeclaration,
 } from './contract.js'
 import {isWorkbenchApp, resolveAppTitle} from './defineApp.js'
 
@@ -80,8 +82,13 @@ export function deriveInterfaces(
     version: interfaceContractVersion(kind),
   })
 
-  const placementMetadata = (dock?: Dock, iconPath?: string): ViewPlacementMetadata | null => {
-    const group = dock?.group ?? app.dock?.group
+  const placementMetadata = (
+    dock?: Dock,
+    surface: (PanelViewDeclaration | WindowViewDeclaration)['surface'] = 'window',
+    iconPath?: string,
+  ): ViewPlacementMetadata | null => {
+    // A panel docks in the footer unless it names a group itself.
+    const group = surface === 'panel' ? dock?.group : (dock?.group ?? app.dock?.group)
     const order = dock?.order ?? app.dock?.order
     const hasDock = group !== undefined || order !== undefined
     const icon = iconPath && iconUrl?.(iconPath)
@@ -111,7 +118,7 @@ export function deriveInterfaces(
         return {
           ...shared(view.surface, view),
           ...(view.icon && !iconUrl && {icon: view.icon}),
-          metadata: placementMetadata(view.dock, view.icon),
+          metadata: placementMetadata(view.dock, view.surface, view.icon),
           surface: view.surface,
         }
       }
