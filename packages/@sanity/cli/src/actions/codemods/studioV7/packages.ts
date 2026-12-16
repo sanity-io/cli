@@ -2,8 +2,8 @@ import {readFileSync} from 'node:fs'
 import {access, readFile, realpath} from 'node:fs/promises'
 import path from 'node:path'
 
-import {getLocalPackageVersion, type Output} from '@sanity/cli-core'
-import {intersects, minVersion, satisfies, validRange} from 'semver'
+import {getLocalPackageVersion, type Output, subdebug} from '@sanity/cli-core'
+import {intersects, lt, minVersion, satisfies, validRange} from 'semver'
 
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
@@ -24,6 +24,9 @@ import {
 } from './catalog.js'
 import {projectPath} from './findings.js'
 import {latestVersion} from './registry.js'
+import {installedPackageDir, installedStudioNotes, workspaceStudioNotes} from './studioCopies.js'
+
+const debug = subdebug('codemod:studio-v7:packages')
 
 const DATA_PATH = path.resolve(
   import.meta.dirname,
@@ -52,6 +55,7 @@ const LOCAL_SPECIFIER = /^(?:workspace|file|link|portal|git\+?[a-z]*|https?):/
 interface Manifest {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
+  optionalDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
 }
 
@@ -86,11 +90,8 @@ function catalogOf(uses: CatalogUses, section: Section, name: string): string | 
   return uses.get(useKey(section, name))
 }
 
-/**
- * Packages a project's own components use directly, kept at the version the project declares:
- * Studio v7 doesn't need them upgraded, and a new major can break those components.
- */
-const KEPT_PACKAGES: readonly string[] = ['@sanity/icons', '@sanity/ui']
+/** Dependency ranges in Studio 7.0.0. Keep the project's own versions and flag older copies. */
+const STUDIO_DEPENDENCIES = {'@sanity/icons': '^5.4.1', '@sanity/ui': '^4.4.16'}
 
 /** Whether Studio v7 upgrades `name`: the `@sanity` scope and anything with `sanity` in its name. */
 function isSanityPackage(name: string): boolean {
@@ -124,7 +125,8 @@ export function planPackages(
     for (const [name, specifier] of Object.entries(dependencies ?? {})) {
       const pin = pinned[name]
       const upgraded = isSanityPackage(name) || pin !== undefined
-      if (!upgraded || LOCAL_SPECIFIER.test(specifier) || KEPT_PACKAGES.includes(name)) continue
+      if (!upgraded || LOCAL_SPECIFIER.test(specifier) || Object.hasOwn(STUDIO_DEPENDENCIES, name))
+        continue
       const catalog = catalogFor(section, name, specifier)
       const prodSpecifier = manifest.dependencies?.[name]
       if (section === 'devDependencies' && prodSpecifier !== undefined) {
@@ -275,17 +277,27 @@ async function keptPackageNotes(
 ): Promise<string[]> {
   const declared = {...manifest.devDependencies, ...manifest.dependencies}
   const notes: string[] = []
-  for (const name of KEPT_PACKAGES) {
+  const studio = Object.keys(STUDIO_DEPENDENCIES).some((name) => declared[name] !== undefined)
+    ? await installedManifest('sanity', workDir)
+    : undefined
+  for (const [name, fallback] of Object.entries(STUDIO_DEPENDENCIES)) {
     const specifier = declared[name]
     if (specifier === undefined) continue
     const installed = await getLocalPackageVersion(name, workDir)
-    notes.push(
-      `Kept \`${name}\` at the version this project uses (${installed ?? specifier}): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready.${
-        required.includes(name)
-          ? ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
-          : ''
-      }`,
-    )
+    const range =
+      studio?.version && satisfies(studio.version, '^7')
+        ? (studio.dependencies?.[name] ?? fallback)
+        : fallback
+    const lowest = validRange(range) && minVersion(range)
+    const current = validRange(installed ?? specifier) && minVersion(installed ?? specifier)
+    let note = `Kept \`${name}\` at the version this project uses (${installed ?? specifier}).`
+    if (lowest && current && lt(current, lowest)) {
+      note += ` Studio v7 needs \`${name}@${range}\`. Consider upgrading the project's direct dependency to ${lowest.version}, the lowest version in that range, to avoid installing another copy.`
+    }
+    if (required.includes(name)) {
+      note += ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
+    }
+    notes.push(note)
   }
   return notes
 }
@@ -296,12 +308,21 @@ function admits(peer: string, range: string): boolean {
   return intersects(peer, range, {includePrerelease: true})
 }
 
-/**
- * Holds back a package going to `latest` whose latest version doesn't fit the studio: a peer
- * range that excludes what the studio will have (the pinned range, or the version it declares).
- * Packages released with `sanity` are pinned, and skip the check. Returns the plan without them,
- * and why each was held back.
- */
+/** Read a resolved package's manifest without loading its code. */
+async function installedManifest(
+  name: string,
+  workDir: string,
+): Promise<(Manifest & {version?: string}) | undefined> {
+  try {
+    const dir = await installedPackageDir(name, workDir)
+    if (!dir) return undefined
+    return JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+/** Plans against the peers the resulting package set can install together. */
 async function checkPeers(
   plan: PackagePlan,
   manifest: Manifest,
@@ -312,54 +333,134 @@ async function checkPeers(
   }: {pinned: Readonly<Record<string, string>>; required: string[]; workDir: string},
 ): Promise<{held: string[]; plan: PackagePlan}> {
   const declared = {...manifest.devDependencies, ...manifest.dependencies}
-  const held = new Map<string, string>()
-  // The rewritten code imports the required packages, so they go in whatever their peers say
-  const latest = [...plan.prod, ...plan.dev, ...plan.catalog].filter(
-    (spec) => spec.endsWith('@latest') && !required.includes(spec.slice(0, -'@latest'.length)),
+  const latest = [...plan.prod, ...plan.dev, ...plan.catalog].filter((spec) =>
+    spec.endsWith('@latest'),
+  )
+  const candidates = new Set(latest.map((spec) => nameOf(spec)))
+  const failures = new Map<string, string>()
+  const peerConflicts = new Map<string, string[]>()
+  const peers = new Map(
+    await Promise.all(
+      latest.map(async (spec): Promise<[string, string[]]> => {
+        const name = nameOf(spec)
+        if (required.includes(name)) return [name, []]
+        if (name === LEGACY_PRESENTATION) {
+          failures.set(
+            name,
+            `\`${name}\` isn't needed on Studio v7, which includes Presentation: remove it, and import \`presentationTool\` from \`sanity/presentation\`.`,
+          )
+          return [name, []]
+        }
+        try {
+          return [name, await getPeerDependencies(spec, workDir)]
+        } catch {
+          failures.set(name, "its latest version's peer dependencies couldn't be looked up.")
+          return [name, []]
+        }
+      }),
+    ),
+  )
+  for (const name of failures.keys()) candidates.delete(name)
+
+  // Resolve latest versions only for packages used as peers by other upgrade candidates.
+  const peerNames = new Set([...peers.values()].flat().map((peer) => nameOf(peer)))
+  const versions = new Map(
+    await Promise.all(
+      [...candidates]
+        .filter((name) => peerNames.has(name))
+        .map(async (name) => [name, await latestVersion(name)] as const),
+    ),
   )
 
-  await Promise.all(
-    latest.map(async (spec) => {
-      const name = spec.slice(0, -'@latest'.length)
-      if (name === LEGACY_PRESENTATION) {
-        held.set(
-          spec,
-          `\`${name}\` isn't needed on Studio v7, which includes Presentation: remove it, and import \`presentationTool\` from \`sanity/presentation\`.`,
-        )
-        return
-      }
-      let peers: string[]
-      try {
-        peers = await getPeerDependencies(spec, workDir)
-      } catch {
-        held.set(
-          spec,
-          `Kept \`${name}\` as it is: its latest version's peer dependencies couldn't be looked up.`,
-        )
-        return
-      }
-      const conflicts = peers.flatMap((peer) => {
-        const at = peer.lastIndexOf('@')
-        const peerName = peer.slice(0, at)
-        const range = pinned[peerName] ?? declared[peerName]
-        return range && !admits(peer.slice(at + 1), range)
-          ? [`${peerName}@${peer.slice(at + 1)}`]
-          : []
-      })
-      if (conflicts.length > 0) {
-        held.set(
-          spec,
-          `Kept \`${name}\` as it is: its latest version needs ${conflicts.map((conflict) => `\`${conflict}\``).join(', ')}, which doesn't fit this studio. Upgrade it when you upgrade those.`,
-        )
-      }
+  const conflictsFor = (name: string, usePlannedVersions: boolean) =>
+    (peers.get(name) ?? []).filter((peer) => {
+      const peerName = nameOf(peer)
+      if (!usePlannedVersions && candidates.has(peerName) && versions.get(peerName)) return false
+      const target = candidates.has(peerName) ? versions.get(peerName) : undefined
+      const range =
+        pinned[peerName] ?? (usePlannedVersions ? target : undefined) ?? declared[peerName]
+      return range !== undefined && !admits(peer.slice(peerName.length + 1), range)
+    })
+
+  const recordConflicts = (entries: [string, string[]][]) => {
+    for (const [name, conflicts] of entries) {
+      candidates.delete(name)
+      peerConflicts.set(name, conflicts)
+      failures.set(
+        name,
+        `its latest version needs ${conflicts.map((conflict) => `\`${conflict}\``).join(', ')}, which doesn't fit the planned upgrade.`,
+      )
+    }
+  }
+
+  recordConflicts(
+    [...candidates]
+      .map((name): [string, string[]] => [name, conflictsFor(name, false)])
+      .filter(([, conflicts]) => conflicts.length > 0),
+  )
+  while (true) {
+    const conflicts = [...candidates]
+      .map((name): [string, string[]] => [name, conflictsFor(name, true)])
+      .filter(([, incompatible]) => incompatible.length > 0)
+    if (conflicts.length === 0) break
+
+    // If a conflicting peer is also held back, its old version may make this upgrade possible.
+    const blocked = new Set(conflicts.map(([name]) => name))
+    const settled = conflicts.filter(([, peers]) =>
+      peers.some((peer) => !blocked.has(nameOf(peer))),
+    )
+    recordConflicts(settled.length > 0 ? settled : conflicts)
+  }
+
+  const studio = pinned.sanity ?? '^7'
+  const held = await Promise.all(
+    latest.flatMap((spec) => {
+      const name = nameOf(spec)
+      const reason = failures.get(name)
+      if (!reason) return []
+      return [
+        name === LEGACY_PRESENTATION
+          ? reason
+          : heldPackageNote(name, reason, peerConflicts.get(name) ?? [], studio, workDir),
+      ]
     }),
   )
-
-  const keep = (specs: string[]) => specs.filter((spec) => !held.has(spec))
+  const keep = (specs: string[]) => specs.filter((spec) => !failures.has(nameOf(spec)))
   return {
-    held: [...held.values()],
+    held,
     plan: {...plan, catalog: keep(plan.catalog), dev: keep(plan.dev), prod: keep(plan.prod)},
   }
+}
+
+async function heldPackageNote(
+  name: string,
+  reason: string,
+  conflicts: string[],
+  studio: string,
+  workDir: string,
+): Promise<string> {
+  const installed = await installedManifest(name, workDir)
+  const dependency = installed?.dependencies?.sanity ?? installed?.optionalDependencies?.sanity
+  const peer = installed?.peerDependencies?.sanity
+  const preexisting = conflicts.filter((conflict) => {
+    const peerName = nameOf(conflict)
+    return installed?.peerDependencies?.[peerName] === conflict.slice(peerName.length + 1)
+  })
+  let kept = `Kept \`${name}\` as it is: ${reason}`
+  if (preexisting.length > 0) {
+    kept += ` The installed version declares the same peer requirements for ${preexisting.map((peer) => nameOf(peer)).join(', ')}.`
+  }
+  if (dependency && !admits(dependency, studio)) {
+    const migration =
+      name === '@sanity/sveltekit'
+        ? ' When upgrading from 2.x to 3.x, import handlePreviewMode and PreviewMode from @sanity/sveltekit/preview, and SanityStudio from @sanity/sveltekit/studio.'
+        : ''
+    return `Studio v7 blocker: the installed \`${name}\` depends on \`sanity@${dependency}\` and can load an older Studio. Upgrade or replace it before shipping. ${kept}${migration}`
+  }
+  if (peer && !admits(peer, studio)) {
+    return `Studio v7 blocker: the installed \`${name}\` requires \`sanity@${peer}\` as a peer. Upgrade or replace it before shipping. ${kept}`
+  }
+  return `${kept} Verify that the kept version and its dependencies build with \`sanity build --no-auto-updates\`.`
 }
 
 /**
@@ -434,7 +535,15 @@ export async function upgradePackages(
     ...checked.held,
     ...(await localPackagesToUpdate(manifest, pinned, workDir)),
   ]
-  if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return notes
+  try {
+    const workspaceCatalogs = catalog.changed ? await readCatalogs(workDir) : catalogs
+    notes.push(...(await workspaceStudioNotes(workDir, pinned.sanity ?? '^7', workspaceCatalogs)))
+  } catch (error) {
+    debug('Could not check sibling workspaces for older Studio versions: %o', error)
+  }
+  const checkInstall = async () =>
+    dry ? notes : [...notes, ...(await installedStudioNotes(workDir))]
+  if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return checkInstall()
 
   const {chosen} = await getPackageManagerChoice(workDir, {interactive: false})
   const workspaceRoot = chosen === 'pnpm' && (await isPnpmWorkspaceRoot(workDir))
@@ -456,7 +565,7 @@ export async function upgradePackages(
   // Adding packages installs the catalog's new versions too, so install only when nothing's added
   if (groups.length === 0) {
     await installDeclaredPackages(workDir, chosen, {output, workDir})
-    return notes
+    return checkInstall()
   }
 
   for (const {dev, packages} of groups) {
@@ -465,7 +574,7 @@ export async function upgradePackages(
       {output, workDir},
     )
   }
-  return notes
+  return checkInstall()
 }
 
 /**

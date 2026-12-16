@@ -177,6 +177,19 @@ describe('buildData', () => {
     expect(unexplainedRemovals(approved.data)).toEqual([])
   })
 
+  test('adds guidance to a moved export without dropping its original note', () => {
+    const {data, problems} = buildData(
+      manifest,
+      {exports: {}, movedExportNotes: {'sanity/desk:deskTool': 'Use the configured builder.'}},
+      source,
+    )
+
+    expect(problems).toEqual([])
+    expect(data.moved.find(({name}) => name === 'deskTool')?.note).toBe(
+      'Moved to `sanity/structure` as `structureTool`. Use the configured builder.',
+    )
+  })
+
   test('reports steps that disagree with the manifest', () => {
     const {problems} = buildData(
       manifest,

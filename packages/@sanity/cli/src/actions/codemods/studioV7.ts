@@ -161,4 +161,5 @@ export const studioV7: CodeMod = {
       )
     }
   },
+  workerLimit: 4,
 }

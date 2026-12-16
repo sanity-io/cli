@@ -176,7 +176,7 @@ describe('renderReport', () => {
 
       Also check, for every studio (the codemod can't detect these):
         Node.js 22.21 or later, locally, in CI and wherever the studio builds (sanity#17291).
-        Browsers in Baseline 2026: editors on older browsers need to update (sanity#16518).
+        Browsers in Baseline 2025: editors on older browsers need to update (sanity#17241).
         A custom \`_document\` component is ignored: move it into a Vite plugin, or set \`unstable_documentComponent: true\` in \`sanity.cli\` for now (sanity#16114).
         A \`<Studio>\` rendered by your own app suspends while it loads, so wrap it in \`<Suspense>\`; it no longer takes \`unstable_noAuthBoundary\` (sanity#16659, sanity#16787).
         Validation and permission hooks see saved changes only, unless you pass \`{listener: 'document'}\` (sanity#16066, sanity#16102).
@@ -212,7 +212,7 @@ describe('renderReport', () => {
 
       Also check, for every studio (the codemod can't detect these):
         Node.js 22.21 or later, locally, in CI and wherever the studio builds (sanity#17291).
-        Browsers in Baseline 2026: editors on older browsers need to update (sanity#16518).
+        Browsers in Baseline 2025: editors on older browsers need to update (sanity#17241).
         A custom \`_document\` component is ignored: move it into a Vite plugin, or set \`unstable_documentComponent: true\` in \`sanity.cli\` for now (sanity#16114).
         A \`<Studio>\` rendered by your own app suspends while it loads, so wrap it in \`<Suspense>\`; it no longer takes \`unstable_noAuthBoundary\` (sanity#16659, sanity#16787).
         Validation and permission hooks see saved changes only, unless you pass \`{listener: 'document'}\` (sanity#16066, sanity#16102).
