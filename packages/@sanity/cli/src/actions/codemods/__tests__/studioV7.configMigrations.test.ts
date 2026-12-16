@@ -848,10 +848,16 @@ export const useStatus = (id: string, type: string, strict: boolean) =>
       `import {useValidationStatus} from 'sanity'
 import {useValidationStatus as useOwnStatus} from './validation'
 
+const options = {listener: 'document'} as const
+
 export function useStatuses(id: string, type: string) {
   return [
     useValidationStatus(id, type),
     useValidationStatus(id, type, {listener: 'document'}),
+    useValidationStatus(id, type, {listener: 'document'} as const),
+    useValidationStatus(id, type, {listener: 'document'} satisfies {listener: 'document'}),
+    useValidationStatus(id, type, ({listener: 'document'})),
+    useValidationStatus(id, type, options),
     useOwnStatus(id, type, true),
   ]
 }

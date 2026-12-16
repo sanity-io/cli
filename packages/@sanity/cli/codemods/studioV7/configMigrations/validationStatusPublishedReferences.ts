@@ -1,4 +1,4 @@
-import {lineOf} from '../config'
+import {lineOf, resolveObject, topLevelValues} from '../config'
 import {pluginCalls} from './helpers'
 import {type ConfigMigration} from './types'
 
@@ -15,13 +15,14 @@ export const validationStatusPublishedReferences: ConfigMigration = {
   // Hooks are called from any module, and the import may already point at the lazy entry
   appliesTo: 'anyFile',
   id: 'validation-status-published-references',
-  migrate: ({j, root}) =>
-    [
+  migrate: ({j, root}) => {
+    const topLevel = topLevelValues(j, root)
+    return [
       ...pluginCalls(j, root, 'sanity', 'useValidationStatus'),
       ...pluginCalls(j, root, LAZY, 'useValidationStatus'),
     ].flatMap((call) => {
       const third = call.arguments[2]
-      if (!third || j.ObjectExpression.check(third)) return []
+      if (!third || resolveObject(j, third, topLevel)) return []
       const boolean =
         j.BooleanLiteral.check(third) ||
         (j.Literal.check(third) && typeof third.value === 'boolean')
@@ -34,6 +35,7 @@ export const validationStatusPublishedReferences: ConfigMigration = {
             : `If the third argument of \`useValidationStatus\` is the \`requirePublishedReferences\` boolean, Studio v7 ignores it: validation sees saved changes only, whether it's \`true\` or \`false\`. ${FIX}`,
         },
       ]
-    }),
+    })
+  },
   pr: 16_066,
 }
