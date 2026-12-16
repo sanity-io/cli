@@ -11,10 +11,6 @@ import {
 } from '@sanity/cli-core'
 import {createSessionId} from '@sanity/telemetry'
 
-import {
-  isBuildCommand,
-  resolveBuildProjectRoot,
-} from '../../actions/build/resolveBuildProjectRoot.js'
 import {resolveConsent} from '../../actions/telemetry/resolveConsent.js'
 import {telemetryDebug} from '../../actions/telemetry/telemetryDebug.js'
 import {telemetryDisclosure} from '../../actions/telemetry/telemetryDisclosure.js'
@@ -36,10 +32,7 @@ export const setupTelemetry: Hook.Prerun = async function ({Command, config}) {
 
   let cliConfig: CliConfig | undefined
   try {
-    const nearestRoot = await findProjectRoot(process.cwd())
-    const projectRoot = isBuildCommand(Command?.id)
-      ? await resolveBuildProjectRoot(nearestRoot)
-      : nearestRoot
+    const projectRoot = await findProjectRoot(process.cwd())
     cliConfig = await getCliConfig(projectRoot.directory)
   } catch {
     // Accept not finding a project root and/or CLI config

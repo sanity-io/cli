@@ -28,7 +28,7 @@ export interface ProjectRootResult {
  */
 export async function recursivelyResolveProjectRoot(
   basePath: string,
-  findProjectRootInDirectory: (path: string) => Promise<ProjectRootResult | undefined>,
+  findProjectRootInDirectory: (path: string) => Promise<ProjectRootResult | null | undefined>,
   iterations = 0,
 ): Promise<false | ProjectRootResult> {
   const projectRoot = await findProjectRootInDirectory(basePath)

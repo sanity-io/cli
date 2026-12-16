@@ -1,11 +1,10 @@
 import {Args, Flags} from '@oclif/core'
-import {type ProjectRootResult, SanityCommand} from '@sanity/cli-core'
+import {SanityCommand} from '@sanity/cli-core'
 import {startBuildSummary} from '@sanity/workbench-cli/build'
 import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
-import {resolveBuildProjectRoot} from '../actions/build/resolveBuildProjectRoot.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 
@@ -46,10 +45,6 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       description:
         'Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults',
     }),
-  }
-
-  public override async getProjectRoot(): Promise<ProjectRootResult> {
-    return resolveBuildProjectRoot(await super.getProjectRoot())
   }
 
   public async run(): Promise<void> {

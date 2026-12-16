@@ -1,11 +1,10 @@
 import path from 'node:path'
 
 import {Args, Flags} from '@oclif/core'
-import {exitCodes, type ProjectRootResult, SanityCommand} from '@sanity/cli-core'
+import {exitCodes, SanityCommand} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 import {getWorkbench, resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 
-import {resolveBuildProjectRoot} from '../actions/build/resolveBuildProjectRoot.js'
 import {deployApp} from '../actions/deploy/deployApp.js'
 import {deployDashboardConfig} from '../actions/deploy/deployDashboardConfig.js'
 import {deployDebug} from '../actions/deploy/deployDebug.js'
@@ -137,10 +136,6 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
   }
 
   static telemetry = defineCommandTelemetry(this.flags, {redact: ['title', 'url']})
-
-  public override async getProjectRoot(): Promise<ProjectRootResult> {
-    return resolveBuildProjectRoot(await super.getProjectRoot())
-  }
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(DeployCommand)

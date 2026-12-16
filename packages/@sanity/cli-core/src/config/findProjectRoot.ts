@@ -2,6 +2,8 @@ import {dirname} from 'node:path'
 
 import {ProjectRootNotFoundError} from '../errors/ProjectRootNotFoundError.js'
 import {getCliExecutionContext} from '../executionContext.js'
+import {getCliConfig} from './cli/getCliConfig.js'
+import {type CliConfig} from './cli/types/cliConfig.js'
 import {findAppConfigPath} from './util/findAppConfigPath.js'
 import {tryFindStudioConfigPath} from './util/findStudioConfigPath.js'
 import {
@@ -12,16 +14,19 @@ import {
 /**
  * Resolve project root directory and type.
  *
- * Project root is the nearest directory, walking up from `cwd`, that is either:
- * - `studio` - A pre-blueprints Sanity studio root (containing `sanity.config.(ts|js)`)
- * - `app` - A Sanity app root (containing `sanity.cli.(ts|js)`, but no `sanity.config.(ts|js)`)
+ * Walks up from `cwd` to the nearest Studio config or CLI config with an `app`
+ * field. If neither exists, use the nearest CLI config for standalone CLI projects.
  *
  * If a Sanity Studio v2/v1 root is found (containing `sanity.json` with `root: true`),
  * an error is thrown, as v2/v1 is no longer supported.
  *
  * @internal
  */
-export async function findProjectRoot(cwd: string): Promise<ProjectRootResult> {
+export async function findProjectRoot(
+  cwd: string,
+  loadCliConfig: (directory: string) => Promise<CliConfig | null> = (directory) =>
+    getCliConfig(directory).catch(() => null),
+): Promise<ProjectRootResult> {
   // Programmatic invocations (execution context active) must never resolve
   // project context from the host's filesystem: walking up from the host
   // process's cwd could pick up an unrelated Sanity project, and resolving the
@@ -34,12 +39,20 @@ export async function findProjectRoot(cwd: string): Promise<ProjectRootResult> {
   }
 
   try {
-    const projectRoot = await recursivelyResolveProjectRoot(cwd, findProjectRootInDirectory)
-    if (projectRoot) {
-      return projectRoot
-    }
+    let nearestCliRoot: ProjectRootResult | undefined
+    const projectRoot = await recursivelyResolveProjectRoot(cwd, async (directory) => {
+      const root = await findProjectRootInDirectory(directory)
+      if (!root || root.type === 'studio') return root
 
-    // If nothing is found throw a specific error
+      nearestCliRoot ??= root
+      const config = await loadCliConfig(directory)
+      // A failed config load cannot establish a different project.
+      if (!config) return nearestCliRoot
+      if (config.app) return root
+      return null
+    })
+    if (projectRoot) return projectRoot
+    if (nearestCliRoot) return nearestCliRoot
     throw new ProjectRootNotFoundError('No project root found')
   } catch (err: unknown) {
     if (err instanceof ProjectRootNotFoundError) {
