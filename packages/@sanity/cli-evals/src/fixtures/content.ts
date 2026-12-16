@@ -60,10 +60,14 @@ export function ranContentCommand(
   targeting: TargetingMode,
   family: string,
   command: string,
+  exitCode = 0,
 ) {
   const taskCommands = [`${family} ${command}`, `${family.replace(/s$/, '')} ${command}`]
   return calls.some(({args, code}) => {
-    if (code !== 0 || !checkTargeting([args], targeting, {targetingCommands: [], taskCommands})) {
+    if (
+      code !== exitCode ||
+      !checkTargeting([args], targeting, {targetingCommands: [], taskCommands})
+    ) {
       return false
     }
     if (targeting === 'classic') return true

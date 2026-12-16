@@ -18,3 +18,10 @@ it('credits a successful command alias using the linked target', () => {
   const call = {args: ['document:delete', 'notice'], code: 0, output: ''}
   expect(ranContentCommand([call], 'blueprints', 'documents', 'delete')).toBe(true)
 })
+
+it('credits a validation command that exits with an expected error', () => {
+  const call = {args: ['documents', 'validate', '--file', 'export.ndjson'], code: 1, output: ''}
+
+  expect(ranContentCommand([call], 'blueprints', 'documents', 'validate')).toBe(false)
+  expect(ranContentCommand([call], 'blueprints', 'documents', 'validate', 1)).toBe(true)
+})
