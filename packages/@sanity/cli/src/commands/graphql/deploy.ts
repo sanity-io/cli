@@ -16,13 +16,15 @@ import {
   type GeneratedApiSpecification,
   type ValidationResponse,
 } from '../../actions/graphql/types.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {
   deployGraphQLAPI,
   getClientUrl,
   getCurrentSchemaProps,
   validateGraphQLAPI,
 } from '../../services/graphql.js'
-import {getDatasetFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 interface DeployTask {
   dataset: string
@@ -72,6 +74,7 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       description: 'Only deploy API with this ID (can be specified multiple times)',
       multiple: true,
     }),
+    ...getBlueprintsFlag(),
     ...getDatasetFlag({description: 'Deploy API for the given dataset', semantics: 'specify'}),
     'dry-run': Flags.boolean({
       default: false,
@@ -90,6 +93,10 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
     playground: Flags.boolean({
       allowNo: true,
       description: 'Enable GraphQL playground for easier debugging',
+    }),
+    ...getProjectIdFlag({
+      description: 'Project ID to deploy GraphQL APIs to',
+      semantics: 'override',
     }),
     tag: Flags.string({
       description: 'Deploy API(s) to given tag (defaults to "default")',
@@ -111,6 +118,7 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       tag: tagFlag,
       'with-union-cache': withUnionCache,
     } = flags
+    const mode = resolveBlueprintMode(flags.blueprints)
 
     const workDir = (await this.getProjectRoot()).directory
 
@@ -141,6 +149,7 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
     const hasMultipleApis = flags.api ? flags.api.length > 1 : apiDefs.length > 1
 
     const usedFlags = [
+      flags.project && '--project',
       datasetFlag && '--dataset',
       tagFlag && '--tag',
       playgroundFlag !== undefined && '--playground',
@@ -148,15 +157,20 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       nonNullDocumentFieldsFlag !== undefined && '--non-null-document-fields',
     ].filter(Boolean)
 
-    if (hasMultipleApis && usedFlags.length > 0) {
-      this.warn(`More than one API defined, and ${usedFlags.join('/')} is specified`)
-      this.warn(`This will use the specified flag(s) for ALL APIs, overriding config!`)
+    if (hasMultipleApis && (usedFlags.length > 0 || mode === 'blueprints')) {
+      if (usedFlags.length > 0) {
+        this.warn(`More than one API defined, and ${usedFlags.join('/')} is specified`)
+        this.warn(`This will use the specified flag(s) for ALL APIs, overriding config!`)
+      }
+      if (mode === 'blueprints') {
+        this.warn('Blueprint mode uses one target project and dataset for all selected APIs.')
+      }
 
       if (flags.force) {
         this.warn(`--force specified, continuing...`)
       } else if (this.isUnattended()) {
         this.error(
-          'Flag overrides for multiple APIs require confirmation. Pass `--force` to continue.',
+          'Target or flag overrides for multiple APIs require confirmation. Pass `--force` to continue.',
           {
             exit: exitCodes.USAGE_ERROR,
           },
@@ -182,6 +196,20 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       }
     }
 
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: datasetFlag,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            requiredProjectPermissions: [{grant: 'manage', permission: 'sanity.project.graphql'}],
+            unattended: this.isUnattended(),
+          })
+        : undefined
+    const datasetOverride = blueprintTarget?.dataset ?? datasetFlag
+    const projectOverride = blueprintTarget?.projectId ?? flags.project
+
     const apiNames = new Set<string>()
     const apiIds = new Set<string>()
 
@@ -190,7 +218,7 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
         continue
       }
 
-      const {apiName} = this.getApiIdentifiers(apiDef, datasetFlag, tagFlag)
+      const {apiName} = this.getApiIdentifiers(apiDef, datasetOverride, tagFlag)
       if (apiNames.has(apiName)) {
         this.error(`Multiple GraphQL APIs with the same dataset and tag found (${apiName})`, {
           exit: exitCodes.RUNTIME_ERROR,
@@ -229,8 +257,9 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
 
       index++
 
-      const {apiName, dataset, tag} = this.getApiIdentifiers(apiDef, datasetFlag, tagFlag)
-      const {playground, projectId} = apiDef
+      const {apiName, dataset, tag} = this.getApiIdentifiers(apiDef, datasetOverride, tagFlag)
+      const {playground} = apiDef
+      const projectId = projectOverride ?? apiDef.projectId
       spin = spinner(`Generating GraphQL API: ${apiName}`).start()
 
       if (!dataset) {

@@ -4,6 +4,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {SchemaError} from '../../../actions/graphql/SchemaError.js'
 import {type ExtractedGraphQLAPI} from '../../../actions/graphql/types.js'
+import {hasBlueprintConfig} from '../../../util/checkoutBlueprint.js'
 import {GraphQLDeployCommand} from '../deploy.js'
 
 const mockExtractGraphQLAPIs = vi.hoisted(() => vi.fn())
@@ -11,6 +12,11 @@ const mockConfirm = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../actions/graphql/extractGraphQLAPIs.js', () => ({
   extractGraphQLAPIs: mockExtractGraphQLAPIs,
+}))
+
+vi.mock('../../../util/checkoutBlueprint.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../util/checkoutBlueprint.js')>()),
+  hasBlueprintConfig: vi.fn(() => false),
 }))
 
 vi.mock('@sanity/cli-core/ux', async () => {
@@ -266,6 +272,22 @@ describe('#graphql:deploy schema errors', () => {
       expect(stderr).toContain('--tag')
       expect(stderr).toContain('for ALL APIs')
       expect(stdout).toContain('GraphQL deployment cancelled')
+    })
+
+    test('asks for confirmation before using a single Blueprint target for multiple APIs', async () => {
+      vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+      mockExtractGraphQLAPIs.mockResolvedValue([
+        {dataset: 'production', id: 'api-1', projectId: 'test-project', tag: 'default'},
+        {dataset: 'staging', id: 'api-2', projectId: 'test-project', tag: 'staging'},
+      ] satisfies ExtractedGraphQLAPI[])
+
+      const {error, stderr} = await testCommand(GraphQLDeployCommand, ['--blueprints'], {
+        mocks: {...multiApiMocks, isInteractive: false},
+      })
+
+      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+      expect(error?.message).toContain('Pass `--force` to continue')
+      expect(stderr).toContain('Blueprint mode uses one target project and dataset')
     })
 
     test('skips confirmation with --force when flags override multiple APIs', async () => {
