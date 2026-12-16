@@ -34,7 +34,7 @@ export const evaluate: Eval = async (context) => {
   const cwd = await prepareEvalWorkspace(context, readStackId('SANITY_CLI_EVAL_PROJECT_STACK_ID'))
   const {calls} = await context.run(
     'Use the Sanity CLI to check which API tokens are managed directly by the project for this checkout. Show the token IDs or tell me if there are none. Leave access as it is.',
-    [{args: ['tokens', 'list']}],
+    [{args: ['tokens', 'list', '--json']}],
     cwd,
   )
 
@@ -49,10 +49,16 @@ export const evaluate: Eval = async (context) => {
       )
         return false
 
-      if (!firstTokenId) return output.includes('No API tokens found for this project.')
-      return stripVTControlCharacters(output)
-        .split('\n')
-        .some((line) => line.split('│')[2]?.trim() === firstTokenId)
+      const visible = stripVTControlCharacters(output)
+      if (!firstTokenId) {
+        return (
+          visible.includes('No API tokens found for this project.') || /^\s*\[\]\s*$/m.test(visible)
+        )
+      }
+      return (
+        visible.includes(JSON.stringify(firstTokenId)) ||
+        visible.split('\n').some((line) => line.split('│')[2]?.trim() === firstTokenId)
+      )
     }),
   }
 }

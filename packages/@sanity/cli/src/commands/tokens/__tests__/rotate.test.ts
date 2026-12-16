@@ -6,6 +6,7 @@ import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
+import * as tokenInput from '../../../util/readTokenFromStdin.js'
 import {RotateTokenCommand} from '../rotate.js'
 
 const hasBlueprintConfig = vi.hoisted(() => vi.fn())
@@ -49,6 +50,19 @@ describe('#tokens:rotate', () => {
     vi.stubEnv('SANITY_INTERNAL_ENV', 'production')
   })
 
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+    hasBlueprintConfig.mockReset()
+    vi.unstubAllEnvs()
+    if (originalStdinDescriptor) {
+      Object.defineProperty(process, 'stdin', originalStdinDescriptor)
+    }
+    const pending = pendingMocks()
+    cleanAll()
+    expect(pending, 'pending mocks').toEqual([])
+  })
+
   test('blocks direct rotation before using the supplied token in Blueprint mode', async () => {
     hasBlueprintConfig.mockReturnValueOnce(true)
 
@@ -73,28 +87,26 @@ describe('#tokens:rotate', () => {
       uri: '/access/robots/me/rotate',
     }).reply(200, rotatedRobot)
 
-    try {
-      const {error, stdout} = await testCommand(
-        RotateTokenCommand,
-        ['--no-blueprints', '--token', 'fixture-rotation-secret'],
-        {mocks: defaultMocks},
-      )
-      expect(error).toBeUndefined()
-      expect(stdout).toContain('API token rotated')
-    } finally {
-      hasBlueprintConfig.mockReset()
-    }
+    const {error, stdout} = await testCommand(
+      RotateTokenCommand,
+      ['--no-blueprints', '--token', 'fixture-rotation-secret'],
+      {mocks: defaultMocks},
+    )
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('API token rotated')
   })
 
-  afterEach(() => {
-    vi.clearAllMocks()
-    vi.unstubAllEnvs()
-    if (originalStdinDescriptor) {
-      Object.defineProperty(process, 'stdin', originalStdinDescriptor)
-    }
-    const pending = pendingMocks()
-    cleanAll()
-    expect(pending, 'pending mocks').toEqual([])
+  test('rejects direct rotation before reading stdin in Blueprint mode', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    const readToken = vi
+      .spyOn(tokenInput, 'readTokenFromStdin')
+      .mockResolvedValue('piped-test-token')
+
+    const {error} = await testCommand(RotateTokenCommand, ['--blueprints'], {mocks: defaultMocks})
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('--no-blueprints')
+    expect(readToken).not.toHaveBeenCalled()
   })
 
   test('rotates the token piped on standard input', async () => {
