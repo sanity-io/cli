@@ -31,6 +31,8 @@ Use each project's token when switching projects. Run one eval at a time per fix
 
 For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
 
+The CORS cases use a token that can read the Stack and manage origins in the dedicated eval project. They add temporary origins without credentials and clean them up after the run.
+
 ## Assets, documents, and migrations setup
 
 Use a project-scoped Stack with one deployed private preview dataset and a second private dataset outside that Stack. Set `SANITY_CLI_EVAL_CONTENT_STACK_ID` to the Stack ID and `SANITY_CLI_EVAL_CONTENT_DECOY_DATASET` to the second dataset's name. The eval token must be able to read the Stack and manage fixture content in both datasets.
