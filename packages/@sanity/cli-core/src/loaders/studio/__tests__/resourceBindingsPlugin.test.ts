@@ -1,32 +1,18 @@
-import {type DeployedResource, type DeployedStack, StackReadError} from '@sanity/blueprints/resolve'
 import {createServer, createServerModuleRunner, type Plugin} from 'vite'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
-import {getDeployedStack} from '../../../services/blueprints.js'
-import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
 import {
-  readResourceBindings,
+  RESOURCE_BINDINGS_ENV,
+  RESOURCE_BINDINGS_ERROR_ENV,
   type ResourceBinding,
+  resourceBindingsPluginFromEnv,
   sanityResourceBindingsPlugin,
-} from '../plugin-resource-bindings.js'
-
-vi.mock('../../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
-vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: vi.fn()}))
+} from '../resourceBindingsPlugin.js'
 
 const BINDINGS: ResourceBinding[] = [
   {id: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
   {id: 'abcd1234:production', name: 'demo-dataset', type: 'sanity.project.dataset'},
 ]
-
-function deployedStack(resources: Omit<DeployedResource, 'id'>[]): DeployedStack {
-  return {
-    id: 'st-1',
-    name: 'demo',
-    resources: resources.map((resource, index) => ({...resource, id: `res-${index}`})),
-    scopeId: 'abcd1234',
-    scopeType: 'project',
-  }
-}
 
 const STUDIO_CONFIG = `
 import {resources} from '@sanity/blueprints/discovery'
@@ -98,9 +84,7 @@ afterEach(() => {
 describe('sanityResourceBindingsPlugin', () => {
   test('sets the bindings before the studio config calls the lookups', async () => {
     const resolveBindings = vi.fn().mockResolvedValue(BINDINGS)
-    const config = await loadConfig(
-      sanityResourceBindingsPlugin({resolveBindings, workDir: '/studio'}),
-    )
+    const config = await loadConfig(sanityResourceBindingsPlugin({resolveBindings}))
 
     expect(config).toStrictEqual({
       dataset: 'production',
@@ -108,13 +92,12 @@ describe('sanityResourceBindingsPlugin', () => {
       viaNamespace: 'production',
     })
     expect(resolveBindings).toHaveBeenCalledTimes(1)
-    expect(resolveBindings).toHaveBeenCalledWith('/studio')
   })
 
   test('does not read the bindings when nothing imports discovery', async () => {
     const resolveBindings = vi.fn().mockResolvedValue(BINDINGS)
     const config = await loadConfig(
-      sanityResourceBindingsPlugin({resolveBindings, workDir: '/studio'}),
+      sanityResourceBindingsPlugin({resolveBindings}),
       `export default {projectId: 'literal'}`,
     )
 
@@ -127,7 +110,7 @@ describe('sanityResourceBindingsPlugin', () => {
       .fn()
       .mockRejectedValueOnce(new Error('Stack st-1 has not been deployed yet'))
       .mockResolvedValueOnce(BINDINGS)
-    const plugin = sanityResourceBindingsPlugin({resolveBindings, workDir: '/studio'})
+    const plugin = sanityResourceBindingsPlugin({resolveBindings})
     const load = plugin.load as (id: string) => Promise<string | null>
 
     await expect(load('\0sanity-resource-bindings:@sanity/blueprints/discovery')).rejects.toThrow(
@@ -140,7 +123,7 @@ describe('sanityResourceBindingsPlugin', () => {
   })
 
   test('leaves other imports and its own re-export alone', () => {
-    const plugin = sanityResourceBindingsPlugin({workDir: '/studio'})
+    const plugin = sanityResourceBindingsPlugin({resolveBindings: vi.fn()})
     const resolveId = plugin.resolveId as (source: string, importer?: string) => string | null
 
     expect(resolveId('sanity', '/studio/sanity.config.ts')).toBeNull()
@@ -156,80 +139,38 @@ describe('sanityResourceBindingsPlugin', () => {
   })
 })
 
-describe('readResourceBindings', () => {
-  const link = {
-    directory: '/repo',
-    scopeId: 'abcd1234',
-    scopeType: 'project' as const,
-    stackId: 'st-1',
-  }
+describe('resourceBindingsPluginFromEnv', () => {
+  test('adds no plugin when sanity dev resolved nothing, as in deploys', () => {
+    expect(resourceBindingsPluginFromEnv({})).toStrictEqual([])
+  })
 
-  test('returns the deployed resources that have an external ID', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
-    vi.mocked(getDeployedStack).mockResolvedValue(
-      deployedStack([
-        {externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
-        {externalId: 'abcd1234:production', name: 'demo-dataset', type: 'sanity.project.dataset'},
-        {name: 'pending', type: 'sanity.project.cors'},
-      ]),
-    )
+  test('feeds the studio config the bindings from the environment', async () => {
+    const [plugin] = resourceBindingsPluginFromEnv({
+      [RESOURCE_BINDINGS_ENV]: JSON.stringify(BINDINGS),
+    })
 
-    await expect(readResourceBindings('/repo/studio')).resolves.toStrictEqual(BINDINGS)
-    expect(getDeployedStack).toHaveBeenCalledWith({
-      scopeId: 'abcd1234',
-      scopeType: 'project',
-      stackId: 'st-1',
+    await expect(loadConfig(plugin)).resolves.toStrictEqual({
+      dataset: 'production',
+      projectId: 'abcd1234',
+      viaNamespace: 'production',
     })
   })
 
-  test('says a deploy is needed when no resource has an ID', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
-    vi.mocked(getDeployedStack).mockResolvedValue(
-      deployedStack([{name: 'demo-project', type: 'sanity.project'}]),
-    )
+  test('fails the discovery import with the error from the environment', async () => {
+    const [plugin] = resourceBindingsPluginFromEnv({
+      [RESOURCE_BINDINGS_ERROR_ENV]: "Stack st-1 hasn't been deployed yet",
+    })
 
-    await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
-      /Stack st-1 hasn't been deployed yet[\s\S]*sanity blueprints deploy/,
-    )
+    await expect(loadConfig(plugin)).rejects.toThrow("Stack st-1 hasn't been deployed yet")
   })
 
-  test('says how to link a Stack when there is none', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
+  test('leaves a config that does not import discovery alone when resolving failed', async () => {
+    const [plugin] = resourceBindingsPluginFromEnv({
+      [RESOURCE_BINDINGS_ERROR_ENV]: 'not logged in',
+    })
 
-    await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
-      /No Stack is linked to \/repo\/studio/,
-    )
-    expect(getDeployedStack).not.toHaveBeenCalled()
-  })
-
-  test('says how to fix an incomplete Stack link', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue({incompleteLink: true})
-
-    await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
-      /sanity blueprints config --edit/,
-    )
-  })
-
-  test.each([
-    [401, "Your login wasn't accepted"],
-    [403, "You don't have access to Stack st-1"],
-    [404, "Stack st-1 wasn't found"],
-    [503, "Stack st-1 couldn't be read (503)"],
-  ])('explains a %i from the Stack API', async (status, message) => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
-    vi.mocked(getDeployedStack).mockRejectedValue(new StackReadError('st-1', status, 'failed'))
-
-    await expect(readResourceBindings('/repo/studio')).rejects.toThrow(message)
-  })
-
-  test('passes other errors through', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
-    vi.mocked(getDeployedStack).mockRejectedValue(
-      new Error('You must login first - run "sanity login"'),
-    )
-
-    await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
-      'You must login first - run "sanity login"',
-    )
+    await expect(
+      loadConfig(plugin, `export default {projectId: 'literal'}`),
+    ).resolves.toStrictEqual({projectId: 'literal'})
   })
 })
