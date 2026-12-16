@@ -4,7 +4,7 @@ import {z} from 'zod'
 
 export const help = `Usage: pnpm test:evals [suite-or-case] [options]
 
-Run all suites by default. Pass a suite name or suite/case to narrow the run.
+Run default suites without a selector. To run an opt-in suite, pass its name or a case within it.
 
   --help                         List suites and options
   --provider anthropic|openrouter  Run a model with SANITY_CLI_EVALS_API_KEY
@@ -21,6 +21,15 @@ const providers = {
 }
 export type ModelProvider = keyof typeof providers
 
+export function selectEvalCases(
+  cases: readonly string[],
+  optInSuites: ReadonlySet<string>,
+  selector?: string,
+) {
+  if (selector) return cases.filter((name) => name === selector || name.startsWith(`${selector}/`))
+  return cases.filter((name) => !optInSuites.has(name.split('/')[0]))
+}
+
 export function readOptions() {
   const {positionals, values} = parseArgs({
     allowPositionals: true,
@@ -32,7 +41,7 @@ export function readOptions() {
     },
   })
   if (positionals.length > 1)
-    throw new Error('Pass one suite or case name, or omit it to run all cases.')
+    throw new Error('Pass one suite or case name, or omit it to run the default suites.')
   const provider = z.enum(['anthropic', 'openrouter']).optional().parse(values.provider)
   if (values.model && !provider) throw new Error('Pass --provider to use --model.')
   const model = provider ? (values.model ?? providers[provider]) : undefined
