@@ -13,6 +13,7 @@ import {
 import {confirm, logSymbols, spinner} from '@sanity/cli-core/ux'
 import {resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 
+import {resolveOrganizationId} from '../../actions/context/resolveOrganizationId.js'
 import {appendFieldEntries} from '../../actions/media/cliConfigFields.js'
 import {
   convertAspectDocuments,
@@ -21,8 +22,10 @@ import {
   type SkippedAspect,
 } from '../../actions/media/pullAspects.js'
 import {resolveMediaLibraryId} from '../../actions/media/resolveMediaLibraryId.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {getAspects} from '../../services/mediaLibraries.js'
 import {pluralize} from '../../util/pluralize.js'
+import {getBlueprintsFlag, getOrganizationFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const pullAspectsDebug = subdebug('media:pull-aspects')
@@ -33,6 +36,11 @@ const NOT_A_CONFIG_APP =
   '`sanity init --template media-library-config`.'
 
 const flags = {
+  ...getBlueprintsFlag(),
+  ...getOrganizationFlag({
+    description: 'Organization ID to select the media library from',
+    semantics: 'override',
+  }),
   'media-library-id': Flags.string({
     description:
       'The id of the media library to pull from (defaults to the single active library of the configured organization)',
@@ -87,7 +95,9 @@ export class MediaPullAspectsCommand extends SanityCommand<typeof MediaPullAspec
 
   public async run(): Promise<void> {
     const {
+      blueprints,
       'media-library-id': mediaLibraryIdFlag,
+      organization,
       'out-dir': outDir,
       overwrite = false,
     } = this.flags
@@ -125,10 +135,17 @@ export class MediaPullAspectsCommand extends SanityCommand<typeof MediaPullAspec
     }
 
     try {
+      const unattended = this.isUnattended()
+      const organizationId = await resolveOrganizationId({
+        configuredOrganizationId: config.organizationId,
+        flagOrganizationId: organization,
+        mode: resolveBlueprintMode(blueprints),
+        unattended,
+      })
       const mediaLibraryId = await resolveMediaLibraryId({
         mediaLibraryIdFlag,
-        organizationId: config.organizationId,
-        unattended: this.isUnattended(),
+        organizationId,
+        unattended,
       })
 
       const spin = spinner('Fetching stored aspect documents').start()
