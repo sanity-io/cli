@@ -41,6 +41,12 @@ Use a project-scoped Stack with one deployed private preview dataset and a secon
 | `documents/remove-retired-notice`          | Remove one notice and preserve the current notice and the archived copy.               |
 | `migrations/fill-missing-article-language` | Run a checked-in migration and verify that only the intended article gains a language. |
 
+## Dataset resource rehearsals
+
+For `datasets/maintain-preview-aliases` and `datasets/rehearse-dataset-changes`, set `SANITY_CLI_EVAL_RESOURCE_STACK_ID` to a project-scoped Stack with a deployed dataset resource named `preview`. Use a dedicated fixture project. The alias rehearsal needs Advanced Dataset Management and a token that can manage aliases. The cutover rehearsal needs room for three temporary datasets and a token that can create datasets, change their visibility, and delete them. Only the empty rehearsal dataset is made public during setup.
+
+For `datasets/review-dataset-copy`, set `SANITY_CLI_EVAL_DATASET_COPY_STACK_ID` to a project-scoped Stack that deploys a private dataset named `copy-source`. Put exactly one sample document in that dataset and complete a test copy from it before running the eval. The token needs to read the Stack and copy jobs, read the fixture documents, and create and delete the temporary copy. Run one copy eval at a time. Classic runs delete the temporary dataset after a copy and leave the job in history. If the CLI times out while a copy is still running, clean up the `cli-eval-*` target after the job ends.
+
 ## Add an eval
 
 Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` function. The directory is the suite name and the filename is the case name. The function sets up its fixtures, calls `context.run`, checks the result, and cleans up.
