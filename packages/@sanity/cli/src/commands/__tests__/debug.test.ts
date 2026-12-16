@@ -1,3 +1,5 @@
+import {join} from 'node:path'
+
 import {
   getCliToken,
   getCliTokenInfo,
@@ -15,11 +17,11 @@ import {PROJECTS_API_VERSION} from '../../services/projects.js'
 import {USERS_API_VERSION} from '../../services/user.js'
 import {Debug} from '../debug.js'
 
-const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
-  getCheckoutBlueprint: vi.fn(),
+const {hasBlueprintConfig, inspectCheckoutBlueprint} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
+  inspectCheckoutBlueprint: vi.fn(),
 }))
-vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig, inspectCheckoutBlueprint}))
 
 // Mock fs/promises for findCliConfigFile
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -84,6 +86,7 @@ const defaultMocks = {
 
 beforeEach(() => {
   vi.stubEnv('SANITY_INTERNAL_ENV', 'production')
+  vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'false')
   vi.mocked(getCliTokenInfo).mockImplementation(async () => {
     const token = await getCliToken()
     return token ? {source: 'SANITY_AUTH_TOKEN environment variable', token} : undefined
@@ -100,6 +103,9 @@ afterEach(() => {
 
 describe('#debug', () => {
   describe('Blueprint section', () => {
+    const directory = convertToSystemPath('/test/project')
+    const stackLink = join(directory, '.sanity', 'blueprint.config.json')
+
     beforeEach(() => {
       vi.mocked(getCliToken).mockResolvedValue(undefined)
       vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
@@ -109,8 +115,8 @@ describe('#debug', () => {
     test.each(['project', 'organization'])(
       'reports the linked %s Stack and scope',
       async (scopeType) => {
-        getCheckoutBlueprint.mockReturnValueOnce({
-          directory: '/test/project',
+        inspectCheckoutBlueprint.mockReturnValueOnce({
+          directory,
           scopeId: 'linked-scope',
           scopeType,
           stackId: 'ST-checkout',
@@ -121,29 +127,32 @@ describe('#debug', () => {
         })
 
         expect(error).toBeUndefined()
+        expect(stdout).toContain('Targeting mode: blueprints')
         expect(stdout).toContain('Blueprint:')
+        expect(stdout).toContain(`Stack link: ${stackLink}`)
         expect(stdout).toContain('Stack: ST-checkout')
         expect(stdout).toContain(`Scope: ${scopeType} linked-scope`)
       },
     )
 
     test.each([
-      {link: undefined, message: 'This Blueprint has no linked Stack.'},
+      {link: {unlinked: true}, message: 'This Blueprint has no linked Stack.'},
       {link: {incompleteLink: true}, message: 'The Stack link is incomplete.'},
     ])('reports local link status when $message', async ({link, message}) => {
-      getCheckoutBlueprint.mockReturnValueOnce(link)
+      inspectCheckoutBlueprint.mockReturnValueOnce({directory, ...link})
 
       const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
         mocks: {...defaultMocks, token: undefined},
       })
 
       expect(error).toBeUndefined()
+      expect(stdout).toContain(`Stack link: ${stackLink}`)
       expect(stdout).toContain(message)
       expect(stdout).toContain('sanity blueprints config --edit')
     })
 
     test('reports when the checkout has no Blueprint', async () => {
-      getCheckoutBlueprint.mockReturnValueOnce(undefined)
+      inspectCheckoutBlueprint.mockReturnValueOnce(undefined)
       hasBlueprintConfig.mockReturnValueOnce(false)
 
       const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
@@ -151,13 +160,15 @@ describe('#debug', () => {
       })
 
       expect(error).toBeUndefined()
+      expect(stdout).toContain('Targeting mode: classic')
       expect(stdout).toContain('Blueprint:')
       expect(stdout).toContain('No Blueprint found in this checkout.')
     })
 
     test('keeps the other diagnostics available when the Stack link cannot be read', async () => {
-      getCheckoutBlueprint.mockImplementationOnce(() => {
-        throw new Error('Invalid link')
+      inspectCheckoutBlueprint.mockReturnValueOnce({
+        directory,
+        error: new Error('Unable to parse link', {cause: new Error('cannot read file')}),
       })
 
       const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
@@ -165,18 +176,40 @@ describe('#debug', () => {
       })
 
       expect(error).toBeUndefined()
+      expect(stdout).toContain(`Stack link: ${stackLink}`)
       expect(stdout).toContain('Could not read the local Stack link.')
       expect(stdout).toContain('Project:')
     })
 
+    test('reports invalid JSON without revealing the link file contents', async () => {
+      const excerpt = 'sensitive-link-file-excerpt'
+      inspectCheckoutBlueprint.mockReturnValueOnce({
+        directory,
+        error: new Error('Unable to parse link', {cause: new SyntaxError(excerpt)}),
+      })
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+
+      const {error, stdout} = await testCommand(Debug, [], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Targeting mode: blueprints')
+      expect(stdout).toContain(`Stack link: ${stackLink}`)
+      expect(stdout).toContain('The file contains invalid JSON.')
+      expect(stdout).not.toContain(excerpt)
+    })
+
     test('skips the Blueprint section with --no-blueprints', async () => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
       const {error, stdout} = await testCommand(Debug, ['--no-blueprints'], {
         mocks: {...defaultMocks, token: undefined},
       })
 
       expect(error).toBeUndefined()
+      expect(stdout).toContain('Targeting mode: classic')
       expect(stdout).not.toContain('Blueprint:')
-      expect(getCheckoutBlueprint).not.toHaveBeenCalled()
+      expect(inspectCheckoutBlueprint).not.toHaveBeenCalled()
     })
   })
 

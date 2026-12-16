@@ -5,7 +5,11 @@ import {join} from 'node:path'
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {expect, test} from 'vitest'
 
-import {getCheckoutBlueprint, hasBlueprintConfig} from '../checkoutBlueprint.js'
+import {
+  getCheckoutBlueprint,
+  hasBlueprintConfig,
+  inspectCheckoutBlueprint,
+} from '../checkoutBlueprint.js'
 
 function checkoutFixture() {
   const root = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-'))
@@ -52,6 +56,9 @@ test.each(['.git', 'sanity.blueprint.ts'])(
 
       expect(hasBlueprintConfig(sub)).toBe(boundary !== '.git')
       expect(getCheckoutBlueprint(sub)).toBeUndefined()
+      expect(inspectCheckoutBlueprint(sub)).toEqual(
+        boundary === '.git' ? undefined : {directory: sub, unlinked: true},
+      )
     } finally {
       rmSync(root, {force: true, recursive: true})
     }
@@ -69,11 +76,31 @@ test.each<Record<string, string>>([{}, {projectId: 'inner-project'}, {stackId: '
 
       expect(hasBlueprintConfig(sub)).toBe(true)
       expect(getCheckoutBlueprint(sub)).toEqual({incompleteLink: true})
+      expect(inspectCheckoutBlueprint(sub)).toEqual({directory: sub, incompleteLink: true})
     } finally {
       rmSync(root, {force: true, recursive: true})
     }
   },
 )
+
+test('reports a malformed nested link without inheriting the parent Stack', () => {
+  const root = checkoutFixture()
+  try {
+    const directory = join(root, 'sub')
+    const path = join(directory, '.sanity', 'blueprint.config.json')
+    writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+    mkdirSync(join(directory, '.sanity'), {recursive: true})
+    writeFileSync(path, '{invalid')
+
+    expect(inspectCheckoutBlueprint(directory)).toEqual({
+      directory,
+      error: expect.objectContaining({cause: expect.any(SyntaxError)}),
+    })
+    expect(() => getCheckoutBlueprint(directory)).toThrow(`Unable to parse ${path}`)
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
 
 test('ignores the host filesystem in an embedded invocation', () => {
   const root = checkoutFixture()
@@ -86,6 +113,7 @@ test('ignores the host filesystem in an embedded invocation', () => {
       stackId: 'ST-local',
     })
     expect(runWithCliExecutionContext({}, () => getCheckoutBlueprint(root))).toBeUndefined()
+    expect(runWithCliExecutionContext({}, () => inspectCheckoutBlueprint(root))).toBeUndefined()
     expect(runWithCliExecutionContext({}, () => hasBlueprintConfig(root))).toBe(false)
   } finally {
     rmSync(root, {force: true, recursive: true})

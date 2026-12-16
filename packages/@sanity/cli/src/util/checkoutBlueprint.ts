@@ -20,10 +20,31 @@ export interface CheckoutStack {
 export function getCheckoutBlueprint(
   cwd = process.cwd(),
 ): CheckoutStack | {incompleteLink: true} | undefined {
+  const checkout = inspectCheckoutBlueprint(cwd)
+  if (!checkout || 'unlinked' in checkout) return
+  if ('error' in checkout) throw checkout.error
+  if ('incompleteLink' in checkout) return {incompleteLink: true}
+  return checkout
+}
+
+type CheckoutBlueprintDiagnostic =
+  | CheckoutStack
+  | {directory: string; error: unknown}
+  | {directory: string; incompleteLink: true}
+  | {directory: string; unlinked: true}
+
+export function inspectCheckoutBlueprint(
+  cwd = process.cwd(),
+): CheckoutBlueprintDiagnostic | undefined {
   if (getCliExecutionContext()) return
 
   for (const directory of checkoutDirectories(cwd)) {
-    const link = readStackConfigFile(directory)
+    let link: ReturnType<typeof readStackConfigFile>
+    try {
+      link = readStackConfigFile(directory)
+    } catch (error) {
+      return {directory, error}
+    }
     if (link?.stackId && link.projectId) {
       return {directory, scopeId: link.projectId, scopeType: 'project', stackId: link.stackId}
     }
@@ -36,10 +57,10 @@ export function getCheckoutBlueprint(
       }
     }
 
-    if (link) return {incompleteLink: true}
+    if (link) return {directory, incompleteLink: true}
 
     // An unlinked Blueprint must not inherit a parent's Stack.
-    if (hasBlueprintManifest(directory)) return
+    if (hasBlueprintManifest(directory)) return {directory, unlinked: true}
   }
 }
 

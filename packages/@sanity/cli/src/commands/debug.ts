@@ -1,6 +1,8 @@
+import {join} from 'node:path'
 import {styleText} from 'node:util'
 
 import {Flags} from '@oclif/core'
+import {STACK_CONFIG_DIR, STACK_CONFIG_FILE} from '@sanity/blueprints/resolve'
 import {ProjectRootNotFoundError, SanityCommand} from '@sanity/cli-core'
 
 import {
@@ -13,7 +15,8 @@ import {
 } from '../actions/debug/gatherDebugInfo.js'
 import {formatKeyValue, sectionHeader} from '../actions/debug/output.js'
 import {type StudioWorkspace, type UserInfo} from '../actions/debug/types.js'
-import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprint.js'
+import {type BlueprintMode, resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
+import {inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 type ConfigLoadResult<T> = {error: Error; value?: never} | {error?: never; value: T}
@@ -82,7 +85,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     await this.printAuthSection(flags.secrets)
 
     // Section 3: CLI
-    await this.printCliSection()
+    await this.printCliSection(resolveBlueprintMode(flags.blueprints))
 
     if (flags.blueprints) {
       this.printBlueprintSection()
@@ -115,28 +118,37 @@ export class Debug extends SanityCommand<typeof Debug> {
 
   private printBlueprintSection(): void {
     this.log(sectionHeader('Blueprint'))
-    try {
-      const link = getCheckoutBlueprint()
-      if (!link) {
-        const message = hasBlueprintConfig()
-          ? 'This Blueprint has no linked Stack. Run `sanity blueprints config --edit` to link one.'
-          : 'No Blueprint found in this checkout.'
-        this.log(`  ${message}`)
-      } else if ('incompleteLink' in link) {
-        this.log(
-          '  The Stack link is incomplete. Run `sanity blueprints config --edit` to update it.',
-        )
-      } else {
-        this.log(formatKeyValue('Stack', link.stackId, {padTo: 5}))
-        this.log(formatKeyValue('Scope', `${link.scopeType} ${link.scopeId}`, {padTo: 5}))
+    const checkout = inspectCheckoutBlueprint()
+    if (!checkout) {
+      this.log('  No Blueprint found in this checkout.\n')
+      return
+    }
+
+    this.log(
+      formatKeyValue('Stack link', join(checkout.directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE)),
+    )
+    if ('error' in checkout) {
+      this.log('  Could not read the local Stack link.')
+      // JSON parser errors can include contents of the link file.
+      if (checkout.error instanceof Error && checkout.error.cause instanceof SyntaxError) {
+        this.log('  The file contains invalid JSON.')
       }
-    } catch {
-      this.log('  Could not read the local Stack link. Check `.sanity/blueprint.config.json`.')
+    } else if ('unlinked' in checkout) {
+      this.log(
+        '  This Blueprint has no linked Stack. Run `sanity blueprints config --edit` to link one.',
+      )
+    } else if ('incompleteLink' in checkout) {
+      this.log(
+        '  The Stack link is incomplete. Run `sanity blueprints config --edit` to update it.',
+      )
+    } else {
+      this.log(formatKeyValue('Stack', checkout.stackId, {padTo: 5}))
+      this.log(formatKeyValue('Scope', `${checkout.scopeType} ${checkout.scopeId}`, {padTo: 5}))
     }
     this.log('')
   }
 
-  private async printCliSection(): Promise<void> {
+  private async printCliSection(mode: BlueprintMode): Promise<void> {
     this.log(sectionHeader('CLI'))
 
     try {
@@ -147,6 +159,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     } catch {
       this.log(`  ${styleText('red', 'Unable to determine CLI version')}`)
     }
+    this.log(formatKeyValue('Targeting mode', mode))
     this.log('')
   }
 
