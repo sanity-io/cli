@@ -94,3 +94,21 @@ export function readStackId(variable: string) {
   }
   return id
 }
+
+export function getEvalSandboxTarget(project: EvalProjectConfig, loopbackPort?: number) {
+  if (loopbackPort !== undefined) {
+    if (!Number.isInteger(loopbackPort) || loopbackPort < 1 || loopbackPort > 65_535) {
+      throw new Error('The eval fixture must listen on a valid loopback port.')
+    }
+    const host = `127.0.0.1:${loopbackPort}`
+    const apiOrigin = `http://${host}`
+    return {allowedDomains: [host], apiOrigin, sanityEnv: apiOrigin, token: 'local-eval-token'}
+  }
+  const {apiUrl, projectId, sanityEnv, token} = project
+  return {
+    allowedDomains: [apiUrl.host, `${projectId}.${apiUrl.host}`],
+    apiOrigin: apiUrl.origin,
+    sanityEnv,
+    token,
+  }
+}
