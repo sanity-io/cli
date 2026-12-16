@@ -45,4 +45,6 @@ Use a project-scoped Stack with one deployed private preview dataset and a secon
 
 Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` function. The directory is the suite name and the filename is the case name. The function sets up its fixtures, calls `context.run`, checks the result, and cleans up.
 
+For a command that loads a Studio or its schema, also export `const requiresStudio = true`. Put the case's Studio config and schema in its workspace. The runner installs the versions from the repository's `basic-studio` fixture once for the selected cases and makes the dependencies available read-only in the sandbox.
+
 Run cases against real resources in a dedicated test project. Describe the user's goal in the prompt. Keep reference commands and verification on the host. Verify server state independently for writes. For reads, compare the CLI output or the model's answer with fixture data. Where it helps measure the change in targeting, use the same task in Classic and Blueprints. [Dataset example](src/evals/datasets/single-dataset.eval.ts)
