@@ -154,7 +154,7 @@
     "yaml": "catalog:"
   },
   "peerDependencies": {
-    "@oclif/core": "^4.0.0",
+    "@oclif/core": "^4.0.0 || ^5.0.0",
     "@sanity/cli-core": "workspace:*",
     "@sanity/client": "catalog:",
     "vitest": ">=3.0.0 <6.0.0"
