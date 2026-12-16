@@ -13,7 +13,11 @@ on:
 jobs:
   claude:
     if: |
-      contains(fromJSON('["MEMBER","OWNER"]'), github.event.pull_request.author_association || github.event.issue.author_association) &&
+      (
+        contains(fromJSON('["MEMBER","OWNER"]'), github.event.pull_request.author_association || github.event.issue.author_association) ||
+        github.event.pull_request.user.login == 'renovate[bot]' ||
+        (github.event.issue.pull_request != null && github.event.issue.user.login == 'renovate[bot]')
+      ) &&
       !contains(toJSON(github.event.issue.labels.*.name), 'autorelease') &&
       !contains(toJSON(github.event.pull_request.labels.*.name), 'autorelease') &&
       (

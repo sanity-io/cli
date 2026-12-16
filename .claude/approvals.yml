@@ -50,10 +50,10 @@ rules:
       - "**"
       - "!{packages,fixtures}/**/package.json"
       - "!pnpm-{lock,workspace}.yaml"
-      - "!.changeset/pr-[0-9]*.md"
+      - "!.changeset/*.md"
       - "!{README,CONTRIBUTING}.md"
       - "!packages/**/README.md"
-      - "!packages/@sanity/cli/src/__tests__/**/*.test.ts"
+      - "!packages/@sanity/cli/src/**/__tests__/**/*.test.ts"
       - "!packages/@sanity/cli-evals/src/evals/**/*.eval.ts"
       - "!packages/@sanity/cli/src/commands/{backups,datasets,documents,manifest,media,schemas}/**"
       - "!packages/@sanity/cli/src/actions/{backup,dataset,documents,manifest,media,schema}/**"
@@ -80,10 +80,10 @@ rules:
     findings: {resolution: nobody}
 
   - purpose: "Require ADX for the root manifest and release configuration."
-    paths: ["package.json", ".changeset/*.{json,mjs}", "**/CHANGELOG.md"]
+    paths: ["package.json", ".changeset/*.{json,mjs}", ".changeset/README.md", "**/CHANGELOG.md"]
     verdict: "@adx"
 
-  - purpose: "Add Runtime review when the diff changes destructive behavior or shared Blueprint targeting."
+  - purpose: "Add Runtime review for risky or unclear changes to destructive behavior or shared Blueprint targeting."
     use: ["@model_review"]
     paths:
       - "packages/@sanity/cli/src/{actions,commands,config,exports,hooks,prompts,services}/**/*.ts"
@@ -95,15 +95,17 @@ rules:
       - "!**/*.{spec,test}.ts"
     verdict: {claude: approves, seats: 0}
     override:
-      - if: "repo/blueprints_review = runtime"
+      - if: "repo/blueprints_review = runtime OR repo/blueprints_review = unclear"
         verdict: "@runtime"
 
-  - purpose: "Allow low-risk documentation, unit test, and eval changes by the owning teams."
+  - purpose: "Allow low-risk documentation, unit test, and eval changes on ADX-owned paths."
     use: ["@model_review"]
     paths:
       - "{README,CONTRIBUTING}.md"
       - "packages/**/README.md"
-      - "packages/@sanity/cli/src/__tests__/**/*.test.ts"
+      - "packages/@sanity/cli/src/**/__tests__/**/*.test.ts"
+      - "!packages/@sanity/cli/src/commands/{backups,datasets,documents,manifest,media,schemas}/**"
+      - "!packages/@sanity/cli/src/actions/{backup,dataset,documents,manifest,media,schema}/**"
       - "packages/@sanity/cli-evals/src/evals/**/*.eval.ts"
       - "!packages/@sanity/cli-evals/src/evals/datasets/**"
     verdict: "@adx"
@@ -123,11 +125,11 @@ rules:
       - if: "pr/opened_by = bot:renovate AND ALL pr/authors = [bot:renovate, bot:squiggler-app] AND repo/dependency_update = eligible"
         verdict: {claude: approves, seats: 0}
 
-  - purpose: "Review a generated changeset with the change it describes. Require ADX for a standalone changeset."
-    paths: [".changeset/pr-[0-9]*.md"]
+  - purpose: "Review new changesets with their code changes. Require ADX for standalone changesets and edits to existing ones."
+    paths: [".changeset/*.md", "!.changeset/README.md"]
     verdict: "@adx"
     override:
-      - if: "rule/files_changed < pr/files_changed AND ANY pr/authors = bot:squiggler-app"
+      - if: "rule/files_changed < pr/files_changed AND rule/files_added = rule/files_changed"
         verdict: {claude: approves, seats: 0}
 
   - purpose: "Require Media Library unless ADX makes only mechanical changes in this area."
