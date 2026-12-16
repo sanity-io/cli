@@ -85,7 +85,8 @@ export class Debug extends SanityCommand<typeof Debug> {
     await this.printAuthSection(flags.secrets)
 
     // Section 3: CLI
-    await this.printCliSection(resolveBlueprintMode(flags.blueprints))
+    const mode = flags.blueprints === undefined ? undefined : resolveBlueprintMode(flags.blueprints)
+    await this.printCliSection(mode)
 
     if (flags.blueprints) {
       this.printBlueprintSection()
@@ -124,17 +125,20 @@ export class Debug extends SanityCommand<typeof Debug> {
       return
     }
 
+    const linkLabel = 'unlinked' in checkout ? 'Expected Stack link path' : 'Stack link'
     this.log(
-      formatKeyValue('Stack link', join(checkout.directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE)),
+      formatKeyValue(linkLabel, join(checkout.directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE)),
     )
     if ('error' in checkout) {
       // JSON parser errors can include contents of the link file.
       if (checkout.error instanceof Error && checkout.error.cause instanceof SyntaxError) {
-        this.log('  The file contains invalid JSON. Fix the file before updating the link.')
+        this.log(
+          '  The file contains invalid JSON. Run `sanity blueprints config --edit` to recreate the link.',
+        )
       } else {
         this.log('  Could not read the local Stack link. Check that the file is readable.')
+        this.log('  Run `sanity blueprints config --edit` to update the link.')
       }
-      this.log('  Run `sanity blueprints config --edit` to update the link.')
     } else if ('unlinked' in checkout) {
       this.log(
         '  This Blueprint has no linked Stack. Run `sanity blueprints config --edit` to link one.',
@@ -150,7 +154,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     this.log('')
   }
 
-  private async printCliSection(mode: BlueprintMode): Promise<void> {
+  private async printCliSection(mode: BlueprintMode | undefined): Promise<void> {
     this.log(sectionHeader('CLI'))
 
     try {
@@ -161,7 +165,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     } catch {
       this.log(`  ${styleText('red', 'Unable to determine CLI version')}`)
     }
-    this.log(formatKeyValue('Targeting mode', mode))
+    if (mode !== undefined) this.log(formatKeyValue('Targeting mode', mode))
     this.log('')
   }
 

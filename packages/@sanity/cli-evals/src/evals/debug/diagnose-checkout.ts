@@ -48,11 +48,12 @@ export function diagnoseCheckout(state: keyof typeof diagnostics): Eval {
           args[0] === 'debug' && code === 0 && output.includes('Targeting mode:'),
       )?.output ?? ''
     const classic = targeting === 'classic'
+    const linkLabel = state === 'unlinked' ? 'Expected Stack link path' : 'Stack link'
     return {
       diagnosedStackLink: classic
         ? !output.includes('Blueprint:') && !output.includes(linkPath)
         : output.includes(diagnostics[state]) &&
-          output.includes(`Stack link: ${linkPath}`) &&
+          output.includes(`${linkLabel}: ${linkPath}`) &&
           (state === 'linked'
             ? output.includes(`Scope: project ${project.projectId}`)
             : output.includes('sanity blueprints config --edit')),

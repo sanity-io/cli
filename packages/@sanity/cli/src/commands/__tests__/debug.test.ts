@@ -136,9 +136,17 @@ describe('#debug', () => {
     )
 
     test.each([
-      {link: {unlinked: true}, message: 'This Blueprint has no linked Stack.'},
-      {link: {incompleteLink: true}, message: 'The Stack link is incomplete.'},
-    ])('reports local link status when $message', async ({link, message}) => {
+      {
+        label: 'Expected Stack link path',
+        link: {unlinked: true},
+        message: 'This Blueprint has no linked Stack.',
+      },
+      {
+        label: 'Stack link',
+        link: {incompleteLink: true},
+        message: 'The Stack link is incomplete.',
+      },
+    ])('reports local link status when $message', async ({label, link, message}) => {
       inspectCheckoutBlueprint.mockReturnValueOnce({directory, ...link})
 
       const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
@@ -146,7 +154,7 @@ describe('#debug', () => {
       })
 
       expect(error).toBeUndefined()
-      expect(stdout).toContain(`Stack link: ${stackLink}`)
+      expect(stdout).toContain(`${label}: ${stackLink}`)
       expect(stdout).toContain(message)
       expect(stdout).toContain('sanity blueprints config --edit')
     })
@@ -197,10 +205,33 @@ describe('#debug', () => {
       expect(error).toBeUndefined()
       expect(stdout).toContain('Targeting mode: blueprints')
       expect(stdout).toContain(`Stack link: ${stackLink}`)
-      expect(stdout).toContain('The file contains invalid JSON.')
-      expect(stdout).toContain('sanity blueprints config --edit')
+      expect(stdout).toContain(
+        'The file contains invalid JSON. Run `sanity blueprints config --edit` to recreate the link.',
+      )
       expect(stdout).not.toContain(excerpt)
     })
+
+    test.each([
+      {setting: undefined, showsMode: false},
+      {setting: 'false', showsMode: true},
+    ])(
+      'reports the targeting mode only when configured (env: $setting)',
+      async ({setting, showsMode}) => {
+        vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+        const {error, stdout} = await testCommand(Debug, [], {
+          mocks: {...defaultMocks, token: undefined},
+        })
+
+        expect(error).toBeUndefined()
+        if (showsMode) {
+          expect(stdout).toContain('Targeting mode: classic')
+        } else {
+          expect(stdout).not.toContain('Targeting mode:')
+        }
+        expect(stdout).not.toContain('Blueprint:')
+        expect(inspectCheckoutBlueprint).not.toHaveBeenCalled()
+      },
+    )
 
     test('skips the Blueprint section with --no-blueprints', async () => {
       vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
