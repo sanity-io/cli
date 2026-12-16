@@ -1,4 +1,15 @@
-import {access, link, mkdir, mkdtemp, rm, rmdir, writeFile} from 'node:fs/promises'
+import {
+  access,
+  constants,
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {styleText} from 'node:util'
 
@@ -6,7 +17,10 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand} from '@sanity/cli-core'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 
-import {MIGRATIONS_DIRECTORY} from '../../actions/migration/constants.js'
+import {
+  MIGRATION_SCRIPT_EXTENSIONS,
+  MIGRATIONS_DIRECTORY,
+} from '../../actions/migration/constants.js'
 import {
   minimalAdvanced,
   minimalSimple,
@@ -53,8 +67,9 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
 
   static override flags = {
     yes: Flags.boolean({
+      char: 'y',
       description:
-        'Use the minimal template without prompts or a document-type filter. Requires a title and an unused output directory.',
+        'Use the minimal template without prompts or a document-type filter. Requires a title with an unused migration ID.',
     }),
   }
 
@@ -135,6 +150,21 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
     }
   }
 
+  private async assertNoSiblingMigration(destDir: string): Promise<void> {
+    for (const extension of MIGRATION_SCRIPT_EXTENSIONS) {
+      const script = `${destDir}.${extension}`
+      try {
+        await lstat(script)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+        throw error
+      }
+      this.error(`Migration path ${script} already exists. Pass a different title.`, {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+  }
+
   private async createMigrationFile(
     destDir: string,
     definitionFile: string,
@@ -174,7 +204,8 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
   ): Promise<boolean> {
     const migrationsDir = path.dirname(destDir)
     await mkdir(migrationsDir, {recursive: true})
-    const stagingDir = await mkdtemp(path.join(migrationsDir, '.sanity-migration-'))
+    await this.assertNoSiblingMigration(destDir)
+    const stagingDir = await mkdtemp(path.join(tmpdir(), 'sanity-migration-'))
     const stagedFile = path.join(stagingDir, 'template')
 
     try {
@@ -196,7 +227,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       }
       try {
         // Publish the completed file without replacing a competing destination.
-        await link(stagedFile, definitionFile)
+        await copyFile(stagedFile, definitionFile, constants.COPYFILE_EXCL)
       } catch (error) {
         await rmdir(destDir).catch(() => {})
         const message = error instanceof Error ? error.message : String(error)
