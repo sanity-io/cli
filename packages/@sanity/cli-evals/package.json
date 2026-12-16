@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test:evals": "tsx src/run.ts",
+    "test:evals:backups": "tsx src/fixtures/backups/loopback.ts",
     "check:types": "tsc --noEmit",
     "lint": "oxlint -c oxlint.config.ts"
   },
