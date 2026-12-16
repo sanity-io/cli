@@ -38,7 +38,9 @@ Use a project-scoped Stack with one deployed private preview dataset and a secon
 | Case                                       | Workflow                                                                               |
 | ------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `assets/upload-supplier-price-list`        | Upload a local CSV and verify the original file in the preview dataset.                |
+| `documents/publish-dispatch-notice`        | Create a notice, fetch it by ID, and find it with a GROQ query.                        |
 | `documents/remove-retired-notice`          | Remove one notice and preserve the current notice and the archived copy.               |
+| `documents/validate-dispatch-export`       | Check a local NDJSON export against the Studio schema and report a missing title.      |
 | `migrations/fill-missing-article-language` | Run a checked-in migration and verify that only the intended article gains a language. |
 
 ## Add an eval
