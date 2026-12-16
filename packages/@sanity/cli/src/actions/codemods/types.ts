@@ -61,4 +61,6 @@ export interface CodeMod {
     },
   ) => Promise<PrepareResult>
   verify?: (context: {workDir: string}) => Promise<void>
+  /** Cap jscodeshift workers for transforms with a large memory footprint. */
+  workerLimit?: number
 }

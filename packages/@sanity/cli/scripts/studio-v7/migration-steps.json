@@ -139,6 +139,10 @@
       }
     }
   },
+  "movedExportNotes": {
+    "sanity/desk:createStructureBuilder": "Use the structure builder (`S`) passed to `structureTool` resolvers where possible. If you call `createStructureBuilder` directly, pass the workspace as the `workspace` option in place of `source`.",
+    "sanity/structure:createStructureBuilder": "Use the structure builder (`S`) passed to `structureTool` resolvers where possible. If you call `createStructureBuilder` directly, pass the workspace as the `workspace` option in place of `source`."
+  },
   "pullRequests": {
     "13545": {
       "classification": "automatable",
@@ -1380,7 +1384,7 @@
     "16518": {
       "classification": "manual",
       "notesHash": "a2236e38282c5ce089078d424b4238c03306de087b5fa9c08d48d68f1a4a2d95",
-      "summary": "Studio v7 only supports browsers that meet Baseline 2026; editors on older browsers must update. Teams with custom build tooling can target the same browsers with the browserslist query `baseline 2026 with downstream`.",
+      "summary": "Studio v7 only supports browsers that meet Baseline 2025; editors on older browsers must update. Teams with custom build tooling can target the same browsers with the browserslist query `baseline 2025 with downstream`.",
       "title": "feat(core)!: adopt baseline 2026 as the browser baseline"
     },
     "16519": {
@@ -1953,7 +1957,7 @@
     "16748": {
       "classification": "manual",
       "notesHash": "eced4063b260b7e7ebdf8e2a7dd49c936d7b738d93b2d183943ccd27939e2e95",
-      "summary": "Studio no longer bundles a `URLPattern` polyfill or a scroll-based visibility fallback; browsers outside the Baseline 2026 target are unsupported. Only code that relied on the polyfilled `URLPattern` global in older browsers is affected.",
+      "summary": "Studio no longer bundles a `URLPattern` polyfill or a scroll-based visibility fallback; browsers outside the Baseline 2025 target are unsupported. Only code that relied on the polyfilled `URLPattern` global in older browsers is affected.",
       "title": "chore(core)!: remove polyfills and shims covered by baseline 2026"
     },
     "16749": {

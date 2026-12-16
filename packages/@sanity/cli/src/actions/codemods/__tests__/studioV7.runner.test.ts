@@ -28,3 +28,19 @@ test(
     expect(result).toMatchObject({error: 0, skip: 1})
   },
 )
+
+test('skips generated declarations with an unrelated Unicode line separator', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-runner-'))
+  const file = path.join(dir, 'generated.d.ts')
+  writeFileSync(file, 'export declare const translation = "\u2028";\n')
+
+  const result = await run(transform, [file], {
+    babel: true,
+    extensions: 'ts',
+    reportPath: path.join(dir, 'report.jsonl'),
+    silent: true,
+    verbose: 0,
+  })
+
+  expect(result).toMatchObject({error: 0, skip: 1})
+})
