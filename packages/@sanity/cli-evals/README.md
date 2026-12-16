@@ -59,4 +59,6 @@ Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` fu
 
 For a command that loads a Studio or its schema, also export `const requiresStudio = true`. Put the case's Studio config and schema in its workspace. The runner installs the versions from the repository's `basic-studio` fixture once for the selected cases and makes the dependencies available read-only in the sandbox.
 
+For a case that only checks local command behavior, pass `{offline: true}` as the fourth argument to `context.run`. The sandbox blocks network access and uses a dummy token.
+
 Run cases against real resources in a dedicated test project. Describe the user's goal in the prompt. Keep reference commands and verification on the host. Verify server state independently for writes. For reads, compare the CLI output or the model's answer with fixture data. Where it helps measure the change in targeting, use the same task in Classic and Blueprints. [Dataset example](src/evals/datasets/single-dataset.eval.ts)

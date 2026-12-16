@@ -104,7 +104,12 @@ export function readStackId(variable: string) {
   return id
 }
 
-export function getEvalSandboxTarget(project: EvalProjectConfig, loopbackPort?: number) {
+export type EvalSandboxOptions =
+  | {loopbackPort: number; offline?: never}
+  | {loopbackPort?: never; offline: true}
+
+export function getEvalSandboxTarget(project: EvalProjectConfig, options?: EvalSandboxOptions) {
+  const loopbackPort = options?.loopbackPort
   if (loopbackPort !== undefined) {
     if (!Number.isInteger(loopbackPort) || loopbackPort < 1 || loopbackPort > 65_535) {
       throw new Error('The eval fixture must listen on a valid loopback port.')
@@ -115,9 +120,9 @@ export function getEvalSandboxTarget(project: EvalProjectConfig, loopbackPort?: 
   }
   const {apiUrl, projectId, sanityEnv, token} = project
   return {
-    allowedDomains: [apiUrl.host, `${projectId}.${apiUrl.host}`],
+    allowedDomains: options?.offline ? [] : [apiUrl.host, `${projectId}.${apiUrl.host}`],
     apiOrigin: apiUrl.origin,
     sanityEnv,
-    token,
+    token: options?.offline ? 'local-eval-token' : token,
   }
 }
