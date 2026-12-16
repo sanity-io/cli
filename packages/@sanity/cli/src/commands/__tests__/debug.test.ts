@@ -174,9 +174,11 @@ describe('#debug', () => {
     })
 
     test('keeps the other diagnostics available when the Stack link cannot be read', async () => {
+      const cause = new Error('EACCES: cannot read private-link-file')
+      const readError = new Error('Unable to read Stack link', {cause})
       inspectCheckoutBlueprint.mockReturnValueOnce({
         directory,
-        error: new Error('Unable to parse link', {cause: new Error('cannot read file')}),
+        error: readError,
       })
 
       const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
@@ -185,8 +187,12 @@ describe('#debug', () => {
 
       expect(error).toBeUndefined()
       expect(stdout).toContain(`Stack link: ${stackLink}`)
-      expect(stdout).toContain('Could not read the local Stack link.')
-      expect(stdout).toContain('sanity blueprints config --edit')
+      expect(stdout).toContain(
+        'Could not read the local Stack link. Check that the file is readable.',
+      )
+      expect(stdout).toContain('Run `sanity blueprints config --edit` to update the link.')
+      expect(stdout).not.toContain(readError.message)
+      expect(stdout).not.toContain(cause.message)
       expect(stdout).toContain('Project:')
     })
 
