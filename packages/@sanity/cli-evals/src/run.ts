@@ -13,6 +13,7 @@ import {
   readEvalProjectConfig,
   readModelApiKey,
   readOptions,
+  selectEvalCases,
   type TargetingMode,
   targetingModes,
 } from './config.js'
@@ -59,10 +60,17 @@ const caseSuffix = '.eval.ts'
 
 async function discoverCases() {
   const files = await readdir(new URL('evals/', import.meta.url), {recursive: true})
-  return files
+  const cases = files
     .filter((file) => file.endsWith(caseSuffix))
     .map((file) => file.slice(0, -caseSuffix.length).split(sep).join('/'))
     .toSorted()
+  const optInSuites = new Set(
+    files.flatMap((file) => {
+      const [suite, marker, ...rest] = file.split(sep)
+      return marker === '.opt-in' && rest.length === 0 ? [suite] : []
+    }),
+  )
+  return {cases, optInSuites}
 }
 
 const git = async (...args: string[]) => (await execa('git', args)).stdout.trim()
@@ -195,16 +203,14 @@ async function runCase(
 
 async function main() {
   const config = readOptions()
-  const cases = await discoverCases()
+  const {cases, optInSuites} = await discoverCases()
   if (config.help) {
     const suites = [...new Set(cases.map((name) => name.split('/')[0]))]
-    console.log(`${help.trimEnd()}\n\nSuites:\n${suites.map((name) => `  ${name}`).join('\n')}`)
+    const suiteList = suites.map((name) => `  ${name}${optInSuites.has(name) ? ' (opt-in)' : ''}`)
+    console.log(`${help.trimEnd()}\n\nSuites:\n${suiteList.join('\n')}`)
     return 0
   }
-  const selector = config.caseName
-  const selected = cases.filter(
-    (name) => !selector || name === selector || name.startsWith(`${selector}/`),
-  )
+  const selected = selectEvalCases(cases, optInSuites, config.caseName)
   if (selected.length === 0) {
     throw new Error(
       'No matching suite or case. Run pnpm test:evals --help to see available suites.',
