@@ -20,7 +20,7 @@ describe('eval sandbox target', () => {
   })
 
   test('gives a loopback fixture only its own endpoint and a dummy token', () => {
-    expect(getEvalSandboxTarget(project, 49_152)).toEqual({
+    expect(getEvalSandboxTarget(project, {loopbackPort: 49_152})).toEqual({
       allowedDomains: ['127.0.0.1:49152'],
       apiOrigin: 'http://127.0.0.1:49152',
       sanityEnv: 'http://127.0.0.1:49152',
@@ -28,7 +28,16 @@ describe('eval sandbox target', () => {
     })
   })
 
+  test('keeps the configured environment and isolates offline cases from the API', () => {
+    expect(getEvalSandboxTarget(project, {offline: true})).toEqual({
+      allowedDomains: [],
+      apiOrigin: 'https://api.sanity.work',
+      sanityEnv: 'staging',
+      token: 'local-eval-token',
+    })
+  })
+
   test.each([0, 1.5, 65_536])('rejects invalid fixture port %s', (port) => {
-    expect(() => getEvalSandboxTarget(project, port)).toThrow('valid loopback port')
+    expect(() => getEvalSandboxTarget(project, {loopbackPort: port})).toThrow('valid loopback port')
   })
 })
