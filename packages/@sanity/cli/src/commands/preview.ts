@@ -4,14 +4,9 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {previewAction} from '../actions/preview/previewAction.js'
-import {
-  assertNoResourceDiscoveryInClassicMode,
-  getClassicModeFix,
-  resolveStudioBlueprintMode,
-} from '../actions/targets/blueprintMode.js'
+import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
 import {type PreviewServer} from '../server/previewServer.js'
-import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
-import {getBlueprintsFlag} from '../util/sharedFlags.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
 export const previewDebug = subdebug('preview')
 
@@ -37,9 +32,7 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
-    ...getBlueprintsFlag({
-      description: 'Use the Blueprint the studio is in (the default when one is found)',
-    }),
+    ...getStudioBlueprintsFlag(),
   }
   static override hiddenAliases: string[] = ['start']
 
@@ -47,17 +40,12 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const {args, flags} = await this.parse(PreviewCommand)
 
     const workDir = (await this.getProjectRoot()).directory
-    const studioMode = await resolveStudioBlueprintMode(flags.blueprints, workDir, (message) =>
-      this.output.warn(message),
-    )
-    const {mode} = studioMode
-    if (mode === 'classic') {
-      await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
-    }
-    const cliConfig =
-      mode === 'blueprints'
-        ? await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
-        : await this.getCliConfig()
+    const {cliConfig, mode} = await resolveStudioCommandConfig({
+      blueprints: flags.blueprints,
+      loadCliConfig: () => this.getCliConfig(),
+      warn: (message) => this.output.warn(message),
+      workDir,
+    })
 
     const {outputDir} = args
 

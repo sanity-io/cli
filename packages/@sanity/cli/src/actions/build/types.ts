@@ -14,7 +14,7 @@ export interface BuildOptions {
 
   workDir: string
 
-  /** Plugins added to the build, eg. the resource bindings plugin for `sanity build`. */
+  /** Plugins added to a studio build, eg. the resource bindings plugin for `sanity build`. */
   additionalPlugins?: Plugin[]
   applicationId?: string
   calledFromDeploy?: boolean

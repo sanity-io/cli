@@ -4,6 +4,7 @@ import {extname} from 'node:path'
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {subdebug, tryFindStudioConfigPath} from '@sanity/cli-core'
 import {
+  DISCOVERY_SPECIFIERS,
   RESOURCE_BINDINGS_ENV,
   RESOURCE_BINDINGS_ERROR_ENV,
   type ResourceBinding,
@@ -13,11 +14,10 @@ import {spinner} from '@sanity/cli-core/ux'
 import {parseAst, type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
-import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprint.js'
+import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 
 const debug = subdebug('resourceBindings')
 
-const DISCOVERY_SPECIFIERS = ['@sanity/blueprints/discovery', '@sanity/resource-bindings']
 const CONFIG_LANGUAGES: Record<string, 'js' | 'jsx' | 'ts' | 'tsx'> = {
   '.js': 'js',
   '.jsx': 'jsx',
@@ -31,18 +31,15 @@ const ERROR_PREFIX =
   "Couldn't load the Blueprint resources that this studio looks up with `resources`."
 
 /**
- * Prepares the resource bindings for a dev server, build or preview and returns the Vite plugin
- * that gives the browser bundle the bindings.
+ * Prepares the resource bindings for a dev server, build or preview in Blueprints mode and returns
+ * the Vite plugin that gives the browser bundle the bindings.
  *
- * The Stack is read up front only inside a Blueprint and only when the studio's `sanity.config.*`
- * imports discovery. The studio workers the command starts (schema
- * extraction, the workbench manifest) then inherit the bindings, or the error, through the
- * environment. Otherwise nothing is read until something imports discovery. Only a config that
- * imports discovery surfaces a failure.
- *
- * Returns no plugin outside a Blueprint (no blueprint file or Stack link), so those studios build
- * exactly as before. A blueprint without a Stack link still gets the plugin, so a discovery import
- * says to deploy instead of failing with discovery's own error.
+ * The Stack is read up front only when the studio's `sanity.config.*` imports discovery. The studio
+ * workers the command starts (schema extraction, the workbench manifest) then inherit the bindings,
+ * or the error, through the environment. Otherwise nothing is read until something imports
+ * discovery. Only a config that imports discovery surfaces a failure. A blueprint without a Stack
+ * link still gets the plugin, so a discovery import says to deploy instead of failing with
+ * discovery's own error.
  *
  * Deploys must not call this: Brett fills in the bindings when the bundle is uploaded.
  *
@@ -54,9 +51,7 @@ export async function prepareResourceBindings(
     /** Show a spinner while the Stack is read. Leave off where another spinner is running. */
     showProgress?: boolean
   } = {},
-): Promise<Plugin | undefined> {
-  if (!hasBlueprintConfig(workDir)) return undefined
-
+): Promise<Plugin> {
   const link = getCheckoutBlueprint(workDir)
   const resolveBindings = createResourceBindingsResolver(workDir)
 
@@ -162,7 +157,7 @@ function isModuleReference(node: object, specifiers: string[]): boolean {
  * Returns a function that resolves the resource bindings for `workDir` once per process.
  *
  * A failure is not cached, so a later call retries. Every result is also written to
- * `process.env`, so the studio workers `sanity dev` starts afterwards (schema extraction,
+ * `process.env`, so the studio workers the command starts afterwards (schema extraction,
  * the workbench manifest) load the config with the same bindings, or the same error.
  *
  * @internal

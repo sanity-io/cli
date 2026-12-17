@@ -11,7 +11,7 @@ import {
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getDeployedStack} from '../../services/blueprints.js'
-import {getCheckoutBlueprint, hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
+import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {
   createResourceBindingsResolver,
   prepareResourceBindings,
@@ -30,10 +30,7 @@ vi.mock('@sanity/cli-core/ux', () => {
   }
 })
 vi.mock('../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
-vi.mock('../../util/checkoutBlueprint.js', () => ({
-  getCheckoutBlueprint: vi.fn(),
-  hasBlueprintConfig: vi.fn(),
-}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: vi.fn()}))
 
 const BINDINGS: ResourceBinding[] = [
   {id: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
@@ -104,7 +101,6 @@ let studioDir: string
 
 beforeEach(async () => {
   studioDir = await mkdtemp(path.join(tmpdir(), 'resource-bindings-'))
-  vi.mocked(hasBlueprintConfig).mockReturnValue(true)
 })
 
 afterEach(async () => {
@@ -118,28 +114,14 @@ async function writeStudioFile(relativePath: string, source: string) {
 }
 
 describe('prepareResourceBindings', () => {
-  test('returns no plugin and reads nothing for a studio outside a Blueprint', async () => {
-    vi.mocked(hasBlueprintConfig).mockReturnValue(false)
-    await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
-
-    const plugin = await prepareResourceBindings(studioDir)
-
-    expect(plugin).toBeUndefined()
-    expect(hasBlueprintConfig).toHaveBeenCalledWith(studioDir)
-    expect(getCheckoutBlueprint).not.toHaveBeenCalled()
-    expect(getDeployedStack).not.toHaveBeenCalled()
-    expect(process.env[RESOURCE_BINDINGS_ENV]).toBeUndefined()
-    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
-  })
-
   test('says to deploy when a blueprint without a Stack link uses discovery', async () => {
     vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
     const plugin = await prepareResourceBindings(studioDir)
-    const load = plugin?.load as (id: string) => Promise<string | null>
+    const load = plugin.load as (id: string) => Promise<string | null>
 
-    expect(plugin?.name).toBe('sanity/resource-bindings')
+    expect(plugin.name).toBe('sanity/resource-bindings')
     expect(getDeployedStack).not.toHaveBeenCalled()
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/No Stack is linked/)
     await expect(load('\0sanity-resource-bindings:@sanity/blueprints/discovery')).rejects.toThrow(
@@ -147,7 +129,7 @@ describe('prepareResourceBindings', () => {
     )
   })
 
-  test('does not read the Stack when the studio inside a Blueprint does not use discovery', async () => {
+  test('does not read the Stack when the studio does not use discovery', async () => {
     vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
     await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
 
@@ -169,7 +151,7 @@ describe('prepareResourceBindings', () => {
 
     const plugin = await prepareResourceBindings(studioDir)
 
-    expect(plugin?.name).toBe('sanity/resource-bindings')
+    expect(plugin.name).toBe('sanity/resource-bindings')
     expect(getDeployedStack).toHaveBeenCalledTimes(1)
     expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toStrictEqual(BINDINGS)
   })
@@ -195,7 +177,7 @@ describe('prepareResourceBindings', () => {
 
     const plugin = await prepareResourceBindings(studioDir)
 
-    expect(plugin?.name).toBe('sanity/resource-bindings')
+    expect(plugin.name).toBe('sanity/resource-bindings')
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/You don't have access to Stack st-1/)
   })
   test('reuses a failed up-front read on the first import and retries on the next', async () => {
@@ -208,7 +190,7 @@ describe('prepareResourceBindings', () => {
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
     const plugin = await prepareResourceBindings(studioDir)
-    const load = plugin?.load as (id: string) => Promise<string | null>
+    const load = plugin.load as (id: string) => Promise<string | null>
     const discoveryId = '\0sanity-resource-bindings:@sanity/blueprints/discovery'
 
     await expect(load(discoveryId)).rejects.toThrow("Stack st-1 couldn't be read (503)")

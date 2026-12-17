@@ -9,37 +9,22 @@ import {findCheckoutBlueprintFile} from './checkoutBlueprint.js'
 const debug = subdebug('blueprintStudio')
 
 /**
- * The nearest blueprint file above `workDir` and the `defineStudio` in it whose `root` is
- * `workDir`, when it declares one.
- *
- * @internal
- */
-export interface BlueprintStudio {
-  blueprintPath: string
-  studio: BlueprintStudioResource | undefined
-}
-
-/**
  * The result of looking for the blueprint that declares a studio.
  *
  * @internal
  */
 export type BlueprintStudioLookup =
-  | (BlueprintStudio & {status: 'loaded'})
-  | {blueprintPath: string; status: 'unreadable'}
+  | {blueprintPath: string; error: string; status: 'unreadable'}
+  | {blueprintPath: string; status: 'loaded'; studio: BlueprintStudioResource | undefined}
   | {status: 'missing'}
 
 /**
  * Loads the nearest blueprint file above `workDir`, no higher than the git root, and finds the
- * `defineStudio` whose `root` is `workDir`. A blueprint that can't be loaded is reported through
- * `warn`.
+ * `defineStudio` whose `root` is `workDir`.
  *
  * @internal
  */
-export async function findBlueprintStudio(
-  workDir: string,
-  warn: (message: string) => void,
-): Promise<BlueprintStudioLookup> {
+export async function findBlueprintStudio(workDir: string): Promise<BlueprintStudioLookup> {
   const blueprintPath = findCheckoutBlueprintFile(workDir)
   if (!blueprintPath) return {status: 'missing'}
 
@@ -51,10 +36,12 @@ export async function findBlueprintStudio(
       path: blueprintPath,
     }))
   } catch (error) {
-    warn(
-      `Couldn't read ${blueprintPath}, so its Blueprint settings don't apply: ${error instanceof Error ? error.message : String(error)}`,
-    )
-    return {blueprintPath, status: 'unreadable'}
+    debug('Could not load %s: %s', blueprintPath, error)
+    return {
+      blueprintPath,
+      error: error instanceof Error ? error.message : String(error),
+      status: 'unreadable',
+    }
   }
 
   const blueprintDir = dirname(blueprintPath)

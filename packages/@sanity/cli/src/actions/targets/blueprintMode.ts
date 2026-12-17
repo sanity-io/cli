@@ -1,10 +1,12 @@
 import {dirname, relative} from 'node:path'
 
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes, tryFindStudioConfigPath} from '@sanity/cli-core'
+import {type BlueprintStudioResource} from '@sanity/blueprints'
+import {type CliConfig, exitCodes, isNotFoundError, tryFindStudioConfigPath} from '@sanity/cli-core'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
-import {type BlueprintStudio, findBlueprintStudio} from '../../util/blueprintStudio.js'
+import {getCliConfigOrBlueprintDefault} from '../../util/blueprintCliConfig.js'
+import {findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 
 export type BlueprintMode = 'blueprints' | 'classic'
@@ -19,12 +21,19 @@ export function resolveBlueprintMode(blueprints: boolean | undefined): Blueprint
  * @internal
  */
 export type StudioBlueprintMode =
-  | {blueprint: BlueprintStudio; mode: 'blueprints'; reason: 'declared'}
-  | {blueprintPath: string; mode: 'classic'; reason: 'blueprint-unreadable' | 'not-declared'}
-  | {
-      mode: 'classic'
-      reason: 'no-blueprint' | 'no-blueprint-file' | 'not-a-studio' | 'opted-out'
-    }
+  | StudioClassicModeInBlueprint
+  | {mode: 'blueprints'; reason: 'declared'; studio: BlueprintStudioResource}
+  | {mode: 'classic'; reason: 'no-blueprint' | 'not-a-studio'}
+
+/**
+ * Classic mode for a studio inside a Blueprint, where a discovery import has nothing to resolve it.
+ *
+ * @internal
+ */
+export type StudioClassicModeInBlueprint =
+  | {blueprintPath: string; error: string; mode: 'classic'; reason: 'blueprint-unreadable'}
+  | {blueprintPath: string; mode: 'classic'; reason: 'not-declared'}
+  | {mode: 'classic'; reason: 'no-blueprint-file' | 'opted-out'}
 
 /**
  * The mode for `sanity dev`, `sanity build` and `sanity preview`. Unlike other commands, these
@@ -35,7 +44,6 @@ export type StudioBlueprintMode =
 export async function resolveStudioBlueprintMode(
   blueprints: boolean | undefined,
   workDir: string,
-  warn: (message: string) => void,
 ): Promise<StudioBlueprintMode> {
   if (!hasBlueprintConfig(workDir)) return {mode: 'classic', reason: 'no-blueprint'}
   if (blueprints === false) return {mode: 'classic', reason: 'opted-out'}
@@ -44,19 +52,20 @@ export async function resolveStudioBlueprintMode(
   const studioConfig = await tryFindStudioConfigPath(workDir).catch(() => null)
   if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
 
-  const lookup = await findBlueprintStudio(workDir, warn)
+  const lookup = await findBlueprintStudio(workDir)
   switch (lookup.status) {
     case 'loaded': {
       const {blueprintPath, studio} = lookup
       return studio
-        ? {blueprint: {blueprintPath, studio}, mode: 'blueprints', reason: 'declared'}
+        ? {mode: 'blueprints', reason: 'declared', studio}
         : {blueprintPath, mode: 'classic', reason: 'not-declared'}
     }
     case 'missing': {
       return {mode: 'classic', reason: 'no-blueprint-file'}
     }
     case 'unreadable': {
-      return {blueprintPath: lookup.blueprintPath, mode: 'classic', reason: 'blueprint-unreadable'}
+      const {blueprintPath, error} = lookup
+      return {blueprintPath, error, mode: 'classic', reason: 'blueprint-unreadable'}
     }
     default: {
       const unhandled: never = lookup
@@ -66,19 +75,12 @@ export async function resolveStudioBlueprintMode(
 }
 
 /**
- * What to tell a studio that uses discovery in classic mode, for the reason it is in classic mode.
+ * What to tell a studio inside a Blueprint that runs in classic mode, for the reason it does.
  */
-export function getClassicModeFix(mode: StudioBlueprintMode, workDir: string): string {
+export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: string): string {
   switch (mode.reason) {
     case 'blueprint-unreadable': {
-      return `Fix ${mode.blueprintPath} so it loads (see the warning above), then rerun.`
-    }
-    // Not reachable from the classic-mode check: these projects aren't inside a Blueprint or
-    // have no sanity.config, so they are never checked for discovery
-    case 'declared':
-    case 'no-blueprint':
-    case 'not-a-studio': {
-      return 'Declare this studio in its blueprint with `defineStudio`, then rerun.'
+      return `Fix ${mode.blueprintPath} so it loads, then rerun. Loading it failed: ${mode.error}`
     }
     case 'no-blueprint-file': {
       return 'Add a blueprint file that declares this studio with a `defineStudio` whose `root` is this folder, then rerun.'
@@ -94,6 +96,75 @@ export function getClassicModeFix(mode: StudioBlueprintMode, workDir: string): s
       const unhandled: never = mode
       throw new Error(`Unknown studio mode: ${JSON.stringify(unhandled)}`)
     }
+  }
+}
+
+/**
+ * Resolves the mode and CLI config for `sanity dev`, `sanity build` and `sanity preview`.
+ *
+ * In Blueprints mode a missing `sanity.cli.*` is fine. In classic mode it is still required, and a
+ * studio inside a Blueprint that imports discovery fails early with what to do instead. Why the
+ * studio isn't in Blueprints mode is only reported when it matters: discovery is used,
+ * `sanity.cli.*` is missing, or `--blueprints` asked for Blueprints mode.
+ *
+ * @internal
+ */
+export async function resolveStudioCommandConfig(options: {
+  blueprints: boolean | undefined
+  loadCliConfig: () => Promise<CliConfig>
+  warn: (message: string) => void
+  workDir: string
+}): Promise<{cliConfig: CliConfig; mode: BlueprintMode}> {
+  const {blueprints, loadCliConfig, warn, workDir} = options
+  const studioMode = await resolveStudioBlueprintMode(blueprints, workDir)
+
+  switch (studioMode.reason) {
+    case 'blueprint-unreadable':
+    case 'no-blueprint-file':
+    case 'not-declared': {
+      const fix = getClassicModeFix(studioMode, workDir)
+      if (blueprints === true)
+        warn(`Blueprints mode isn't available, so classic mode is used. ${fix}`)
+      await assertNoResourceDiscoveryInClassicMode(workDir, fix)
+      return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
+    }
+    case 'declared': {
+      return {cliConfig: await getCliConfigOrBlueprintDefault(loadCliConfig), mode: 'blueprints'}
+    }
+    case 'no-blueprint': {
+      return {cliConfig: await loadCliConfig(), mode: 'classic'}
+    }
+    case 'not-a-studio': {
+      if (blueprints === true) {
+        warn(
+          'Blueprints mode only applies to studios (a project with a `sanity.config.*`), so classic mode is used.',
+        )
+      }
+      return {cliConfig: await loadCliConfig(), mode: 'classic'}
+    }
+    case 'opted-out': {
+      await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
+      return {cliConfig: await loadCliConfig(), mode: 'classic'}
+    }
+    default: {
+      const unhandled: never = studioMode
+      throw new Error(`Unknown studio mode: ${JSON.stringify(unhandled)}`)
+    }
+  }
+}
+
+async function loadClassicCliConfig(
+  loadCliConfig: () => Promise<CliConfig>,
+  fix: string,
+): Promise<CliConfig> {
+  try {
+    return await loadCliConfig()
+  } catch (error) {
+    if (!isNotFoundError(error)) throw error
+    throw new CLIError(
+      `${error.message}\nClassic mode needs a \`sanity.cli.*\`. To use the Blueprint instead: ${fix}`,
+      {exit: exitCodes.USAGE_ERROR},
+    )
   }
 }
 

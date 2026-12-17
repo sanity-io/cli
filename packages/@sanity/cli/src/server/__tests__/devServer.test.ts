@@ -63,7 +63,7 @@ describe('startDevServer', () => {
     vi.clearAllMocks()
   })
 
-  test('adds the resource bindings plugin inside a Blueprint', async () => {
+  test('adds the resource bindings plugin in Blueprints mode', async () => {
     const plugin = {name: 'sanity/resource-bindings'}
     vi.mocked(prepareResourceBindings).mockResolvedValueOnce(plugin)
 
@@ -79,14 +79,6 @@ describe('startDevServer', () => {
     await startDevServer(baseOptions({resourceBindings: false}))
 
     expect(prepareResourceBindings).not.toHaveBeenCalled()
-    expect(mockGetViteConfig).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
-  })
-
-  test('adds no plugin outside a Blueprint', async () => {
-    vi.mocked(prepareResourceBindings).mockResolvedValueOnce(undefined)
-
-    await startDevServer(baseOptions())
-
     expect(mockGetViteConfig).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
   })
 
