@@ -36,6 +36,7 @@ export interface InitOptions {
   env?: string
   git?: boolean | string
   importDataset?: boolean
+  json?: boolean
   nextjsAddConfigFiles?: boolean
   nextjsAppendEnv?: boolean
   nextjsEmbedStudio?: boolean
@@ -56,6 +57,7 @@ export interface InitOptions {
   typescript?: boolean
   visibility?: 'private' | 'public'
   withBlueprints?: boolean
+  withNextjs?: boolean
 }
 
 export interface InitContext {
@@ -84,6 +86,7 @@ interface InitCommandFlags {
   env?: string
   git?: string
   'import-dataset'?: boolean
+  json?: boolean
   'nextjs-add-config-files'?: boolean
   'nextjs-append-env'?: boolean
   'nextjs-embed-studio'?: boolean
@@ -102,6 +105,7 @@ interface InitCommandFlags {
   'temporary-project'?: boolean
   typescript?: boolean
   visibility?: string
+  'with-nextjs'?: boolean
 }
 
 // Keep interactive setup choices in sync with the command's exclusive flags.
@@ -154,6 +158,7 @@ export function flagsToInitOptions(
     git: flags['no-git'] ? false : flags.git,
     importDataset: flags['import-dataset'],
     install: flags.install,
+    json: flags.json,
     mcpMode,
     nextjsAddConfigFiles: flags['nextjs-add-config-files'],
     nextjsAppendEnv: flags['nextjs-append-env'],
@@ -177,5 +182,6 @@ export function flagsToInitOptions(
     unattended: isUnattended,
     visibility: narrowVisibility(flags.visibility),
     withBlueprints: flags.blueprints,
+    withNextjs: flags['with-nextjs'],
   }
 }
