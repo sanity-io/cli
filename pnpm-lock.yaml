@@ -328,8 +328,8 @@ catalogs:
       specifier: ^7.1.0
       version: 7.2.0
     tar:
-      specifier: ^8.1.7
-      version: 8.1.7
+      specifier: ^8.1.8
+      version: 8.1.8
     tinyglobby:
       specifier: ^0.2.17
       version: 0.2.17
@@ -950,7 +950,7 @@ importers:
         version: 7.2.0
       tar:
         specifier: 'catalog:'
-        version: 8.1.7
+        version: 8.1.8
       tar-stream:
         specifier: ^3.3.0
         version: 3.3.0
@@ -1558,7 +1558,7 @@ importers:
         version: 7.8.6
       tar:
         specifier: 'catalog:'
-        version: 8.1.7
+        version: 8.1.8
       vite:
         specifier: 'catalog:'
         version: 8.4.1(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
@@ -10010,8 +10010,8 @@ packages:
     resolution: {integrity: sha512-lkukzdoGngZHJZXxW4S/E4Fp9ghTDlyZXrQGRNoJ/LXvDKcXUTq2sg5yQe74po7Voea6n/IN09+wE/QvJMiifA==}
     engines: {node: '>=18'}
 
-  tar@8.1.7:
-    resolution: {integrity: sha512-3UV/00hTZUoslA2syKZQlFlQwxNwy40Qcy3YCKBV3dOCkhbseSsF3GtTRXoFAoJXFtfm7QrBM0nkfj0CQED+AQ==}
+  tar@8.1.8:
+    resolution: {integrity: sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==}
     engines: {node: '>=22'}
 
   teex@1.0.1:
@@ -15918,7 +15918,7 @@ snapshots:
       open: 11.0.4
       rxjs: 7.8.2
       semver: 7.8.6
-      tar: 8.1.7
+      tar: 8.1.8
       vite: 8.4.1(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       zod: 4.6.7
     transitivePeerDependencies:
@@ -20814,7 +20814,7 @@ snapshots:
       minizlib: 3.1.0
       yallist: 5.0.0
 
-  tar@8.1.7: {}
+  tar@8.1.8: {}
 
   teex@1.0.1:
     dependencies:
