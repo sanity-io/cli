@@ -131,6 +131,8 @@ minimumReleaseAgeExclude:
   - 'vitest'
   - 'postcss'
   - '@vitest/*'
+  - 'turbo'
+  - '@turbo/*'
 
   # pnpm v11 upgrade
   - '@codemirror/search@6.7.2'
