@@ -10,6 +10,7 @@ import {type DevServerOptions} from '../../../server/devServer.js'
 import {determineIsApp} from '../../../util/determineIsApp.js'
 import {getSharedServerConfig} from '../../../util/getSharedServerConfig.js'
 import {resolveReactStrictMode} from '../../../util/resolveReactStrictMode.js'
+import {resolveStudioBlueprintMode} from '../../targets/blueprintMode.js'
 import {type DevFlags} from '../types.js'
 
 export function getDevServerConfig({
@@ -79,8 +80,7 @@ export function getDevServerConfig({
     logger: flags.json ? new Console(process.stderr) : undefined,
     reactCompiler: cliConfig && 'reactCompiler' in cliConfig ? cliConfig.reactCompiler : undefined,
     reactStrictMode,
-    // Off with `--no-blueprints` (classic mode); outside a Blueprint no plugin is added anyway
-    resourceBindings: flags.blueprints !== false,
+    resourceBindings: resolveStudioBlueprintMode(flags.blueprints, workDir) === 'blueprints',
     staticPath: path.join(workDir, 'static'),
     typegen: cliConfig?.typegen,
     workbenchAppId: isWorkbenchApp(app) ? app.slug : undefined,

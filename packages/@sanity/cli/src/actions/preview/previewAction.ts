@@ -11,6 +11,7 @@ import {checkForDeprecatedAppId} from '../../util/appId.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
 import {resolveReactStrictMode} from '../../util/resolveReactStrictMode.js'
 import {extractStudioManifest} from '../manifest/extractStudioManifest.js'
+import {resolveStudioBlueprintMode} from '../targets/blueprintMode.js'
 import {getPreviewServerConfig} from './getPreviewServerConfig.js'
 import {type PreviewFlags} from './types.js'
 
@@ -32,8 +33,10 @@ export async function previewAction(
   if (isWorkbenchApp(cliConfig?.app) || isWorkbenchConfig(cliConfig?.app)) {
     const isApp = determineIsApp(cliConfig)
     // The built bundle already holds the bindings; this hands them to the manifest extraction
-    // worker. Classic mode (`--no-blueprints`) ignores the Blueprint.
-    if (flags.blueprints !== false) await prepareResourceBindings(workDir)
+    // worker. Classic mode ignores the Blueprint.
+    if (resolveStudioBlueprintMode(flags.blueprints, workDir) === 'blueprints') {
+      await prepareResourceBindings(workDir)
+    }
     // Lazy so a non-workbench `sanity start` never loads the package. `doImport`
     // is path-based and doesn't apply to a bare specifier.
     // eslint-disable-next-line eslint-js/no-restricted-syntax

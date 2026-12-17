@@ -13,13 +13,22 @@ import {spinner} from '@sanity/cli-core/ux'
 import {type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
-import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
+import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprint.js'
 
 const debug = subdebug('resourceBindings')
 
 const DISCOVERY_SPECIFIERS = ['@sanity/blueprints/discovery', '@sanity/resource-bindings']
 const SOURCE_FILE = /\.[cm]?[jt]sx?$/
-const SKIPPED_DIRECTORIES = new Set(['dist', 'node_modules'])
+// Dependencies, build output and static assets never import discovery
+const SKIPPED_DIRECTORIES = new Set([
+  'build',
+  'coverage',
+  'dist',
+  'node_modules',
+  'out',
+  'public',
+  'static',
+])
 
 // A stuck connection fails after 30 seconds; a slow one still has two minutes to finish.
 const STACK_READ_TIMEOUT = {headers: 30_000, total: 120_000}
@@ -37,7 +46,9 @@ const ERROR_PREFIX =
  * environment. Otherwise nothing is read until something imports discovery. Only a config that
  * imports discovery surfaces a failure.
  *
- * Returns no plugin outside a Blueprint (no Stack link), so those studios build exactly as before.
+ * Returns no plugin outside a Blueprint (no blueprint file or Stack link), so those studios build
+ * exactly as before. A blueprint without a Stack link still gets the plugin, so a discovery import
+ * says to deploy instead of failing with discovery's own error.
  *
  * Deploys must not call this: Brett fills in the bindings when the bundle is uploaded.
  *
@@ -50,9 +61,9 @@ export async function prepareResourceBindings(
     showProgress?: boolean
   } = {},
 ): Promise<Plugin | undefined> {
-  const link = getCheckoutBlueprint(workDir)
-  if (!link) return undefined
+  if (!hasBlueprintConfig(workDir)) return undefined
 
+  const link = getCheckoutBlueprint(workDir)
   const resolveBindings = createResourceBindingsResolver(workDir)
 
   if (!(await usesResourceDiscovery(workDir))) {
@@ -60,7 +71,8 @@ export async function prepareResourceBindings(
     return sanityResourceBindingsPlugin({resolveBindings})
   }
 
-  const stackName = 'stackId' in link ? `Blueprint Stack ${link.stackId}` : 'Blueprint Stack'
+  const stackName =
+    link && 'stackId' in link ? `Blueprint Stack ${link.stackId}` : 'Blueprint Stack'
   const progress = options.showProgress ? spinner(`Reading ${stackName}`).start() : undefined
   let upFront: Promise<ResourceBinding[]> | undefined = resolveBindings()
   try {
@@ -84,8 +96,8 @@ export async function prepareResourceBindings(
 }
 
 /**
- * Whether the studio's own source files, outside `node_modules`, `dist` and dot directories,
- * mention a discovery module. A mention that isn't an import only costs a Stack read.
+ * Whether the studio's own source files mention a discovery module. Dependencies, build output,
+ * static assets and dot directories are skipped. A mention that isn't an import only costs a Stack read.
  *
  * @internal
  */

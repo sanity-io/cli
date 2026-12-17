@@ -4,8 +4,11 @@ import {type CliConfig} from '@sanity/cli-core'
 import {defineDashboard} from '@sanity/workbench-cli'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {hasBlueprintConfig} from '../../../../util/checkoutBlueprint.js'
 import {createMockOutput, DEV_FLAGS as FLAGS, workbenchApp} from '../../__tests__/testHelpers.js'
 import {getDevServerConfig} from '../getDevServerConfig.js'
+
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig: vi.fn(() => false)}))
 
 vi.mock('@sanity/cli-core/ux', () => ({
   logSymbols: {error: '✖', info: 'ℹ', success: '✔', warning: '⚠'},
@@ -37,6 +40,19 @@ describe('getDevServerConfig', () => {
       workDir: '/tmp',
     })
     expect(plain.workbenchAppId).toBeUndefined()
+  })
+
+  test('resolves resource bindings only in Blueprints mode', () => {
+    const options = {flags: FLAGS, output: createMockOutput(), workDir: '/tmp/studio'}
+
+    vi.mocked(hasBlueprintConfig).mockReturnValue(true)
+    expect(getDevServerConfig(options).resourceBindings).toBe(true)
+    expect(
+      getDevServerConfig({...options, flags: {...FLAGS, blueprints: false}}).resourceBindings,
+    ).toBe(false)
+
+    vi.mocked(hasBlueprintConfig).mockReturnValue(false)
+    expect(getDevServerConfig(options).resourceBindings).toBe(false)
   })
 
   test('logs to stderr with --json', () => {

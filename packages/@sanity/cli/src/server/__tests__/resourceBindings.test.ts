@@ -11,7 +11,7 @@ import {
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getDeployedStack} from '../../services/blueprints.js'
-import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {getCheckoutBlueprint, hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 import {
   createResourceBindingsResolver,
   prepareResourceBindings,
@@ -30,7 +30,10 @@ vi.mock('@sanity/cli-core/ux', () => {
   }
 })
 vi.mock('../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
-vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: vi.fn()}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
 
 const BINDINGS: ResourceBinding[] = [
   {id: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
@@ -101,6 +104,7 @@ let studioDir: string
 
 beforeEach(async () => {
   studioDir = await mkdtemp(path.join(tmpdir(), 'resource-bindings-'))
+  vi.mocked(hasBlueprintConfig).mockReturnValue(true)
 })
 
 afterEach(async () => {
@@ -115,16 +119,32 @@ async function writeStudioFile(relativePath: string, source: string) {
 
 describe('prepareResourceBindings', () => {
   test('returns no plugin and reads nothing for a studio outside a Blueprint', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
+    vi.mocked(hasBlueprintConfig).mockReturnValue(false)
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
     const plugin = await prepareResourceBindings(studioDir)
 
     expect(plugin).toBeUndefined()
-    expect(getCheckoutBlueprint).toHaveBeenCalledWith(studioDir)
+    expect(hasBlueprintConfig).toHaveBeenCalledWith(studioDir)
+    expect(getCheckoutBlueprint).not.toHaveBeenCalled()
     expect(getDeployedStack).not.toHaveBeenCalled()
     expect(process.env[RESOURCE_BINDINGS_ENV]).toBeUndefined()
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
+  })
+
+  test('says to deploy when a blueprint without a Stack link uses discovery', async () => {
+    vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
+    await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
+
+    const plugin = await prepareResourceBindings(studioDir)
+    const load = plugin?.load as (id: string) => Promise<string | null>
+
+    expect(plugin?.name).toBe('sanity/resource-bindings')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/No Stack is linked/)
+    await expect(load('\0sanity-resource-bindings:@sanity/blueprints/discovery')).rejects.toThrow(
+      /No Stack is linked[\s\S]*sanity blueprints deploy/,
+    )
   })
 
   test('does not read the Stack when the studio inside a Blueprint does not use discovery', async () => {
@@ -212,9 +232,12 @@ describe('usesResourceDiscovery', () => {
     await expect(usesResourceDiscovery(studioDir)).resolves.toBe(true)
   })
 
-  test('ignores node_modules, dist, dot directories and non-source files', async () => {
+  test('ignores dependencies, build output, static assets, dot directories and non-source files', async () => {
     await writeStudioFile('node_modules/plugin/index.js', DISCOVERY_CONFIG)
     await writeStudioFile('dist/static/app.js', DISCOVERY_CONFIG)
+    for (const dir of ['build', 'coverage', 'out', 'public', 'static']) {
+      await writeStudioFile(`${dir}/app.js`, DISCOVERY_CONFIG)
+    }
     await writeStudioFile('.sanity/runtime/app.js', DISCOVERY_CONFIG)
     await writeStudioFile('README.md', DISCOVERY_CONFIG)
     await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
