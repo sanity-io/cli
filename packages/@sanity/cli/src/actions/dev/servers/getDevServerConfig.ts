@@ -79,6 +79,8 @@ export function getDevServerConfig({
     logger: flags.json ? new Console(process.stderr) : undefined,
     reactCompiler: cliConfig && 'reactCompiler' in cliConfig ? cliConfig.reactCompiler : undefined,
     reactStrictMode,
+    // Off with `--no-blueprints` (classic mode); outside a Blueprint no plugin is added anyway
+    resourceBindings: flags.blueprints !== false,
     staticPath: path.join(workDir, 'static'),
     typegen: cliConfig?.typegen,
     workbenchAppId: isWorkbenchApp(app) ? app.slug : undefined,

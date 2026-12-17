@@ -7,14 +7,17 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {buildApp} from '../../actions/build/buildApp.js'
 import {buildStudio} from '../../actions/build/buildStudio.js'
-import {prepareResourceBindings} from '../../server/resourceBindings.js'
+import {prepareResourceBindings, usesResourceDiscovery} from '../../server/resourceBindings.js'
 import {BuildCommand} from '../build.js'
 
 vi.mock('../../actions/build/buildApp.js', () => ({buildApp: vi.fn()}))
 vi.mock('../../actions/build/buildStudio.js', () => ({buildStudio: vi.fn()}))
 vi.mock('../../server/resourceBindings.js', () => ({
   prepareResourceBindings: vi.fn(async () => ({name: 'sanity/resource-bindings'})),
+  usesResourceDiscovery: vi.fn(async () => false),
 }))
+// The tests run inside a Blueprint unless they say otherwise
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig: vi.fn(() => true)}))
 
 const mocks = {
   cliConfig: {
@@ -66,6 +69,26 @@ describe('#build', () => {
     expect(buildStudio).toHaveBeenCalledWith(
       expect.objectContaining({additionalPlugins: [{name: 'sanity/resource-bindings'}]}),
     )
+  })
+
+  test('--no-blueprints ignores the Blueprint and resolves no bindings', async () => {
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes', '--no-blueprints'], {mocks})
+
+    if (error) throw error
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+    expect(buildStudio).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
+  })
+
+  test('--no-blueprints fails early when the studio uses discovery', async () => {
+    vi.mocked(usesResourceDiscovery).mockResolvedValueOnce(true)
+
+    const {error} = await testCommand(BuildCommand, ['--yes', '--no-blueprints'], {mocks})
+
+    expect(error?.message).toContain('This project uses `@sanity/blueprints/discovery`')
+    expect(error?.message).toContain('Rerun without `--no-blueprints`.')
+    expect(buildStudio).not.toHaveBeenCalled()
   })
 
   test('adds no plugin outside a Blueprint', async () => {

@@ -37,7 +37,7 @@ vi.mock('../../../util/appId.js', () => ({
 function options(overrides: Partial<Parameters<typeof previewAction>[0]> = {}) {
   return {
     cliConfig: {} as CliConfig,
-    flags: {host: undefined, json: undefined, port: undefined},
+    flags: {blueprints: true, host: undefined, json: undefined, port: undefined},
     outDir: '/tmp/project/dist',
     output: createMockOutput(),
     workDir: '/tmp/project',

@@ -42,6 +42,8 @@ export interface DevServerOptions {
   isWorkbenchApp?: boolean
   logger?: Console
   projectName?: string
+  /** Resolve Blueprint resource bindings (Blueprints mode). Off in classic mode. */
+  resourceBindings?: boolean
   schemaExtraction?: CliConfig['schemaExtraction']
   typegen?: CliConfig['typegen']
   vite?: UserViteConfig
@@ -73,13 +75,14 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     logger,
     reactCompiler,
     reactStrictMode,
+    resourceBindings,
     schemaExtraction,
     typegen,
     vite: extendViteConfig,
     workbenchAppId,
   } = options
 
-  const resourceBindingsPluginPromise = prepareResourceBindings(cwd)
+  const resourceBindingsPluginPromise = resourceBindings ? prepareResourceBindings(cwd) : undefined
 
   debug('Writing Sanity runtime files')
   const {entries, watcher} = await writeSanityRuntime({

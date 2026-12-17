@@ -7,8 +7,13 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
+import {
+  assertNoResourceDiscoveryInClassicMode,
+  resolveStudioBlueprintMode,
+} from '../actions/targets/blueprintMode.js'
 import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 import {toStderrOutput} from '../util/toStderrOutput.js'
 
 /**
@@ -55,6 +60,9 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
+    ...getBlueprintsFlag({
+      description: 'Use the Blueprint the studio is in (the default when one is found)',
+    }),
   }
 
   public async run(): Promise<{close?: () => Promise<void>; summary?: DevSummary}> {
@@ -62,7 +70,14 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
     const workDir = (await this.getProjectRoot()).directory
-    const cliConfig = await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
+    const mode = resolveStudioBlueprintMode(flags.blueprints, workDir)
+    if (mode === 'classic') {
+      await assertNoResourceDiscoveryInClassicMode(workDir, 'Rerun without `--no-blueprints`.')
+    }
+    const cliConfig =
+      mode === 'blueprints'
+        ? await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
+        : await this.getCliConfig()
     const isApp = determineIsApp(cliConfig)
 
     if (shouldWarnDashboardFlagIgnored(cliConfig, flags['load-in-dashboard'])) {

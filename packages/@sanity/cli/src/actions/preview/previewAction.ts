@@ -31,8 +31,9 @@ export async function previewAction(
 
   if (isWorkbenchApp(cliConfig?.app) || isWorkbenchConfig(cliConfig?.app)) {
     const isApp = determineIsApp(cliConfig)
-    // The built bundle already holds the bindings; this hands them to the manifest extraction worker.
-    await prepareResourceBindings(workDir)
+    // The built bundle already holds the bindings; this hands them to the manifest extraction
+    // worker. Classic mode (`--no-blueprints`) ignores the Blueprint.
+    if (flags.blueprints !== false) await prepareResourceBindings(workDir)
     // Lazy so a non-workbench `sanity start` never loads the package. `doImport`
     // is path-based and doesn't apply to a bare specifier.
     // eslint-disable-next-line eslint-js/no-restricted-syntax

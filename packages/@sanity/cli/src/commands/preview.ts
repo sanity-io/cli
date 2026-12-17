@@ -4,8 +4,13 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {previewAction} from '../actions/preview/previewAction.js'
+import {
+  assertNoResourceDiscoveryInClassicMode,
+  resolveStudioBlueprintMode,
+} from '../actions/targets/blueprintMode.js'
 import {type PreviewServer} from '../server/previewServer.js'
 import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 export const previewDebug = subdebug('preview')
 
@@ -31,6 +36,9 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
+    ...getBlueprintsFlag({
+      description: 'Use the Blueprint the studio is in (the default when one is found)',
+    }),
   }
   static override hiddenAliases: string[] = ['start']
 
@@ -38,7 +46,14 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const {args, flags} = await this.parse(PreviewCommand)
 
     const workDir = (await this.getProjectRoot()).directory
-    const cliConfig = await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
+    const mode = resolveStudioBlueprintMode(flags.blueprints, workDir)
+    if (mode === 'classic') {
+      await assertNoResourceDiscoveryInClassicMode(workDir, 'Rerun without `--no-blueprints`.')
+    }
+    const cliConfig =
+      mode === 'blueprints'
+        ? await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
+        : await this.getCliConfig()
 
     const {outputDir} = args
 

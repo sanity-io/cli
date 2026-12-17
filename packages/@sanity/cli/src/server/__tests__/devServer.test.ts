@@ -41,6 +41,7 @@ function baseOptions(overrides: Partial<DevServerOptions> = {}): DevServerOption
     httpPort: 3333,
     reactCompiler: undefined,
     reactStrictMode: undefined,
+    resourceBindings: true,
     staticPath: '/tmp/project/static',
     ...overrides,
   }
@@ -72,6 +73,13 @@ describe('startDevServer', () => {
     expect(mockGetViteConfig).toHaveBeenCalledWith(
       expect.objectContaining({additionalPlugins: [plugin]}),
     )
+  })
+
+  test('resolves no bindings in classic mode', async () => {
+    await startDevServer(baseOptions({resourceBindings: false}))
+
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+    expect(mockGetViteConfig).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
   })
 
   test('adds no plugin outside a Blueprint', async () => {

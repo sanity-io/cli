@@ -6,9 +6,14 @@ import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
+import {
+  assertNoResourceDiscoveryInClassicMode,
+  resolveStudioBlueprintMode,
+} from '../actions/targets/blueprintMode.js'
 import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
@@ -47,6 +52,9 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       description:
         'Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults',
     }),
+    ...getBlueprintsFlag({
+      description: 'Use the Blueprint the studio is in (the default when one is found)',
+    }),
   }
 
   public async run(): Promise<void> {
@@ -54,7 +62,14 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     const workDir = (await this.getProjectRoot()).directory
 
-    const cliConfig = await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
+    const mode = resolveStudioBlueprintMode(flags.blueprints, workDir)
+    if (mode === 'classic') {
+      await assertNoResourceDiscoveryInClassicMode(workDir, 'Rerun without `--no-blueprints`.')
+    }
+    const cliConfig =
+      mode === 'blueprints'
+        ? await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
+        : await this.getCliConfig()
 
     const isApp = determineIsApp(cliConfig)
 
@@ -66,7 +81,10 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     const upgradeNotice = getUpgradeNotice(cliConfig)
     const buildFunc = isApp ? buildApp : buildStudio
     // Bakes the bindings into the bundle. Deploy builds leave this out: Brett fills them in.
-    const resourceBindingsPlugin = await prepareResourceBindings(workDir, {showProgress: true})
+    const resourceBindingsPlugin =
+      mode === 'blueprints'
+        ? await prepareResourceBindings(workDir, {showProgress: true})
+        : undefined
     const {mfManifest} = await buildFunc({
       additionalPlugins: resourceBindingsPlugin ? [resourceBindingsPlugin] : [],
       autoUpdatesEnabled,
