@@ -6,6 +6,7 @@ import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {expect, test} from 'vitest'
 
 import {
+  findCheckoutBlueprintFile,
   getCheckoutBlueprint,
   hasBlueprintConfig,
   inspectCheckoutBlueprint,
@@ -117,5 +118,23 @@ test('ignores the host filesystem in an embedded invocation', () => {
     expect(runWithCliExecutionContext({}, () => hasBlueprintConfig(root))).toBe(false)
   } finally {
     rmSync(root, {force: true, recursive: true})
+  }
+})
+
+test('finds the nearest blueprint file, but never one above the git root', () => {
+  const outer = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-outer-'))
+  try {
+    const root = join(outer, 'repo')
+    const studio = join(root, 'studio')
+    mkdirSync(join(root, '.git'), {recursive: true})
+    mkdirSync(studio)
+    writeFileSync(join(outer, 'sanity.blueprint.ts'), 'export default () => ({})')
+
+    expect(findCheckoutBlueprintFile(studio)).toBeUndefined()
+
+    writeFileSync(join(root, 'sanity.blueprint.ts'), 'export default () => ({})')
+    expect(findCheckoutBlueprintFile(studio)).toBe(join(root, 'sanity.blueprint.ts'))
+  } finally {
+    rmSync(outer, {force: true, recursive: true})
   }
 })

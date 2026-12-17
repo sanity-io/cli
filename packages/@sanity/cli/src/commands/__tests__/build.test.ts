@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import {mockApi, testCommand} from '@sanity/cli-test'
 import {defineApplication} from '@sanity/workbench-cli'
 import {cleanAll} from 'nock'
@@ -5,10 +7,21 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {buildApp} from '../../actions/build/buildApp.js'
 import {buildStudio} from '../../actions/build/buildStudio.js'
+import {resolveStudioCommandConfig} from '../../actions/targets/blueprintMode.js'
+import {prepareResourceBindings} from '../../server/resourceBindings.js'
 import {BuildCommand} from '../build.js'
 
 vi.mock('../../actions/build/buildApp.js', () => ({buildApp: vi.fn()}))
 vi.mock('../../actions/build/buildStudio.js', () => ({buildStudio: vi.fn()}))
+vi.mock('../../server/resourceBindings.js', () => ({
+  prepareResourceBindings: vi.fn(async () => ({name: 'sanity/resource-bindings'})),
+}))
+vi.mock('../../actions/targets/blueprintMode.js', () => ({
+  resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
+    cliConfig: await loadCliConfig(),
+    mode: 'classic' as const,
+  })),
+}))
 
 const mocks = {
   cliConfig: {
@@ -46,6 +59,37 @@ describe('#build', () => {
     if (error) throw error
     expect(stdout).toContain('My Studio built in')
     expect(stdout).toContain('Organization  Acme')
+  })
+
+  test('bakes the resource bindings into a build in Blueprints mode', async () => {
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      cliConfig: mocks.cliConfig,
+      mode: 'blueprints',
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(prepareResourceBindings).toHaveBeenCalledWith(path.resolve('/test/path'), {
+      showProgress: true,
+    })
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({additionalPlugins: [{name: 'sanity/resource-bindings'}]}),
+    )
+  })
+
+  test('resolves no bindings in classic mode', async () => {
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes', '--no-blueprints'], {mocks})
+
+    if (error) throw error
+    expect(resolveStudioCommandConfig).toHaveBeenCalledWith(
+      expect.objectContaining({blueprints: false, workDir: path.resolve('/test/path')}),
+    )
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+    expect(buildStudio).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
   })
 
   test('prints no summary when the version mismatch prompt stops the build', async () => {

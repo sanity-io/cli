@@ -3,15 +3,18 @@ import {getCliToken} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {createRequester} from '@sanity/cli-core/request'
 import {getSanityEnv} from '@sanity/cli-core/util'
+import {type RequesterOptions} from 'get-it'
 
 export async function getDeployedStack({
   scopeId,
   scopeType,
   stackId,
+  timeout = 5 * 60 * 1000,
 }: {
   scopeId: string
   scopeType: ScopeType
   stackId: string
+  timeout?: RequesterOptions['timeout']
 }): Promise<DeployedStack> {
   const token = await getCliToken()
   if (!token) throw new Error('You must login first - run "sanity login"')
@@ -22,7 +25,7 @@ export async function getDeployedStack({
     as: 'text',
     headers: false,
     httpErrors: false,
-    timeout: 5 * 60 * 1000,
+    timeout,
   })
   return readDeployedStack({
     ...(environment === 'production' || environment === 'staging' ? {} : {apiUrl: environment}),
