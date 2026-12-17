@@ -3,6 +3,7 @@ import {defineDashboard, unstable_defineMediaLibrary} from '@sanity/workbench-cl
 import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {prepareResourceBindings} from '../../../server/resourceBindings.js'
 import {createMockOutput, workbenchCliConfig} from '../../dev/__tests__/testHelpers.js'
 import {previewAction} from '../previewAction.js'
 
@@ -23,6 +24,7 @@ vi.mock('@sanity/workbench-cli/preview', () => ({
   startWorkbenchPreview: mockStartWorkbenchPreview,
 }))
 vi.mock('../../../server/previewServer.js', () => ({startPreviewServer: mockStartPreviewServer}))
+vi.mock('../../../server/resourceBindings.js', () => ({prepareResourceBindings: vi.fn()}))
 vi.mock('../getPreviewServerConfig.js', () => ({
   getPreviewServerConfig: mockGetPreviewServerConfig,
 }))
@@ -136,6 +138,27 @@ describe('previewAction', () => {
       }),
     )
     expect(result.close).toBe(previewClose)
+  })
+
+  test('hands the resource bindings to the workbench manifest worker in Blueprints mode', async () => {
+    await previewAction(options({blueprintMode: 'blueprints', cliConfig: workbenchCliConfig()}))
+
+    expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project')
+    expect(mockStartWorkbenchPreview).toHaveBeenCalled()
+  })
+
+  test('resolves no resource bindings for a workbench app in classic mode', async () => {
+    await previewAction(options({blueprintMode: 'classic', cliConfig: workbenchCliConfig()}))
+
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+    expect(mockStartWorkbenchPreview).toHaveBeenCalled()
+  })
+
+  test('resolves no resource bindings for a plain build, which already holds them', async () => {
+    await previewAction(options({blueprintMode: 'blueprints'}))
+
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+    expect(mockStartPreviewServer).toHaveBeenCalled()
   })
 
   test("points the app manifest's icon at the URL the preview serves it from", async () => {
