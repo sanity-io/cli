@@ -13,6 +13,7 @@ import {logSymbols, spinner} from '@sanity/cli-core/ux'
 import {resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 
 import {VALID_ASPECT_NAME} from '../../actions/media/aspectName.js'
+import {resolveMediaAspectOrganization} from '../../actions/media/resolveMediaAspectOrganization.js'
 import {resolveMediaLibraryId} from '../../actions/media/resolveMediaLibraryId.js'
 import {
   getAspectDataCarrierIds,
@@ -20,6 +21,7 @@ import {
   unsetAspectData,
 } from '../../services/mediaLibraries.js'
 import {pluralize} from '../../util/pluralize.js'
+import {getBlueprintsFlag, getOrganizationFlag} from '../../util/sharedFlags.js'
 
 const pruneAspectDataDebug = subdebug('media:prune-aspect-data')
 
@@ -64,6 +66,11 @@ export class MediaPruneAspectDataCommand extends SanityCommand<typeof MediaPrune
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
+    ...getOrganizationFlag({
+      description: 'Organization ID to select the media library from',
+      semantics: 'override',
+    }),
     'media-library-id': Flags.string({
       description:
         'The id of the media library to prune (defaults to the single active library of the configured organization)',
@@ -84,7 +91,12 @@ export class MediaPruneAspectDataCommand extends SanityCommand<typeof MediaPrune
 
   public async run(): Promise<void> {
     const {aspectName} = this.args
-    const {'media-library-id': mediaLibraryIdFlag, yes = false} = this.flags
+    const {
+      blueprints,
+      'media-library-id': mediaLibraryIdFlag,
+      organization,
+      yes = false,
+    } = this.flags
 
     // The name rule shared with the sync contract; also makes the
     // interpolation into the carrier GROQ filter injection-safe.
@@ -115,10 +127,17 @@ export class MediaPruneAspectDataCommand extends SanityCommand<typeof MediaPrune
       // path literally instructs "Re-run with --yes", and that run must still
       // offer the library picker in a multi-library organization. Only a
       // genuinely non-interactive run (CI, piped stdin) must not prompt.
+      const unattended = !this.resolveIsInteractive()
+      const organizationId = await resolveMediaAspectOrganization({
+        blueprints,
+        configuredOrganizationId: config.organizationId,
+        flagOrganizationId: organization,
+        unattended,
+      })
       const mediaLibraryId = await resolveMediaLibraryId({
         mediaLibraryIdFlag,
-        organizationId: config.organizationId,
-        unattended: !this.resolveIsInteractive(),
+        organizationId,
+        unattended,
       })
 
       const spin = spinner('Finding assets that carry the aspect').start()

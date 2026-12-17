@@ -16,6 +16,7 @@ import {
 } from '@sanity/workbench-cli/deploy'
 import {beforeEach, describe, expect, onTestFinished, test, vi} from 'vitest'
 
+import {prepareResourceBindings} from '../../../server/resourceBindings.js'
 import {buildStudio} from '../../build/buildStudio.js'
 import {createMockOutput, workbenchApp} from '../../dev/__tests__/testHelpers.js'
 import {deployStudio} from '../deployStudio.js'
@@ -57,6 +58,7 @@ vi.mock('../deployStudioSchemasAndManifests.js', () => ({
   deployStudioSchemasAndManifests: vi.fn(async () => ({workspaces: []})),
 }))
 vi.mock('../../../services/userApplications.js', () => ({createDeployment: vi.fn()}))
+vi.mock('../../../server/resourceBindings.js', () => ({prepareResourceBindings: vi.fn()}))
 
 const mockCreateStudio = vi.mocked(createStudio)
 const mockDeployWorkbenchApp = vi.mocked(deployWorkbenchApp)
@@ -135,6 +137,23 @@ describe('deployStudio (federated studio)', () => {
     expect(mockBuildStudio).toHaveBeenCalledWith(
       expect.objectContaining({autoUpdatesEnabled: true}),
     )
+  })
+
+  test('leaves the resource bindings out of the build for Brett to fill in', async () => {
+    await deployStudio(deployOptions())
+
+    expect(mockBuildStudio).toHaveBeenCalledWith(
+      expect.not.objectContaining({additionalPlugins: expect.anything()}),
+    )
+  })
+
+  test('does not resolve resource bindings', async () => {
+    // By design: deploys never resolve resource bindings. Brett replaces the bindings placeholder
+    // in the uploaded bundle with the deployed Stack's IDs, see `extractTarballToStorage` in
+    // https://github.com/sanity-io/brett/blob/1b0da597449e2a8e2cf50c0a4c03d41f1e217638/src/api/applications/shared/deploy.ts#L174-L200
+    await deployStudio(deployOptions())
+
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
   })
 
   test('deploys pinned when auto-updates were never configured', async () => {

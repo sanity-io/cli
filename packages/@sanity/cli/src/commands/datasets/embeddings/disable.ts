@@ -5,9 +5,13 @@ import {CLIError} from '@oclif/core/errors'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {resolveDataset} from '../../../actions/dataset/resolveDataset.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../../actions/targets/blueprintMode.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {setEmbeddingsSettings} from '../../../services/embeddings.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const debug = subdebug('dataset:embeddings:disable')
 
@@ -31,6 +35,7 @@ export class DatasetEmbeddingsDisableCommand extends SanityCommand<
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to disable embeddings for',
       semantics: 'override',
@@ -40,7 +45,8 @@ export class DatasetEmbeddingsDisableCommand extends SanityCommand<
   static override hiddenAliases: string[] = ['dataset:embeddings:disable']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(DatasetEmbeddingsDisableCommand)
+    const {args, flags} = await this.parse(DatasetEmbeddingsDisableCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     let {dataset} = args
 
     const projectId = await this.getProjectId({
