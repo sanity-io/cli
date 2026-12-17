@@ -95,6 +95,16 @@ describe('#manage', () => {
     expect(getCheckoutBlueprint).not.toHaveBeenCalled()
   })
 
+  test('prints the project URL without using the browser', async () => {
+    const {error, stdout} = await testCommand(ManageCommand, ['--print-url'], {
+      mocks: {...defaultMocks, cliConfig: {api: {projectId: 'studio-project'}}},
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout.trim()).toBe('https://www.sanity.io/manage/project/studio-project')
+    expect(open).not.toHaveBeenCalled()
+  })
+
   test('open link to project management interface if cli config has projectId', async () => {
     const {stdout} = await testCommand(ManageCommand, [], {
       mocks: {

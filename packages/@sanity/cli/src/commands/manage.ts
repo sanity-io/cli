@@ -1,3 +1,4 @@
+import {Flags} from '@oclif/core'
 import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, getSanityUrl, getStudioConfig, SanityCommand} from '@sanity/cli-core'
 import open from 'open'
@@ -9,7 +10,10 @@ import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 export class ManageCommand extends SanityCommand<typeof ManageCommand> {
   static override description = 'Open project settings in your browser'
-  static override flags = {...getBlueprintsFlag()} satisfies FlagInput
+  static override flags = {
+    ...getBlueprintsFlag(),
+    'print-url': Flags.boolean({description: 'Print the Dashboard URL'}),
+  } satisfies FlagInput
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(ManageCommand)
@@ -17,6 +21,11 @@ export class ManageCommand extends SanityCommand<typeof ManageCommand> {
       resolveBlueprintMode(flags.blueprints) === 'blueprints'
         ? this.getBlueprintManageUrl()
         : getManageUrl(await this.getStudioProjectId())
+
+    if (flags['print-url']) {
+      this.log(url)
+      return
+    }
 
     this.log(`Opening ${url}`)
     await open(url)
