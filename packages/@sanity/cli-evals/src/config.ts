@@ -104,8 +104,17 @@ export function readStackId(variable: string) {
   return id
 }
 
-export function getEvalSandboxTarget(project: EvalProjectConfig, loopbackPort?: number) {
+export function getEvalSandboxTarget(
+  project: EvalProjectConfig,
+  {
+    loopbackPort,
+    unauthenticatedHosts,
+  }: {loopbackPort?: number; unauthenticatedHosts?: readonly string[]} = {},
+) {
   if (loopbackPort !== undefined) {
+    if (unauthenticatedHosts !== undefined) {
+      throw new Error('Evals with an explicit host allowlist cannot use a loopback API.')
+    }
     if (!Number.isInteger(loopbackPort) || loopbackPort < 1 || loopbackPort > 65_535) {
       throw new Error('The eval fixture must listen on a valid loopback port.')
     }
@@ -115,9 +124,11 @@ export function getEvalSandboxTarget(project: EvalProjectConfig, loopbackPort?: 
   }
   const {apiUrl, projectId, sanityEnv, token} = project
   return {
-    allowedDomains: [apiUrl.host, `${projectId}.${apiUrl.host}`],
+    allowedDomains: unauthenticatedHosts
+      ? [...unauthenticatedHosts]
+      : [apiUrl.host, `${projectId}.${apiUrl.host}`],
     apiOrigin: apiUrl.origin,
     sanityEnv,
-    token,
+    token: unauthenticatedHosts ? undefined : token,
   }
 }

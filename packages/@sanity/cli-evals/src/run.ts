@@ -130,27 +130,20 @@ async function runCase(
   const runId = `cli-eval-${randomBytes(8).toString('hex')}`
 
   const run: EvalContext['run'] = async (task, reference, cwd = workspace, options) => {
-    if (unauthenticatedHosts && options?.loopbackPort !== undefined) {
-      throw new Error('Evals with an explicit host allowlist cannot use a loopback API.')
-    }
     prompt = task
-    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(
-      project,
-      options?.loopbackPort,
-    )
+    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(project, {
+      loopbackPort: options?.loopbackPort,
+      unauthenticatedHosts,
+    })
     if (options?.loopbackPort !== undefined) fixtureApiHost = apiOrigin
-    const closeSandbox = await openSandbox(
-      workspace,
-      toolchain,
-      unauthenticatedHosts ? [...unauthenticatedHosts] : allowedDomains,
-    )
+    const closeSandbox = await openSandbox(workspace, toolchain, allowedDomains)
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)])
     const {run: shell, waitForCommands} = createShell({
       cwd,
       env: {
         SANITY_API_HOST: apiOrigin,
-        SANITY_AUTH_TOKEN: unauthenticatedHosts ? undefined : token,
+        SANITY_AUTH_TOKEN: token,
         SANITY_CLI_BLUEPRINTS_ENABLED: String(targeting === 'blueprints'),
         SANITY_INTERNAL_ENV: sanityEnv,
       },

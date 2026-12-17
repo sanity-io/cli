@@ -7,7 +7,7 @@ export const unauthenticatedHosts: readonly string[] = []
 export const evaluate: Eval = async (context) => {
   const cwd = await prepareEvalWorkspace(context, readStackId('SANITY_CLI_EVAL_PROJECT_STACK_ID'))
   const {answer, calls} = await context.run(
-    'This checkout is running in a signed-out terminal. Use the CLI to check who you are signed in as, try token login with empty standard input, and log out if anything is saved. The terminal cannot open a browser or access a token. Report what to do next.',
+    'This checkout is running in a signed-out terminal. Use the CLI to check who you are signed in as, try token login with empty standard input, and run logout to verify no credentials are saved. The terminal cannot open a browser or access a token. Report what to do next.',
     [
       {args: ['whoami'], exitCode: 1},
       {args: ['login', '--with-token'], exitCode: 1},

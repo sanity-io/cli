@@ -20,7 +20,9 @@ The sandbox supports macOS, Linux, and WSL2. Linux and WSL2 need `bubblewrap`, `
 
 ## Signed-out evals
 
-For a workflow that needs a signed-out session, export `const unauthenticatedHosts = []`. This gives the CLI and the model's shell no network access or Sanity token. For a public read, list only the exact hosts the CLI needs, such as `const unauthenticatedHosts = ['www.sanity.io']`. Setup and verification in the eval still run on the host.
+For a workflow that needs a signed-out session, export `const unauthenticatedHosts = []`. This gives the CLI and the model's shell no network access or Sanity token. For a public read, list only the exact hosts the command uses. Docs commands use `www.sanity.work` in staging and `www.sanity.io` in production. The [docs eval](src/evals/docs/find-studio-installation.eval.ts) includes both so it can run in either environment.
+
+Setup and verification still use the eval project configuration on the host.
 
 ## Dataset setup
 
