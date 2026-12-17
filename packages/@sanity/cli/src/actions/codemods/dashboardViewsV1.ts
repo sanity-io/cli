@@ -9,14 +9,16 @@ import {getPackageManagerChoice} from '../../util/packageManager/packageManagerC
 import {type CodeMod} from './types.js'
 import {upgradeRequiredPackages} from './upgradeRequiredPackages.js'
 
-const MIN_SDK_VERSION = '3.15.0'
+const MIN_SDK_VERSION = '3.21.0'
 
-const purpose = 'Migrate Dashboard tiles, asset sources and web workers to plain default exports'
+const purpose = 'Migrate Dashboard views and web workers to plain default exports'
 const description = `
-Rewrites the tile, asset source and web worker files declared in sanity.cli.ts (or .js) from
-\`unstable_defineView\` and \`unstable_defineService\` to plain default exports. Views read their
-props with \`useTile\` and \`useAssetSource\` from \`@sanity/sdk-react/dashboard\`. Web workers
-receive \`{bus, worker}\`, typed with \`WebWorkerProps\`. Panel views are left unchanged.
+Rewrites the panel, tile, asset source and web worker files declared in sanity.cli.ts (or .js)
+from \`unstable_defineView\` and \`unstable_defineService\` to plain default exports. Views read
+their props with \`usePanel\`, \`useTile\` and \`useAssetSource\` from \`@sanity/sdk-react/dashboard\`.
+Panels render in \`AppPanel\` from \`@sanity/sdk-react/components\`, whose header shows the view
+title and a close button in place of the panel's \`title\` component. Web workers receive
+\`{bus, worker}\`, typed with \`WebWorkerProps\`.
 
 The migrated files import from @sanity/sdk-react, or from @sanity/sdk in projects that have only
 web workers and no @sanity/sdk-react. Installs that package when it is missing and offers to

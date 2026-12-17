@@ -184,8 +184,8 @@ describe('the packages a project keeps', () => {
     const notes = await upgradePackages(['@sanity/ui'], {dry: true, output, pinned, workDir})
 
     expect(notes).toEqual([
-      "Kept `@sanity/icons` at the version this project uses (^3.0.0): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready.",
-      "Kept `@sanity/ui` at the version this project uses (2.16.2): the codemod doesn't upgrade it, since Studio v7 doesn't need it and a new major can break your own components. Upgrade it separately when they're ready. The migrated code now imports from `@sanity/ui`, so check that this version has what it imports.",
+      "Kept `@sanity/icons` at the version this project uses (^3.0.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy.",
+      "Kept `@sanity/ui` at the version this project uses (2.16.2). Studio v7 needs `@sanity/ui@^4.4.16`. Consider upgrading the project's direct dependency to 4.4.16, the lowest version in that range, to avoid installing another copy. The migrated code now imports from `@sanity/ui`, so check that this version has what it imports.",
     ])
     expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('@sanity/ui@'))
     vi.mocked(getLocalPackageVersion).mockResolvedValue(null)
@@ -302,6 +302,41 @@ describe('upgradePackages', () => {
         'Kept `next-sanity` as it is: its latest version needs `next@^16.0.0`',
       ),
     ])
+  })
+
+  test('reports when a held SvelteKit integration still installs Studio v6', async () => {
+    vi.mocked(getPeerDependencies).mockImplementation(async (spec) =>
+      spec === '@sanity/sveltekit@latest' ? ['@sveltejs/kit@^2.16.1'] : [],
+    )
+    const workDir = project({
+      'package.json': manifest({
+        '@sanity/sveltekit': '^2.2.0',
+        '@sveltejs/kit': '^3',
+        sanity: '^6',
+      }),
+    })
+    const plugin = path.join(workDir, 'node_modules', '@sanity', 'sveltekit')
+    mkdirSync(plugin, {recursive: true})
+    writeFileSync(
+      path.join(plugin, 'package.json'),
+      JSON.stringify({
+        dependencies: {sanity: '^6'},
+        exports: {'.': {svelte: './dist/index.js', types: './dist/index.d.ts'}},
+        name: '@sanity/sveltekit',
+        peerDependencies: {'@sveltejs/kit': '^2.16.1'},
+        version: '2.2.0',
+      }),
+    )
+
+    const notes = await upgradePackages([], {dry: true, output, pinned, workDir})
+
+    expect(notes).toEqual([
+      expect.stringMatching(
+        /^Studio v7 blocker:.*sanity@\^6.*@sveltejs\/kit@\^2\.16\.1.*@sanity\/sveltekit\/studio/,
+      ),
+    ])
+    expect(notes[0]).toContain('The installed version declares the same peer requirements')
+    expect(installNewPackages).not.toHaveBeenCalled()
   })
 
   test('adds packages at the root of a pnpm workspace', async () => {
@@ -936,6 +971,60 @@ describe('major upgrades', () => {
       unchecked: [],
     })
     expect(getLatestVersion).not.toHaveBeenCalledWith('sanity')
+  })
+
+  test('offers a dependent major upgrade when its peer is upgrading in the same run', async () => {
+    const workDir = project({
+      'package.json': manifest({
+        '@sanity/language-filter': '^5.0.0',
+        sanity: '^6',
+        'sanity-plugin-internationalized-array': '^5.3.9',
+      }),
+    })
+    vi.mocked(getPeerDependencies).mockImplementation(async (spec) =>
+      spec === 'sanity-plugin-internationalized-array@latest' ? ['@sanity/language-filter@^6'] : [],
+    )
+    latestVersion.mockImplementation(async (name) =>
+      name === '@sanity/language-filter' ? '6.0.1' : '6.0.0',
+    )
+
+    expect((await findMajorUpgrades(workDir)).packages.map(({name, to}) => [name, to])).toEqual([
+      ['@sanity/language-filter', '6.0.1'],
+      ['sanity-plugin-internationalized-array', '6.0.0'],
+    ])
+    await upgradePackages([], {dry: false, output, pinned, workDir})
+    expect(installNewPackages).toHaveBeenCalledWith(
+      expect.objectContaining({
+        packages: [
+          '@sanity/language-filter@latest',
+          'sanity@^7',
+          'sanity-plugin-internationalized-array@latest',
+        ],
+      }),
+      {output, workDir},
+    )
+  })
+
+  test('uses the installed peer range if that peer is held back by another upgrade', async () => {
+    const workDir = project({
+      'package.json': manifest({
+        sanity: '^6',
+        'sanity-plugin-a': '^1',
+        'sanity-plugin-b': '^1',
+        'sanity-plugin-c': '^1',
+      }),
+    })
+    vi.mocked(getPeerDependencies).mockImplementation(async (spec) => {
+      if (spec === 'sanity-plugin-a@latest') return ['sanity-plugin-b@^1']
+      if (spec === 'sanity-plugin-b@latest') return ['sanity-plugin-c@^1']
+      return []
+    })
+    latestVersion.mockResolvedValue('2.0.0')
+
+    expect((await findMajorUpgrades(workDir)).packages.map(({name}) => name)).toEqual([
+      'sanity-plugin-a',
+      'sanity-plugin-c',
+    ])
   })
 
   test('counts a package it cannot look up as unchecked', async () => {

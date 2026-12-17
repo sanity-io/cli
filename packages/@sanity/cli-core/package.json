@@ -1,6 +1,6 @@
 {
   "name": "@sanity/cli-core",
-  "version": "3.19.0",
+  "version": "3.19.1",
   "description": "Sanity CLI core package",
   "keywords": [
     "cli",
@@ -135,8 +135,8 @@
     "lint": "oxlint -c oxlint.config.ts"
   },
   "dependencies": {
-    "@inquirer/core": "^12.1.1",
-    "@inquirer/prompts": "^8.8.1",
+    "@inquirer/core": "^12.1.2",
+    "@inquirer/prompts": "^8.8.2",
     "@oclif/core": "catalog:",
     "@sanity/client": "catalog:",
     "boxen": "^8.0.1",

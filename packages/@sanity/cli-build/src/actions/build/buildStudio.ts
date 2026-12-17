@@ -8,6 +8,7 @@ import {isInteractive} from '@sanity/cli-core/util'
 import {getTimer, logSymbols} from '@sanity/cli-core/ux'
 import {readBuiltManifest, type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {parse as semverParse} from 'semver'
+import {type Plugin} from 'vite'
 
 import {StudioBuildTrace} from '../../telemetry/build.telemetry.js'
 import {
@@ -69,6 +70,8 @@ export interface BuildOptions {
   vite: UserViteConfig | undefined
   workDir: string
 
+  /** Plugins the caller adds to the build, eg. the resource bindings plugin for `sanity build`. */
+  additionalPlugins?: Plugin[]
   /**
    * The `api` section of the CLI config. Its project ID (and `apiHost`, when set)
    * determine the API origin hinted with `preconnect` in the emitted `index.html`.
@@ -268,6 +271,7 @@ export async function buildStudio(
     timer.start('bundleStudio')
 
     const bundle = await buildStaticFiles({
+      additionalPlugins: options.additionalPlugins,
       apiPreconnectOrigin: isApp ? undefined : getApiPreconnectOrigin(api),
       autoUpdates,
       basePath,

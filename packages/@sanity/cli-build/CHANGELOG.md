@@ -1,5 +1,38 @@
 # Changelog
 
+## 7.7.5
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.4...cli-build-v7.7.5)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency chokidar to v6 ([#2544](https://github.com/sanity-io/cli/pull/2544)) ([fbab658](https://github.com/sanity-io/cli/commit/fbab65822af2c70f9e7c8da0fadb92617111de63))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.1
+    - @sanity/cli-core bumped to 3.19.1
+
+## 7.7.4
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.3...cli-build-v7.7.4)
+
+_2026-12-11_
+
+### Bug Fixes
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.0
+
 ## 7.7.3
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.2...cli-build-v7.7.3)

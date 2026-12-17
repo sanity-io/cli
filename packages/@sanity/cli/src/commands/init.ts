@@ -1,6 +1,6 @@
 import {Args, Command, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes, getCliToken, SanityCommand} from '@sanity/cli-core'
+import {exitCodes, getCliToken, isCi, SanityCommand} from '@sanity/cli-core'
 import {getTelemetryTokenDigest} from '@sanity/cli-setup/telemetry'
 
 import {initAction} from '../actions/init/initAction.js'
@@ -303,17 +303,16 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     }
 
     let mcpMode: 'auto' | 'prompt' | 'skip' = 'prompt'
-    if (!this.flags.mcp || !this.resolveIsInteractive()) {
+    if (!this.flags.mcp || isCi()) {
       mcpMode = 'skip'
     } else if (this.isUnattended()) {
-      // Any unattended run (e.g. --yes, --json) configures MCP with defaults rather than prompting
+      // Unattended runs configure MCP with defaults rather than prompting.
       mcpMode = 'auto'
     }
 
-    // Mirror MCP's environment gating: skip install in test environments
-    // ensure e2e / CI tests don't run the bundled skills CLI.
+    // Skills still need an interactive terminal, and CI skips them even with one.
     let skillsMode: 'auto' | 'prompt' | 'skip' = 'auto'
-    if (!this.flags.skills || !this.resolveIsInteractive()) {
+    if (!this.flags.skills || isCi() || !this.resolveIsInteractive()) {
       skillsMode = 'skip'
     }
 

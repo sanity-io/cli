@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.19.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.0...cli-core-v3.19.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency @inquirer/core to ^12.1.2 ([#2562](https://github.com/sanity-io/cli/pull/2562)) ([2f2dea4](https://github.com/sanity-io/cli/commit/2f2dea40c3400c5dddcc1a16e39965c386391347))
+- **deps:** update dependency @inquirer/prompts to ^8.8.2 ([#2563](https://github.com/sanity-io/cli/pull/2563)) ([2cd2df9](https://github.com/sanity-io/cli/commit/2cd2df97df010040adefa364f236415773c08bad))
+
 ## 3.19.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.18.0...cli-core-v3.19.0)

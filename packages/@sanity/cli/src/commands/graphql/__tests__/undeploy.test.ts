@@ -8,6 +8,14 @@ import {getGraphQLAPIs} from '../../../actions/graphql/getGraphQLAPIs.js'
 import {GRAPHQL_API_VERSION} from '../../../services/graphql.js'
 import {Undeploy} from '../undeploy.js'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 // Mock getGraphQLAPIs
 vi.mock('../../../actions/graphql/getGraphQLAPIs.js', () => ({
   getGraphQLAPIs: vi.fn(),
@@ -40,6 +48,9 @@ vi.mock('@sanity/cli-core/ux', async () => {
 describe('graphql undeploy', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    getCheckoutBlueprint.mockReset()
+    getDeployedStack.mockReset()
+    hasBlueprintConfig.mockReset()
   })
 
   afterEach(() => {
@@ -65,6 +76,60 @@ describe('graphql undeploy', () => {
       message: 'Delete the GraphQL API for dataset "production" in project test-project?',
     })
     expect(stdout).toBe('GraphQL API deleted\n')
+  })
+
+  test.each([
+    {dataset: 'linked-dataset', flags: ['--blueprints'], projectId: 'linked-project'},
+    {
+      dataset: 'flag-dataset',
+      flags: ['--blueprints', '--dataset', 'flag-dataset'],
+      projectId: 'linked-project',
+    },
+    {
+      dataset: 'flag-dataset',
+      flags: ['--blueprints', '--project', 'flag-project', '--dataset', 'flag-dataset'],
+      projectId: 'flag-project',
+    },
+    {dataset: 'production', flags: ['--no-blueprints'], projectId: testProjectId},
+  ])('undeploys $projectId/$dataset with $flags', async ({dataset, flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
+    })
+
+    mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      method: 'delete',
+      projectId,
+      uri: `/apis/graphql/${dataset}/default`,
+    }).reply(204)
+
+    const {error, stdout} = await testCommand(Undeploy, [...flags, '--force'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe('GraphQL API deleted\n')
+    expect(mockConfirm).not.toHaveBeenCalled()
+  })
+
+  test('requires classic mode to use a configured GraphQL API', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+
+    const {error} = await testCommand(Undeploy, ['--blueprints', '--api', 'ios', '--force'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error?.message).toContain('Rerun with `--no-blueprints`')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockGetGraphQLAPIs).not.toHaveBeenCalled()
+    expect(getCheckoutBlueprint).not.toHaveBeenCalled()
   })
 
   test('successfully undeploys GraphQL API with custom tag', async () => {
@@ -158,31 +223,37 @@ describe('graphql undeploy', () => {
     expect(mockConfirm).not.toHaveBeenCalled()
   })
 
-  test('successfully undeploys with --api flag', async () => {
-    mockConfirm.mockResolvedValue(true)
+  test.each([{modeFlags: []}, {modeFlags: ['--no-blueprints']}])(
+    'undeploys with --api and $modeFlags',
+    async ({modeFlags}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      mockConfirm.mockResolvedValue(true)
 
-    mockGetGraphQLAPIs.mockResolvedValueOnce([
-      {
-        dataset: 'ios-dataset',
-        id: 'ios',
+      mockGetGraphQLAPIs.mockResolvedValueOnce([
+        {
+          dataset: 'ios-dataset',
+          id: 'ios',
+          projectId: 'test-project',
+
+          tag: 'mobile',
+        },
+      ])
+
+      mockApi({
+        apiVersion: GRAPHQL_API_VERSION,
+        method: 'delete',
         projectId: 'test-project',
+        uri: '/apis/graphql/ios-dataset/mobile',
+      }).reply(204)
 
-        tag: 'mobile',
-      },
-    ])
+      const {stdout} = await testCommand(Undeploy, ['--api', 'ios', ...modeFlags], {
+        mocks: defaultMocks,
+      })
 
-    mockApi({
-      apiVersion: GRAPHQL_API_VERSION,
-      method: 'delete',
-      projectId: 'test-project',
-      uri: '/apis/graphql/ios-dataset/mobile',
-    }).reply(204)
-
-    const {stdout} = await testCommand(Undeploy, ['--api', 'ios'], {mocks: defaultMocks})
-
-    expect(stdout).toBe('GraphQL API deleted\n')
-    expect(mockGetGraphQLAPIs).toHaveBeenCalledWith(convertToSystemPath('/test/path'))
-  })
+      expect(stdout).toBe('GraphQL API deleted\n')
+      expect(mockGetGraphQLAPIs).toHaveBeenCalledWith(convertToSystemPath('/test/path'))
+    },
+  )
 
   test('warns when --api reads GraphQL APIs configured with `source`', async () => {
     mockConfirm.mockResolvedValue(true)

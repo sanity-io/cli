@@ -291,6 +291,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       '--extensions',
       exts.join(','),
       dryRun && '--dry',
+      mod.workerLimit && `--cpus=${mod.workerLimit}`,
       // Without it, a file the transform can't parse is skipped and the run still succeeds
       '--fail-on-error',
       ...transformOptions,

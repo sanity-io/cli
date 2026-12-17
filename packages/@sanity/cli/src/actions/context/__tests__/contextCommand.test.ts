@@ -7,10 +7,17 @@ import {CreateKnowledgeBaseCommand} from '../../../commands/context/create.js'
 import {DeleteKnowledgeBaseCommand} from '../../../commands/context/delete.js'
 import {ApplyIssuesCommand} from '../../../commands/context/issues/apply.js'
 import {ListKnowledgeBasesCommand} from '../../../commands/context/list.js'
+import {GetMcpEndpointInitialContextCommand} from '../../../commands/context/mcp/initial-context.js'
 import {UpdateSourceCommand} from '../../../commands/context/sources/edit.js'
 import {ListSourcesCommand} from '../../../commands/context/sources/list.js'
 import {StartSyncCommand} from '../../../commands/context/sources/sync.js'
 import {UpdateKnowledgeBaseCommand} from '../../../commands/context/update.js'
+
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 
 const mockRequest = vi.hoisted(() => vi.fn())
 const mockBlueprintsRequest = vi.hoisted(() => vi.fn())
@@ -52,8 +59,89 @@ describe('generated context commands', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
+    getCheckoutBlueprint.mockReset()
+    hasBlueprintConfig.mockReset()
     mockBlueprintsRequest.mockReset()
     mockRequest.mockReset()
+  })
+
+  test.each([
+    {flags: ['--blueprints'], organizationId: 'org-linked', readsLink: true},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      organizationId: 'org-explicit',
+      readsLink: false,
+    },
+    {flags: ['--no-blueprints'], organizationId: 'org-classic', readsLink: false},
+  ])(
+    'reads initial context in $organizationId with $flags',
+    async ({flags, organizationId, readsLink}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/blueprints',
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+      mockRequest.mockResolvedValue('## Initial context')
+
+      const {error, stdout} = await testCommand(
+        GetMcpEndpointInitialContextCommand,
+        ['support', ...flags, '--heading_offset', '2'],
+        {mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false}},
+      )
+
+      if (error) throw error
+      expect(stdout).toBe('## Initial context\n')
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+      expect(mockRequest).toHaveBeenCalledWith(
+        'GET /organizations/{organizationId}/mcp/{mcpEndpoint}/initial-context',
+        {params: {mcpEndpoint: 'support', organizationId}, query: {heading_offset: '2'}},
+      )
+    },
+  )
+
+  test('requires --organization for initial context in a project-scoped Stack', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/blueprints',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+
+    const {error} = await testCommand(
+      GetMcpEndpointInitialContextCommand,
+      ['support', '--blueprints'],
+      {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: true},
+      },
+    )
+
+    expect(error?.message).toContain('--organization')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(mockRequest).not.toHaveBeenCalled()
+  })
+
+  test('omits the Blueprints flag for commands with a knowledge base ID', () => {
+    expect(ListSourcesCommand.flags).not.toHaveProperty('blueprints')
+  })
+
+  test('reports an unreadable link before requesting initial context', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('Invalid link')
+    })
+
+    const {error} = await testCommand(GetMcpEndpointInitialContextCommand, [
+      'support',
+      '--blueprints',
+    ])
+
+    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(mockRequest).not.toHaveBeenCalled()
   })
 
   test('drains every page of a list and renders the table columns', async () => {
@@ -108,6 +196,57 @@ describe('generated context commands', () => {
 
     if (error) throw error
     expect(JSON.parse(stdout)).toEqual([{id: 'src1'}])
+  })
+
+  describe('knowledge base creation in a Blueprint checkout', () => {
+    beforeEach(() => {
+      hasBlueprintConfig.mockReturnValue(true)
+    })
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    test.each([
+      {flags: ['--blueprints'], setting: undefined},
+      {flags: [], setting: 'true'},
+    ])(
+      'directs creation to the Blueprint with $flags and env $setting',
+      async ({flags, setting}) => {
+        vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+
+        const {error} = await testCommand(CreateKnowledgeBaseCommand, flags, {
+          mocks: {isInteractive: true},
+        })
+
+        expect(error?.message).toContain('defineContextKnowledgeBase')
+        expect(error?.message).toContain('sanity blueprints deploy')
+        expect(error?.message).toContain('--no-blueprints')
+        expect(error?.oclif?.exit).toBe(2)
+        expect(mockPromptForText).not.toHaveBeenCalled()
+        expect(mockGetGlobalCliClient).not.toHaveBeenCalled()
+      },
+    )
+
+    test('creates directly with --no-blueprints', async () => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+      mockRequest.mockResolvedValue({publicId: 'kb-new'})
+
+      const {error} = await testCommand(CreateKnowledgeBaseCommand, [
+        '--no-blueprints',
+        '--organization',
+        'org-classic',
+        '--draft',
+      ])
+
+      if (error) throw error
+      expect(mockRequest).toHaveBeenCalledWith(
+        'POST /knowledge-bases',
+        expect.objectContaining({
+          body: expect.objectContaining({draft: true, organizationId: 'org-classic'}),
+        }),
+      )
+    })
   })
 
   describe('interactive prompts', () => {
@@ -170,6 +309,41 @@ describe('generated context commands', () => {
     })
     expect(stdout).toContain('No results')
   })
+
+  test.each([
+    {flags: ['--blueprints'], organizationId: 'org-linked', setting: undefined},
+    {flags: [], organizationId: 'org-linked', setting: 'true'},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      organizationId: 'org-explicit',
+      setting: undefined,
+    },
+    {flags: ['--no-blueprints'], organizationId: 'org-classic', setting: 'true'},
+    {flags: [], organizationId: 'org-classic', setting: undefined},
+  ])(
+    'lists knowledge bases in $organizationId with $flags and env $setting',
+    async ({flags, organizationId, setting}) => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/blueprints',
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+      mockRequest.mockResolvedValueOnce({data: [], nextCursor: null})
+
+      const {error} = await testCommand(ListKnowledgeBasesCommand, flags, {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false},
+      })
+
+      if (error) throw error
+      expect(mockRequest).toHaveBeenCalledWith('GET /knowledge-bases', {
+        params: {},
+        query: {limit: '200', organizationId},
+      })
+    },
+  )
 
   test('sends body flags, nesting crawl options under the stored ones', async () => {
     mockRequest.mockImplementation(

@@ -134,8 +134,19 @@ export function getBlueprintsFlag(
       allowNo: true,
       deprecateAliases: true,
       description: 'Use Blueprints mode',
+      env: 'SANITY_CLI_BLUEPRINTS_ENABLED',
       hidden: true,
       ...options,
     }),
   }
+}
+
+/**
+ * The `--blueprints` flag of `sanity dev`, `sanity build` and `sanity preview`, which use Blueprints
+ * mode by default for a studio its blueprint declares.
+ */
+export function getStudioBlueprintsFlag() {
+  return getBlueprintsFlag({
+    description: 'Use the Blueprint the studio is in (the default when one is found)',
+  })
 }

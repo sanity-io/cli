@@ -1,5 +1,93 @@
 # Change Log
 
+## 8.42.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.41.0...cli-v8.42.0)
+
+_2026-12-15_
+
+### Features
+
+- **tokens:** ask before a viewer token can read drafts, and warn when no role is given (SAGE-2462) ([#2517](https://github.com/sanity-io/cli/pull/2517)) ([a055590](https://github.com/sanity-io/cli/commit/a055590aff1765b117ff605d1d810bfe187d97fd))
+- **cli:** support blueprints targeting in graphql undeploy ([#2526](https://github.com/sanity-io/cli/pull/2526)) ([8e98b3e](https://github.com/sanity-io/cli/commit/8e98b3e4d9439d74e705666dff575c938284e7ae))
+- **cli:** support blueprints targeting in documents validate ([#2528](https://github.com/sanity-io/cli/pull/2528)) ([fae0a69](https://github.com/sanity-io/cli/commit/fae0a69a1a12ebe4518af5d15021f4a37ffe43c2))
+- **cli:** support blueprints targeting in context list ([#2539](https://github.com/sanity-io/cli/pull/2539)) ([92598b1](https://github.com/sanity-io/cli/commit/92598b1182e899fabfb9d189c4c3f1a736aebaa9))
+- **cli:** support blueprints targeting in context query ([#2541](https://github.com/sanity-io/cli/pull/2541)) ([e7c2388](https://github.com/sanity-io/cli/commit/e7c2388c829006a808224afde54f5c6b16df35ff))
+- **cli:** migrate panel views to plain exports ([#2551](https://github.com/sanity-io/cli/pull/2551)) ([728e891](https://github.com/sanity-io/cli/commit/728e891352cf690c6c4efd09d73c601e88c8d626))
+
+### Bug Fixes
+
+- **init:** start new projects on Sanity Studio v7 on every init path ([#2550](https://github.com/sanity-io/cli/pull/2550)) ([6b640ef](https://github.com/sanity-io/cli/commit/6b640efb905a3bc8feb41e6a6310b63c5caa84bd))
+
+  Running init inside a Next.js app now installs `sanity` and `@sanity/vision` 7 instead of 5, and raises `react` and `react-dom` to 19.3.1, the version Studio v7 needs, when the app is on an older React 19. `next-sanity` now installs in the same step as `sanity`, so an app already on an older `next-sanity` is upgraded instead of failing, and the yarn install no longer fails, or loosens the app's existing ranges, while adding `next-sanity`'s peer dependencies. The `media-library-config` template starts on `sanity` 7. The Shopify and Page Builder templates now use plugin versions that support Studio v7, so installing them with npm no longer fails with a peer dependency conflict.
+
+- **deps:** update dependency @vercel/frameworks to v3.35.2 ([#2203](https://github.com/sanity-io/cli/pull/2203)) ([0d67707](https://github.com/sanity-io/cli/commit/0d67707f3fafc83ba4e18ccb3eeb4cfc7b5cb069))
+- **deps:** update dependency string-argv to ^0.4.0 ([#2220](https://github.com/sanity-io/cli/pull/2220)) ([d702995](https://github.com/sanity-io/cli/commit/d7029954a9e190a5725c145af172a74a925cc8d3))
+- **cli:** direct undeploy to the blueprint workflow in blueprints mode ([#2521](https://github.com/sanity-io/cli/pull/2521)) ([92f53d4](https://github.com/sanity-io/cli/commit/92f53d4eca781ae46b742ebc16df4e4618195e61))
+- **cli:** direct deploy to the blueprint workflow in blueprints mode ([#2522](https://github.com/sanity-io/cli/pull/2522)) ([567e3e1](https://github.com/sanity-io/cli/commit/567e3e1377b5821d79fe41d124607618072ae342))
+- **cli:** guard context create in blueprints mode ([#2540](https://github.com/sanity-io/cli/pull/2540)) ([22e68b7](https://github.com/sanity-io/cli/commit/22e68b784f49d16c140c01199798432809ed4898))
+- **deps:** update dependency chokidar to v6 ([#2544](https://github.com/sanity-io/cli/pull/2544)) ([fbab658](https://github.com/sanity-io/cli/commit/fbab65822af2c70f9e7c8da0fadb92617111de63))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.1
+    - @sanity/cli-build bumped to 7.7.5
+    - @sanity/cli-core bumped to 3.19.1
+
+## 8.41.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.40.1...cli-v8.41.0)
+
+_2026-12-11_
+
+### Features
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+- **cli:** read applications from the applications API ([#2411](https://github.com/sanity-io/cli/pull/2411)) ([dfcaef0](https://github.com/sanity-io/cli/commit/dfcaef09637bb5e926b1bd271856e4bc2a2a1d92))
+- **cli:** support blueprints targeting in backups list ([#2475](https://github.com/sanity-io/cli/pull/2475)) ([fa1b6f9](https://github.com/sanity-io/cli/commit/fa1b6f9d0b88de9a4a26503730f476e73d784f42))
+- **cli:** support blueprints targeting in backups enable ([#2476](https://github.com/sanity-io/cli/pull/2476)) ([48b3d28](https://github.com/sanity-io/cli/commit/48b3d2877f73d707ebcd00d69250c6d68ffaee13))
+- **cli:** support blueprints targeting in backups disable ([#2478](https://github.com/sanity-io/cli/pull/2478)) ([349c4fd](https://github.com/sanity-io/cli/commit/349c4fd87a5bbba3eeb0313aa9f5361dda46204f))
+- **cli:** support blueprints targeting in backups download ([#2479](https://github.com/sanity-io/cli/pull/2479)) ([b84b1b9](https://github.com/sanity-io/cli/commit/b84b1b94c6c6ee3355beb675be399d5421d96f0a))
+- **cli:** tell developers a legacy app can be upgraded ([#2489](https://github.com/sanity-io/cli/pull/2489)) ([b207585](https://github.com/sanity-io/cli/commit/b2075851a72df793ce0072255554dd3ef3fbfdc1))
+- **cli:** support blueprints targeting in dataset alias create ([#2491](https://github.com/sanity-io/cli/pull/2491)) ([6f4f179](https://github.com/sanity-io/cli/commit/6f4f1794d6f5e911930a0a46fb8c177e4f41a24c))
+- **cli:** support blueprints targeting in dataset alias delete ([#2492](https://github.com/sanity-io/cli/pull/2492)) ([3cc6003](https://github.com/sanity-io/cli/commit/3cc60033069f6b7e0b53135e7f2ffb5bf7759b2e))
+- **cli:** support blueprints targeting in dataset alias unlink ([#2493](https://github.com/sanity-io/cli/pull/2493)) ([8c201b3](https://github.com/sanity-io/cli/commit/8c201b39478193cf742e395c1dd21db47931386a))
+- **cli:** support blueprints targeting in dataset alias link ([#2494](https://github.com/sanity-io/cli/pull/2494)) ([60e3fa5](https://github.com/sanity-io/cli/commit/60e3fa543392c5ab0e5243cb445b9ffe90cf2950))
+- **cli:** support blueprints targeting in tokens list ([#2497](https://github.com/sanity-io/cli/pull/2497)) ([ad338fd](https://github.com/sanity-io/cli/commit/ad338fde57d99d981b07ccd92c0e6dc206958f0f))
+- **cli:** support blueprints targeting in users invite ([#2499](https://github.com/sanity-io/cli/pull/2499)) ([3103148](https://github.com/sanity-io/cli/commit/3103148c5807720dc3937e500e51204cff8762db))
+- **cli:** support blueprints targeting in media import ([#2500](https://github.com/sanity-io/cli/pull/2500)) ([3c65a3c](https://github.com/sanity-io/cli/commit/3c65a3ca7913c89c8b8501e4cb1c9096da0a38f7))
+- **cli:** support blueprints targeting in media export ([#2503](https://github.com/sanity-io/cli/pull/2503)) ([e88afd2](https://github.com/sanity-io/cli/commit/e88afd2174bd766bf58446d2714d808f4f9f2aa0))
+- **cli:** support blueprints targeting in manage ([#2504](https://github.com/sanity-io/cli/pull/2504)) ([3b13c15](https://github.com/sanity-io/cli/commit/3b13c15e3f6bb718f0c382a526fdd516947cd878))
+- **cli:** show the blueprint stack link in debug ([#2505](https://github.com/sanity-io/cli/pull/2505)) ([958eb41](https://github.com/sanity-io/cli/commit/958eb416f684e9b7e9f6c898216b716158c8c05d))
+- **cli:** support blueprints targeting in context mcp get ([#2507](https://github.com/sanity-io/cli/pull/2507)) ([0d78a29](https://github.com/sanity-io/cli/commit/0d78a29d46ca2ca25b187c8a5efc388de936239a))
+- **cli:** support blueprints targeting in context mcp status ([#2508](https://github.com/sanity-io/cli/pull/2508)) ([a572a9a](https://github.com/sanity-io/cli/commit/a572a9a1c76301f9e98afa896fd02e552ff99a6b))
+- **cli:** support blueprints targeting in context mcp delete ([#2510](https://github.com/sanity-io/cli/pull/2510)) ([5c7f6d2](https://github.com/sanity-io/cli/commit/5c7f6d2f8505e9e024a6699d28c5fd6b79e3b573))
+- **cli:** support blueprints targeting in context mcp update ([#2512](https://github.com/sanity-io/cli/pull/2512)) ([6eade49](https://github.com/sanity-io/cli/commit/6eade49efcb8fa232e3178e1a645836f7ee4d8a8))
+- **cli:** support blueprints targeting in media aspect deployment ([#2519](https://github.com/sanity-io/cli/pull/2519)) ([15b253d](https://github.com/sanity-io/cli/commit/15b253d5323eb4ede80f85ae73a888346f24cc15))
+- **cli:** support blueprints targeting in context mcp initial-context ([#2520](https://github.com/sanity-io/cli/pull/2520)) ([130e41b](https://github.com/sanity-io/cli/commit/130e41b21addf8b0a4b7ccc7eda0e6fe0884a29f))
+- **cli:** support blueprints targeting in context mcp list ([#2524](https://github.com/sanity-io/cli/pull/2524)) ([8fe00a2](https://github.com/sanity-io/cli/commit/8fe00a2f6b674d962592bb89b57f38a710a4b37b))
+- **cli:** support blueprints targeting in media aspect deletion ([#2525](https://github.com/sanity-io/cli/pull/2525)) ([3f706b4](https://github.com/sanity-io/cli/commit/3f706b4b7352bc9e8b3172a10e79055a6454bd7c))
+- **cli:** support blueprints targeting in migrations run ([#2527](https://github.com/sanity-io/cli/pull/2527)) ([8d2e32d](https://github.com/sanity-io/cli/commit/8d2e32dea7c207d186d8e3802d668d5bfaa2e119))
+- enable blueprints mode via an environment variable ([#2531](https://github.com/sanity-io/cli/pull/2531)) ([74827d4](https://github.com/sanity-io/cli/commit/74827d4dd79dcff6195f6136dbc380204a3932d8))
+
+### Bug Fixes
+
+- **cli:** block direct project creation in blueprints mode ([#2490](https://github.com/sanity-io/cli/pull/2490)) ([60780d3](https://github.com/sanity-io/cli/commit/60780d3b7393cec4a13060e8899ab53081bf5c0e))
+- **cli:** stop printing SANITY_AUTH_TOKEN in sanity dev output ([#2496](https://github.com/sanity-io/cli/pull/2496)) ([b212f23](https://github.com/sanity-io/cli/commit/b212f236a03f2d067dfce8cc87f1ad13c3b6c34f))
+- **cli:** guard webhook creation in blueprints mode ([#2498](https://github.com/sanity-io/cli/pull/2498)) ([040cea8](https://github.com/sanity-io/cli/commit/040cea8736ef699bb780aa8810679e74430181fb))
+- **cli:** explain unclaimed-project 403 on asset uploads ([#2501](https://github.com/sanity-io/cli/pull/2501)) ([67110a9](https://github.com/sanity-io/cli/commit/67110a970fe192b1da3fe0c4adbfd296d5ce914d))
+- **cli:** use active API host in sanity new instructions output ([#2502](https://github.com/sanity-io/cli/pull/2502)) ([f0331e2](https://github.com/sanity-io/cli/commit/f0331e2598a1e398c672ff3d26d1869f3fce973e))
+- **cli:** guard context mcp creation in blueprints mode ([#2511](https://github.com/sanity-io/cli/pull/2511)) ([98b3687](https://github.com/sanity-io/cli/commit/98b3687fa79ecbb1d33e5f6c3f1a75b15fe99db6))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.7.4
+    - @sanity/workbench-cli bumped to 2.24.0
+
 ## 8.40.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.40.0...cli-v8.40.1)

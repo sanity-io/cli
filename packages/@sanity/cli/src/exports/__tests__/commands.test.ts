@@ -315,6 +315,21 @@ describe('invokeSanityCli', () => {
     expect(result).toEqual({commandId: 'cors:list', exitCode: 0, output: 'https://example.com'})
   })
 
+  test('keeps literal quotes inside a quoted --flag= value', async () => {
+    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/'${projectId}'/cors`})
+      .matchHeader('authorization', 'Bearer user-token')
+      .reply(200, [corsOrigin('https://example.com')])
+
+    const result = await invoke({
+      args: `cors list --project="'${projectId}'"`,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result).toEqual({commandId: 'cors:list', exitCode: 0, output: 'https://example.com'})
+  })
+
   test('supports colon-separated command ids', async () => {
     mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer user-token')
