@@ -2,6 +2,7 @@ import {CLIError} from '@oclif/core/errors'
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {select} from '@sanity/cli-core/ux'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
@@ -72,6 +73,12 @@ export async function resolveCommandTarget({
 
   const checkout = discovered && 'scopeId' in discovered ? discovered : undefined
   if (mode === 'blueprints' && !checkout) {
+    if (getCliExecutionContext()) {
+      throw targetError(
+        'Blueprints mode requires explicit targets in this environment.',
+        retryInputs(projectFlag, datasetFlag, requiredDatasetInput),
+      )
+    }
     const reason = discovered
       ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
       : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
