@@ -10,7 +10,6 @@ import {PreviewCommand} from '../preview.js'
 vi.mock('../../actions/preview/previewAction.js', () => ({previewAction: vi.fn()}))
 vi.mock('../../actions/targets/blueprintMode.js', () => ({
   resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
-    buildDefaults: {},
     cliConfig: await loadCliConfig(),
     mode: 'classic' as const,
   })),
@@ -30,7 +29,6 @@ afterEach(() => {
 describe('#preview', () => {
   test('passes the mode and the CLI config the Blueprint resolved to the preview server', async () => {
     vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
-      buildDefaults: {},
       cliConfig: {},
       mode: 'blueprints',
     })

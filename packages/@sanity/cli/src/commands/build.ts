@@ -11,10 +11,6 @@ import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
-function isFlagPassed(argv: string[], flag: string): boolean {
-  return argv.some((arg) => arg === `--${flag}` || arg === `--no-${flag}`)
-}
-
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
     outputDir: Args.directory({description: 'Output directory'}),
@@ -32,14 +28,13 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       allowNo: true,
       description: 'Enable/disable auto updates of studio versions',
     }),
+    // No oclif defaults: an omitted flag falls back to the blueprint's defineStudio, then the default
     minify: Flags.boolean({
       allowNo: true,
-      default: true,
       description: 'Enable/disable minifying of built bundles',
     }),
     'source-maps': Flags.boolean({
       allowNo: true,
-      default: false,
       description: 'Enable source maps for built bundles (increases size of bundle)',
     }),
     stats: Flags.boolean({
@@ -60,26 +55,23 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     const workDir = (await this.getProjectRoot()).directory
 
-    const {buildDefaults, cliConfig, mode} = await resolveStudioCommandConfig({
+    const {cliConfig, mode, studio} = await resolveStudioCommandConfig({
       blueprints: flags.blueprints,
       loadCliConfig: () => this.getCliConfig(),
       warn: (message) => this.output.warn(message),
       workDir,
     })
-
-    // The blueprint's defineStudio sets the defaults; a flag on the command line still wins
-    if (!isFlagPassed(this.argv, 'minify') && buildDefaults.minify !== undefined) {
-      flags.minify = buildDefaults.minify
-    }
-    if (!isFlagPassed(this.argv, 'source-maps') && buildDefaults.sourceMap !== undefined) {
-      flags['source-maps'] = buildDefaults.sourceMap
+    const buildFlags = {
+      ...flags,
+      minify: flags.minify ?? studio?.minify ?? true,
+      'source-maps': flags['source-maps'] ?? studio?.sourceMap ?? false,
     }
 
     const isApp = determineIsApp(cliConfig)
 
     const output = this.output
 
-    const autoUpdatesEnabled = shouldAutoUpdate({cliConfig, flags, output})
+    const autoUpdatesEnabled = shouldAutoUpdate({cliConfig, flags: buildFlags, output})
 
     const summarize = startBuildSummary({cliConfig, isApp})
     const upgradeNotice = getUpgradeNotice(cliConfig)
@@ -91,7 +83,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       additionalPlugins,
       autoUpdatesEnabled,
       cliConfig,
-      flags,
+      flags: buildFlags,
       outDir: this.args.outputDir,
       output,
       workDir,

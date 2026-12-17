@@ -35,8 +35,9 @@ describe('getBlueprintStudioCliConfig', () => {
     )
 
     await expect(result).resolves.toStrictEqual({
-      buildDefaults: {minify: false, sourceMap: true},
-      cliConfig: {deployment: {autoUpdates: true}, reactCompiler: true, vite: viteConfig},
+      deployment: {autoUpdates: true},
+      reactCompiler: true,
+      vite: viteConfig,
     })
     expect(warn).not.toHaveBeenCalled()
   })
@@ -59,17 +60,21 @@ describe('getBlueprintStudioCliConfig', () => {
     )
 
     await expect(result).resolves.toStrictEqual({
-      buildDefaults: {minify: undefined, sourceMap: undefined},
-      cliConfig: {deployment: {appId: 'app-1', autoUpdates: true}, reactCompiler: true},
+      deployment: {appId: 'app-1', autoUpdates: true},
+      reactCompiler: true,
     })
     expect(warn).toHaveBeenCalledTimes(3)
     expect(warn).toHaveBeenCalledWith(
-      "`reactCompiler` is set in sanity.cli.ts, but Blueprints mode doesn't use it. Set `reactCompiler` in the blueprint's defineStudio('studio') instead, which is what deploys use, or run with --no-blueprints.",
+      "`reactCompiler` is set in sanity.cli, but Blueprints mode doesn't use it. Set `reactCompiler` in the blueprint's defineStudio('studio') instead, which is what deploys use, or run with --no-blueprints.",
     )
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('`vite` is set in sanity.cli.ts'))
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining(
-        "`deployment.autoUpdates` is set in sanity.cli.ts, but Blueprints mode doesn't use it. Set `autoUpdates.enabled`",
+        '`vite` is set in sanity.cli, but Blueprints mode only uses it for schema extraction and the workbench manifest, not to build the studio.',
+      ),
+    )
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "`deployment.autoUpdates` is set in sanity.cli, but Blueprints mode doesn't use it. Set `autoUpdates.enabled`",
       ),
     )
   })
@@ -77,9 +82,12 @@ describe('getBlueprintStudioCliConfig', () => {
   test('uses no vite config when only sanity.cli sets one, as deploys do', async () => {
     const {result, warn} = resolveWith(() => Promise.resolve({vite: viteConfig}), studio())
 
-    const {cliConfig} = await result
-    expect(cliConfig).toStrictEqual({deployment: {autoUpdates: true}})
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('`vite` is set in sanity.cli.ts'))
+    await expect(result).resolves.toStrictEqual({deployment: {autoUpdates: true}})
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '`vite` is set in sanity.cli, but Blueprints mode only uses it for schema extraction and the workbench manifest, not to build the studio.',
+      ),
+    )
   })
 
   test('ignores the deprecated top-level autoUpdates', async () => {
@@ -88,10 +96,9 @@ describe('getBlueprintStudioCliConfig', () => {
       studio({autoUpdates: {enabled: false}}),
     )
 
-    const {cliConfig} = await result
-    expect(cliConfig).toStrictEqual({deployment: {autoUpdates: false}})
+    await expect(result).resolves.toStrictEqual({deployment: {autoUpdates: false}})
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('`autoUpdates` is set in sanity.cli.ts'),
+      expect.stringContaining('`autoUpdates` is set in sanity.cli,'),
     )
   })
 
@@ -102,7 +109,9 @@ describe('getBlueprintStudioCliConfig', () => {
     )
 
     await expect(result).resolves.toMatchObject({
-      cliConfig: {schemaExtraction: {enabled: true}, server: {port: 3334}, vite: viteConfig},
+      schemaExtraction: {enabled: true},
+      server: {port: 3334},
+      vite: viteConfig,
     })
   })
 })

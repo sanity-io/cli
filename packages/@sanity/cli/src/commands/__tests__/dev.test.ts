@@ -24,7 +24,6 @@ vi.mock(import('../../actions/dev/devAction.js'), () => ({
 
 vi.mock(import('../../actions/targets/blueprintMode.js'), () => ({
   resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
-    buildDefaults: {},
     cliConfig: await loadCliConfig(),
     mode: 'classic' as const,
   })),
@@ -75,7 +74,6 @@ describe('#dev in Blueprints mode', () => {
   test('passes the mode and the CLI config the Blueprint resolved to the dev server', async () => {
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
     vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
-      buildDefaults: {},
       cliConfig: {},
       mode: 'blueprints',
     })

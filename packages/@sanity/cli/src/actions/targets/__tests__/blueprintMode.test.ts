@@ -259,9 +259,9 @@ describe('resolveStudioCommandConfig', () => {
         workDir: '/repo/studio',
       }),
     ).resolves.toStrictEqual({
-      buildDefaults: {minify: undefined, sourceMap: undefined},
       cliConfig: {deployment: {autoUpdates: true}},
       mode: 'blueprints',
+      studio: STUDIO,
     })
     expect(usesResourceDiscovery).not.toHaveBeenCalled()
   })
@@ -301,7 +301,7 @@ describe('resolveStudioCommandConfig', () => {
         warn,
         workDir: '/repo/studio',
       }),
-    ).resolves.toStrictEqual({buildDefaults: {}, cliConfig, mode: 'classic'})
+    ).resolves.toStrictEqual({cliConfig, mode: 'classic'})
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -319,7 +319,7 @@ describe('resolveStudioCommandConfig', () => {
         warn,
         workDir: '/repo/studio',
       }),
-    ).resolves.toStrictEqual({buildDefaults: {}, cliConfig: {}, mode: 'classic'})
+    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(
         /^Blueprints mode isn't available, so classic mode is used\. Declare this studio in \/repo\/sanity\.blueprint\.ts/,
@@ -337,7 +337,7 @@ describe('resolveStudioCommandConfig', () => {
         warn,
         workDir: '/repo/app',
       }),
-    ).resolves.toStrictEqual({buildDefaults: {}, cliConfig: {}, mode: 'classic'})
+    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
     expect(warn).toHaveBeenCalledWith(
       'Blueprints mode only applies to studios (a project with a `sanity.config.*`), so classic mode is used.',
     )
@@ -354,7 +354,7 @@ describe('resolveStudioCommandConfig', () => {
         warn,
         workDir: '/repo/studio',
       }),
-    ).resolves.toStrictEqual({buildDefaults: {}, cliConfig, mode: 'classic'})
+    ).resolves.toStrictEqual({cliConfig, mode: 'classic'})
     expect(usesResourceDiscovery).not.toHaveBeenCalled()
   })
 

@@ -4,24 +4,14 @@ import {type CliConfig, isNotFoundError, subdebug} from '@sanity/cli-core'
 const debug = subdebug('blueprintCliConfig')
 
 /**
- * The CLI config for a studio, with the settings of the blueprint's matching `defineStudio`.
- *
- * @internal
- */
-export interface StudioCliConfig {
-  /** Defaults for the `sanity build` flags, from the matching `defineStudio` */
-  buildDefaults: {minify?: boolean; sourceMap?: boolean}
-  cliConfig: CliConfig
-}
-
-/**
  * Loads the CLI config for a studio in Blueprints mode, so `sanity dev`, `sanity build` and
  * `sanity preview` build it the way a Blueprints deploy does.
  *
  * `sanity.cli.*` is optional. The `defineStudio` is the only source of `vite`, `reactCompiler` and
- * `autoUpdates.enabled` (as `deployment.autoUpdates`), plus `minify` and `sourceMap` as
- * `sanity build` flag defaults, as at deploy. Those settings in `sanity.cli.*` are ignored, with a
- * warning. Options only `sanity.cli.*` has still come from there.
+ * `autoUpdates.enabled` (as `deployment.autoUpdates`), as at deploy. Those settings in
+ * `sanity.cli.*` are ignored, with a warning. Options only `sanity.cli.*` has still come from there.
+ * The studio workers (schema extraction, the workbench manifest) load `sanity.cli.*` themselves,
+ * so they still apply its `vite`.
  *
  * @internal
  */
@@ -29,7 +19,7 @@ export async function getBlueprintStudioCliConfig(options: {
   loadCliConfig: () => Promise<CliConfig>
   studio: BlueprintStudioResource
   warn: (message: string) => void
-}): Promise<StudioCliConfig> {
+}): Promise<CliConfig> {
   const {loadCliConfig, studio, warn} = options
 
   let cliConfig: CliConfig | undefined
@@ -41,13 +31,19 @@ export async function getBlueprintStudioCliConfig(options: {
   }
 
   const {autoUpdates, deployment, reactCompiler, vite, ...rest} = cliConfig ?? {}
-  const warnIgnored = (cliName: string, studioName: string) =>
+  const warnIgnored = (cliName: string, studioName: string, usage = "doesn't use it") =>
     warn(
-      `\`${cliName}\` is set in sanity.cli.ts, but Blueprints mode doesn't use it. ` +
+      `\`${cliName}\` is set in sanity.cli, but Blueprints mode ${usage}. ` +
         `Set \`${studioName}\` in the blueprint's defineStudio('${studio.name}') instead, ` +
         'which is what deploys use, or run with --no-blueprints.',
     )
-  if (vite !== undefined) warnIgnored('vite', 'vite')
+  if (vite !== undefined) {
+    warnIgnored(
+      'vite',
+      'vite',
+      'only uses it for schema extraction and the workbench manifest, not to build the studio',
+    )
+  }
   if (reactCompiler !== undefined) warnIgnored('reactCompiler', 'reactCompiler')
   if (deployment?.autoUpdates !== undefined) {
     warnIgnored('deployment.autoUpdates', 'autoUpdates.enabled')
@@ -68,5 +64,5 @@ export async function getBlueprintStudioCliConfig(options: {
     }
   }
 
-  return {buildDefaults: {minify: studio.minify, sourceMap: studio.sourceMap}, cliConfig: merged}
+  return merged
 }
