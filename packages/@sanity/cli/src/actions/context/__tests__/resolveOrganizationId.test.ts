@@ -67,6 +67,24 @@ describe('resolveOrganizationId', () => {
     )
   })
 
+  test('reports an incomplete link even when a configured fallback is allowed', async () => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce({incompleteLink: true})
+
+    await expect(
+      resolveOrganizationId({...blueprintOptions, allowConfiguredOrganizationFallback: true}),
+    ).rejects.toMatchObject({
+      message: expect.stringContaining('The local Blueprint Stack link is incomplete'),
+      oclif: {exit: 2},
+    })
+  })
+
+  test('uses an explicit organization without reading the Blueprint link', async () => {
+    await expect(
+      resolveOrganizationId({...blueprintOptions, flagOrganizationId: 'org-from-flag'}),
+    ).resolves.toBe('org-from-flag')
+    expect(mockGetCheckoutBlueprint).not.toHaveBeenCalled()
+  })
+
   test('reports an unreadable link even when a configured fallback is allowed', async () => {
     mockGetCheckoutBlueprint.mockImplementationOnce(() => {
       throw new Error('Invalid link')

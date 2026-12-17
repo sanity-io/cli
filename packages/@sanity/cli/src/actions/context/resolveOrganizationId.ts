@@ -37,15 +37,21 @@ export async function resolveOrganizationId(options: {
   if (flagOrganizationId) return flagOrganizationId
 
   if (mode === 'blueprints') {
+    let link: ReturnType<typeof getCheckoutBlueprint>
     try {
-      const link = getCheckoutBlueprint()
-      if (link && 'scopeId' in link && link.scopeType === 'organization') return link.scopeId
+      link = getCheckoutBlueprint()
     } catch (cause) {
       debug('Error reading the local Blueprint Stack link', cause)
       throw new MissingOrganizationError(
         'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
       )
     }
+    if (link && 'incompleteLink' in link) {
+      throw new MissingOrganizationError(
+        'The local Blueprint Stack link is incomplete. Run `sanity blueprints config --edit` or pass `--organization`.',
+      )
+    }
+    if (link?.scopeType === 'organization') return link.scopeId
     if (allowConfiguredOrganizationFallback && configuredOrganizationId) {
       return configuredOrganizationId
     }
