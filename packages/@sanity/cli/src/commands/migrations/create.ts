@@ -1,19 +1,9 @@
-import {
-  access,
-  constants,
-  copyFile,
-  lstat,
-  mkdir,
-  mkdtemp,
-  rm,
-  rmdir,
-  writeFile,
-} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
+import {access, lstat, mkdir, open, rmdir, unlink, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {styleText} from 'node:util'
 
 import {Args, Flags} from '@oclif/core'
+import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand} from '@sanity/cli-core'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 
@@ -71,14 +61,14 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       description:
         'Use the minimal template without prompts or a document-type filter. Requires a title with an unused migration ID.',
     }),
-  }
+  } satisfies FlagInput
 
   static override hiddenAliases = ['migration:create']
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateMigrationCommand)
     if (flags.yes && !args.title?.trim()) {
-      this.error('Pass a migration title with --yes.', {exit: exitCodes.USAGE_ERROR})
+      this.output.error('Pass a migration title with --yes.', {exit: exitCodes.USAGE_ERROR})
     }
     const {directory: workDir} = await this.getProjectRoot()
 
@@ -102,7 +92,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       .replaceAll(/[^a-z0-9-]/g, '')
 
     if (!sluggedName) {
-      this.error(
+      this.output.error(
         `Could not derive a valid migration name from title ${JSON.stringify(
           title,
         )}. Use a title that contains at least one letter or number.`,
@@ -159,7 +149,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
         throw error
       }
-      this.error(`Migration path ${script} already exists. Pass a different title.`, {
+      this.output.error(`Migration path ${script} already exists. Pass a different title.`, {
         exit: exitCodes.USAGE_ERROR,
       })
     }
@@ -182,7 +172,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       await mkdir(destDir, {recursive: true})
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      this.error(`Failed to create migration directory: ${message}`, {
+      this.output.error(`Failed to create migration directory: ${message}`, {
         exit: exitCodes.RUNTIME_ERROR,
       })
     }
@@ -191,7 +181,9 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       await writeFile(definitionFile, renderedTemplate)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      this.error(`Failed to create migration file: ${message}`, {exit: exitCodes.RUNTIME_ERROR})
+      this.output.error(`Failed to create migration file: ${message}`, {
+        exit: exitCodes.RUNTIME_ERROR,
+      })
     }
 
     return true
@@ -205,36 +197,31 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
     const migrationsDir = path.dirname(destDir)
     await mkdir(migrationsDir, {recursive: true})
     await this.assertNoSiblingMigration(destDir)
-    const stagingDir = await mkdtemp(path.join(tmpdir(), 'sanity-migration-'))
-    const stagedFile = path.join(stagingDir, 'template')
+    try {
+      await mkdir(destDir)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        this.output.error(`Migration path ${destDir} already exists. Pass a different title.`, {
+          exit: exitCodes.USAGE_ERROR,
+        })
+      }
+      throw error
+    }
 
     try {
+      const file = await open(definitionFile, 'wx')
       try {
-        await writeFile(stagedFile, renderedTemplate, {flag: 'wx'})
+        await file.writeFile(renderedTemplate).finally(() => file.close())
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        this.error(`Failed to create migration file: ${message}`, {exit: exitCodes.RUNTIME_ERROR})
-      }
-      try {
-        await mkdir(destDir)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-          this.error(`Migration path ${destDir} already exists. Pass a different title.`, {
-            exit: exitCodes.USAGE_ERROR,
-          })
-        }
+        await unlink(definitionFile).catch(() => {})
         throw error
       }
-      try {
-        // Publish the completed file without replacing a competing destination.
-        await copyFile(stagedFile, definitionFile, constants.COPYFILE_EXCL)
-      } catch (error) {
-        await rmdir(destDir).catch(() => {})
-        const message = error instanceof Error ? error.message : String(error)
-        this.error(`Failed to create migration file: ${message}`, {exit: exitCodes.RUNTIME_ERROR})
-      }
-    } finally {
-      await rm(stagingDir, {force: true, recursive: true}).catch(() => {})
+    } catch (error) {
+      await rmdir(destDir).catch(() => {})
+      const message = error instanceof Error ? error.message : String(error)
+      this.output.error(`Failed to create migration file: ${message}`, {
+        exit: exitCodes.RUNTIME_ERROR,
+      })
     }
 
     return true

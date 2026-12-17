@@ -1,16 +1,5 @@
 import {type Stats} from 'node:fs'
-import {
-  access,
-  constants,
-  copyFile,
-  lstat,
-  mkdir,
-  mkdtemp,
-  rm,
-  rmdir,
-  writeFile,
-} from 'node:fs/promises'
-import {tmpdir} from 'node:os'
+import {access, lstat, mkdir, open, rmdir, unlink, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 
 import {testCommand} from '@sanity/cli-test'
@@ -34,22 +23,22 @@ const mockTemplates = vi.hoisted(() => ({
 
 vi.mock('node:fs')
 
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const {constants} = await importOriginal<typeof import('node:fs/promises')>()
-  return {
-    access: vi.fn(),
-    constants,
-    copyFile: vi.fn(),
-    lstat: vi.fn(async () => {
-      throw Object.assign(new Error('Not found'), {code: 'ENOENT'})
-    }),
-    mkdir: vi.fn(),
-    mkdtemp: vi.fn(),
-    rm: vi.fn(async () => {}),
-    rmdir: vi.fn(async () => {}),
-    writeFile: vi.fn(),
-  }
-})
+const mockFile = vi.hoisted(() => ({
+  close: vi.fn(async () => {}),
+  writeFile: vi.fn(async () => {}),
+}))
+
+vi.mock('node:fs/promises', () => ({
+  access: vi.fn(),
+  lstat: vi.fn(async () => {
+    throw Object.assign(new Error('Not found'), {code: 'ENOENT'})
+  }),
+  mkdir: vi.fn(),
+  open: vi.fn(async () => mockFile),
+  rmdir: vi.fn(async () => {}),
+  unlink: vi.fn(async () => {}),
+  writeFile: vi.fn(),
+}))
 
 vi.mock('@sanity/cli-core/ux', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core/ux')>()
@@ -83,17 +72,13 @@ const mockInput = mocks.input
 const mockSelect = mocks.select
 const mockAccess = vi.mocked(access)
 const mockMkdir = vi.mocked(mkdir)
-const mockMkdtemp = vi.mocked(mkdtemp)
-const mockCopyFile = vi.mocked(copyFile)
 const mockWriteFile = vi.mocked(writeFile)
 const unattendedDirectory = path.resolve(
   mockProjectRoot.directory,
   'migrations',
   'add-event-details',
 )
-const stagingPrefix = path.join(tmpdir(), 'sanity-migration-')
-const stagingDirectory = `${stagingPrefix}temp`
-const stagedFile = path.join(stagingDirectory, 'template')
+const definitionFile = path.join(unattendedDirectory, 'index.ts')
 
 describe('#migration:create', () => {
   afterEach(() => {
@@ -127,7 +112,6 @@ describe('#migration:create', () => {
     async (flag) => {
       mockTemplates.minimalSimple.mockReturnValue('migration contents')
       mockMkdir.mockResolvedValue(undefined)
-      mockMkdtemp.mockResolvedValue(stagingDirectory)
 
       const {error} = await testCommand(CreateMigrationCommand, ['Add event details', flag], {
         mocks: defaultMocks,
@@ -141,15 +125,10 @@ describe('#migration:create', () => {
         documentTypes: [],
         migrationName: 'Add event details',
       })
-      expect(mockMkdtemp).toHaveBeenCalledWith(stagingPrefix)
-      expect(mockWriteFile).toHaveBeenCalledWith(stagedFile, 'migration contents', {flag: 'wx'})
       expect(mockMkdir).toHaveBeenCalledWith(unattendedDirectory)
-      expect(copyFile).toHaveBeenCalledWith(
-        stagedFile,
-        path.join(unattendedDirectory, 'index.ts'),
-        constants.COPYFILE_EXCL,
-      )
-      expect(rm).toHaveBeenCalledExactlyOnceWith(stagingDirectory, {force: true, recursive: true})
+      expect(open).toHaveBeenCalledExactlyOnceWith(definitionFile, 'wx')
+      expect(mockFile.writeFile).toHaveBeenCalledExactlyOnceWith('migration contents')
+      expect(mockFile.close).toHaveBeenCalledOnce()
     },
   )
 
@@ -165,7 +144,6 @@ describe('#migration:create', () => {
   })
 
   test('refuses to overwrite an existing migration with --yes', async () => {
-    mockMkdtemp.mockResolvedValue(stagingDirectory)
     mockMkdir
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(Object.assign(new Error('Already exists'), {code: 'EEXIST'}))
@@ -177,7 +155,7 @@ describe('#migration:create', () => {
     expect(error?.message).toContain('already exists. Pass a different title')
     expect(error?.oclif?.exit).toBe(2)
     expect(mockConfirm).not.toHaveBeenCalled()
-    expect(copyFile).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
     expect(rmdir).not.toHaveBeenCalledWith(unattendedDirectory)
   })
 
@@ -201,40 +179,36 @@ describe('#migration:create', () => {
 
           expect(error?.oclif?.exit).toBe(2)
           expect(error?.message).toContain(`Migration path ${script} already exists`)
-          expect(mockMkdtemp).not.toHaveBeenCalled()
-          expect(copyFile).not.toHaveBeenCalled()
+          expect(open).not.toHaveBeenCalled()
         },
       )
     },
   )
 
-  test('cleans up a failed staging write so the same title can be retried', async () => {
-    mockMkdtemp.mockResolvedValue(stagingDirectory)
-    mockWriteFile.mockRejectedValueOnce(new Error('Write failed'))
+  test('cleans up a failed write so the same title can be retried', async () => {
+    mockFile.writeFile.mockRejectedValueOnce(new Error('Write failed'))
 
     const {error} = await testCommand(CreateMigrationCommand, ['Add event details', '--yes'], {
       mocks: defaultMocks,
     })
 
     expect(error?.message).toBe('Failed to create migration file: Write failed')
-    expect(rm).toHaveBeenCalledExactlyOnceWith(stagingDirectory, {force: true, recursive: true})
-    expect(mockMkdir).not.toHaveBeenCalledWith(unattendedDirectory)
+    expect(mockFile.close).toHaveBeenCalledOnce()
+    expect(unlink).toHaveBeenCalledExactlyOnceWith(definitionFile)
+    expect(rmdir).toHaveBeenCalledExactlyOnceWith(unattendedDirectory)
 
     const retry = await testCommand(CreateMigrationCommand, ['Add event details', '--yes'], {
       mocks: defaultMocks,
     })
 
     expect(retry.error).toBeUndefined()
-    expect(copyFile).toHaveBeenCalledExactlyOnceWith(
-      stagedFile,
-      path.join(unattendedDirectory, 'index.ts'),
-      constants.COPYFILE_EXCL,
-    )
+    expect(mockFile.writeFile).toHaveBeenCalledTimes(2)
   })
 
-  test('leaves a competing file alone when publishing the migration fails', async () => {
-    mockMkdtemp.mockResolvedValue(stagingDirectory)
-    mockCopyFile.mockRejectedValueOnce(Object.assign(new Error('Already exists'), {code: 'EEXIST'}))
+  test('leaves a competing file alone when opening the migration fails', async () => {
+    vi.mocked(open).mockRejectedValueOnce(
+      Object.assign(new Error('Already exists'), {code: 'EEXIST'}),
+    )
     vi.mocked(rmdir).mockRejectedValueOnce(new Error('Directory is not empty'))
 
     const {error} = await testCommand(CreateMigrationCommand, ['Add event details', '--yes'], {
@@ -242,7 +216,8 @@ describe('#migration:create', () => {
     })
 
     expect(error?.message).toBe('Failed to create migration file: Already exists')
-    expect(rm).toHaveBeenCalledExactlyOnceWith(stagingDirectory, {force: true, recursive: true})
+    expect(mockFile.writeFile).not.toHaveBeenCalled()
+    expect(unlink).not.toHaveBeenCalled()
     expect(rmdir).toHaveBeenCalledExactlyOnceWith(unattendedDirectory)
   })
 
