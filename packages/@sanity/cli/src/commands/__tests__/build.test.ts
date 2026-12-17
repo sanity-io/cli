@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import {mockApi, testCommand} from '@sanity/cli-test'
 import {defineApplication} from '@sanity/workbench-cli'
 import {cleanAll} from 'nock'
@@ -58,7 +60,7 @@ describe('#build', () => {
     const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
 
     if (error) throw error
-    expect(prepareResourceBindings).toHaveBeenCalledWith('/test/path')
+    expect(prepareResourceBindings).toHaveBeenCalledWith(path.resolve('/test/path'))
     expect(buildStudio).toHaveBeenCalledWith(
       expect.objectContaining({additionalPlugins: [{name: 'sanity/resource-bindings'}]}),
     )
