@@ -1,3 +1,6 @@
+import {readdir, readFile} from 'node:fs/promises'
+import path from 'node:path'
+
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {subdebug} from '@sanity/cli-core'
 import {
@@ -6,6 +9,7 @@ import {
   type ResourceBinding,
   sanityResourceBindingsPlugin,
 } from '@sanity/cli-core/tasks'
+import {spinner} from '@sanity/cli-core/ux'
 import {type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
@@ -13,14 +17,25 @@ import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 
 const debug = subdebug('resourceBindings')
 
+const DISCOVERY_SPECIFIERS = ['@sanity/blueprints/discovery', '@sanity/resource-bindings']
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/
+const SKIPPED_DIRECTORIES = new Set(['dist', 'node_modules'])
+
+// A stuck connection fails after 30 seconds; a slow one still has two minutes to finish.
+const STACK_READ_TIMEOUT = {headers: 30_000, total: 120_000}
+
 const ERROR_PREFIX =
   "Couldn't load the Blueprint resources that this studio looks up with `resources`."
 
 /**
- * Resolves the resource bindings for `workDir` before a dev server, build or preview starts,
- * so the studio workers it starts (schema extraction, the workbench manifest) inherit them, or
- * the error, through the environment. Returns the Vite plugin that gives the browser bundle the
- * same bindings. Only a config that imports discovery surfaces a failure.
+ * Prepares the resource bindings for a dev server, build or preview and returns the Vite plugin
+ * that gives the browser bundle the bindings.
+ *
+ * The Stack is read up front only inside a Blueprint (a Stack link above `workDir`) and only when
+ * the studio's own source imports discovery. The studio workers the command starts (schema
+ * extraction, the workbench manifest) then inherit the bindings, or the error, through the
+ * environment. Otherwise nothing is read until something imports discovery, and a normal studio
+ * never reads anything. Only a config that imports discovery surfaces a failure.
  *
  * Deploys must not call this: Brett fills in the bindings when the bundle is uploaded.
  *
@@ -28,10 +43,57 @@ const ERROR_PREFIX =
  */
 export async function prepareResourceBindings(workDir: string): Promise<Plugin> {
   const resolveBindings = createResourceBindingsResolver(workDir)
-  await resolveBindings().catch((error: unknown) => {
+
+  const link = getCheckoutBlueprint(workDir)
+  if (!link) return sanityResourceBindingsPlugin({resolveBindings})
+
+  if (!(await usesResourceDiscovery(workDir))) {
+    debug('No discovery import in %s, not reading the Stack', workDir)
+    return sanityResourceBindingsPlugin({resolveBindings})
+  }
+
+  const stackName = 'stackId' in link ? `Blueprint Stack ${link.stackId}` : 'Blueprint Stack'
+  const progress = spinner(`Reading ${stackName}`).start()
+  let upFront: Promise<ResourceBinding[]> | undefined = resolveBindings()
+  try {
+    await upFront
+    progress.succeed(`Read ${stackName}`)
+  } catch (error) {
+    // The plugin reports the error where discovery is imported
+    progress.stop()
     debug('Resource bindings unavailable: %s', error)
+  }
+
+  // The first import reuses this result, so a failed read isn't repeated straight away (a
+  // build would wait for a second timeout). Later imports, like a dev server reload, retry.
+  return sanityResourceBindingsPlugin({
+    resolveBindings: () => {
+      const result = upFront ?? resolveBindings()
+      upFront = undefined
+      return result
+    },
   })
-  return sanityResourceBindingsPlugin({resolveBindings})
+}
+
+/**
+ * Whether the studio's own source files, outside `node_modules`, `dist` and dot directories,
+ * mention a discovery module. A mention that isn't an import only costs a Stack read.
+ *
+ * @internal
+ */
+export async function usesResourceDiscovery(directory: string): Promise<boolean> {
+  const entries = await readdir(directory, {withFileTypes: true}).catch(() => [])
+  for (const entry of entries) {
+    const entryPath = path.join(directory, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name.startsWith('.') || SKIPPED_DIRECTORIES.has(entry.name)) continue
+      if (await usesResourceDiscovery(entryPath)) return true
+    } else if (entry.isFile() && SOURCE_FILE.test(entry.name)) {
+      const source = await readFile(entryPath, 'utf8').catch(() => '')
+      if (DISCOVERY_SPECIFIERS.some((specifier) => source.includes(specifier))) return true
+    }
+  }
+  return false
 }
 
 /**
@@ -91,7 +153,12 @@ export async function readResourceBindings(workDir: string): Promise<ResourceBin
   const {scopeId, scopeType, stackId} = link
   let resources: {externalId?: string | null; name: string; type: string}[]
   try {
-    ;({resources} = await getDeployedStack({scopeId, scopeType, stackId}))
+    ;({resources} = await getDeployedStack({
+      scopeId,
+      scopeType,
+      stackId,
+      timeout: STACK_READ_TIMEOUT,
+    }))
   } catch (cause) {
     throw new Error(`${ERROR_PREFIX}\n${stackReadMessage(stackId, cause)}`, {cause})
   }
@@ -121,5 +188,13 @@ function stackReadMessage(stackId: string, cause: unknown): string {
     }
     return `Stack ${stackId} couldn't be read (${cause.status}). Check your connection and try again.`
   }
+  if (isTimeout(cause)) {
+    return `Stack ${stackId} couldn't be read (timed out). Check your connection and try again.`
+  }
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+function isTimeout(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  return error.name === 'TimeoutError' || isTimeout(error.cause)
 }
