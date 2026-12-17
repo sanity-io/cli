@@ -97,11 +97,11 @@ describe('invokeSanityCli', () => {
   })
 
   test('an allowed invocation does not consult or mutate representative host state', async () => {
-    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
+    mockApi({apiVersion: CORS_API_VERSION, method: 'post', uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer invocation-token')
       .reply(function () {
         expect(this.req.headers['x-sanity-lineage']).toBeUndefined()
-        return [200, [corsOrigin('https://isolated.example.com')]]
+        return [200, corsOrigin('https://isolated.example.com')]
       })
 
     const globalRegistry = globalThis as Record<symbol, unknown>
@@ -129,16 +129,16 @@ describe('invokeSanityCli', () => {
 
     try {
       const result = await invoke({
-        args: `cors list --project ${projectId}`,
+        args: `cors add https://isolated.example.com --project ${projectId} --no-credentials`,
         sanityEnv: 'production',
         source: 'mcp',
         token: 'invocation-token',
       })
 
-      expect(result).toEqual({
-        commandId: 'cors:list',
+      expect(result, result.output).toEqual({
+        commandId: 'cors:add',
         exitCode: 0,
-        output: 'https://isolated.example.com',
+        output: 'CORS origin added',
       })
       expect(cwd).not.toHaveBeenCalled()
       expect(stdout).not.toHaveBeenCalled()
