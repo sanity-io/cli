@@ -12,15 +12,18 @@ export class ManageCommand extends SanityCommand<typeof ManageCommand> {
   static override description = 'Open project settings in your browser'
   static override flags = {
     ...getBlueprintsFlag(),
-    'print-url': Flags.boolean({description: 'Print the Dashboard URL'}),
+    'print-url': Flags.boolean({description: 'Print the Dashboard URL without opening a browser'}),
   } satisfies FlagInput
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(ManageCommand)
-    const url =
-      resolveBlueprintMode(flags.blueprints) === 'blueprints'
-        ? this.getBlueprintManageUrl()
-        : getManageUrl(await this.getStudioProjectId())
+    let url: string
+    if (resolveBlueprintMode(flags.blueprints) === 'blueprints') {
+      url = this.getBlueprintManageUrl()
+    } else {
+      const projectId = await this.getStudioProjectId(flags['print-url'])
+      url = getManageUrl(projectId)
+    }
 
     if (flags['print-url']) {
       this.log(url)
@@ -42,12 +45,9 @@ export class ManageCommand extends SanityCommand<typeof ManageCommand> {
     }
 
     if (!link || 'incompleteLink' in link) {
-      this.error(
-        'Run `sanity blueprints config --edit` to link a Stack before opening Dashboard.',
-        {
-          exit: exitCodes.USAGE_ERROR,
-        },
-      )
+      this.error('Run `sanity blueprints config --edit` to link a Stack first.', {
+        exit: exitCodes.USAGE_ERROR,
+      })
     }
 
     return link.scopeType === 'organization'
@@ -55,18 +55,34 @@ export class ManageCommand extends SanityCommand<typeof ManageCommand> {
       : getManageUrl(link.scopeId)
   }
 
-  private async getStudioProjectId(): Promise<string | undefined> {
+  private async getStudioProjectId(requireProject: boolean): Promise<string | undefined> {
     const cliConfig = await this.getCliConfig()
-    let projectId = cliConfig?.api?.projectId
-
-    if (!projectId) {
-      const projectRoot = await this.getProjectRoot()
-      const config = await getStudioConfig(projectRoot.directory, {resolvePlugins: false})
-      if (!Array.isArray(config) && config.projectId) {
-        projectId = config.projectId
-      }
+    if (cliConfig?.api?.projectId) {
+      return cliConfig.api.projectId
     }
 
-    return projectId
+    const projectRoot = await this.getProjectRoot()
+    const config = await getStudioConfig(projectRoot.directory, {resolvePlugins: false})
+    if (Array.isArray(config)) {
+      const projectId = config[0]?.projectId
+      if (projectId && config.every((workspace) => workspace.projectId === projectId)) {
+        return projectId
+      }
+      if (!requireProject) {
+        return undefined
+      }
+      this.error('Set `api.projectId` in the CLI config to choose a project for this Studio.', {
+        exit: exitCodes.RUNTIME_ERROR,
+      })
+    }
+
+    if (requireProject && !config.projectId) {
+      this.error(
+        'Set `api.projectId` in the CLI config or `projectId` in the Studio config to print its Dashboard URL.',
+        {exit: exitCodes.RUNTIME_ERROR},
+      )
+    }
+
+    return config.projectId || undefined
   }
 }

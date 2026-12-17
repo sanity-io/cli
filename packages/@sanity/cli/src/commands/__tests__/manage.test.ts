@@ -29,6 +29,16 @@ const defaultMocks = {
   },
 }
 
+const studioWorkspace = {
+  basePath: '/workspace',
+  dataset: 'test-dataset',
+  name: 'test-name',
+  projectId: 'test-project-id',
+  schema: {_original: {types: []}, types: []},
+  title: 'test-title',
+  unstable_sources: [],
+}
+
 afterEach(() => {
   vi.clearAllMocks()
 })
@@ -55,21 +65,21 @@ describe('#manage', () => {
     expect(getStudioConfig).not.toHaveBeenCalled()
   })
 
-  test.each([{link: undefined}, {link: {incompleteLink: true}}])(
-    'asks for a complete Stack link before opening Dashboard with $link',
-    async ({link}) => {
-      hasBlueprintConfig.mockReturnValue(true)
-      getCheckoutBlueprint.mockReturnValueOnce(link)
+  test.each([
+    {args: ['--blueprints'], link: undefined},
+    {args: ['--blueprints', '--print-url'], link: {incompleteLink: true}},
+  ])('asks for a complete Stack link with $link', async ({args, link}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValueOnce(link)
 
-      const {error} = await testCommand(ManageCommand, ['--blueprints'], {
-        mocks: {...defaultMocks, cliConfig: {api: {projectId: 'studio-project'}}},
-      })
+    const {error} = await testCommand(ManageCommand, args, {
+      mocks: {...defaultMocks, cliConfig: {api: {projectId: 'studio-project'}}},
+    })
 
-      expect(error?.message).toContain('sanity blueprints config --edit')
-      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
-      expect(open).not.toHaveBeenCalled()
-    },
-  )
+    expect(error?.message).toContain('sanity blueprints config --edit')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(open).not.toHaveBeenCalled()
+  })
 
   test('reports an unreadable Stack link without opening Dashboard', async () => {
     hasBlueprintConfig.mockReturnValue(true)
@@ -102,6 +112,67 @@ describe('#manage', () => {
 
     expect(error).toBeUndefined()
     expect(stdout.trim()).toBe('https://www.sanity.io/manage/project/studio-project')
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  test('prints the URL for the linked organization Stack', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/path',
+      scopeId: 'linked-organization',
+      scopeType: 'organization',
+      stackId: 'ST-checkout',
+    })
+    const {error, stdout} = await testCommand(ManageCommand, ['--blueprints', '--print-url'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout.trim()).toBe('https://www.sanity.io/organizations/linked-organization')
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  test('requires a configured project to print a Classic Dashboard URL', async () => {
+    vi.mocked(getStudioConfig).mockResolvedValueOnce({...studioWorkspace, projectId: ''})
+
+    const {error, stdout} = await testCommand(ManageCommand, ['--print-url'], {mocks: defaultMocks})
+
+    expect(error?.message).toContain('`api.projectId`')
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+    expect(stdout).not.toContain('https://www.sanity.io/manage/')
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  test('prints and opens the same Dashboard URL when Studio workspaces share a project', async () => {
+    const workspaces = [
+      studioWorkspace,
+      {...studioWorkspace, basePath: '/editorial', name: 'editorial'},
+    ]
+    vi.mocked(getStudioConfig).mockResolvedValueOnce(workspaces)
+
+    const {error, stdout} = await testCommand(ManageCommand, ['--print-url'], {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(stdout.trim()).toBe('https://www.sanity.io/manage/project/test-project-id')
+    expect(open).not.toHaveBeenCalled()
+
+    vi.mocked(getStudioConfig).mockResolvedValueOnce(workspaces)
+
+    const opened = await testCommand(ManageCommand, [], {mocks: defaultMocks})
+    expect(opened.error).toBeUndefined()
+    expect(open).toHaveBeenCalledWith(stdout.trim())
+  })
+
+  test('asks for a CLI project when the Studio workspaces use different projects', async () => {
+    vi.mocked(getStudioConfig).mockResolvedValueOnce([
+      studioWorkspace,
+      {...studioWorkspace, basePath: '/editorial', name: 'editorial', projectId: 'editorial'},
+    ])
+
+    const {error} = await testCommand(ManageCommand, ['--print-url'], {mocks: defaultMocks})
+
+    expect(error?.message).toContain('Set `api.projectId` in the CLI config to choose a project')
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
     expect(open).not.toHaveBeenCalled()
   })
 
@@ -141,22 +212,10 @@ describe('#manage', () => {
     expect(open).toHaveBeenCalledWith('https://www.sanity.io/manage/project/test-project-id')
   })
 
-  test('open root link to manage page if studio config is array', async () => {
+  test('opens the Dashboard root when different projects are configured', async () => {
     vi.mocked(getStudioConfig).mockResolvedValueOnce([
-      {
-        basePath: 'test-base-path',
-        dataset: 'test-dataset',
-        name: 'test-name',
-        projectId: 'test-project-id',
-        schema: {
-          _original: {
-            types: [],
-          },
-          types: [],
-        },
-        title: 'test-title',
-        unstable_sources: [],
-      },
+      studioWorkspace,
+      {...studioWorkspace, basePath: '/editorial', name: 'editorial', projectId: 'editorial'},
     ])
 
     const {stdout} = await testCommand(ManageCommand, [], {mocks: defaultMocks})
