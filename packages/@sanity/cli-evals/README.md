@@ -29,6 +29,8 @@ Each dataset case needs a deployed, project-scoped Blueprint Stack with the reso
 
 Use each project's token when switching projects. Run one eval at a time per fixture dataset because the checks include every change in that dataset. Runs tag documents with `cliEvalRun` for scheduled cleanup.
 
+For `datasets/rehearse-embeddings`, set `SANITY_CLI_EVAL_EMBEDDINGS_STACK_ID` to a project-scoped Stack backed by a single private dataset named `embeddings-sandbox`. Use a dedicated empty dataset with inactive embeddings and a token that can read the Stack, read all documents in the dataset, and change embeddings settings. Run one rehearsal at a time. The Classic run changes the setting temporarily and the Blueprints run checks that the CLI blocks direct changes.
+
 ## Project-only setup
 
 For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
