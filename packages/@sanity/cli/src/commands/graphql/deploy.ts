@@ -178,7 +178,10 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       } else {
         const confirmed = await confirm({
           default: false,
-          message: 'Continue with flag overrides for all APIs?',
+          message:
+            mode === 'blueprints'
+              ? 'Use one target project and dataset for all selected APIs?'
+              : 'Continue with flag overrides for all APIs?',
         })
         if (!confirmed) {
           this.log('GraphQL deployment cancelled')

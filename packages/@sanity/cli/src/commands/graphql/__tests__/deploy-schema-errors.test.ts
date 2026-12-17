@@ -9,9 +9,13 @@ import {GraphQLDeployCommand} from '../deploy.js'
 
 const mockExtractGraphQLAPIs = vi.hoisted(() => vi.fn())
 const mockConfirm = vi.hoisted(() => vi.fn())
+const mockResolveCommandTarget = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../actions/graphql/extractGraphQLAPIs.js', () => ({
   extractGraphQLAPIs: mockExtractGraphQLAPIs,
+}))
+vi.mock('../../../actions/targets/resolveCommandTarget.js', () => ({
+  resolveCommandTarget: mockResolveCommandTarget,
 }))
 
 vi.mock('../../../util/checkoutBlueprint.js', async (importOriginal) => ({
@@ -288,6 +292,26 @@ describe('#graphql:deploy schema errors', () => {
       expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
       expect(error?.message).toContain('Pass `--force` to continue')
       expect(stderr).toContain('Blueprint mode uses one target project and dataset')
+    })
+
+    test('checks for duplicate tags in the resolved Blueprint dataset', async () => {
+      vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+      mockResolveCommandTarget.mockResolvedValueOnce({
+        dataset: 'stack-preview',
+        projectId: 'stack-project',
+      })
+      mockExtractGraphQLAPIs.mockResolvedValue([
+        {dataset: 'production', id: 'api-1', projectId: 'test-project'},
+        {dataset: 'staging', id: 'api-2', projectId: 'test-project'},
+      ] satisfies ExtractedGraphQLAPI[])
+
+      const {error} = await testCommand(GraphQLDeployCommand, ['--blueprints', '--force'], {
+        mocks: {...multiApiMocks, isInteractive: false},
+      })
+
+      expect(error?.message).toBe(
+        'Multiple GraphQL APIs with the same dataset and tag found (stack-preview/default)',
+      )
     })
 
     test('skips confirmation with --force when flags override multiple APIs', async () => {
