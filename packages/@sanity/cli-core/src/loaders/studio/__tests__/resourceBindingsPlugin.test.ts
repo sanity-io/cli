@@ -1,5 +1,9 @@
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
+
 import {createServer, createServerModuleRunner, type Plugin} from 'vite'
-import {afterEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, describe, expect, onTestFinished, test, vi} from 'vitest'
 
 import {
   RESOURCE_BINDINGS_ENV,
@@ -50,6 +54,7 @@ function virtualStudio(configCode: string): Plugin {
     load: (id) => modules[id] ?? null,
     name: 'test-virtual-studio',
     resolveId(source) {
+      if (source in modules) return source
       if (source === 'virtual:studio-config') return '\0studio-config'
       if (source === '@sanity/blueprints/discovery') return '\0discovery-stub'
       return null
@@ -58,18 +63,22 @@ function virtualStudio(configCode: string): Plugin {
 }
 
 async function loadConfig(plugin: Plugin, code = STUDIO_CONFIG) {
+  return loadModule([plugin, virtualStudio(code)], import.meta.dirname, 'virtual:studio-config')
+}
+
+async function loadModule(plugins: Plugin[], root: string, id: string) {
   const server = await createServer({
     configFile: false,
     logLevel: 'silent',
     optimizeDeps: {noDiscovery: true},
-    plugins: [plugin, virtualStudio(code)],
-    root: import.meta.dirname,
+    plugins,
+    root,
     server: {hmr: false, watch: null},
     ssr: {noExternal: true},
   })
   try {
     const runner = createServerModuleRunner(server.environments.ssr, {hmr: false})
-    const mod = await runner.import('virtual:studio-config')
+    const mod = await runner.import(id)
     return mod.default
   } finally {
     Reflect.deleteProperty(globalThis, '__SANITY_RESOURCE_BINDINGS__')
@@ -122,20 +131,66 @@ describe('sanityResourceBindingsPlugin', () => {
     expect(resolveBindings).toHaveBeenCalledTimes(2)
   })
 
-  test('leaves other imports and its own re-export alone', () => {
-    const plugin = sanityResourceBindingsPlugin({resolveBindings: vi.fn()})
-    const resolveId = plugin.resolveId as (source: string, importer?: string) => string | null
+  test('leaves an unresolvable discovery import to fail as it would without the plugin', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'resource-bindings-plugin-'))
+    onTestFinished(() => rm(root, {force: true, recursive: true}))
+    await writeFile(path.join(root, 'sanity.config.js'), STUDIO_CONFIG)
+    const resolveBindings = vi.fn().mockResolvedValue(BINDINGS)
 
-    expect(resolveId('sanity', '/studio/sanity.config.ts')).toBeNull()
-    expect(resolveId('@sanity/blueprints/discovery', '/studio/sanity.config.ts')).toBe(
-      '\0sanity-resource-bindings:@sanity/blueprints/discovery',
+    await expect(
+      loadModule([sanityResourceBindingsPlugin({resolveBindings})], root, './sanity.config.js'),
+    ).rejects.toThrow(/@sanity\/blueprints\/discovery/)
+    expect(resolveBindings).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    {
+      case: 'the deprecated @sanity/resource-bindings',
+      index: `export * from '@sanity/blueprints/discovery'`,
+      name: '@sanity/resource-bindings',
+    },
+    {
+      case: 'a shared package',
+      index: `import {resources} from '@sanity/blueprints/discovery'
+export {resources}`,
+      name: '@acme/shared',
+    },
+  ])('resolves discovery from $case when only it depends on @sanity/blueprints', async (pkg) => {
+    // A strict layout, as with pnpm: the studio itself can't resolve @sanity/blueprints
+    const root = await mkdtemp(path.join(tmpdir(), 'resource-bindings-plugin-'))
+    onTestFinished(() => rm(root, {force: true, recursive: true}))
+    const writeModule = async (file: string, source: string) => {
+      await mkdir(path.dirname(path.join(root, file)), {recursive: true})
+      await writeFile(path.join(root, file), source)
+    }
+    const pkgDir = `node_modules/${pkg.name}`
+    await writeModule(
+      `${pkgDir}/package.json`,
+      JSON.stringify({exports: './index.js', name: pkg.name, type: 'module'}),
     )
-    expect(
-      resolveId(
-        '@sanity/blueprints/discovery',
-        '\0sanity-resource-bindings:@sanity/blueprints/discovery',
-      ),
-    ).toBeNull()
+    await writeModule(`${pkgDir}/index.js`, pkg.index)
+    await writeModule(
+      `${pkgDir}/node_modules/@sanity/blueprints/package.json`,
+      JSON.stringify({
+        exports: {'./discovery': './discovery.js'},
+        name: '@sanity/blueprints',
+        type: 'module',
+      }),
+    )
+    await writeModule(`${pkgDir}/node_modules/@sanity/blueprints/discovery.js`, DISCOVERY_STUB)
+    await writeModule(
+      'sanity.config.js',
+      `import {resources} from '${pkg.name}'
+export default {projectId: resources.project('demo-project')}`,
+    )
+
+    const config = await loadModule(
+      [sanityResourceBindingsPlugin({resolveBindings: async () => BINDINGS})],
+      root,
+      './sanity.config.js',
+    )
+
+    expect(config).toStrictEqual({projectId: 'abcd1234'})
   })
 })
 

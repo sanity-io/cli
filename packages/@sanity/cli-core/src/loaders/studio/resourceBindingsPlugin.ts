@@ -72,7 +72,7 @@ export function sanityResourceBindingsPlugin(options: ResourceBindingsPluginOpti
     async load(id) {
       if (!id.startsWith(VIRTUAL_PREFIX)) return null
 
-      const specifier = id.slice(VIRTUAL_PREFIX.length)
+      const target = id.slice(VIRTUAL_PREFIX.length)
       const bindings = await getBindings().catch((error: unknown) => {
         // The message says how to fix it; a stack into the CLI would only bury it
         const failure = new Error(error instanceof Error ? error.message : String(error))
@@ -82,16 +82,19 @@ export function sanityResourceBindingsPlugin(options: ResourceBindingsPluginOpti
       // The global is set after discovery has loaded, so this relies on discovery reading it when
       // a lookup is called, not when it loads
       return [
-        `export * from ${JSON.stringify(specifier)}`,
+        `export * from ${JSON.stringify(target)}`,
         `globalThis.__SANITY_RESOURCE_BINDINGS__ = JSON.parse(${JSON.stringify(JSON.stringify(bindings))})`,
       ].join('\n')
     },
     name: 'sanity/resource-bindings',
-    resolveId(source, importer) {
-      if (!DISCOVERY_SPECIFIERS.includes(source) || importer?.startsWith(VIRTUAL_PREFIX)) {
-        return null
-      }
-      return `${VIRTUAL_PREFIX}${source}`
+    async resolveId(source, importer, options) {
+      if (!DISCOVERY_SPECIFIERS.includes(source)) return null
+
+      // Resolved from the real importer, so a package that imports discovery uses its own copy.
+      // The re-export then points at that file, not a specifier resolved from the studio root.
+      const resolved = await this.resolve(source, importer, {...options, skipSelf: true})
+      if (!resolved || resolved.external) return null
+      return `${VIRTUAL_PREFIX}${resolved.id}`
     },
   }
 }
