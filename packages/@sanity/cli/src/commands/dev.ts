@@ -9,6 +9,7 @@ import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
 import {
   assertNoResourceDiscoveryInClassicMode,
+  getClassicModeFix,
   resolveStudioBlueprintMode,
 } from '../actions/targets/blueprintMode.js'
 import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
@@ -70,9 +71,12 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
     const workDir = (await this.getProjectRoot()).directory
-    const mode = resolveStudioBlueprintMode(flags.blueprints, workDir)
+    const studioMode = await resolveStudioBlueprintMode(flags.blueprints, workDir, (message) =>
+      this.output.warn(message),
+    )
+    const {mode} = studioMode
     if (mode === 'classic') {
-      await assertNoResourceDiscoveryInClassicMode(workDir, 'Rerun without `--no-blueprints`.')
+      await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
     }
     const cliConfig =
       mode === 'blueprints'
@@ -96,6 +100,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
 
     try {
       const result = await devAction({
+        blueprintMode: mode,
         cliConfig,
         flags,
         isApp,

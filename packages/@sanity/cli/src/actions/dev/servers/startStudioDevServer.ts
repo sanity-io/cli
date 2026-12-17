@@ -113,7 +113,14 @@ export async function startStudioDevServer(
     output.log(`${logSymbols.info} Running dev server with schema extraction enabled`)
   }
 
-  const config = getDevServerConfig({cliConfig, flags, httpPort, output, workDir})
+  const config = getDevServerConfig({
+    blueprintMode: options.blueprintMode,
+    cliConfig,
+    flags,
+    httpPort,
+    output,
+    workDir,
+  })
 
   if (loadInDashboard) {
     if (!projectId) {

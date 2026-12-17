@@ -42,7 +42,14 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
     return {reason: 'missing-organization-id', started: false}
   }
 
-  const config = getDevServerConfig({cliConfig, flags, httpPort, output, workDir})
+  const config = getDevServerConfig({
+    blueprintMode: options.blueprintMode,
+    cliConfig,
+    flags,
+    httpPort,
+    output,
+    workDir,
+  })
 
   try {
     if (!quiet) output.log('Starting dev server')

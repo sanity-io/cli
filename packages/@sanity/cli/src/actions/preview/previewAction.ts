@@ -11,7 +11,7 @@ import {checkForDeprecatedAppId} from '../../util/appId.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
 import {resolveReactStrictMode} from '../../util/resolveReactStrictMode.js'
 import {extractStudioManifest} from '../manifest/extractStudioManifest.js'
-import {resolveStudioBlueprintMode} from '../targets/blueprintMode.js'
+import {type BlueprintMode} from '../targets/blueprintMode.js'
 import {getPreviewServerConfig} from './getPreviewServerConfig.js'
 import {type PreviewFlags} from './types.js'
 
@@ -21,12 +21,15 @@ interface PreviewActionOptions {
   outDir: string
   output: Output
   workDir: string
+
+  /** Blueprints mode hands the bindings to the manifest worker. Defaults to classic. */
+  blueprintMode?: BlueprintMode
 }
 
 export async function previewAction(
   options: PreviewActionOptions,
 ): Promise<PreviewServer | {close: () => Promise<void>}> {
-  const {cliConfig, flags, outDir, output, workDir} = options
+  const {blueprintMode = 'classic', cliConfig, flags, outDir, output, workDir} = options
 
   const config = getPreviewServerConfig({cliConfig, flags, rootDir: outDir, workDir})
 
@@ -34,7 +37,7 @@ export async function previewAction(
     const isApp = determineIsApp(cliConfig)
     // The built bundle already holds the bindings; this hands them to the manifest extraction
     // worker. Classic mode ignores the Blueprint.
-    if (resolveStudioBlueprintMode(flags.blueprints, workDir) === 'blueprints') {
+    if (blueprintMode === 'blueprints') {
       await prepareResourceBindings(workDir)
     }
     // Lazy so a non-workbench `sanity start` never loads the package. `doImport`

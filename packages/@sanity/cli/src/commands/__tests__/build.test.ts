@@ -8,6 +8,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {buildApp} from '../../actions/build/buildApp.js'
 import {buildStudio} from '../../actions/build/buildStudio.js'
 import {prepareResourceBindings, usesResourceDiscovery} from '../../server/resourceBindings.js'
+import {findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {BuildCommand} from '../build.js'
 
 vi.mock('../../actions/build/buildApp.js', () => ({buildApp: vi.fn()}))
@@ -16,8 +17,25 @@ vi.mock('../../server/resourceBindings.js', () => ({
   prepareResourceBindings: vi.fn(async () => ({name: 'sanity/resource-bindings'})),
   usesResourceDiscovery: vi.fn(async () => false),
 }))
-// The tests run inside a Blueprint unless they say otherwise
+// The tests run in a studio the blueprint declares unless they say otherwise
 vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig: vi.fn(() => true)}))
+vi.mock('../../util/blueprintStudio.js', () => ({
+  findBlueprintStudio: vi.fn(async () => ({
+    blueprintPath: '/test/sanity.blueprint.ts',
+    studio: {
+      autoUpdates: {enabled: true},
+      name: 'studio',
+      root: 'path',
+      slug: 'studio',
+      title: 'Studio',
+      type: 'sanity.studio',
+    },
+  })),
+}))
+vi.mock('@sanity/cli-core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sanity/cli-core')>()),
+  tryFindStudioConfigPath: vi.fn(async () => '/test/path/sanity.config.ts'),
+}))
 
 const mocks = {
   cliConfig: {
@@ -88,6 +106,33 @@ describe('#build', () => {
 
     expect(error?.message).toContain('This project uses `@sanity/blueprints/discovery`')
     expect(error?.message).toContain('Rerun without `--no-blueprints`.')
+    expect(buildStudio).not.toHaveBeenCalled()
+  })
+
+  test('builds a studio the blueprint does not declare in classic mode', async () => {
+    vi.mocked(findBlueprintStudio).mockResolvedValueOnce({
+      blueprintPath: '/test/sanity.blueprint.ts',
+      studio: undefined,
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+    expect(buildStudio).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
+  })
+
+  test('tells an undeclared studio that uses discovery to declare it', async () => {
+    vi.mocked(findBlueprintStudio).mockResolvedValueOnce({
+      blueprintPath: '/test/sanity.blueprint.ts',
+      studio: undefined,
+    })
+    vi.mocked(usesResourceDiscovery).mockResolvedValueOnce(true)
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    expect(error?.message).toContain('Declare this studio in /test/sanity.blueprint.ts')
     expect(buildStudio).not.toHaveBeenCalled()
   })
 

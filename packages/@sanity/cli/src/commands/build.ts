@@ -8,6 +8,7 @@ import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
 import {
   assertNoResourceDiscoveryInClassicMode,
+  getClassicModeFix,
   resolveStudioBlueprintMode,
 } from '../actions/targets/blueprintMode.js'
 import {prepareResourceBindings} from '../server/resourceBindings.js'
@@ -62,9 +63,12 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     const workDir = (await this.getProjectRoot()).directory
 
-    const mode = resolveStudioBlueprintMode(flags.blueprints, workDir)
+    const studioMode = await resolveStudioBlueprintMode(flags.blueprints, workDir, (message) =>
+      this.output.warn(message),
+    )
+    const {mode} = studioMode
     if (mode === 'classic') {
-      await assertNoResourceDiscoveryInClassicMode(workDir, 'Rerun without `--no-blueprints`.')
+      await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
     }
     const cliConfig =
       mode === 'blueprints'

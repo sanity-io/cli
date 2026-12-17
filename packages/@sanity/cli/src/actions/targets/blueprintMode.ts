@@ -1,7 +1,10 @@
+import {dirname, relative} from 'node:path'
+
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes} from '@sanity/cli-core'
+import {exitCodes, tryFindStudioConfigPath} from '@sanity/cli-core'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
+import {type BlueprintStudio, findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 
 export type BlueprintMode = 'blueprints' | 'classic'
@@ -11,15 +14,50 @@ export function resolveBlueprintMode(blueprints: boolean | undefined): Blueprint
 }
 
 /**
- * The mode for `sanity dev`, `sanity build` and `sanity preview`. Unlike other commands, these
- * use Blueprints mode by default whenever a blueprint or Stack link is found above `workDir`;
- * `--no-blueprints` switches back to classic mode, which ignores the blueprint.
+ * Why `sanity dev`, `sanity build` or `sanity preview` runs in the mode it does.
+ *
+ * @internal
  */
-export function resolveStudioBlueprintMode(
+export type StudioBlueprintMode =
+  | {blueprint: BlueprintStudio; mode: 'blueprints'; reason: 'declared'}
+  | {
+      blueprint?: BlueprintStudio
+      mode: 'classic'
+      reason: 'no-blueprint' | 'not-a-studio' | 'not-declared' | 'opted-out'
+    }
+
+/**
+ * The mode for `sanity dev`, `sanity build` and `sanity preview`. Unlike other commands, these
+ * use Blueprints mode by default for a studio (a project with a `sanity.config.*`) that the
+ * nearest blueprint declares with a `defineStudio` whose `root` is `workDir`. Apps, studios the
+ * blueprint doesn't declare, and `--no-blueprints` use classic mode, which ignores the blueprint.
+ */
+export async function resolveStudioBlueprintMode(
   blueprints: boolean | undefined,
   workDir: string,
-): BlueprintMode {
-  return blueprints !== false && hasBlueprintConfig(workDir) ? 'blueprints' : 'classic'
+  warn: (message: string) => void,
+): Promise<StudioBlueprintMode> {
+  if (!hasBlueprintConfig(workDir)) return {mode: 'classic', reason: 'no-blueprint'}
+  if (blueprints === false) return {mode: 'classic', reason: 'opted-out'}
+
+  // A missing, duplicated or v2 config is reported by the command itself
+  const studioConfig = await tryFindStudioConfigPath(workDir).catch(() => null)
+  if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
+
+  const blueprint = await findBlueprintStudio(workDir, warn)
+  if (!blueprint?.studio) return {blueprint, mode: 'classic', reason: 'not-declared'}
+  return {blueprint, mode: 'blueprints', reason: 'declared'}
+}
+
+/**
+ * What to tell a studio that uses discovery in classic mode, for the reason it is in classic mode.
+ */
+export function getClassicModeFix(mode: StudioBlueprintMode, workDir: string): string {
+  if (mode.reason === 'not-declared' && mode.blueprint) {
+    const root = relative(dirname(mode.blueprint.blueprintPath), workDir) || '.'
+    return `Declare this studio in ${mode.blueprint.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
+  }
+  return 'Rerun without `--no-blueprints`.'
 }
 
 /**

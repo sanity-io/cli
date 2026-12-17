@@ -5,6 +5,7 @@ import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {createMockSanityCommand} from '../../../test/mockSanityCommand.js'
 import {workbenchApp} from '../../actions/dev/__tests__/testHelpers.js'
 import {devAction} from '../../actions/dev/devAction.js'
+import {findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 
 // First: create the mocks and mocked SanityCommand class
@@ -16,6 +17,7 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
   return {
     ...actual,
     SanityCommand: MockedSanityCommand,
+    tryFindStudioConfigPath: vi.fn(async () => '/tmp/studio/sanity.config.ts'),
   }
 })
 
@@ -27,6 +29,8 @@ vi.mock(import('../../util/checkoutBlueprint.js'), () => ({
   getCheckoutBlueprint: vi.fn(),
   hasBlueprintConfig: vi.fn(),
 }))
+
+vi.mock(import('../../util/blueprintStudio.js'), () => ({findBlueprintStudio: vi.fn()}))
 
 // Finally, import the module under test: dev command
 const {DevCommand, shouldWarnDashboardFlagIgnored} = await import('../dev.js')
@@ -74,18 +78,48 @@ describe('#dev without sanity.cli', () => {
     'No CLI config found at /tmp/studio/sanity.cli.(ts|js)',
   )
 
-  test('starts with an empty CLI config when the studio is inside a Blueprint', async () => {
+  test('starts with an empty CLI config when the blueprint declares the studio', async () => {
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
     mocks.SanityCmdGetCliConfig.mockRejectedValue(missingCliConfig)
     vi.mocked(hasBlueprintConfig).mockReturnValue(true)
+    vi.mocked(findBlueprintStudio).mockResolvedValue({
+      blueprintPath: '/tmp/sanity.blueprint.ts',
+      studio: {
+        autoUpdates: {enabled: true},
+        name: 'studio',
+        root: 'studio',
+        slug: 'studio',
+        title: 'Studio',
+        type: 'sanity.studio',
+      },
+    })
     vi.mocked(devAction).mockResolvedValue({close: vi.fn()})
 
     await DevCommand.run([])
 
     expect(hasBlueprintConfig).toHaveBeenCalledWith('/tmp/studio')
     expect(devAction).toHaveBeenCalledWith(
-      expect.objectContaining({cliConfig: {}, isApp: false, workDir: '/tmp/studio'}),
+      expect.objectContaining({
+        blueprintMode: 'blueprints',
+        cliConfig: {},
+        isApp: false,
+        workDir: '/tmp/studio',
+      }),
     )
+  })
+
+  test('still requires sanity.cli when the blueprint does not declare the studio', async () => {
+    mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
+    mocks.SanityCmdGetCliConfig.mockRejectedValue(missingCliConfig)
+    vi.mocked(hasBlueprintConfig).mockReturnValue(true)
+    vi.mocked(findBlueprintStudio).mockResolvedValue({
+      blueprintPath: '/tmp/sanity.blueprint.ts',
+      studio: undefined,
+    })
+    vi.mocked(devAction).mockClear()
+
+    await expect(DevCommand.run([])).rejects.toThrow('No CLI config found')
+    expect(devAction).not.toHaveBeenCalled()
   })
 
   test('still requires sanity.cli outside a Blueprint', async () => {

@@ -6,6 +6,7 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {previewAction} from '../actions/preview/previewAction.js'
 import {
   assertNoResourceDiscoveryInClassicMode,
+  getClassicModeFix,
   resolveStudioBlueprintMode,
 } from '../actions/targets/blueprintMode.js'
 import {type PreviewServer} from '../server/previewServer.js'
@@ -46,9 +47,12 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const {args, flags} = await this.parse(PreviewCommand)
 
     const workDir = (await this.getProjectRoot()).directory
-    const mode = resolveStudioBlueprintMode(flags.blueprints, workDir)
+    const studioMode = await resolveStudioBlueprintMode(flags.blueprints, workDir, (message) =>
+      this.output.warn(message),
+    )
+    const {mode} = studioMode
     if (mode === 'classic') {
-      await assertNoResourceDiscoveryInClassicMode(workDir, 'Rerun without `--no-blueprints`.')
+      await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
     }
     const cliConfig =
       mode === 'blueprints'
@@ -61,7 +65,14 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const outDir = path.resolve(outputDir || defaultRootDir)
 
     try {
-      return await previewAction({cliConfig, flags, outDir, output: this.output, workDir})
+      return await previewAction({
+        blueprintMode: mode,
+        cliConfig,
+        flags,
+        outDir,
+        output: this.output,
+        workDir,
+      })
     } catch (error: unknown) {
       const suggestions =
         error instanceof Error && error.name === 'BUILD_NOT_FOUND'
