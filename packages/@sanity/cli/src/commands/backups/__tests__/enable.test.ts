@@ -15,6 +15,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockCreateDataset = vi.hoisted(() => vi.fn())
@@ -189,7 +190,7 @@ describe('#backup:enable', () => {
     )
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
 
-    const explicitProjectId = 'p123abcd'
+    const explicitProjectId = 'explicit-project'
     mockListDatasets.mockResolvedValue([{name: 'production'}])
     mockApi({
       apiVersion: BACKUP_API_VERSION,

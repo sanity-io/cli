@@ -13,6 +13,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({resources: []}),
+}))
 
 const mocks = vi.hoisted(() => ({
   importer: vi.fn(),
@@ -94,8 +97,8 @@ describe('#media:import', () => {
     {dataset: undefined, flags: ['--blueprints'], projectId: 'linked-project'},
     {
       dataset: undefined,
-      flags: ['--blueprints', '--project', 'p123abcd'],
-      projectId: 'p123abcd',
+      flags: ['--blueprints', '--project', 'explicit-project'],
+      projectId: 'explicit-project',
     },
     {dataset: 'studio-dataset', flags: ['--no-blueprints'], projectId: '1234'},
   ])(

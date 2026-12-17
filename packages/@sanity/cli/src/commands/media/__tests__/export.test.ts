@@ -16,6 +16,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({resources: []}),
+}))
 
 vi.mock('@sanity/export', () => ({
   exportDataset: vi.fn().mockResolvedValue(undefined),
@@ -138,7 +141,7 @@ describe('#media:export', () => {
 
   test.each([
     {args: ['--blueprints'], projectId: 'linked-project'},
-    {args: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
+    {args: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
     {args: ['--no-blueprints'], projectId: TEST_CONFIG.PROJECT_ID},
   ])('exports media from $projectId with $args', async ({args, projectId}) => {
     hasBlueprintConfig.mockReturnValue(true)

@@ -20,6 +20,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({resources: []}),
+}))
 
 const mockFsAccess = vi.hoisted(() => vi.fn())
 const mockFsReaddir = vi.hoisted(() => vi.fn())
@@ -527,7 +530,7 @@ describe('#media:deploy-aspect', () => {
     {flags: [], projectId: 'test-project-id'},
     {flags: ['--no-blueprints'], projectId: 'test-project-id'},
     {flags: ['--blueprints'], projectId: 'linked-project'},
-    {flags: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
   ])('selects a media library in $projectId with $flags', async ({flags, projectId}) => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockReturnValue({

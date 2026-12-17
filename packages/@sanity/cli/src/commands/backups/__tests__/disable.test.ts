@@ -14,6 +14,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 const mockListDatasets = vi.hoisted(() => vi.fn())
 
@@ -116,13 +117,13 @@ describe('#backup:disable', () => {
     mockApi({
       apiVersion: BACKUP_API_VERSION,
       method: 'put',
-      uri: '/projects/p123abcd/datasets/production/settings/backups',
+      uri: '/projects/explicit-project/datasets/production/settings/backups',
     }).reply(200, {enabled: false})
 
     hasBlueprintConfig.mockReturnValueOnce(true)
     const retry = await testCommand(
       DisableBackupCommand,
-      ['--blueprints', '--project', 'p123abcd', 'production'],
+      ['--blueprints', '--project', 'explicit-project', 'production'],
       {mocks},
     )
 

@@ -11,6 +11,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({resources: []}),
+}))
 
 const testProjectId = 'test-project'
 
@@ -100,8 +103,8 @@ describe('#tokens:list', () => {
       scopeType: 'organization',
     },
     {
-      args: ['--blueprints', '--project', 'p123abcd'],
-      resourceId: 'p123abcd',
+      args: ['--blueprints', '--project', 'explicit-project'],
+      resourceId: 'explicit-project',
       resourceType: 'project',
       scopeType: 'organization',
     },

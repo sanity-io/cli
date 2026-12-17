@@ -53,6 +53,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 const mockExportDataset = vi.mocked(exportDataset)
 const mockInput = vi.mocked(input)
@@ -311,13 +312,13 @@ describe('#dataset:export', () => {
       expect(error?.message).toContain('Try again with `--project <project-id> <name>`.')
       const retry = await testCommand(
         DatasetExportCommand,
-        ['--blueprints', '--project', 'p123abcd', 'production'],
+        ['--blueprints', '--project', 'flag-project', 'production'],
         options,
       )
 
       expect(retry.error).toBeUndefined()
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
-        expect.objectContaining({projectId: 'p123abcd'}),
+        expect.objectContaining({projectId: 'flag-project'}),
       )
       expect(mockExportDataset).toHaveBeenCalledWith(
         expect.objectContaining({dataset: 'production'}),

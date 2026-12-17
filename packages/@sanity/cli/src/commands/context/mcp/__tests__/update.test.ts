@@ -21,6 +21,7 @@ const mockGetGlobalCliClient = vi.hoisted(() => vi.fn())
 const getDeployedStack = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../../services/projects.js', () => ({projectExists: async () => false}))
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
@@ -208,7 +209,7 @@ describe('context mcp update', () => {
       ...base,
       '--blueprints',
       '--project',
-      'marketing',
+      'project1',
       '--dataset',
       'staging',
     ])

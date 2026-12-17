@@ -12,6 +12,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({resources: []}),
+}))
 
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
@@ -76,7 +79,7 @@ describe('#media:delete-aspect', () => {
     {flags: [], projectId: 'test-project-id'},
     {flags: ['--no-blueprints'], projectId: 'test-project-id'},
     {flags: ['--blueprints'], projectId: 'linked-project'},
-    {flags: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
   ])(
     'deletes an aspect with confirmation in $projectId with $flags',
     async ({flags, projectId}) => {

@@ -29,6 +29,11 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
       scopeType: request.headers['x-sanity-scope-type'],
     })
     response.setHeader('Content-Type', 'application/json')
+    if (request.url?.includes('/projects/editorial')) {
+      response.writeHead(404)
+      response.end(JSON.stringify({message: 'Project not found'}))
+      return
+    }
     if (request.url?.includes('/data/query/')) {
       response.end(JSON.stringify({result: []}))
       return
@@ -138,6 +143,10 @@ require('node:module').syncBuiltinESMExports()
       expect.objectContaining({
         host: 'blueprints.test',
         path: expect.stringContaining('/blueprints/stacks/ST-1234567890'),
+      }),
+      expect.objectContaining({
+        host: 'blueprints.test',
+        path: expect.stringContaining('/projects/editorial'),
       }),
       expect.objectContaining({
         host: 'test-project.blueprints.test',

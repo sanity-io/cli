@@ -12,6 +12,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({resources: []}),
+}))
 
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
@@ -36,8 +39,8 @@ describe('#list', () => {
     {args: ['--no-blueprints'], project: testProjectId, readsLink: false},
     {args: ['--blueprints'], project: 'linked-project', readsLink: true},
     {
-      args: ['--blueprints', '--project', 'p123abcd'],
-      project: 'p123abcd',
+      args: ['--blueprints', '--project', 'explicit-project'],
+      project: 'explicit-project',
       readsLink: true,
     },
   ])('lists hooks for $project with $args', async ({args, project, readsLink}) => {

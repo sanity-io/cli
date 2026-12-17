@@ -35,6 +35,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 vi.mock('../../../prompts/promptForDataset.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../prompts/promptForDataset.js')>()
