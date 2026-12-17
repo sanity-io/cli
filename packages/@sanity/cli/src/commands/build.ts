@@ -6,7 +6,10 @@ import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
+import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
+import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
@@ -45,16 +48,22 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       description:
         'Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults',
     }),
+    ...getStudioBlueprintsFlag(),
   }
 
   public async run(): Promise<void> {
-    const cliConfig = await this.getCliConfig()
-
     const {flags} = await this.parse(BuildCommand)
 
-    const isApp = determineIsApp(cliConfig)
-
     const workDir = (await this.getProjectRoot()).directory
+
+    const {cliConfig, mode} = await resolveStudioCommandConfig({
+      blueprints: flags.blueprints,
+      loadCliConfig: () => this.getCliConfig(),
+      warn: (message) => this.output.warn(message),
+      workDir,
+    })
+
+    const isApp = determineIsApp(cliConfig)
 
     const output = this.output
 
@@ -63,7 +72,11 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     const summarize = startBuildSummary({cliConfig, isApp})
     const upgradeNotice = getUpgradeNotice(cliConfig)
     const buildFunc = isApp ? buildApp : buildStudio
+    // Bakes the bindings into the bundle. Deploy builds leave this out: Brett fills them in.
+    const additionalPlugins =
+      mode === 'blueprints' ? [await prepareResourceBindings(workDir, {showProgress: true})] : []
     const {mfManifest} = await buildFunc({
+      additionalPlugins,
       autoUpdatesEnabled,
       cliConfig,
       flags,

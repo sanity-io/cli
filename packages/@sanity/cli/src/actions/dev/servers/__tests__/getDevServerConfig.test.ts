@@ -39,6 +39,16 @@ describe('getDevServerConfig', () => {
     expect(plain.workbenchAppId).toBeUndefined()
   })
 
+  test('resolves resource bindings only in Blueprints mode', () => {
+    const options = {flags: FLAGS, output: createMockOutput(), workDir: '/tmp/studio'}
+
+    expect(getDevServerConfig({...options, blueprintMode: 'blueprints'}).resourceBindings).toBe(
+      true,
+    )
+    expect(getDevServerConfig({...options, blueprintMode: 'classic'}).resourceBindings).toBe(false)
+    expect(getDevServerConfig(options).resourceBindings).toBe(false)
+  })
+
   test('logs to stderr with --json', () => {
     const options = {cliConfig: {}, output: createMockOutput(), workDir: '/tmp'}
 

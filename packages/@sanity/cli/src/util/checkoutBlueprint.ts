@@ -76,6 +76,20 @@ export function hasBlueprintConfig(cwd?: string): boolean {
   return false
 }
 
+/**
+ * The nearest blueprint file above `cwd`, searching no higher than the git root, like
+ * `hasBlueprintConfig`. A file above the repository is never returned.
+ */
+export function findCheckoutBlueprintFile(cwd = process.cwd()): string | undefined {
+  if (getCliExecutionContext()) return undefined
+
+  for (const directory of checkoutDirectories(cwd)) {
+    const name = BLUEPRINT_FILE_NAMES.find((candidate) => existsSync(join(directory, candidate)))
+    if (name) return join(directory, name)
+  }
+  return undefined
+}
+
 function hasBlueprintManifest(directory: string): boolean {
   return BLUEPRINT_FILE_NAMES.some((name) => existsSync(join(directory, name)))
 }

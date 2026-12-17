@@ -147,3 +147,13 @@ export function getBlueprintsFlag(
     },
   }
 }
+
+/**
+ * The `--blueprints` flag of `sanity dev`, `sanity build` and `sanity preview`, which use Blueprints
+ * mode by default for a studio its blueprint declares.
+ */
+export function getStudioBlueprintsFlag() {
+  return getBlueprintsFlag({
+    description: 'Use the Blueprint the studio is in (the default when one is found)',
+  })
+}

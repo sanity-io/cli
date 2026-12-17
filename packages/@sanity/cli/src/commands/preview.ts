@@ -4,7 +4,9 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {previewAction} from '../actions/preview/previewAction.js'
+import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
 import {type PreviewServer} from '../server/previewServer.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
 export const previewDebug = subdebug('preview')
 
@@ -30,6 +32,7 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
+    ...getStudioBlueprintsFlag(),
   }
   static override hiddenAliases: string[] = ['start']
 
@@ -37,7 +40,12 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const {args, flags} = await this.parse(PreviewCommand)
 
     const workDir = (await this.getProjectRoot()).directory
-    const cliConfig = await this.getCliConfig()
+    const {cliConfig, mode} = await resolveStudioCommandConfig({
+      blueprints: flags.blueprints,
+      loadCliConfig: () => this.getCliConfig(),
+      warn: (message) => this.output.warn(message),
+      workDir,
+    })
 
     const {outputDir} = args
 
@@ -45,7 +53,14 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const outDir = path.resolve(outputDir || defaultRootDir)
 
     try {
-      return await previewAction({cliConfig, flags, outDir, output: this.output, workDir})
+      return await previewAction({
+        blueprintMode: mode,
+        cliConfig,
+        flags,
+        outDir,
+        output: this.output,
+        workDir,
+      })
     } catch (error: unknown) {
       const suggestions =
         error instanceof Error && error.name === 'BUILD_NOT_FOUND'

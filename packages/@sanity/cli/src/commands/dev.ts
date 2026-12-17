@@ -7,7 +7,9 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
+import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 import {toStderrOutput} from '../util/toStderrOutput.js'
 
 /**
@@ -54,6 +56,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
+    ...getStudioBlueprintsFlag(),
   }
 
   public async run(): Promise<{close?: () => Promise<void>; summary?: DevSummary}> {
@@ -61,7 +64,12 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
     const workDir = (await this.getProjectRoot()).directory
-    const cliConfig = await this.getCliConfig()
+    const {cliConfig, mode} = await resolveStudioCommandConfig({
+      blueprints: flags.blueprints,
+      loadCliConfig: () => this.getCliConfig(),
+      warn: (message) => this.output.warn(message),
+      workDir,
+    })
     const isApp = determineIsApp(cliConfig)
 
     if (shouldWarnDashboardFlagIgnored(cliConfig, flags['load-in-dashboard'])) {
@@ -80,6 +88,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
 
     try {
       const result = await devAction({
+        blueprintMode: mode,
         cliConfig,
         flags,
         isApp,

@@ -9,7 +9,10 @@ import {deployApp} from '../actions/deploy/deployApp.js'
 import {deployDashboardConfig} from '../actions/deploy/deployDashboardConfig.js'
 import {deployDebug} from '../actions/deploy/deployDebug.js'
 import {deployStudio} from '../actions/deploy/deployStudio.js'
-import {resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
+import {
+  assertNoResourceDiscoveryInClassicMode,
+  resolveBlueprintMode,
+} from '../actions/targets/blueprintMode.js'
 import {getAppId} from '../util/appId.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {dirIsEmptyOrNonExistent} from '../util/dirIsEmptyOrNonExistent.js'
@@ -148,8 +151,14 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
       )
     }
 
-    const cliConfig = await this.getCliConfig()
     const projectRoot = await this.getProjectRoot()
+    // Classic deploys have no resource bindings, so a studio or app that looks resources up
+    // would only fail later, at schema extraction or in the browser.
+    await assertNoResourceDiscoveryInClassicMode(
+      projectRoot.directory,
+      'Deploy it with `sanity blueprints deploy` instead.',
+    )
+    const cliConfig = await this.getCliConfig()
 
     const isApp = determineIsApp(cliConfig)
     const config = resolveWorkbenchConfig(cliConfig)
