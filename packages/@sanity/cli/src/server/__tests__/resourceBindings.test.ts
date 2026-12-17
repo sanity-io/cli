@@ -11,7 +11,7 @@ import {
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getDeployedStack} from '../../services/blueprints.js'
-import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {inspectCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {
   createResourceBindingsResolver,
   prepareResourceBindings,
@@ -30,7 +30,7 @@ vi.mock('@sanity/cli-core/ux', () => {
   }
 })
 vi.mock('../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
-vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: vi.fn()}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({inspectCheckoutBlueprint: vi.fn()}))
 
 const BINDINGS: ResourceBinding[] = [
   {id: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
@@ -115,7 +115,7 @@ async function writeStudioFile(relativePath: string, source: string) {
 
 describe('prepareResourceBindings', () => {
   test('says to deploy when a blueprint without a Stack link uses discovery', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(undefined)
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
     const plugin = await prepareResourceBindings(studioDir)
@@ -129,8 +129,38 @@ describe('prepareResourceBindings', () => {
     )
   })
 
+  test('ignores an unreadable Stack link when the studio does not use discovery', async () => {
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({
+      directory: '/repo',
+      error: new SyntaxError('Unexpected token } in JSON'),
+    })
+    await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
+
+    const plugin = await prepareResourceBindings(studioDir)
+
+    expect(plugin.name).toBe('sanity/resource-bindings')
+    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
+  })
+
+  test('explains an unreadable Stack link where discovery is imported', async () => {
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({
+      directory: '/repo',
+      error: new SyntaxError('Unexpected token } in JSON'),
+    })
+    await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
+
+    const plugin = await prepareResourceBindings(studioDir, {showProgress: true})
+    const load = plugin.load as (id: string) => Promise<string | null>
+
+    expect(spinnerTexts).toStrictEqual(['Reading Blueprint Stack'])
+    await expect(load('\0sanity-resource-bindings:@sanity/blueprints/discovery')).rejects.toThrow(
+      /Couldn't load the Blueprint resources[\s\S]*The Stack link in \/repo\/\.sanity\/blueprint\.config\.json can't be read: Unexpected token \} in JSON/,
+    )
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
   test('does not read the Stack when the studio does not use discovery', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(LINK)
     await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
 
     await prepareResourceBindings(studioDir)
@@ -140,7 +170,7 @@ describe('prepareResourceBindings', () => {
   })
 
   test('reads the Stack up front and hands the bindings to studio workers when discovery is used', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(LINK)
     vi.mocked(getDeployedStack).mockResolvedValue(
       deployedStack([
         {externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
@@ -157,7 +187,7 @@ describe('prepareResourceBindings', () => {
   })
 
   test('shows a spinner only when asked, so it never runs next to the dev server spinner', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(LINK)
     vi.mocked(getDeployedStack).mockResolvedValue(
       deployedStack([{externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'}]),
     )
@@ -171,7 +201,7 @@ describe('prepareResourceBindings', () => {
   })
 
   test('hands the error to studio workers when the Stack cannot be read', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(LINK)
     vi.mocked(getDeployedStack).mockRejectedValue(new StackReadError('st-1', 403, 'forbidden'))
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
@@ -181,7 +211,7 @@ describe('prepareResourceBindings', () => {
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/You don't have access to Stack st-1/)
   })
   test('reuses a failed up-front read on the first import and retries on the next', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(LINK)
     vi.mocked(getDeployedStack)
       .mockRejectedValueOnce(new StackReadError('st-1', 503, 'unavailable'))
       .mockResolvedValueOnce(
@@ -272,7 +302,7 @@ describe('readResourceBindings', () => {
   }
 
   test('returns the deployed resources that have an external ID', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(link)
     vi.mocked(getDeployedStack).mockResolvedValue(
       deployedStack([
         {externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
@@ -291,7 +321,7 @@ describe('readResourceBindings', () => {
   })
 
   test('says a deploy is needed when no resource has an ID', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(link)
     vi.mocked(getDeployedStack).mockResolvedValue(
       deployedStack([{name: 'demo-project', type: 'sanity.project'}]),
     )
@@ -302,7 +332,7 @@ describe('readResourceBindings', () => {
   })
 
   test('says how to link a Stack when there is none', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(undefined)
 
     await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
       /No Stack is linked to \/repo\/studio/,
@@ -311,7 +341,7 @@ describe('readResourceBindings', () => {
   })
 
   test('says how to fix an incomplete Stack link', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue({incompleteLink: true})
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({directory: '/repo', incompleteLink: true})
 
     await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
       /sanity blueprints config --edit/,
@@ -324,14 +354,14 @@ describe('readResourceBindings', () => {
     [404, "Stack st-1 wasn't found"],
     [503, "Stack st-1 couldn't be read (503)"],
   ])('explains a %i from the Stack API', async (status, message) => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(link)
     vi.mocked(getDeployedStack).mockRejectedValue(new StackReadError('st-1', status, 'failed'))
 
     await expect(readResourceBindings('/repo/studio')).rejects.toThrow(message)
   })
 
   test('explains a timed out Stack read', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(link)
     const timeout = Object.assign(new Error('Request timed out'), {name: 'TimeoutError'})
     vi.mocked(getDeployedStack).mockRejectedValue(new Error('fetch failed', {cause: timeout}))
 
@@ -341,7 +371,7 @@ describe('readResourceBindings', () => {
   })
 
   test('passes other errors through', async () => {
-    vi.mocked(getCheckoutBlueprint).mockReturnValue(link)
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(link)
     vi.mocked(getDeployedStack).mockRejectedValue(
       new Error('You must login first - run "sanity login"'),
     )

@@ -79,6 +79,8 @@ export function sanityResourceBindingsPlugin(options: ResourceBindingsPluginOpti
         failure.stack = ''
         throw failure
       })
+      // The global is set after discovery has loaded, so this relies on discovery reading it when
+      // a lookup is called, not when it loads
       return [
         `export * from ${JSON.stringify(specifier)}`,
         `globalThis.__SANITY_RESOURCE_BINDINGS__ = JSON.parse(${JSON.stringify(JSON.stringify(bindings))})`,

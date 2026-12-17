@@ -82,20 +82,22 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     workbenchAppId,
   } = options
 
-  const resourceBindingsPluginPromise = resourceBindings ? prepareResourceBindings(cwd) : undefined
-
   debug('Writing Sanity runtime files')
-  const {entries, watcher} = await writeSanityRuntime({
-    appTitle,
-    basePath,
-    cwd,
-    documentComponent,
-    entry,
-    isApp,
-    isWorkbenchApp,
-    reactStrictMode,
-    watch: true,
-  })
+  // Awaited together, so a failure in either is handled and neither is left running unobserved
+  const [{entries, watcher}, resourceBindingsPlugin] = await Promise.all([
+    writeSanityRuntime({
+      appTitle,
+      basePath,
+      cwd,
+      documentComponent,
+      entry,
+      isApp,
+      isWorkbenchApp,
+      reactStrictMode,
+      watch: true,
+    }),
+    resourceBindings ? prepareResourceBindings(cwd) : undefined,
+  ])
 
   debug('Resolving vite config')
   const mode = 'development'
@@ -105,8 +107,6 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       ? getAppEnvironmentVariables({jsonEncode: true, prefix: 'process.env.'})
       : getStudioEnvironmentVariables({jsonEncode: true, prefix: 'process.env.'})
   }
-
-  const resourceBindingsPlugin = await resourceBindingsPluginPromise
 
   let viteConfig: InlineConfig = await getViteConfig({
     additionalPlugins: [

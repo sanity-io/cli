@@ -75,6 +75,12 @@ describe('startDevServer', () => {
     )
   })
 
+  test('fails with the error when preparing the bindings fails', async () => {
+    vi.mocked(prepareResourceBindings).mockRejectedValueOnce(new Error('broken link'))
+
+    await expect(startDevServer(baseOptions())).rejects.toThrow('broken link')
+  })
+
   test('resolves no bindings in classic mode', async () => {
     await startDevServer(baseOptions({resourceBindings: false}))
 

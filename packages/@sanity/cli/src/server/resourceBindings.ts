@@ -14,7 +14,7 @@ import {spinner} from '@sanity/cli-core/ux'
 import {parseAst, type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
-import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
+import {inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 
 const debug = subdebug('resourceBindings')
 
@@ -52,7 +52,6 @@ export async function prepareResourceBindings(
     showProgress?: boolean
   } = {},
 ): Promise<Plugin> {
-  const link = getCheckoutBlueprint(workDir)
   const resolveBindings = createResourceBindingsResolver(workDir)
 
   if (!(await usesResourceDiscovery(workDir))) {
@@ -60,8 +59,9 @@ export async function prepareResourceBindings(
     return sanityResourceBindingsPlugin({resolveBindings})
   }
 
+  const checkout = inspectCheckoutBlueprint(workDir)
   const stackName =
-    link && 'stackId' in link ? `Blueprint Stack ${link.stackId}` : 'Blueprint Stack'
+    checkout && 'stackId' in checkout ? `Blueprint Stack ${checkout.stackId}` : 'Blueprint Stack'
   const progress = options.showProgress ? spinner(`Reading ${stackName}`).start() : undefined
   let upFront: Promise<ResourceBinding[]> | undefined = resolveBindings()
   try {
@@ -193,11 +193,18 @@ export function createResourceBindingsResolver(
  * @internal
  */
 export async function readResourceBindings(workDir: string): Promise<ResourceBinding[]> {
-  const link = getCheckoutBlueprint(workDir)
-  if (!link) {
+  const link = inspectCheckoutBlueprint(workDir)
+  if (!link || 'unlinked' in link) {
     throw new Error(
       `${ERROR_PREFIX}\nNo Stack is linked to ${workDir}.\n` +
         'Run `sanity blueprints deploy` to create and deploy one, or `sanity blueprints config --edit` to link an existing Stack.',
+    )
+  }
+  if ('error' in link) {
+    const reason = link.error instanceof Error ? link.error.message : String(link.error)
+    throw new Error(
+      `${ERROR_PREFIX}\nThe Stack link in ${link.directory}/.sanity/blueprint.config.json can't be read: ${reason}\n` +
+        'Fix the file, or run `sanity blueprints config --edit` to link the Stack again.',
     )
   }
   if ('incompleteLink' in link) {
