@@ -1,8 +1,10 @@
 import {dirname, resolve} from 'node:path'
 
 import {type BlueprintStudioResource} from '@sanity/blueprints'
-import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
+import {readBlueprint} from '@sanity/blueprints/resolve'
 import {importModule, subdebug} from '@sanity/cli-core'
+
+import {findCheckoutBlueprintFile} from './checkoutBlueprint.js'
 
 const debug = subdebug('blueprintStudio')
 
@@ -18,18 +20,28 @@ export interface BlueprintStudio {
 }
 
 /**
- * Loads the nearest blueprint file above `workDir` and finds the `defineStudio` whose `root` is
- * `workDir`. Returns `undefined` when there is no blueprint file, or when it can't be loaded, after
- * calling `warn` with the reason.
+ * The result of looking for the blueprint that declares a studio.
+ *
+ * @internal
+ */
+export type BlueprintStudioLookup =
+  | (BlueprintStudio & {status: 'loaded'})
+  | {blueprintPath: string; status: 'unreadable'}
+  | {status: 'missing'}
+
+/**
+ * Loads the nearest blueprint file above `workDir`, no higher than the git root, and finds the
+ * `defineStudio` whose `root` is `workDir`. A blueprint that can't be loaded is reported through
+ * `warn`.
  *
  * @internal
  */
 export async function findBlueprintStudio(
   workDir: string,
   warn: (message: string) => void,
-): Promise<BlueprintStudio | undefined> {
-  const blueprintPath = findBlueprintFile(workDir)
-  if (!blueprintPath) return undefined
+): Promise<BlueprintStudioLookup> {
+  const blueprintPath = findCheckoutBlueprintFile(workDir)
+  if (!blueprintPath) return {status: 'missing'}
 
   let resources: unknown[]
   try {
@@ -42,7 +54,7 @@ export async function findBlueprintStudio(
     warn(
       `Couldn't read ${blueprintPath}, so its Blueprint settings don't apply: ${error instanceof Error ? error.message : String(error)}`,
     )
-    return undefined
+    return {blueprintPath, status: 'unreadable'}
   }
 
   const blueprintDir = dirname(blueprintPath)
@@ -56,7 +68,7 @@ export async function findBlueprintStudio(
     studio?.name ?? blueprintPath,
     blueprintPath,
   )
-  return {blueprintPath, studio}
+  return {blueprintPath, status: 'loaded', studio}
 }
 
 function isStudioResource(resource: unknown): resource is BlueprintStudioResource {

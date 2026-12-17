@@ -1,4 +1,5 @@
 import {readFile} from 'node:fs/promises'
+import {extname} from 'node:path'
 
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {subdebug, tryFindStudioConfigPath} from '@sanity/cli-core'
@@ -9,7 +10,7 @@ import {
   sanityResourceBindingsPlugin,
 } from '@sanity/cli-core/tasks'
 import {spinner} from '@sanity/cli-core/ux'
-import {type Plugin} from 'vite'
+import {parseAst, type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
 import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprint.js'
@@ -17,6 +18,12 @@ import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprin
 const debug = subdebug('resourceBindings')
 
 const DISCOVERY_SPECIFIERS = ['@sanity/blueprints/discovery', '@sanity/resource-bindings']
+const CONFIG_LANGUAGES: Record<string, 'js' | 'jsx' | 'ts' | 'tsx'> = {
+  '.js': 'js',
+  '.jsx': 'jsx',
+  '.ts': 'ts',
+  '.tsx': 'tsx',
+}
 // A stuck connection fails after 30 seconds; a slow one still has two minutes to finish.
 const STACK_READ_TIMEOUT = {headers: 30_000, total: 120_000}
 
@@ -83,9 +90,10 @@ export async function prepareResourceBindings(
 }
 
 /**
- * Whether the studio's `sanity.config.*` imports a discovery module. Only that file is read, so a
- * studio that looks resources up in other files must also import discovery in `sanity.config.*`.
- * A mention that isn't an import only costs a Stack read.
+ * Whether the studio's `sanity.config.*` imports a discovery module, with an `import` or `export`
+ * declaration, a dynamic `import()` or `require()`. Comments and strings don't count. Only that
+ * file is read, so a studio that looks resources up in other files must also import discovery in
+ * `sanity.config.*`.
  *
  * @internal
  */
@@ -94,7 +102,60 @@ export async function usesResourceDiscovery(workDir: string): Promise<boolean> {
   const configPath = await tryFindStudioConfigPath(workDir).catch(() => null)
   if (!configPath) return false
   const source = await readFile(configPath, 'utf8').catch(() => '')
-  return DISCOVERY_SPECIFIERS.some((specifier) => source.includes(specifier))
+  if (!DISCOVERY_SPECIFIERS.some((specifier) => source.includes(specifier))) return false
+
+  let program: unknown
+  try {
+    program = parseAst(source, {lang: CONFIG_LANGUAGES[extname(configPath)] ?? 'ts'})
+  } catch {
+    // The command fails on the config itself, with a clearer error
+    return false
+  }
+  return importsModule(program, DISCOVERY_SPECIFIERS)
+}
+
+function importsModule(node: unknown, specifiers: string[]): boolean {
+  if (Array.isArray(node)) return node.some((child) => importsModule(child, specifiers))
+  if (typeof node !== 'object' || node === null) return false
+
+  if (isModuleReference(node, specifiers)) return true
+  return Object.values(node).some((child) => importsModule(child, specifiers))
+}
+
+function isModuleReference(node: object, specifiers: string[]): boolean {
+  const isSpecifier = (value: unknown) =>
+    typeof value === 'object' &&
+    value !== null &&
+    'value' in value &&
+    typeof value.value === 'string' &&
+    specifiers.includes(value.value)
+
+  if (!('type' in node)) return false
+  switch (node.type) {
+    case 'CallExpression': {
+      return (
+        'callee' in node &&
+        typeof node.callee === 'object' &&
+        node.callee !== null &&
+        'type' in node.callee &&
+        node.callee.type === 'Identifier' &&
+        'name' in node.callee &&
+        node.callee.name === 'require' &&
+        'arguments' in node &&
+        Array.isArray(node.arguments) &&
+        isSpecifier(node.arguments[0])
+      )
+    }
+    case 'ExportAllDeclaration':
+    case 'ExportNamedDeclaration':
+    case 'ImportDeclaration':
+    case 'ImportExpression': {
+      return 'source' in node && isSpecifier(node.source)
+    }
+    default: {
+      return false
+    }
+  }
 }
 
 /**

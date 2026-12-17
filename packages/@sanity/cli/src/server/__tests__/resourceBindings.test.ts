@@ -232,6 +232,41 @@ describe('usesResourceDiscovery', () => {
     await expect(usesResourceDiscovery(studioDir)).resolves.toBe(true)
   })
 
+  test('ignores a commented-out import and a mention in a string', async () => {
+    await writeStudioFile(
+      'sanity.config.ts',
+      `// import {resources} from '@sanity/blueprints/discovery'
+/* import {resources} from '@sanity/resource-bindings' */
+const note = 'see @sanity/blueprints/discovery'
+export default {projectId: 'abc123', note}
+`,
+    )
+
+    await expect(usesResourceDiscovery(studioDir)).resolves.toBe(false)
+  })
+
+  test.each([
+    ['a dynamic import', `const discovery = import('@sanity/blueprints/discovery')`],
+    ['require()', `const {resources} = require('@sanity/blueprints/discovery')`],
+    ['a re-export', `export {resources} from '@sanity/blueprints/discovery'`],
+  ])('finds discovery loaded with %s', async (_label, source) => {
+    await writeStudioFile('sanity.config.js', source)
+
+    await expect(usesResourceDiscovery(studioDir)).resolves.toBe(true)
+  })
+
+  test('finds discovery in a sanity.config.tsx with JSX', async () => {
+    await writeStudioFile(
+      'sanity.config.tsx',
+      `import {resources} from '@sanity/blueprints/discovery'
+const Logo = () => <svg />
+export default {projectId: resources.project('demo-project'), icon: Logo}
+`,
+    )
+
+    await expect(usesResourceDiscovery(studioDir)).resolves.toBe(true)
+  })
+
   test('reads only sanity.config, not the other source files', async () => {
     await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
     await writeStudioFile('src/structure/helpers.ts', DISCOVERY_CONFIG)

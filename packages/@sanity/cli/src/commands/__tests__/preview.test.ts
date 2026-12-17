@@ -41,6 +41,7 @@ function inBlueprint(studio: BlueprintStudioResource | undefined) {
   vi.mocked(hasBlueprintConfig).mockReturnValue(true)
   vi.mocked(findBlueprintStudio).mockResolvedValue({
     blueprintPath: '/test/sanity.blueprint.ts',
+    status: 'loaded',
     studio,
   })
 }

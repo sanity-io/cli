@@ -75,9 +75,11 @@ describe('resolveStudioBlueprintMode', () => {
   beforeEach(() => {
     hasBlueprintConfig.mockReset().mockReturnValue(true)
     tryFindStudioConfigPath.mockReset().mockResolvedValue('/repo/studio/sanity.config.ts')
-    findBlueprintStudio
-      .mockReset()
-      .mockResolvedValue({blueprintPath: '/repo/sanity.blueprint.ts', studio: STUDIO})
+    findBlueprintStudio.mockReset().mockResolvedValue({
+      blueprintPath: '/repo/sanity.blueprint.ts',
+      status: 'loaded',
+      studio: STUDIO,
+    })
   })
 
   test('uses Blueprints mode for a studio the blueprint declares', async () => {
@@ -116,12 +118,40 @@ describe('resolveStudioBlueprintMode', () => {
   test('uses classic mode for a studio the blueprint does not declare', async () => {
     findBlueprintStudio.mockResolvedValue({
       blueprintPath: '/repo/sanity.blueprint.ts',
+      status: 'loaded',
       studio: undefined,
     })
 
     await expect(
       resolveStudioBlueprintMode(undefined, '/repo/studio', warn),
-    ).resolves.toMatchObject({mode: 'classic', reason: 'not-declared'})
+    ).resolves.toStrictEqual({
+      blueprintPath: '/repo/sanity.blueprint.ts',
+      mode: 'classic',
+      reason: 'not-declared',
+    })
+  })
+
+  test('uses classic mode when only a Stack link exists, without a blueprint file', async () => {
+    findBlueprintStudio.mockResolvedValue({status: 'missing'})
+
+    await expect(
+      resolveStudioBlueprintMode(undefined, '/repo/studio', warn),
+    ).resolves.toStrictEqual({mode: 'classic', reason: 'no-blueprint-file'})
+  })
+
+  test('uses classic mode when the blueprint file cannot be loaded', async () => {
+    findBlueprintStudio.mockResolvedValue({
+      blueprintPath: '/repo/sanity.blueprint.ts',
+      status: 'unreadable',
+    })
+
+    await expect(
+      resolveStudioBlueprintMode(undefined, '/repo/studio', warn),
+    ).resolves.toStrictEqual({
+      blueprintPath: '/repo/sanity.blueprint.ts',
+      mode: 'classic',
+      reason: 'blueprint-unreadable',
+    })
   })
 })
 
@@ -131,10 +161,7 @@ describe('getClassicModeFix', () => {
     const workDir = path.join(path.resolve('/repo'), 'studios', 'blog')
 
     expect(
-      getClassicModeFix(
-        {blueprint: {blueprintPath, studio: undefined}, mode: 'classic', reason: 'not-declared'},
-        workDir,
-      ),
+      getClassicModeFix({blueprintPath, mode: 'classic', reason: 'not-declared'}, workDir),
     ).toBe(
       `Declare this studio in ${blueprintPath} with \`defineStudio({root: '${path.join('studios', 'blog')}'})\`, then rerun.`,
     )
@@ -144,6 +171,25 @@ describe('getClassicModeFix', () => {
     expect(getClassicModeFix({mode: 'classic', reason: 'opted-out'}, '/repo/studio')).toBe(
       'Rerun without `--no-blueprints`.',
     )
+  })
+
+  test('tells a studio with only a Stack link to add a blueprint file', () => {
+    expect(getClassicModeFix({mode: 'classic', reason: 'no-blueprint-file'}, '/repo/studio')).toBe(
+      'Add a blueprint file that declares this studio with a `defineStudio` whose `root` is this folder, then rerun.',
+    )
+  })
+
+  test('tells a studio with an unreadable blueprint to fix it', () => {
+    expect(
+      getClassicModeFix(
+        {
+          blueprintPath: '/repo/sanity.blueprint.ts',
+          mode: 'classic',
+          reason: 'blueprint-unreadable',
+        },
+        '/repo/studio',
+      ),
+    ).toBe('Fix /repo/sanity.blueprint.ts so it loads (see the warning above), then rerun.')
   })
 })
 

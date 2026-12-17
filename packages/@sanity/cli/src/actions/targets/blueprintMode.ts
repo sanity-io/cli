@@ -20,10 +20,10 @@ export function resolveBlueprintMode(blueprints: boolean | undefined): Blueprint
  */
 export type StudioBlueprintMode =
   | {blueprint: BlueprintStudio; mode: 'blueprints'; reason: 'declared'}
+  | {blueprintPath: string; mode: 'classic'; reason: 'blueprint-unreadable' | 'not-declared'}
   | {
-      blueprint?: BlueprintStudio
       mode: 'classic'
-      reason: 'no-blueprint' | 'not-a-studio' | 'not-declared' | 'opted-out'
+      reason: 'no-blueprint' | 'no-blueprint-file' | 'not-a-studio' | 'opted-out'
     }
 
 /**
@@ -44,20 +44,57 @@ export async function resolveStudioBlueprintMode(
   const studioConfig = await tryFindStudioConfigPath(workDir).catch(() => null)
   if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
 
-  const blueprint = await findBlueprintStudio(workDir, warn)
-  if (!blueprint?.studio) return {blueprint, mode: 'classic', reason: 'not-declared'}
-  return {blueprint, mode: 'blueprints', reason: 'declared'}
+  const lookup = await findBlueprintStudio(workDir, warn)
+  switch (lookup.status) {
+    case 'loaded': {
+      const {blueprintPath, studio} = lookup
+      return studio
+        ? {blueprint: {blueprintPath, studio}, mode: 'blueprints', reason: 'declared'}
+        : {blueprintPath, mode: 'classic', reason: 'not-declared'}
+    }
+    case 'missing': {
+      return {mode: 'classic', reason: 'no-blueprint-file'}
+    }
+    case 'unreadable': {
+      return {blueprintPath: lookup.blueprintPath, mode: 'classic', reason: 'blueprint-unreadable'}
+    }
+    default: {
+      const unhandled: never = lookup
+      throw new Error(`Unknown blueprint lookup: ${JSON.stringify(unhandled)}`)
+    }
+  }
 }
 
 /**
  * What to tell a studio that uses discovery in classic mode, for the reason it is in classic mode.
  */
 export function getClassicModeFix(mode: StudioBlueprintMode, workDir: string): string {
-  if (mode.reason === 'not-declared' && mode.blueprint) {
-    const root = relative(dirname(mode.blueprint.blueprintPath), workDir) || '.'
-    return `Declare this studio in ${mode.blueprint.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
+  switch (mode.reason) {
+    case 'blueprint-unreadable': {
+      return `Fix ${mode.blueprintPath} so it loads (see the warning above), then rerun.`
+    }
+    // Not reachable from the classic-mode check: these projects aren't inside a Blueprint or
+    // have no sanity.config, so they are never checked for discovery
+    case 'declared':
+    case 'no-blueprint':
+    case 'not-a-studio': {
+      return 'Declare this studio in its blueprint with `defineStudio`, then rerun.'
+    }
+    case 'no-blueprint-file': {
+      return 'Add a blueprint file that declares this studio with a `defineStudio` whose `root` is this folder, then rerun.'
+    }
+    case 'not-declared': {
+      const root = relative(dirname(mode.blueprintPath), workDir) || '.'
+      return `Declare this studio in ${mode.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
+    }
+    case 'opted-out': {
+      return 'Rerun without `--no-blueprints`.'
+    }
+    default: {
+      const unhandled: never = mode
+      throw new Error(`Unknown studio mode: ${JSON.stringify(unhandled)}`)
+    }
   }
-  return 'Rerun without `--no-blueprints`.'
 }
 
 /**

@@ -22,6 +22,7 @@ vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig: vi.fn(() 
 vi.mock('../../util/blueprintStudio.js', () => ({
   findBlueprintStudio: vi.fn(async () => ({
     blueprintPath: '/test/sanity.blueprint.ts',
+    status: 'loaded',
     studio: {
       autoUpdates: {enabled: true},
       name: 'studio',
@@ -112,6 +113,7 @@ describe('#build', () => {
   test('builds a studio the blueprint does not declare in classic mode', async () => {
     vi.mocked(findBlueprintStudio).mockResolvedValueOnce({
       blueprintPath: '/test/sanity.blueprint.ts',
+      status: 'loaded',
       studio: undefined,
     })
     vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
@@ -126,6 +128,7 @@ describe('#build', () => {
   test('tells an undeclared studio that uses discovery to declare it', async () => {
     vi.mocked(findBlueprintStudio).mockResolvedValueOnce({
       blueprintPath: '/test/sanity.blueprint.ts',
+      status: 'loaded',
       studio: undefined,
     })
     vi.mocked(usesResourceDiscovery).mockResolvedValueOnce(true)

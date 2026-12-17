@@ -84,6 +84,7 @@ describe('#dev without sanity.cli', () => {
     vi.mocked(hasBlueprintConfig).mockReturnValue(true)
     vi.mocked(findBlueprintStudio).mockResolvedValue({
       blueprintPath: '/tmp/sanity.blueprint.ts',
+      status: 'loaded',
       studio: {
         autoUpdates: {enabled: true},
         name: 'studio',
@@ -114,6 +115,7 @@ describe('#dev without sanity.cli', () => {
     vi.mocked(hasBlueprintConfig).mockReturnValue(true)
     vi.mocked(findBlueprintStudio).mockResolvedValue({
       blueprintPath: '/tmp/sanity.blueprint.ts',
+      status: 'loaded',
       studio: undefined,
     })
     vi.mocked(devAction).mockClear()
