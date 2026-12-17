@@ -13,7 +13,6 @@ import {
 import {confirm, logSymbols, spinner} from '@sanity/cli-core/ux'
 import {resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 
-import {resolveOrganizationId} from '../../actions/context/resolveOrganizationId.js'
 import {appendFieldEntries} from '../../actions/media/cliConfigFields.js'
 import {
   convertAspectDocuments,
@@ -21,8 +20,8 @@ import {
   type GeneratedFieldModule,
   type SkippedAspect,
 } from '../../actions/media/pullAspects.js'
+import {resolveMediaAspectOrganization} from '../../actions/media/resolveMediaAspectOrganization.js'
 import {resolveMediaLibraryId} from '../../actions/media/resolveMediaLibraryId.js'
-import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {getAspects} from '../../services/mediaLibraries.js'
 import {pluralize} from '../../util/pluralize.js'
 import {getBlueprintsFlag, getOrganizationFlag} from '../../util/sharedFlags.js'
@@ -136,11 +135,10 @@ export class MediaPullAspectsCommand extends SanityCommand<typeof MediaPullAspec
 
     try {
       const unattended = this.isUnattended()
-      const organizationId = await resolveOrganizationId({
-        allowConfiguredOrganizationFallback: true,
+      const organizationId = await resolveMediaAspectOrganization({
+        blueprints,
         configuredOrganizationId: config.organizationId,
         flagOrganizationId: organization,
-        mode: resolveBlueprintMode(blueprints),
         unattended,
       })
       const mediaLibraryId = await resolveMediaLibraryId({

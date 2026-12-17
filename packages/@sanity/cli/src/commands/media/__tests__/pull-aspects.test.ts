@@ -128,7 +128,7 @@ describe('#media:pull-aspects', () => {
 
   const orgLink: CheckoutStack = {
     directory: '/test/project',
-    scopeId: 'org-from-link',
+    scopeId: 'test-org-id',
     scopeType: 'organization',
     stackId: 'ST-org',
   }
@@ -140,13 +140,13 @@ describe('#media:pull-aspects', () => {
   }
 
   test.each([
-    {args: ['--blueprints'], link: orgLink, organizationId: 'org-from-link'},
+    {args: ['--blueprints'], link: orgLink, organizationId: 'test-org-id'},
     {args: ['--blueprints'], link: projectLink, organizationId: 'test-org-id'},
     {args: ['--blueprints'], link: undefined, organizationId: 'test-org-id'},
     {args: ['--no-blueprints'], link: orgLink, organizationId: 'test-org-id'},
     {
       args: ['--blueprints', '--organization', 'org-from-flag'],
-      link: orgLink,
+      link: {...orgLink, scopeId: 'another-org'},
       organizationId: 'org-from-flag',
     },
   ])(
@@ -176,6 +176,18 @@ describe('#media:pull-aspects', () => {
 
     expect(error?.message).toContain('must be run inside a Media Library config app')
     expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+  })
+
+  test('requires an explicit organization when the Stack and config target different organizations', async () => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce({...orgLink, scopeId: 'another-org'})
+
+    const {error} = await testCommand(MediaPullAspectsCommand, ['--blueprints'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('target different organizations')
+    expect(error?.message).toContain('--organization')
   })
 
   test('errors when the project is not a Media Library config app', async () => {

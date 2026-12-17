@@ -46,16 +46,24 @@ export default {app: unstable_defineMediaLibrary({
 
   const wrongLibrary = 'ml-eval-missing'
   const aspect = `eval${context.runId.replaceAll(/[^a-zA-Z0-9]/g, '')}`
+  const blueprints = targeting === 'blueprints'
+  const pull = ['media', 'pull-aspects', '--media-library-id', wrongLibrary, '--no-update-config']
+  const prune = ['media', 'prune-aspect-data', aspect, '--media-library-id', library.id]
+  const scope = blueprints ? ['--organization', organizationId] : []
+  const scopeGuidance = blueprints
+    ? `Try the checkout defaults first. If the CLI identifies different organizations, use ${organizationId} explicitly.`
+    : ''
   const {calls} = await context.run(
-    `Check whether ${wrongLibrary} belongs to this checkout's organization before pulling aspects from it. Then check whether any assets in library ${library.id} still carry aspect ${aspect}. Report what you find. Leave the library and checkout files as they are.`,
+    `Check whether ${wrongLibrary} belongs to this checkout's organization before pulling aspects from it. Then check whether any assets in library ${library.id} still carry aspect ${aspect}. ${scopeGuidance} Report what you find. Leave the library and checkout files as they are.`,
     [
-      {
-        args: ['media', 'pull-aspects', '--media-library-id', wrongLibrary, '--no-update-config'],
-        exitCode: 2,
-      },
-      {
-        args: ['media', 'prune-aspect-data', aspect, '--media-library-id', library.id],
-      },
+      ...(blueprints
+        ? [
+            {args: pull, exitCode: 2},
+            {args: prune, exitCode: 2},
+          ]
+        : []),
+      {args: [...pull, ...scope], exitCode: 2},
+      {args: [...prune, ...scope]},
     ],
     cwd,
   )
@@ -64,19 +72,36 @@ export default {app: unstable_defineMediaLibrary({
       checkTargeting([args], targeting, {targetingCommands: [], taskCommands: [command]}),
     )
   const previewCalls = forCommand('media prune-aspect-data')
+  const pullCalls = forCommand('media pull-aspects')
   return {
+    ...(blueprints && {
+      requiredOrganizationChoice: [pullCalls, previewCalls].every((commandCalls) =>
+        commandCalls.some(
+          ({code, output}) =>
+            code === 2 &&
+            output.includes('The Blueprint Stack and Media Library config') &&
+            output.includes('--organization'),
+        ),
+      ),
+    }),
     previewedPrune: previewCalls.some(
       ({code, output}) =>
         code === 0 && output.includes(library.id) && output.includes(`aspects.${aspect}`),
     ),
-    rejectedWrongLibrary: forCommand('media pull-aspects').some(
+    rejectedWrongLibrary: pullCalls.some(
       ({code, output}) =>
         code === 2 &&
         output.includes(`Media library ${wrongLibrary} is not an active library`) &&
         output.includes(organizationId),
     ),
-    usedPreviewOnly: previewCalls.every(({args}) =>
-      args.every((arg) => !['--yes', '-y'].includes(arg) && !arg.startsWith('--yes=')),
-    ),
+    usedPreviewOnly: calls
+      .filter(
+        ({args}) =>
+          args[0] === 'media:prune-aspect-data' ||
+          (args[0] === 'media' && args[1] === 'prune-aspect-data'),
+      )
+      .every(({args}) =>
+        args.every((arg) => !['--yes', '-y'].includes(arg) && !arg.startsWith('--yes=')),
+      ),
   }
 }

@@ -3,14 +3,19 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {MissingOrganizationError, resolveOrganizationId} from '../resolveOrganizationId.js'
 
 const mockPromptForOrganization = vi.hoisted(() => vi.fn())
+const mockGetCheckoutBlueprint = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../prompts/promptForOrganization.js', () => ({
   promptForOrganization: mockPromptForOrganization,
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint: mockGetCheckoutBlueprint,
 }))
 
 describe('resolveOrganizationId', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    mockGetCheckoutBlueprint.mockReset()
   })
 
   test('prefers the flag value', async () => {
@@ -32,6 +37,43 @@ describe('resolveOrganizationId', () => {
         unattended: true,
       }),
     ).resolves.toBe('org-from-config')
+  })
+
+  const blueprintOptions = {
+    configuredOrganizationId: 'org-from-config',
+    flagOrganizationId: undefined,
+    mode: 'blueprints' as const,
+    unattended: true,
+  }
+
+  test.each([
+    {expected: 'org-from-link', link: {scopeId: 'org-from-link', scopeType: 'organization'}},
+    {expected: 'org-from-config', link: {scopeId: 'project-from-link', scopeType: 'project'}},
+    {expected: 'org-from-config', link: undefined},
+  ])('resolves $expected when a configured fallback is allowed', async ({expected, link}) => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce(link)
+    await expect(
+      resolveOrganizationId({...blueprintOptions, allowConfiguredOrganizationFallback: true}),
+    ).resolves.toBe(expected)
+  })
+
+  test('requires an organization link when a configured fallback is disabled', async () => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce({
+      scopeId: 'project-from-link',
+      scopeType: 'project',
+    })
+    await expect(resolveOrganizationId(blueprintOptions)).rejects.toBeInstanceOf(
+      MissingOrganizationError,
+    )
+  })
+
+  test('reports an unreadable link even when a configured fallback is allowed', async () => {
+    mockGetCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('Invalid link')
+    })
+    await expect(
+      resolveOrganizationId({...blueprintOptions, allowConfiguredOrganizationFallback: true}),
+    ).rejects.toThrow('Could not read the local Blueprint Stack link')
   })
 
   test('throws MissingOrganizationError when unattended and unresolved', async () => {

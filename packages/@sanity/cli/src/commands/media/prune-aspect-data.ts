@@ -12,10 +12,9 @@ import {getErrorMessage} from '@sanity/cli-core/errors'
 import {logSymbols, spinner} from '@sanity/cli-core/ux'
 import {resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 
-import {resolveOrganizationId} from '../../actions/context/resolveOrganizationId.js'
 import {VALID_ASPECT_NAME} from '../../actions/media/aspectName.js'
+import {resolveMediaAspectOrganization} from '../../actions/media/resolveMediaAspectOrganization.js'
 import {resolveMediaLibraryId} from '../../actions/media/resolveMediaLibraryId.js'
-import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {
   getAspectDataCarrierIds,
   getStoredAspectIds,
@@ -129,11 +128,10 @@ export class MediaPruneAspectDataCommand extends SanityCommand<typeof MediaPrune
       // offer the library picker in a multi-library organization. Only a
       // genuinely non-interactive run (CI, piped stdin) must not prompt.
       const unattended = !this.resolveIsInteractive()
-      const organizationId = await resolveOrganizationId({
-        allowConfiguredOrganizationFallback: true,
+      const organizationId = await resolveMediaAspectOrganization({
+        blueprints,
         configuredOrganizationId: config.organizationId,
         flagOrganizationId: organization,
-        mode: resolveBlueprintMode(blueprints),
         unattended,
       })
       const mediaLibraryId = await resolveMediaLibraryId({
