@@ -29,6 +29,9 @@ const STACK_READ_TIMEOUT = {headers: 30_000, total: 120_000}
 
 const ERROR_PREFIX =
   "Couldn't load the Blueprint resources that this studio looks up with `resources`."
+const OUTSIDE_CONFIG_MESSAGE =
+  `${ERROR_PREFIX}\nThis studio imports \`@sanity/blueprints/discovery\` outside \`sanity.config.*\`. ` +
+  'Import it in `sanity.config.*` too.'
 
 /**
  * Prepares the resource bindings for a dev server, build or preview in Blueprints mode and returns
@@ -37,7 +40,8 @@ const ERROR_PREFIX =
  * The Stack is read up front only when the studio's `sanity.config.*` imports discovery. The studio
  * workers the command starts (schema extraction, the workbench manifest) then inherit the bindings,
  * or the error, through the environment. Otherwise nothing is read until something imports
- * discovery. Only a config that imports discovery surfaces a failure. A blueprint without a Stack
+ * discovery, and a worker that imports it first is told to import discovery in `sanity.config.*`.
+ * Only a config that imports discovery surfaces a failure. A blueprint without a Stack
  * link still gets the plugin, so a discovery import says to deploy instead of failing with
  * discovery's own error.
  *
@@ -56,6 +60,10 @@ export async function prepareResourceBindings(
 
   if (!(await usesResourceDiscovery(workDir))) {
     debug('No discovery import in %s, not reading the Stack', workDir)
+    // A worker that imports discovery before the plugin reads the Stack gets this message. A later
+    // read replaces it with the bindings or its own error.
+    process.env[RESOURCE_BINDINGS_ERROR_ENV] = OUTSIDE_CONFIG_MESSAGE
+    delete process.env[RESOURCE_BINDINGS_ENV]
     return sanityResourceBindingsPlugin({resolveBindings})
   }
 

@@ -139,7 +139,7 @@ describe('prepareResourceBindings', () => {
     const plugin = await prepareResourceBindings(studioDir)
 
     expect(plugin.name).toBe('sanity/resource-bindings')
-    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
+    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/outside `sanity\.config\.\*`/)
   })
 
   test('explains an unreadable Stack link where discovery is imported', async () => {
@@ -167,6 +167,30 @@ describe('prepareResourceBindings', () => {
 
     expect(getDeployedStack).not.toHaveBeenCalled()
     expect(process.env[RESOURCE_BINDINGS_ENV]).toBeUndefined()
+  })
+
+  test('tells workers to import discovery in sanity.config until a later import reads the Stack', async () => {
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(getDeployedStack).mockResolvedValue(
+      deployedStack([{externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'}]),
+    )
+    await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
+
+    const plugin = await prepareResourceBindings(studioDir)
+
+    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBe(
+      "Couldn't load the Blueprint resources that this studio looks up with `resources`.\n" +
+        'This studio imports `@sanity/blueprints/discovery` outside `sanity.config.*`. Import it in `sanity.config.*` too.',
+    )
+    expect(process.env[RESOURCE_BINDINGS_ENV]).toBeUndefined()
+
+    const load = plugin.load as (id: string) => Promise<string | null>
+    await load('\0sanity-resource-bindings:/repo/node_modules/@sanity/blueprints/discovery.js')
+
+    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
+    expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toStrictEqual([
+      {id: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
+    ])
   })
 
   test('reads the Stack up front and hands the bindings to studio workers when discovery is used', async () => {
