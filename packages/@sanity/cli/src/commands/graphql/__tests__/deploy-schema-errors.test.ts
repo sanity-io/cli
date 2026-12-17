@@ -407,9 +407,10 @@ describe('#graphql:deploy schema errors', () => {
 
       expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
       expect(error?.message).toContain('Pass `--yes` to continue')
-      expect(stderr).toContain('All selected APIs will use the Blueprint target')
-      expect(stderr).toContain('rerun with `--no-blueprints`')
-      expect(stderr).toContain('omit `--project` and `--dataset`')
+      const warning = stderr.replaceAll(/[›\s]+/g, ' ')
+      expect(warning).toContain('project "stack-project" and dataset "stack-preview"')
+      expect(warning).toContain('rerun with `--no-blueprints`')
+      expect(warning).toContain('leave out `--project` and `--dataset`')
       expect(getCurrentSchemaProps).not.toHaveBeenCalled()
     })
 

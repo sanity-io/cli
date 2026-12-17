@@ -260,10 +260,10 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       !flags.yes
     if (blueprintTarget && hasMultipleApis && overridesConfiguredTarget) {
       this.warn(
-        'All selected APIs will use the Blueprint target, overriding their configured targets where they differ.',
+        `This run will use project "${blueprintTarget.projectId}" and dataset "${blueprintTarget.dataset}" for every selected GraphQL API. At least one API is configured to use a different project or dataset.`,
       )
       this.warn(
-        'To keep the configured targets, rerun with `--no-blueprints` and omit `--project` and `--dataset`.',
+        "To use each API's configured project and dataset, rerun with `--no-blueprints` and leave out `--project` and `--dataset`.",
       )
     }
     if (confirmBlueprintOverrides && this.isUnattended()) {
