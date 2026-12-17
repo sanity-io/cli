@@ -72,6 +72,8 @@ interface ExtractSchemaWatcherOptions {
   output: Output
   watchPatterns: string[]
 
+  getWorkerEnv?: () => Promise<NodeJS.ProcessEnv | undefined>
+
   onExtraction?: (result: {duration: number; success: boolean}) => void
 }
 
@@ -150,7 +152,8 @@ export async function startExtractSchemaWatcher(
     const extractionStartTime = Date.now()
 
     try {
-      await runSchemaExtraction(extractOptions)
+      const env = await options.getWorkerEnv?.()
+      await runSchemaExtraction(env ? {...extractOptions, env} : extractOptions)
 
       spin.succeed(
         enforceRequiredFields

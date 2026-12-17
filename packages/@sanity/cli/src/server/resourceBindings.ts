@@ -100,16 +100,19 @@ export async function prepareResourceBindings(
  *
  * @internal
  */
-export async function usesResourceDiscovery(workDir: string): Promise<boolean> {
+export async function usesResourceDiscovery(
+  workDir: string,
+  configPath?: string,
+): Promise<boolean> {
   // A missing, duplicated or v2 config is reported by the command itself
-  const configPath = await tryFindStudioConfigPath(workDir).catch(() => null)
-  if (!configPath) return false
-  const source = await readFile(configPath, 'utf8').catch(() => '')
+  const path = configPath ?? (await tryFindStudioConfigPath(workDir).catch(() => null))
+  if (!path) return false
+  const source = await readFile(path, 'utf8').catch(() => '')
   if (!DISCOVERY_SPECIFIERS.some((specifier) => source.includes(specifier))) return false
 
   let program: unknown
   try {
-    program = parseAst(source, {lang: CONFIG_LANGUAGES[extname(configPath)] ?? 'ts'})
+    program = parseAst(source, {lang: CONFIG_LANGUAGES[extname(path)] ?? 'ts'})
   } catch {
     // The command fails on the config itself, with a clearer error
     return false
