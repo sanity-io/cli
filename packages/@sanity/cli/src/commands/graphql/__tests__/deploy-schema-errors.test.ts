@@ -335,6 +335,11 @@ describe('#graphql:deploy schema errors', () => {
         configuredProject: 'test-project',
       },
       {
+        args: ['--blueprints', '-y'],
+        configuredDataset: 'production',
+        configuredProject: 'test-project',
+      },
+      {
         args: ['--no-blueprints', '--project', 'stack-project', '--yes'],
         configuredDataset: 'stack-preview',
         configuredProject: 'test-project',

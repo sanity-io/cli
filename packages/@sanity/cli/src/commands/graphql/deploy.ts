@@ -106,6 +106,8 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       description: 'Cache union types (faster for schemas with many self-references)',
     }),
     yes: Flags.boolean({
+      char: 'y',
+      default: false,
       description:
         'Run unattended and confirm target or flag overrides. Use --force to accept breaking schema changes.',
     }),
