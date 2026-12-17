@@ -90,11 +90,17 @@ describe('#graphql:deploy', {timeout: 60 * 1000}, () => {
 
   test.each([
     {args: ['--blueprints'], mode: 'Blueprint', targetDataset: 'stack-preview'},
+    {
+      args: ['--blueprints', '--project', 'target-project', '--dataset', 'explicit-preview'],
+      mode: 'explicit Blueprint',
+      targetDataset: 'explicit-preview',
+    },
     {args: ['--project', 'target-project'], mode: 'Classic', targetDataset: undefined},
-  ])('validates and deploys to the $mode target', async ({args, mode, targetDataset}) => {
+  ])('validates and deploys to the $mode target', async ({args, targetDataset}) => {
     const targetProject = 'target-project'
     const target = targetDataset ?? dataset
-    if (mode === 'Blueprint') {
+    const blueprints = args.includes('--blueprints')
+    if (blueprints) {
       mockHasBlueprintConfig.mockReturnValueOnce(true)
       mockResolveCommandTarget.mockResolvedValueOnce({dataset: target, projectId: targetProject})
     }
@@ -120,6 +126,18 @@ describe('#graphql:deploy', {timeout: 60 * 1000}, () => {
     if (error) throw error
     expect(stdout).toContain(`Project: ${targetProject}`)
     expect(stdout).toContain(`Dataset: ${target}`)
+    if (blueprints) {
+      expect(stdout).toContain(`Using Blueprint target ${targetProject}/${target}`)
+      expect(mockResolveCommandTarget).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dataset: args.includes('--dataset') ? targetDataset : undefined,
+          mode: 'blueprints',
+          needsDataset: true,
+          project: args.includes('--project') ? targetProject : undefined,
+          requiredProjectPermissions: [{grant: 'manage', permission: 'sanity.project.graphql'}],
+        }),
+      )
+    }
   })
 
   test('handles breaking and dangerous changes with --force flag', async () => {

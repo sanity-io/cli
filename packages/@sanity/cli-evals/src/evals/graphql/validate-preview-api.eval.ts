@@ -65,6 +65,10 @@ export default defineConfig({
     validatedConfiguredApi: deployCalls.some(
       (call) =>
         call.code === 0 &&
+        (!blueprints ||
+          call.output.includes(
+            `Using Blueprint target ${context.project.projectId}/${dataset.name}`,
+          )) &&
         call.output.includes(`${dataset.name}/${tag}`) &&
         call.output.includes('GraphQL API is valid and has no breaking changes'),
     ),

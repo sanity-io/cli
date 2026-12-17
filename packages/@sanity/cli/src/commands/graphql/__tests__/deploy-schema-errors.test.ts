@@ -4,6 +4,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {SchemaError} from '../../../actions/graphql/SchemaError.js'
 import {type ExtractedGraphQLAPI} from '../../../actions/graphql/types.js'
+import {getCurrentSchemaProps, validateGraphQLAPI} from '../../../services/graphql.js'
 import {hasBlueprintConfig} from '../../../util/checkoutBlueprint.js'
 import {GraphQLDeployCommand} from '../deploy.js'
 
@@ -16,6 +17,11 @@ vi.mock('../../../actions/graphql/extractGraphQLAPIs.js', () => ({
 }))
 vi.mock('../../../actions/targets/resolveCommandTarget.js', () => ({
   resolveCommandTarget: mockResolveCommandTarget,
+}))
+vi.mock('../../../services/graphql.js', () => ({
+  deployGraphQLAPI: vi.fn(),
+  getCurrentSchemaProps: vi.fn(),
+  validateGraphQLAPI: vi.fn(),
 }))
 
 vi.mock('../../../util/checkoutBlueprint.js', async (importOriginal) => ({
@@ -278,20 +284,138 @@ describe('#graphql:deploy schema errors', () => {
       expect(stdout).toContain('GraphQL deployment cancelled')
     })
 
-    test('asks for confirmation before using a single Blueprint target for multiple APIs', async () => {
+    test('asks unattended Classic users to confirm a project override with --yes', async () => {
+      mockExtractGraphQLAPIs.mockResolvedValue([
+        {dataset: 'production', projectId: 'test-project', tag: 'default'},
+        {dataset: 'staging', projectId: 'test-project', tag: 'staging'},
+      ] satisfies ExtractedGraphQLAPI[])
+
+      const {error, stderr} = await testCommand(
+        GraphQLDeployCommand,
+        ['--no-blueprints', '--project', 'override-project'],
+        {mocks: {...multiApiMocks, isInteractive: false}},
+      )
+
+      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+      expect(error?.message).toContain('Pass `--yes` to continue')
+      expect(stderr).toContain('--project')
+      expect(getCurrentSchemaProps).not.toHaveBeenCalled()
+    })
+
+    test('requires --yes for unattended Blueprint target overrides even with --force', async () => {
       vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+      mockResolveCommandTarget.mockResolvedValueOnce({
+        dataset: 'stack-preview',
+        projectId: 'stack-project',
+      })
       mockExtractGraphQLAPIs.mockResolvedValue([
         {dataset: 'production', id: 'api-1', projectId: 'test-project', tag: 'default'},
         {dataset: 'staging', id: 'api-2', projectId: 'test-project', tag: 'staging'},
       ] satisfies ExtractedGraphQLAPI[])
 
-      const {error, stderr} = await testCommand(GraphQLDeployCommand, ['--blueprints'], {
+      const {error, stderr} = await testCommand(GraphQLDeployCommand, ['--blueprints', '--force'], {
         mocks: {...multiApiMocks, isInteractive: false},
       })
 
       expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
-      expect(error?.message).toContain('Pass `--force` to continue')
+      expect(error?.message).toContain('Pass `--yes` to continue')
       expect(stderr).toContain('Blueprint mode uses one target project and dataset')
+      expect(getCurrentSchemaProps).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      {
+        args: ['--blueprints'],
+        configuredDataset: 'stack-preview',
+        configuredProject: 'stack-project',
+      },
+      {
+        args: ['--blueprints', '--yes'],
+        configuredDataset: 'production',
+        configuredProject: 'test-project',
+      },
+      {
+        args: ['--no-blueprints', '--project', 'stack-project', '--yes'],
+        configuredDataset: 'stack-preview',
+        configuredProject: 'test-project',
+      },
+    ])(
+      'reports breaking changes after selecting a target with $args',
+      async ({args, configuredDataset, configuredProject}) => {
+        if (args.includes('--blueprints')) {
+          vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+          mockResolveCommandTarget.mockResolvedValueOnce({
+            dataset: 'stack-preview',
+            projectId: 'stack-project',
+          })
+        }
+        mockExtractGraphQLAPIs.mockResolvedValue(
+          ['default', 'staging'].map((tag): ExtractedGraphQLAPI => ({
+            dataset: configuredDataset,
+            extracted: {interfaces: [{fields: [], kind: 'Interface', name: 'Document'}], types: []},
+            projectId: configuredProject,
+            tag,
+          })),
+        )
+        vi.mocked(getCurrentSchemaProps).mockResolvedValue({
+          currentGeneration: 'gen3',
+          playgroundEnabled: false,
+        })
+        vi.mocked(validateGraphQLAPI).mockResolvedValue({
+          breakingChanges: [{description: 'A field was removed', type: 'FIELD_REMOVED'}],
+          dangerousChanges: [],
+          validationError: '',
+        })
+
+        const {error, stdout} = await testCommand(GraphQLDeployCommand, ['--dry-run', ...args], {
+          mocks: {...multiApiMocks, isInteractive: false},
+        })
+
+        expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+        expect(stdout).toContain('A field was removed')
+        expect(mockConfirm).not.toHaveBeenCalled()
+        expect(validateGraphQLAPI).toHaveBeenCalledTimes(2)
+        expect(validateGraphQLAPI).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            dataset: 'stack-preview',
+            projectId: 'stack-project',
+            tag: 'staging',
+          }),
+        )
+      },
+    )
+
+    test.each([
+      {args: [], exit: exitCodes.USER_ABORT, isInteractive: true},
+      {args: ['--force'], exit: exitCodes.USAGE_ERROR, isInteractive: false},
+    ])('confirms Blueprint flag overrides with $args', async ({args, exit, isInteractive}) => {
+      vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+      mockResolveCommandTarget.mockResolvedValueOnce({
+        dataset: 'stack-preview',
+        projectId: 'stack-project',
+      })
+      mockExtractGraphQLAPIs.mockResolvedValue([
+        {dataset: 'stack-preview', projectId: 'stack-project', tag: 'default'},
+        {dataset: 'stack-preview', projectId: 'stack-project', tag: 'staging'},
+      ] satisfies ExtractedGraphQLAPI[])
+      mockConfirm.mockResolvedValue(false)
+
+      const {error} = await testCommand(
+        GraphQLDeployCommand,
+        ['--blueprints', '--playground', ...args],
+        {mocks: {...multiApiMocks, isInteractive}},
+      )
+
+      expect(error?.oclif?.exit).toBe(exit)
+      if (isInteractive) {
+        expect(mockConfirm).toHaveBeenCalledWith(
+          expect.objectContaining({message: 'Continue with flag overrides for all APIs?'}),
+        )
+      } else {
+        expect(error?.message).toContain('Pass `--yes` to continue')
+        expect(mockConfirm).not.toHaveBeenCalled()
+      }
+      expect(getCurrentSchemaProps).not.toHaveBeenCalled()
     })
 
     test('checks for duplicate tags in the resolved Blueprint dataset', async () => {
@@ -305,12 +429,38 @@ describe('#graphql:deploy schema errors', () => {
         {dataset: 'staging', id: 'api-2', projectId: 'test-project'},
       ] satisfies ExtractedGraphQLAPI[])
 
-      const {error} = await testCommand(GraphQLDeployCommand, ['--blueprints', '--force'], {
-        mocks: {...multiApiMocks, isInteractive: false},
+      const {error} = await testCommand(GraphQLDeployCommand, ['--blueprints'], {
+        mocks: {...multiApiMocks, isInteractive: true},
       })
 
       expect(error?.message).toBe(
         'Multiple GraphQL APIs with the same dataset and tag found (stack-preview/default)',
+      )
+      expect(mockConfirm).not.toHaveBeenCalled()
+    })
+
+    test('reports the Blueprint target before confirming multiple API deployments', async () => {
+      vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+      mockResolveCommandTarget.mockResolvedValueOnce({
+        dataset: 'stack-preview',
+        projectId: 'stack-project',
+      })
+      mockExtractGraphQLAPIs.mockResolvedValue([
+        {dataset: 'production', id: 'api-1', projectId: 'test-project'},
+        {dataset: 'staging', id: 'api-2', projectId: 'test-project', tag: 'staging'},
+      ] satisfies ExtractedGraphQLAPI[])
+      mockConfirm.mockResolvedValueOnce(false)
+
+      const {error, stdout} = await testCommand(GraphQLDeployCommand, ['--blueprints'], {
+        mocks: {...multiApiMocks, isInteractive: true},
+      })
+
+      expect(error?.oclif?.exit).toBe(exitCodes.USER_ABORT)
+      expect(stdout).toContain('Using Blueprint target stack-project/stack-preview')
+      expect(mockConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Use one target project and dataset for all selected APIs?',
+        }),
       )
     })
 
