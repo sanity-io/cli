@@ -50,7 +50,7 @@ describe('#dataset:visibility:get', () => {
     {flags: [], projectId: testProjectId},
     {flags: ['--no-blueprints'], projectId: testProjectId},
     {flags: ['--blueprints'], projectId: 'linked-project'},
-    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+    {flags: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
   ])('gets dataset visibility from $projectId with $flags', async ({flags, projectId}) => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockReturnValue({

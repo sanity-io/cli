@@ -100,8 +100,8 @@ describe('#tokens:list', () => {
       scopeType: 'organization',
     },
     {
-      args: ['--blueprints', '--project', 'explicit-project'],
-      resourceId: 'explicit-project',
+      args: ['--blueprints', '--project', 'p123abcd'],
+      resourceId: 'p123abcd',
       resourceType: 'project',
       scopeType: 'organization',
     },

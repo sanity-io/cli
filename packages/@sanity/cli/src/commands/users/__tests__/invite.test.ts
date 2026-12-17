@@ -88,7 +88,7 @@ describe('#invite', () => {
 
   test.each([
     {flags: ['--blueprints'], projectId: 'linked-project'},
-    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+    {flags: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
     {flags: ['--no-blueprints'], projectId: testProjectId},
   ])(
     'looks up roles and sends the invite to $projectId with $flags',

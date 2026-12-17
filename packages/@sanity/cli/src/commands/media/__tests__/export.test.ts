@@ -138,7 +138,7 @@ describe('#media:export', () => {
 
   test.each([
     {args: ['--blueprints'], projectId: 'linked-project'},
-    {args: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+    {args: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
     {args: ['--no-blueprints'], projectId: TEST_CONFIG.PROJECT_ID},
   ])('exports media from $projectId with $args', async ({args, projectId}) => {
     hasBlueprintConfig.mockReturnValue(true)

@@ -201,17 +201,12 @@ describe('#dataset:import', () => {
 
     test('uses explicit targets and token when the Stack cannot be read', async () => {
       getDeployedStack.mockRejectedValueOnce(new Error('Stack access denied'))
-      await ImportDatasetCommand.run([
-        ...BASE_FLAGS,
-        '--blueprints',
-        '--project',
-        'explicit-project',
-      ])
+      await ImportDatasetCommand.run([...BASE_FLAGS, '--blueprints', '--project', TEST_PROJECT_ID])
 
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
         expect.objectContaining({
           dataset: TEST_DATASET_NAME,
-          projectId: 'explicit-project',
+          projectId: TEST_PROJECT_ID,
           token: 'test-token',
         }),
       )

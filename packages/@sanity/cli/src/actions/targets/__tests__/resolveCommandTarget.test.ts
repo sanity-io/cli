@@ -131,14 +131,14 @@ test('stops Blueprint targeting when the required Stack cannot be read', async (
   expect(listDatasets).not.toHaveBeenCalled()
 })
 
-test('uses a complete explicit target when the Blueprint link is unreadable', async () => {
+test('uses a complete explicit ID when the Blueprint link is unreadable', async () => {
   checkout.mockImplementation(() => {
     throw new Error('Invalid JSON')
   })
 
   await expect(
-    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'explicit'}),
-  ).resolves.toEqual({dataset: 'preview', projectId: 'explicit'})
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'p123abcd'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'p123abcd'})
   expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
@@ -149,6 +149,33 @@ test('uses a complete explicit target when the linked Stack is inaccessible', as
   await expect(
     resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'p123abcd'}),
   ).resolves.toEqual({dataset: 'preview', projectId: 'p123abcd'})
+})
+
+test('requires a readable Blueprint link to resolve a resource name', async () => {
+  checkout.mockImplementation(() => {
+    throw new Error('Invalid JSON')
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow(
+    'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json. Try again with `--project <project-id>`.',
+  )
+})
+
+test('requires a linked Stack to resolve a resource name', async () => {
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow('Link a Stack with `sanity blueprints config --edit`')
+})
+
+test('reports Stack access errors when a resource name and dataset were supplied', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, 403, 'Forbidden'))
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow('You do not have access to Stack ST-organization.')
 })
 
 test('uses the deployed project ID for a resource name before choosing the dataset', async () => {
@@ -255,6 +282,23 @@ test('checks for an existing ID outside the Stack when the resource name looks l
   expect(getProjectById).toHaveBeenCalledTimes(2)
   expect(getProjectById).toHaveBeenCalledWith('decoy123')
 })
+
+test.each([401, 403, 503])(
+  'gives the deployed resource ID when an ambiguous project lookup returns %i',
+  async (status) => {
+    checkout.mockReturnValue(orgStack)
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'p123abcd', name: 'frontend', type: 'sanity.project'}],
+    })
+    getProjectById.mockRejectedValueOnce(httpError(status))
+
+    await expect(
+      resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'frontend'}),
+    ).rejects.toThrow(
+      'Could not verify project ID "frontend". The Blueprint resource uses project ID "p123abcd".',
+    )
+  },
+)
 
 test('uses the organization Stack default project and can narrow by explicit dataset', async () => {
   checkout.mockReturnValue(orgStack)

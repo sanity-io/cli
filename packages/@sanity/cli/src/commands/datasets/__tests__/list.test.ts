@@ -95,9 +95,9 @@ describe('#dataset:list', () => {
     {args: ['--blueprints'], hasConfig: false, project: 'test-project', readsLink: false},
     {args: ['--blueprints'], hasConfig: true, project: 'linked-project', readsLink: true},
     {
-      args: ['--blueprints', '--project', 'explicit-project'],
+      args: ['--blueprints', '--project', 'p123abcd'],
       hasConfig: true,
-      project: 'explicit-project',
+      project: 'p123abcd',
       readsLink: true,
     },
   ])(

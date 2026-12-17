@@ -116,13 +116,13 @@ describe('#backup:disable', () => {
     mockApi({
       apiVersion: BACKUP_API_VERSION,
       method: 'put',
-      uri: '/projects/explicit-project/datasets/production/settings/backups',
+      uri: '/projects/p123abcd/datasets/production/settings/backups',
     }).reply(200, {enabled: false})
 
     hasBlueprintConfig.mockReturnValueOnce(true)
     const retry = await testCommand(
       DisableBackupCommand,
-      ['--blueprints', '--project', 'explicit-project', 'production'],
+      ['--blueprints', '--project', 'p123abcd', 'production'],
       {mocks},
     )
 

@@ -58,15 +58,22 @@ export async function resolveCommandTarget({
       : undefined
   if (mode !== 'blueprints' && directTarget) return directTarget
 
+  const explicitProjectId =
+    projectFlag && isCanonicalProjectId(projectFlag) ? projectFlag : undefined
+  const fallbackTarget = mode === 'blueprints' && !explicitProjectId ? undefined : directTarget
   const requiredDatasetInput = needsDataset ? datasetRetryInput : undefined
-  const explicitRetryInputs = retryInputs(projectFlag, datasetFlag, requiredDatasetInput)
+  const explicitRetryInputs = retryInputs(
+    mode === 'blueprints' ? explicitProjectId : projectFlag,
+    datasetFlag,
+    requiredDatasetInput,
+  )
 
   let discovered: ReturnType<typeof getCheckoutBlueprint>
   if (mode !== 'classic') {
     try {
       discovered = getCheckoutBlueprint()
     } catch (cause) {
-      if (directTarget) return directTarget
+      if (fallbackTarget) return fallbackTarget
       throw targetError(
         'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
         explicitRetryInputs,
@@ -77,7 +84,7 @@ export async function resolveCommandTarget({
 
   const checkout = discovered && 'scopeId' in discovered ? discovered : undefined
   if (mode === 'blueprints' && !checkout) {
-    if (directTarget) return directTarget
+    if (fallbackTarget) return fallbackTarget
     const reason = discovered
       ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
       : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
@@ -93,8 +100,8 @@ export async function resolveCommandTarget({
     try {
       stack = await readStackTargets(checkout, retry)
     } catch (cause) {
-      if (directTarget) return directTarget
-      if (checkout.scopeType !== 'project' || !isCanonicalProjectId(projectFlag)) throw cause
+      if (fallbackTarget) return fallbackTarget
+      if (checkout.scopeType !== 'project' || !explicitProjectId) throw cause
     }
     if (stack) project = await resolveStackProject(projectFlag, stack, retry)
   }
@@ -221,8 +228,12 @@ async function resolveStackProject(
       await getProjectById(project)
       return project
     } catch (cause) {
+      // An access or service error can hide an existing project ID.
       if (!isHttpError(cause) || cause.statusCode !== 404) {
-        throw targetError(`Could not verify project ID "${project}".`, retry, cause)
+        const resource = deployedId
+          ? ` The Blueprint resource uses project ID "${deployedId}".`
+          : ''
+        throw targetError(`Could not verify project ID "${project}".${resource}`, retry, cause)
       }
     }
   }

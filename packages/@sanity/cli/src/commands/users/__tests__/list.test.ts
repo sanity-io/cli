@@ -85,7 +85,7 @@ describe('#list', () => {
     {flags: [], projectId: testProjectId},
     {flags: ['--no-blueprints'], projectId: testProjectId},
     {flags: ['--blueprints'], projectId: 'linked-project'},
-    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+    {flags: ['--blueprints', '--project', 'p123abcd'], projectId: 'p123abcd'},
   ])('lists members in $projectId with $flags', async ({flags, projectId}) => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockReturnValue({

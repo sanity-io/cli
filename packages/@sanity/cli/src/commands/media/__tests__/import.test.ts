@@ -94,8 +94,8 @@ describe('#media:import', () => {
     {dataset: undefined, flags: ['--blueprints'], projectId: 'linked-project'},
     {
       dataset: undefined,
-      flags: ['--blueprints', '--project', 'explicit-project'],
-      projectId: 'explicit-project',
+      flags: ['--blueprints', '--project', 'p123abcd'],
+      projectId: 'p123abcd',
     },
     {dataset: 'studio-dataset', flags: ['--no-blueprints'], projectId: '1234'},
   ])(

@@ -311,13 +311,13 @@ describe('#dataset:export', () => {
       expect(error?.message).toContain('Try again with `--project <project-id> <name>`.')
       const retry = await testCommand(
         DatasetExportCommand,
-        ['--blueprints', '--project', 'flag-project', 'production'],
+        ['--blueprints', '--project', 'p123abcd', 'production'],
         options,
       )
 
       expect(retry.error).toBeUndefined()
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
-        expect.objectContaining({projectId: 'flag-project'}),
+        expect.objectContaining({projectId: 'p123abcd'}),
       )
       expect(mockExportDataset).toHaveBeenCalledWith(
         expect.objectContaining({dataset: 'production'}),

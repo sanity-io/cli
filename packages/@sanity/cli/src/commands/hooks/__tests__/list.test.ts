@@ -36,8 +36,8 @@ describe('#list', () => {
     {args: ['--no-blueprints'], project: testProjectId, readsLink: false},
     {args: ['--blueprints'], project: 'linked-project', readsLink: true},
     {
-      args: ['--blueprints', '--project', 'explicit-project'],
-      project: 'explicit-project',
+      args: ['--blueprints', '--project', 'p123abcd'],
+      project: 'p123abcd',
       readsLink: true,
     },
   ])('lists hooks for $project with $args', async ({args, project, readsLink}) => {

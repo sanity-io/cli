@@ -195,6 +195,28 @@ describe('context mcp update', () => {
     },
   )
 
+  test('stops before patching a dataset source when the project resource cannot be resolved', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      scopeId: 'org-linked',
+      scopeType: 'organization',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockRejectedValueOnce(new Error('Stack unavailable'))
+
+    const {error} = await testCommand(UpdateMcpEndpointCommand, [
+      ...base,
+      '--blueprints',
+      '--project',
+      'marketing',
+      '--dataset',
+      'staging',
+    ])
+
+    expect(error?.message).toContain('Could not read Stack ST-checkout')
+    expect(mockEdit).not.toHaveBeenCalled()
+  })
+
   test('sends only the fields passed, and clears instructions and GROQ filter with ""', async () => {
     const {error, stdout} = await testCommand(UpdateMcpEndpointCommand, [
       ...base,

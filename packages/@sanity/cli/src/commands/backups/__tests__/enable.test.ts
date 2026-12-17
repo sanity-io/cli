@@ -189,16 +189,17 @@ describe('#backup:enable', () => {
     )
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
 
+    const explicitProjectId = 'p123abcd'
     mockListDatasets.mockResolvedValue([{name: 'production'}])
     mockApi({
       apiVersion: BACKUP_API_VERSION,
       method: 'put',
-      uri: `/projects/${testProjectId}/datasets/production/settings/backups`,
+      uri: `/projects/${explicitProjectId}/datasets/production/settings/backups`,
     }).reply(200, {enabled: true})
 
     const retry = await testCommand(
       EnableBackupCommand,
-      ['--blueprints', '--project', testProjectId, 'production'],
+      ['--blueprints', '--project', explicitProjectId, 'production'],
       {mocks: defaultMocks},
     )
 
