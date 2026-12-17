@@ -23,7 +23,7 @@ describe('eval sandbox target', () => {
     {hosts: [], mode: 'offline'},
     {hosts: ['www.sanity.work'], mode: 'public read'},
   ])('uses only the case hosts and omits the project token for $mode', ({hosts}) => {
-    expect(getEvalSandboxTarget(project, {unauthenticatedHosts: hosts})).toEqual({
+    expect(getEvalSandboxTarget(project, undefined, hosts)).toEqual({
       allowedDomains: hosts,
       apiOrigin: 'https://api.sanity.work',
       sanityEnv: 'staging',
@@ -31,10 +31,19 @@ describe('eval sandbox target', () => {
     })
   })
 
+  test('keeps a signed-out case offline when it requests no network access', () => {
+    expect(getEvalSandboxTarget(project, {offline: true}, ['www.sanity.work'])).toEqual({
+      allowedDomains: [],
+      apiOrigin: 'https://api.sanity.work',
+      sanityEnv: 'staging',
+      token: undefined,
+    })
+  })
+
   test('rejects a loopback fixture for a signed-out case', () => {
-    expect(() =>
-      getEvalSandboxTarget(project, {loopbackPort: 49_152, unauthenticatedHosts: []}),
-    ).toThrow('cannot use a loopback API')
+    expect(() => getEvalSandboxTarget(project, {loopbackPort: 49_152}, [])).toThrow(
+      'cannot use a loopback API',
+    )
   })
 
   test('gives a loopback fixture only its own endpoint and a dummy token', () => {
@@ -42,6 +51,15 @@ describe('eval sandbox target', () => {
       allowedDomains: ['127.0.0.1:49152'],
       apiOrigin: 'http://127.0.0.1:49152',
       sanityEnv: 'http://127.0.0.1:49152',
+      token: 'local-eval-token',
+    })
+  })
+
+  test('keeps the configured environment and isolates offline cases from the API', () => {
+    expect(getEvalSandboxTarget(project, {offline: true})).toEqual({
+      allowedDomains: [],
+      apiOrigin: 'https://api.sanity.work',
+      sanityEnv: 'staging',
       token: 'local-eval-token',
     })
   })

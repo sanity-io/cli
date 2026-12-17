@@ -104,13 +104,16 @@ export function readStackId(variable: string) {
   return id
 }
 
+export type EvalSandboxOptions =
+  | {loopbackPort: number; offline?: never}
+  | {loopbackPort?: never; offline: true}
+
 export function getEvalSandboxTarget(
   project: EvalProjectConfig,
-  {
-    loopbackPort,
-    unauthenticatedHosts,
-  }: {loopbackPort?: number; unauthenticatedHosts?: readonly string[]} = {},
+  options?: EvalSandboxOptions,
+  unauthenticatedHosts?: readonly string[],
 ) {
+  const loopbackPort = options?.loopbackPort
   if (loopbackPort !== undefined) {
     if (unauthenticatedHosts !== undefined) {
       throw new Error('Evals with an explicit host allowlist cannot use a loopback API.')
@@ -123,12 +126,18 @@ export function getEvalSandboxTarget(
     return {allowedDomains: [host], apiOrigin, sanityEnv: apiOrigin, token: 'local-eval-token'}
   }
   const {apiUrl, projectId, sanityEnv, token} = project
+  if (unauthenticatedHosts !== undefined) {
+    return {
+      allowedDomains: options?.offline ? [] : [...unauthenticatedHosts],
+      apiOrigin: apiUrl.origin,
+      sanityEnv,
+      token: undefined,
+    }
+  }
   return {
-    allowedDomains: unauthenticatedHosts
-      ? [...unauthenticatedHosts]
-      : [apiUrl.host, `${projectId}.${apiUrl.host}`],
+    allowedDomains: options?.offline ? [] : [apiUrl.host, `${projectId}.${apiUrl.host}`],
     apiOrigin: apiUrl.origin,
     sanityEnv,
-    token: unauthenticatedHosts ? undefined : token,
+    token: options?.offline ? 'local-eval-token' : token,
   }
 }

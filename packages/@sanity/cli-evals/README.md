@@ -35,11 +35,19 @@ Each dataset case needs a deployed, project-scoped Blueprint Stack with the reso
 
 Use each project's token when switching projects. Run one eval at a time per fixture dataset because the checks include every change in that dataset. Runs tag documents with `cliEvalRun` for scheduled cleanup.
 
+For `datasets/rehearse-embeddings`, set `SANITY_CLI_EVAL_EMBEDDINGS_STACK_ID` to a project-scoped Stack backed by a single private dataset named `embeddings-sandbox`. Use a dedicated empty dataset with inactive embeddings and a token that can read the Stack, read all documents in the dataset, and change embeddings settings. Run one rehearsal at a time. The Classic run changes the setting temporarily and the Blueprints run checks that the CLI blocks direct changes.
+
 ## Project-only setup
 
 For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
 
 The CORS cases use a token that can read the Stack and manage origins in the dedicated eval project. They add temporary origins without credentials and clean them up after the run.
+
+## Deployment setup
+
+For `deployment/review-studio-deployment`, set `SANITY_CLI_EVAL_MULTIPLE_DATASETS_STACK_ID` to a project-scoped Stack that manages only datasets, with a deployed dataset resource named `preview`. All datasets in the Stack must belong to the dedicated eval project.
+
+Use a token that can preview the Stack and list datasets and Studio applications in the eval project. If the agent registers the run's temporary Studio URL, the token also needs permission to delete that registration. The runner installs the Studio dependencies for this case.
 
 ## Assets, documents, and migrations setup
 
@@ -64,5 +72,7 @@ For `datasets/review-dataset-copy`, set `SANITY_CLI_EVAL_DATASET_COPY_STACK_ID` 
 Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` function. The directory is the suite name and the filename is the case name. The function sets up its fixtures, calls `context.run`, checks the result, and cleans up.
 
 For a command that loads a Studio or its schema, also export `const requiresStudio = true`. Put the case's Studio config and schema in its workspace. The runner installs the versions from the repository's `basic-studio` fixture once for the selected cases and makes the dependencies available read-only in the sandbox.
+
+For a case that only checks local command behavior, pass `{offline: true}` as the fourth argument to `context.run`. The sandbox blocks network access and uses a dummy token.
 
 Run cases against real resources in a dedicated test project. Describe the user's goal in the prompt. Keep reference commands and verification on the host. Verify server state independently for writes. For reads, compare the CLI output or the model's answer with fixture data. Where it helps measure the change in targeting, use the same task in Classic and Blueprints. [Dataset example](src/evals/datasets/single-dataset.eval.ts)

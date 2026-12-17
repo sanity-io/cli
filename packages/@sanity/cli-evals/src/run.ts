@@ -9,6 +9,7 @@ import {execa} from 'execa'
 import {modelProvider, runAgent} from './agent.js'
 import {
   type EvalProjectConfig,
+  type EvalSandboxOptions,
   getEvalSandboxTarget,
   help,
   readEvalProjectConfig,
@@ -42,7 +43,7 @@ export interface EvalContext {
     prompt: string,
     reference: readonly {args: readonly string[]; exitCode?: number}[],
     cwd?: string,
-    options?: {loopbackPort: number},
+    options?: EvalSandboxOptions,
   ) => Promise<{answer?: string; calls: readonly EvalCall[]}>
   runId: string
   targeting: TargetingMode
@@ -131,10 +132,11 @@ async function runCase(
 
   const run: EvalContext['run'] = async (task, reference, cwd = workspace, options) => {
     prompt = task
-    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(project, {
-      loopbackPort: options?.loopbackPort,
+    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(
+      project,
+      options,
       unauthenticatedHosts,
-    })
+    )
     if (options?.loopbackPort !== undefined) fixtureApiHost = apiOrigin
     const closeSandbox = await openSandbox(workspace, toolchain, allowedDomains)
     const controller = new AbortController()

@@ -3,9 +3,12 @@ import {CLIError} from '@oclif/core/errors'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {resolveDataset} from '../../../actions/dataset/resolveDataset.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {getEmbeddingsSettings} from '../../../services/embeddings.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {type RequiredPermission} from '../../../types/grants.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const debug = subdebug('dataset:embeddings:status')
 
@@ -29,6 +32,7 @@ export class DatasetEmbeddingsStatusCommand extends SanityCommand<
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to check embeddings status for',
       semantics: 'override',
@@ -38,20 +42,33 @@ export class DatasetEmbeddingsStatusCommand extends SanityCommand<
   static override hiddenAliases: string[] = ['dataset:embeddings:status']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(DatasetEmbeddingsStatusCommand)
-    let {dataset} = args
-
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.datasets'}],
-        }),
-    })
+    const {args, flags} = await this.parse(DatasetEmbeddingsStatusCommand)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const requiredPermissions: RequiredPermission[] = [
+      {grant: 'read', permission: 'sanity.project.datasets'},
+    ]
+    const unattended = this.isUnattended()
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: args.dataset,
+            datasetRetryInput: '<dataset>',
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            requiredProjectPermissions: requiredPermissions,
+            unattended,
+          })
+        : undefined
+    let dataset = blueprintTarget?.dataset ?? args.dataset
+    const projectId =
+      blueprintTarget?.projectId ??
+      (await this.getProjectId({fallback: () => promptForProject({requiredPermissions})}))
 
     try {
       ;({dataset} = await resolveDataset({
         dataset,
-        isUnattended: this.isUnattended(),
+        isUnattended: unattended,
         output: this.output,
         projectId,
       }))
