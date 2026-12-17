@@ -35,6 +35,12 @@ For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to
 
 The CORS cases use a token that can read the Stack and manage origins in the dedicated eval project. They add temporary origins without credentials and clean them up after the run.
 
+## Deployment setup
+
+For `deployment/review-studio-deployment`, set `SANITY_CLI_EVAL_MULTIPLE_DATASETS_STACK_ID` to a project-scoped Stack that manages only datasets, with a deployed dataset resource named `preview`. All datasets in the Stack must belong to the dedicated eval project.
+
+Use a token that can preview the Stack and list datasets and Studio applications in the eval project. If the agent registers the run's temporary Studio URL, the token also needs permission to delete that registration. The runner installs the Studio dependencies for this case.
+
 ## Assets, documents, and migrations setup
 
 Use a project-scoped Stack with one deployed private preview dataset and a second private dataset outside that Stack. Set `SANITY_CLI_EVAL_CONTENT_STACK_ID` to the Stack ID and `SANITY_CLI_EVAL_CONTENT_DECOY_DATASET` to the second dataset's name. The eval token must be able to read the Stack and manage fixture content in both datasets.
