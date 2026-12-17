@@ -178,7 +178,8 @@ export async function initAction(options: InitOptions, context: InitContext) {
         )
       }
     }
-    options = {...options, outputPath: path.join(workDir, STUDIO_DIR)}
+    // Keep the Studio and website in one parent repository unless --git is explicit.
+    options = {...options, git: options.git ?? false, outputPath: path.join(workDir, STUDIO_DIR)}
   }
 
   if (options.unattended) {

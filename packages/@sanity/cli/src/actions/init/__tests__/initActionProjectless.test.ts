@@ -196,6 +196,7 @@ describe('initAction without an account', () => {
       {...baseOptions, temporaryProject: true, unattended: true, withNextjs: true},
       context,
     )
+    expect(mockInitStudio.mock.calls[0][0].options.git).toBe(false)
     const studioEnv = await readFile(path.join(outputPath, 'sanity', '.env.local'), 'utf8')
     const webEnv = await readFile(path.join(outputPath, 'web', '.env.local'), 'utf8')
     expect(studioEnv).toContain(mintedProject.token)
@@ -208,19 +209,27 @@ describe('initAction without an account', () => {
     expect(loggedLines(context)).toContain('cd web && pnpm dev')
   })
 
-  test('leaves a detected Next.js app alone and creates a standalone Studio', async () => {
-    const context = createTestContext()
-    context.workDir = outputPath
-    mockDetectFramework.mockResolvedValueOnce({name: 'Next.js', slug: 'nextjs'})
-    await writeFile(path.join(outputPath, 'web'), 'existing')
-    await initAction(
-      {...baseOptions, temporaryProject: true, unattended: true, withNextjs: true},
-      context,
-    )
-    expect(mockInitStudio).toHaveBeenCalledOnce()
-    expect(mockCreateFrontend).not.toHaveBeenCalled()
-    expect(await readFile(path.join(outputPath, 'web'), 'utf8')).toBe('existing')
-  })
+  test.each([
+    [undefined, false],
+    [false, false],
+    ['Add Studio', 'Add Studio'],
+  ] as const)(
+    'leaves a detected Next.js app alone and creates a standalone Studio (git: %s)',
+    async (git, expectedGit) => {
+      const context = createTestContext()
+      context.workDir = outputPath
+      mockDetectFramework.mockResolvedValueOnce({name: 'Next.js', slug: 'nextjs'})
+      await writeFile(path.join(outputPath, 'web'), 'existing')
+      await initAction(
+        {...baseOptions, git, temporaryProject: true, unattended: true, withNextjs: true},
+        context,
+      )
+      expect(mockInitStudio).toHaveBeenCalledOnce()
+      expect(mockInitStudio.mock.calls[0][0].options.git).toBe(expectedGit)
+      expect(mockCreateFrontend).not.toHaveBeenCalled()
+      expect(await readFile(path.join(outputPath, 'web'), 'utf8')).toBe('existing')
+    },
+  )
 
   test('keeps Studio credentials when the website fails', async () => {
     const context = createTestContext()
