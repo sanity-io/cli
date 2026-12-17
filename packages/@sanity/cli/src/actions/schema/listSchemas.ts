@@ -6,7 +6,6 @@ import {logSymbols} from '@sanity/cli-core/ux'
 
 import {getSchemas} from '../../services/schemas.js'
 import {Table} from '../../util/responsiveTable.js'
-import {isDefined} from './schemaTypeHelpers.js'
 import {getDatasetsOutString} from './utils/schemaStoreOutStrings.js'
 import {SCHEMA_PERMISSION_HELP_TEXT} from './utils/schemaStoreValidation.js'
 
@@ -21,8 +20,11 @@ interface ListSchemasOptions {
 interface SchemaListTarget {
   dataset: string
   projectId: string
+}
 
-  name?: string
+interface FetchedSchema {
+  schema: StoredWorkspaceSchema
+  target: SchemaListTarget
 }
 
 class DatasetError extends Error {
@@ -52,17 +54,20 @@ export async function listSchemas(options: ListSchemasOptions): Promise<void> {
   }
 
   if (json) {
-    output.logJson(id ? parsedSchemas[0] : parsedSchemas)
+    const documents = parsedSchemas.map(({schema}) => schema)
+    output.logJson(id ? documents[0] : documents)
   } else {
-    printSchemas({output, schemas: parsedSchemas, targets})
+    printSchemas(output, parsedSchemas)
   }
 }
 
 async function getDatasetSchemas(targets: SchemaListTarget[], id?: string) {
   return Promise.allSettled(
-    targets.map(async ({dataset, projectId}) => {
+    targets.map(async (target) => {
+      const {dataset, projectId} = target
       try {
-        return await getSchemas(dataset, projectId, id)
+        const schemas = await getSchemas(dataset, projectId, id)
+        return schemas.map((schema) => ({schema, target}))
       } catch (error) {
         throw new DatasetError({dataset, options: {cause: error}, projectId})
       }
@@ -71,73 +76,56 @@ async function getDatasetSchemas(targets: SchemaListTarget[], id?: string) {
 }
 
 function parseSchemas(
-  schemas: PromiseSettledResult<StoredWorkspaceSchema[]>[],
+  schemas: PromiseSettledResult<FetchedSchema[]>[],
   output: Output,
   json: boolean,
 ) {
-  return schemas
-    .map((schema) => {
-      if (schema.status === 'fulfilled') return schema.value
+  return schemas.flatMap((schema) => {
+    if (schema.status === 'fulfilled') return schema.value
 
-      const error = schema.reason
-      const logDiagnostic = json ? output.logDiagnostic.bind(output) : output.log.bind(output)
+    const error = schema.reason
+    const logDiagnostic = json ? output.logDiagnostic.bind(output) : output.log.bind(output)
 
-      if (error instanceof DatasetError) {
-        if (
-          'cause' in error &&
-          error.cause &&
-          typeof error.cause === 'object' &&
-          'statusCode' in error.cause &&
-          error.cause.statusCode === 401
-        ) {
-          logDiagnostic(
-            styleText(
-              'yellow',
-              `${logSymbols.warning} ↳ No permissions to read schema from "${error.dataset}". ${
-                SCHEMA_PERMISSION_HELP_TEXT
-              }:\n  ${styleText('red', `${error.message}`)}`,
-            ),
-          )
-          return []
-        }
-
+    if (error instanceof DatasetError) {
+      if (
+        'cause' in error &&
+        error.cause &&
+        typeof error.cause === 'object' &&
+        'statusCode' in error.cause &&
+        error.cause.statusCode === 401
+      ) {
         logDiagnostic(
-          styleText('red', `↳ Failed to fetch schema from "${error.dataset}":\n  ${error.message}`),
+          styleText(
+            'yellow',
+            `${logSymbols.warning} ↳ No permissions to read schema from "${error.dataset}". ${
+              SCHEMA_PERMISSION_HELP_TEXT
+            }:\n  ${styleText('red', `${error.message}`)}`,
+          ),
         )
         return []
-      } else {
-        //hubris inc: given the try-catch wrapping all the full promise "this should never happen"
-        throw error
       }
-    })
-    .filter((schema) => isDefined(schema))
-    .flat()
+
+      logDiagnostic(
+        styleText('red', `↳ Failed to fetch schema from "${error.dataset}":\n  ${error.message}`),
+      )
+      return []
+    } else {
+      //hubris inc: given the try-catch wrapping all the full promise "this should never happen"
+      throw error
+    }
+  })
 }
 
-function printSchemas({
-  output,
-  schemas,
-  targets,
-}: {
-  output: Output
-  schemas: StoredWorkspaceSchema[]
-  targets: SchemaListTarget[]
-}) {
+function printSchemas(output: Output, schemas: FetchedSchema[]) {
   const rows = schemas
-    .toSorted((a, b) => -(a._createdAt || '').localeCompare(b._createdAt || ''))
-    .map(({_createdAt: createdAt, _id: id, workspace}) => {
-      const target = targets.find(({name}) => name === undefined || name === workspace.name)
-      if (!target) return
-
-      return {
-        CreatedAt: createdAt,
-        Dataset: target.dataset,
-        Id: id,
-        ProjectId: target.projectId,
-        Workspace: workspace.name,
-      }
-    })
-    .filter((schema) => isDefined(schema))
+    .toSorted((a, b) => (b.schema._createdAt || '').localeCompare(a.schema._createdAt || ''))
+    .map(({schema: {_createdAt, _id, workspace}, target}) => ({
+      CreatedAt: _createdAt,
+      Dataset: target.dataset,
+      Id: _id,
+      ProjectId: target.projectId,
+      Workspace: workspace.name,
+    }))
 
   const table = new Table({
     columns: [

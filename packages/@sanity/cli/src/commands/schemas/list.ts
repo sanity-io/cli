@@ -44,10 +44,12 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
     ...getBlueprintsFlag(),
     ...getDatasetFlag({
       description: 'Dataset to list schemas from in Blueprint mode',
+      hidden: true,
       semantics: 'specify',
     }),
     ...getProjectIdFlag({
       description: 'Project to list schemas from in Blueprint mode',
+      hidden: true,
       semantics: 'specify',
     }),
     'extract-manifest': Flags.boolean({

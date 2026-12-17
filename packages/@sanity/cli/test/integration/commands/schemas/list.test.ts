@@ -19,7 +19,7 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
     vi.clearAllMocks()
   })
 
-  test('should list schemas in table format', async () => {
+  test('lists every stored schema in a dataset in table format', async () => {
     mockApi({
       apiVersion: SCHEMA_API_VERSION,
       uri: `/projects/${projectId}/datasets/test/schemas`,
@@ -28,6 +28,11 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
         _createdAt: '2025-01-21T18:49:44Z',
         _id: '_.schemas.production',
         workspace: {name: 'production'},
+      },
+      {
+        _createdAt: '2025-01-23T18:49:44Z',
+        _id: '_.schemas.backoffice',
+        workspace: {name: 'backoffice'},
       },
     ])
     mockApi({
@@ -44,6 +49,7 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
     const {stdout} = await testCommand(ListSchemaCommand, [])
 
     expect(stdout).toContain('_.schemas.production')
+    expect(stdout).toContain('_.schemas.backoffice')
     expect(stdout).toContain('_.schemas.staging')
   })
 
