@@ -60,7 +60,9 @@ describe('#build', () => {
     const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
 
     if (error) throw error
-    expect(prepareResourceBindings).toHaveBeenCalledWith(path.resolve('/test/path'))
+    expect(prepareResourceBindings).toHaveBeenCalledWith(path.resolve('/test/path'), {
+      showProgress: true,
+    })
     expect(buildStudio).toHaveBeenCalledWith(
       expect.objectContaining({additionalPlugins: [{name: 'sanity/resource-bindings'}]}),
     )

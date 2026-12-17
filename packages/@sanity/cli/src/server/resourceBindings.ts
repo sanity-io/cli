@@ -41,7 +41,13 @@ const ERROR_PREFIX =
  *
  * @internal
  */
-export async function prepareResourceBindings(workDir: string): Promise<Plugin> {
+export async function prepareResourceBindings(
+  workDir: string,
+  options: {
+    /** Show a spinner while the Stack is read. Leave off where another spinner is running. */
+    showProgress?: boolean
+  } = {},
+): Promise<Plugin> {
   const resolveBindings = createResourceBindingsResolver(workDir)
 
   const link = getCheckoutBlueprint(workDir)
@@ -53,14 +59,14 @@ export async function prepareResourceBindings(workDir: string): Promise<Plugin> 
   }
 
   const stackName = 'stackId' in link ? `Blueprint Stack ${link.stackId}` : 'Blueprint Stack'
-  const progress = spinner(`Reading ${stackName}`).start()
+  const progress = options.showProgress ? spinner(`Reading ${stackName}`).start() : undefined
   let upFront: Promise<ResourceBinding[]> | undefined = resolveBindings()
   try {
     await upFront
-    progress.succeed(`Read ${stackName}`)
+    progress?.succeed(`Read ${stackName}`)
   } catch (error) {
     // The plugin reports the error where discovery is imported
-    progress.stop()
+    progress?.stop()
     debug('Resource bindings unavailable: %s', error)
   }
 

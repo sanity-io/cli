@@ -19,9 +19,15 @@ import {
   usesResourceDiscovery,
 } from '../resourceBindings.js'
 
+const spinnerTexts = vi.hoisted((): string[] => [])
 vi.mock('@sanity/cli-core/ux', () => {
   const progress = {start: () => progress, stop: () => progress, succeed: () => progress}
-  return {spinner: () => progress}
+  return {
+    spinner: (text: string) => {
+      spinnerTexts.push(text)
+      return progress
+    },
+  }
 })
 vi.mock('../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
 vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: vi.fn()}))
@@ -42,6 +48,7 @@ function deployedStack(resources: Omit<DeployedResource, 'id'>[]): DeployedStack
 }
 
 afterEach(() => {
+  spinnerTexts.length = 0
   vi.resetAllMocks()
   delete process.env[RESOURCE_BINDINGS_ENV]
   delete process.env[RESOURCE_BINDINGS_ERROR_ENV]
@@ -144,6 +151,20 @@ describe('prepareResourceBindings', () => {
     expect(plugin.name).toBe('sanity/resource-bindings')
     expect(getDeployedStack).toHaveBeenCalledTimes(1)
     expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toStrictEqual(BINDINGS)
+  })
+
+  test('shows a spinner only when asked, so it never runs next to the dev server spinner', async () => {
+    vi.mocked(getCheckoutBlueprint).mockReturnValue(LINK)
+    vi.mocked(getDeployedStack).mockResolvedValue(
+      deployedStack([{externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'}]),
+    )
+    await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
+
+    await prepareResourceBindings(studioDir)
+    expect(spinnerTexts).toStrictEqual([])
+
+    await prepareResourceBindings(studioDir, {showProgress: true})
+    expect(spinnerTexts).toStrictEqual(['Reading Blueprint Stack st-1'])
   })
 
   test('hands the error to studio workers when the Stack cannot be read', async () => {

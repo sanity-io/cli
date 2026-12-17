@@ -67,7 +67,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     const buildFunc = isApp ? buildApp : buildStudio
     const {mfManifest} = await buildFunc({
       // Bakes the bindings into the bundle. Deploy builds leave this out: Brett fills them in.
-      additionalPlugins: [await prepareResourceBindings(workDir)],
+      additionalPlugins: [await prepareResourceBindings(workDir, {showProgress: true})],
       autoUpdatesEnabled,
       cliConfig,
       flags,
