@@ -34,8 +34,10 @@ const ERROR_PREFIX =
  * The Stack is read up front only inside a Blueprint (a Stack link above `workDir`) and only when
  * the studio's own source imports discovery. The studio workers the command starts (schema
  * extraction, the workbench manifest) then inherit the bindings, or the error, through the
- * environment. Otherwise nothing is read until something imports discovery, and a normal studio
- * never reads anything. Only a config that imports discovery surfaces a failure.
+ * environment. Otherwise nothing is read until something imports discovery. Only a config that
+ * imports discovery surfaces a failure.
+ *
+ * Returns no plugin outside a Blueprint (no Stack link), so those studios build exactly as before.
  *
  * Deploys must not call this: Brett fills in the bindings when the bundle is uploaded.
  *
@@ -47,11 +49,11 @@ export async function prepareResourceBindings(
     /** Show a spinner while the Stack is read. Leave off where another spinner is running. */
     showProgress?: boolean
   } = {},
-): Promise<Plugin> {
-  const resolveBindings = createResourceBindingsResolver(workDir)
-
+): Promise<Plugin | undefined> {
   const link = getCheckoutBlueprint(workDir)
-  if (!link) return sanityResourceBindingsPlugin({resolveBindings})
+  if (!link) return undefined
+
+  const resolveBindings = createResourceBindingsResolver(workDir)
 
   if (!(await usesResourceDiscovery(workDir))) {
     debug('No discovery import in %s, not reading the Stack', workDir)

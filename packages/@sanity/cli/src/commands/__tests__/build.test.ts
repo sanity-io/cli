@@ -68,6 +68,16 @@ describe('#build', () => {
     )
   })
 
+  test('adds no plugin outside a Blueprint', async () => {
+    vi.mocked(prepareResourceBindings).mockResolvedValueOnce(undefined)
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
+  })
+
   test('prints no summary when the version mismatch prompt stops the build', async () => {
     vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
 

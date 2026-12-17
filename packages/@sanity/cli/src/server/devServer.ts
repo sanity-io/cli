@@ -79,7 +79,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     workbenchAppId,
   } = options
 
-  const resourceBindingsPlugin = prepareResourceBindings(cwd)
+  const resourceBindingsPluginPromise = prepareResourceBindings(cwd)
 
   debug('Writing Sanity runtime files')
   const {entries, watcher} = await writeSanityRuntime({
@@ -103,9 +103,11 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       : getStudioEnvironmentVariables({jsonEncode: true, prefix: 'process.env.'})
   }
 
+  const resourceBindingsPlugin = await resourceBindingsPluginPromise
+
   let viteConfig: InlineConfig = await getViteConfig({
     additionalPlugins: [
-      await resourceBindingsPlugin,
+      ...(resourceBindingsPlugin ? [resourceBindingsPlugin] : []),
       // Add typegen when enabled
       ...(typegen?.enabled
         ? [

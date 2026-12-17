@@ -114,13 +114,14 @@ async function writeStudioFile(relativePath: string, source: string) {
 }
 
 describe('prepareResourceBindings', () => {
-  test('never reads the Stack or scans the source of a studio outside a Blueprint', async () => {
+  test('returns no plugin and reads nothing for a studio outside a Blueprint', async () => {
     vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
     const plugin = await prepareResourceBindings(studioDir)
 
-    expect(plugin.name).toBe('sanity/resource-bindings')
+    expect(plugin).toBeUndefined()
+    expect(getCheckoutBlueprint).toHaveBeenCalledWith(studioDir)
     expect(getDeployedStack).not.toHaveBeenCalled()
     expect(process.env[RESOURCE_BINDINGS_ENV]).toBeUndefined()
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
@@ -148,7 +149,7 @@ describe('prepareResourceBindings', () => {
 
     const plugin = await prepareResourceBindings(studioDir)
 
-    expect(plugin.name).toBe('sanity/resource-bindings')
+    expect(plugin?.name).toBe('sanity/resource-bindings')
     expect(getDeployedStack).toHaveBeenCalledTimes(1)
     expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toStrictEqual(BINDINGS)
   })
@@ -174,7 +175,7 @@ describe('prepareResourceBindings', () => {
 
     const plugin = await prepareResourceBindings(studioDir)
 
-    expect(plugin.name).toBe('sanity/resource-bindings')
+    expect(plugin?.name).toBe('sanity/resource-bindings')
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/You don't have access to Stack st-1/)
   })
   test('reuses a failed up-front read on the first import and retries on the next', async () => {
@@ -187,7 +188,7 @@ describe('prepareResourceBindings', () => {
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
     const plugin = await prepareResourceBindings(studioDir)
-    const load = plugin.load as (id: string) => Promise<string | null>
+    const load = plugin?.load as (id: string) => Promise<string | null>
     const discoveryId = '\0sanity-resource-bindings:@sanity/blueprints/discovery'
 
     await expect(load(discoveryId)).rejects.toThrow("Stack st-1 couldn't be read (503)")

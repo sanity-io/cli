@@ -3,6 +3,7 @@ import path from 'node:path'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {type DevServerOptions, startDevServer} from '../devServer.js'
+import {prepareResourceBindings} from '../resourceBindings.js'
 
 const mockGetViteConfig = vi.hoisted(() => vi.fn())
 const mockWriteSanityRuntime = vi.hoisted(() => vi.fn())
@@ -24,6 +25,8 @@ vi.mock('vite', async (importOriginal) => ({
   ...(await importOriginal<typeof import('vite')>()),
   createServer: mockCreateServer,
 }))
+
+vi.mock('../resourceBindings.js', () => ({prepareResourceBindings: vi.fn()}))
 
 // The typegen plugin pulls in @sanity/codegen at load; keep the suite hermetic
 // since these tests never enable typegen.
@@ -57,6 +60,26 @@ describe('startDevServer', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  test('adds the resource bindings plugin inside a Blueprint', async () => {
+    const plugin = {name: 'sanity/resource-bindings'}
+    vi.mocked(prepareResourceBindings).mockResolvedValueOnce(plugin)
+
+    await startDevServer(baseOptions())
+
+    expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project')
+    expect(mockGetViteConfig).toHaveBeenCalledWith(
+      expect.objectContaining({additionalPlugins: [plugin]}),
+    )
+  })
+
+  test('adds no plugin outside a Blueprint', async () => {
+    vi.mocked(prepareResourceBindings).mockResolvedValueOnce(undefined)
+
+    await startDevServer(baseOptions())
+
+    expect(mockGetViteConfig).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
   })
 
   test('passes the logger to the Vite config', async () => {
