@@ -57,6 +57,7 @@ interface EvalCase {
   targeting: TargetingMode
 
   requiresStudio?: boolean
+  unauthenticatedHosts?: readonly string[]
 }
 
 const caseSuffix = '.eval.ts'
@@ -114,7 +115,7 @@ async function installCli(root: string, scratch: string, includeStudio: boolean)
 }
 
 async function runCase(
-  {evaluate, name, requiresStudio, targeting}: EvalCase,
+  {evaluate, name, requiresStudio, targeting, unauthenticatedHosts}: EvalCase,
   workspace: string,
   toolchain: string,
   project: EvalProjectConfig,
@@ -129,20 +130,27 @@ async function runCase(
   const runId = `cli-eval-${randomBytes(8).toString('hex')}`
 
   const run: EvalContext['run'] = async (task, reference, cwd = workspace, options) => {
+    if (unauthenticatedHosts && options?.loopbackPort !== undefined) {
+      throw new Error('Evals with an explicit host allowlist cannot use a loopback API.')
+    }
     prompt = task
     const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(
       project,
       options?.loopbackPort,
     )
     if (options?.loopbackPort !== undefined) fixtureApiHost = apiOrigin
-    const closeSandbox = await openSandbox(workspace, toolchain, allowedDomains)
+    const closeSandbox = await openSandbox(
+      workspace,
+      toolchain,
+      unauthenticatedHosts ? [...unauthenticatedHosts] : allowedDomains,
+    )
     const controller = new AbortController()
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)])
     const {run: shell, waitForCommands} = createShell({
       cwd,
       env: {
         SANITY_API_HOST: apiOrigin,
-        SANITY_AUTH_TOKEN: token,
+        SANITY_AUTH_TOKEN: unauthenticatedHosts ? undefined : token,
         SANITY_CLI_BLUEPRINTS_ENABLED: String(targeting === 'blueprints'),
         SANITY_INTERNAL_ENV: sanityEnv,
       },
@@ -225,10 +233,20 @@ async function main() {
   const targets = (
     await Promise.all(
       selected.map(async (name) => {
-        const {evaluate, requiresStudio}: Pick<EvalCase, 'evaluate' | 'requiresStudio'> =
+        const {
+          evaluate,
+          requiresStudio,
+          unauthenticatedHosts,
+        }: Pick<EvalCase, 'evaluate' | 'requiresStudio' | 'unauthenticatedHosts'> =
           // oxlint-disable-next-line eslint-js/no-restricted-syntax -- Load local TypeScript cases before building the CLI.
           await import(`./evals/${name}${caseSuffix}`)
-        return targetingModes.map((targeting) => ({evaluate, name, requiresStudio, targeting}))
+        return targetingModes.map((targeting) => ({
+          evaluate,
+          name,
+          requiresStudio,
+          targeting,
+          unauthenticatedHosts,
+        }))
       }),
     )
   ).flat()
