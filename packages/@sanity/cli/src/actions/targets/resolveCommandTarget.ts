@@ -3,11 +3,13 @@ import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
 import {select} from '@sanity/cli-core/ux'
+import {isHttpError} from '@sanity/client'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getDeployedStack} from '../../services/blueprints.js'
 import {listDatasets} from '../../services/datasets.js'
+import {getProjectById} from '../../services/projects.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 
@@ -50,9 +52,11 @@ export async function resolveCommandTarget({
   requiredProjectPermissions,
   unattended,
 }: TargetOptions): Promise<CommandTarget> {
-  if (projectFlag && (!needsDataset || datasetFlag)) {
-    return {dataset: datasetFlag, projectId: projectFlag}
-  }
+  const directTarget =
+    projectFlag && (!needsDataset || datasetFlag)
+      ? {dataset: datasetFlag, projectId: projectFlag}
+      : undefined
+  if (mode !== 'blueprints' && directTarget) return directTarget
 
   const requiredDatasetInput = needsDataset ? datasetRetryInput : undefined
   const explicitRetryInputs = retryInputs(projectFlag, datasetFlag, requiredDatasetInput)
@@ -62,6 +66,7 @@ export async function resolveCommandTarget({
     try {
       discovered = getCheckoutBlueprint()
     } catch (cause) {
+      if (directTarget) return directTarget
       throw targetError(
         'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
         explicitRetryInputs,
@@ -72,6 +77,7 @@ export async function resolveCommandTarget({
 
   const checkout = discovered && 'scopeId' in discovered ? discovered : undefined
   if (mode === 'blueprints' && !checkout) {
+    if (directTarget) return directTarget
     const reason = discovered
       ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
       : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
@@ -80,14 +86,32 @@ export async function resolveCommandTarget({
 
   const studio = !checkout && loadCliConfig ? (await loadCliConfig()).api : undefined
   const localProject = checkout?.scopeType === 'project' ? checkout.scopeId : studio?.projectId
-  let projectId = projectFlag || localProject
-  const sameProject = !projectFlag || projectFlag === localProject
+  let project = projectFlag
+  let stack: Awaited<ReturnType<typeof readStackTargets>> | undefined
+  if (mode === 'blueprints' && checkout && projectFlag && projectFlag !== localProject) {
+    const retry = retryInputs(undefined, datasetFlag, requiredDatasetInput)
+    try {
+      stack = await readStackTargets(checkout, retry)
+    } catch (cause) {
+      if (directTarget) return directTarget
+      if (checkout.scopeType !== 'project' || !isCanonicalProjectId(projectFlag)) throw cause
+    }
+    if (stack) project = await resolveStackProject(projectFlag, stack, retry)
+  }
+  if (directTarget) return {dataset: datasetFlag, projectId: project ?? directTarget.projectId}
+
+  let projectId = project || localProject
+  const sameProject = !project || project === localProject
   let dataset = datasetFlag || (sameProject ? studio?.dataset : undefined)
   const targetStack = sameProject || checkout?.scopeType === 'organization' ? checkout : undefined
 
-  const stack =
+  stack =
     targetStack && (!projectId || (needsDataset && !dataset))
-      ? await readStackTargets(targetStack, retryInputs(projectId, dataset, requiredDatasetInput))
+      ? (stack ??
+        (await readStackTargets(
+          targetStack,
+          retryInputs(projectId, dataset, requiredDatasetInput),
+        )))
       : undefined
 
   if (!projectId) {
@@ -155,11 +179,14 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
     if (!Array.isArray(stack.resources)) throw new TypeError('Stack resources are missing')
 
     const projects = new Set<string>()
+    const projectResources = new Map<string, string | null | undefined>()
     const datasets = new Map<string, Set<string>>()
-    for (const {externalId, type} of stack.resources) {
-      if (!externalId) continue
-      if (type === 'sanity.project') projects.add(externalId)
-      if (type !== 'sanity.project.dataset') continue
+    for (const {externalId, name, type} of stack.resources) {
+      if (type === 'sanity.project') {
+        projectResources.set(name, externalId)
+        if (externalId) projects.add(externalId)
+      }
+      if (type !== 'sanity.project.dataset' || !externalId) continue
       const [projectId, dataset, remainder] = externalId.split(':')
       if (!projectId || !dataset || remainder !== undefined) continue
       if (scopeType === 'project' && projectId !== scopeId) continue
@@ -168,10 +195,41 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
       datasets.set(projectId, names)
       projects.add(projectId)
     }
-    return {datasets, defaultProjectId: stack.defaultProjectId, projects}
+    return {datasets, defaultProjectId: stack.defaultProjectId, projectResources, projects}
   } catch (cause) {
     throw targetError(stackReadMessage(stackId, cause), retry, cause)
   }
+}
+
+function isCanonicalProjectId(value: string): boolean {
+  return /^[a-z0-9]{8}$/.test(value)
+}
+
+async function resolveStackProject(
+  project: string,
+  {defaultProjectId, projectResources, projects}: Awaited<ReturnType<typeof readStackTargets>>,
+  retry: string,
+): Promise<string> {
+  if (project === defaultProjectId || projects.has(project) || !projectResources.has(project)) {
+    return project
+  }
+
+  const deployedId = projectResources.get(project)
+  if (isCanonicalProjectId(project)) {
+    // A resource name can also be the ID of a project outside this Stack.
+    try {
+      await getProjectById(project)
+      return project
+    } catch (cause) {
+      if (!isHttpError(cause) || cause.statusCode !== 404) {
+        throw targetError(`Could not verify project ID "${project}".`, retry, cause)
+      }
+    }
+  }
+  if (!deployedId) {
+    throw targetError(`Project resource "${project}" has no deployed project ID.`, retry)
+  }
+  return deployedId
 }
 
 function stackReadMessage(stackId: string, cause: unknown): string {

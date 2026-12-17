@@ -199,7 +199,8 @@ describe('#dataset:import', () => {
       expect(mockCreateDataset).not.toHaveBeenCalled()
     })
 
-    test('uses explicit targets and token without reading the Stack', async () => {
+    test('uses explicit targets and token when the Stack cannot be read', async () => {
+      getDeployedStack.mockRejectedValueOnce(new Error('Stack access denied'))
       await ImportDatasetCommand.run([
         ...BASE_FLAGS,
         '--blueprints',
@@ -214,8 +215,7 @@ describe('#dataset:import', () => {
           token: 'test-token',
         }),
       )
-      expect(getCheckoutBlueprint).not.toHaveBeenCalled()
-      expect(getDeployedStack).not.toHaveBeenCalled()
+      expect(getDeployedStack).toHaveBeenCalledOnce()
     })
 
     test('uses --dataset flag', async () => {

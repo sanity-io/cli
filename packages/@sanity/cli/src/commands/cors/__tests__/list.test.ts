@@ -76,7 +76,7 @@ describe('#list', () => {
     {
       args: ['--blueprints', '--project', 'explicit-project'],
       project: 'explicit-project',
-      readsLink: false,
+      readsLink: true,
     },
   ])('lists origins for $project with $args', async ({args, project, readsLink}) => {
     hasBlueprintConfig.mockReturnValue(true)

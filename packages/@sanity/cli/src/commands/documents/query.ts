@@ -46,6 +46,11 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
         '<%= config.bin %> <%= command.id %> \'*[_type == "post"]\' --project abc123 --dataset production',
       description: 'Query documents in a specific project and dataset',
     },
+    {
+      command:
+        '<%= config.bin %> <%= command.id %> \'*[_type == "post"]\' --blueprints --project editorial --dataset production',
+      description: 'Query a dataset by project resource name in the linked Blueprint Stack',
+    },
   ]
 
   static override flags = {

@@ -58,9 +58,9 @@ describe('#documents:get', () => {
     },
     {
       dataset: 'explicit-dataset',
-      flags: ['--blueprints', '--project', 'explicit-project', '--dataset', 'explicit-dataset'],
+      flags: ['--blueprints', '--project', 'marketing', '--dataset', 'explicit-dataset'],
       projectId: 'explicit-project',
-      readsStack: false,
+      readsStack: true,
     },
   ])(
     'gets a document from $projectId/$dataset with $flags',
@@ -72,7 +72,10 @@ describe('#documents:get', () => {
         stackId: 'ST-checkout',
       })
       getDeployedStack.mockResolvedValue({
-        resources: [{externalId: 'blueprint-project:deployed', type: 'sanity.project.dataset'}],
+        resources: [
+          {externalId: 'blueprint-project:deployed', type: 'sanity.project.dataset'},
+          {externalId: 'explicit-project', name: 'marketing', type: 'sanity.project'},
+        ],
       })
       mockGetDocument.mockResolvedValue({_id: 'test-doc'})
 

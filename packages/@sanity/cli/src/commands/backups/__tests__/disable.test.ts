@@ -128,7 +128,7 @@ describe('#backup:disable', () => {
 
     expect(retry.error).toBeUndefined()
     expect(retry.stdout).toContain('Disabled daily backups for dataset production')
-    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(1)
+    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(2)
   })
 
   test.each([

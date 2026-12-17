@@ -98,7 +98,7 @@ describe('#dataset:list', () => {
       args: ['--blueprints', '--project', 'explicit-project'],
       hasConfig: true,
       project: 'explicit-project',
-      readsLink: false,
+      readsLink: true,
     },
   ])(
     'lists datasets for $project with $args and Blueprint config $hasConfig',
