@@ -1,8 +1,7 @@
-import {readdir, readFile} from 'node:fs/promises'
-import path from 'node:path'
+import {readFile} from 'node:fs/promises'
 
 import {StackReadError} from '@sanity/blueprints/resolve'
-import {subdebug} from '@sanity/cli-core'
+import {subdebug, tryFindStudioConfigPath} from '@sanity/cli-core'
 import {
   RESOURCE_BINDINGS_ENV,
   RESOURCE_BINDINGS_ERROR_ENV,
@@ -18,18 +17,6 @@ import {getCheckoutBlueprint, hasBlueprintConfig} from '../util/checkoutBlueprin
 const debug = subdebug('resourceBindings')
 
 const DISCOVERY_SPECIFIERS = ['@sanity/blueprints/discovery', '@sanity/resource-bindings']
-const SOURCE_FILE = /\.[cm]?[jt]sx?$/
-// Dependencies, build output and static assets never import discovery
-const SKIPPED_DIRECTORIES = new Set([
-  'build',
-  'coverage',
-  'dist',
-  'node_modules',
-  'out',
-  'public',
-  'static',
-])
-
 // A stuck connection fails after 30 seconds; a slow one still has two minutes to finish.
 const STACK_READ_TIMEOUT = {headers: 30_000, total: 120_000}
 
@@ -40,8 +27,8 @@ const ERROR_PREFIX =
  * Prepares the resource bindings for a dev server, build or preview and returns the Vite plugin
  * that gives the browser bundle the bindings.
  *
- * The Stack is read up front only inside a Blueprint (a Stack link above `workDir`) and only when
- * the studio's own source imports discovery. The studio workers the command starts (schema
+ * The Stack is read up front only inside a Blueprint and only when the studio's `sanity.config.*`
+ * imports discovery. The studio workers the command starts (schema
  * extraction, the workbench manifest) then inherit the bindings, or the error, through the
  * environment. Otherwise nothing is read until something imports discovery. Only a config that
  * imports discovery surfaces a failure.
@@ -96,24 +83,18 @@ export async function prepareResourceBindings(
 }
 
 /**
- * Whether the studio's own source files mention a discovery module. Dependencies, build output,
- * static assets and dot directories are skipped. A mention that isn't an import only costs a Stack read.
+ * Whether the studio's `sanity.config.*` imports a discovery module. Only that file is read, so a
+ * studio that looks resources up in other files must also import discovery in `sanity.config.*`.
+ * A mention that isn't an import only costs a Stack read.
  *
  * @internal
  */
-export async function usesResourceDiscovery(directory: string): Promise<boolean> {
-  const entries = await readdir(directory, {withFileTypes: true}).catch(() => [])
-  for (const entry of entries) {
-    const entryPath = path.join(directory, entry.name)
-    if (entry.isDirectory()) {
-      if (entry.name.startsWith('.') || SKIPPED_DIRECTORIES.has(entry.name)) continue
-      if (await usesResourceDiscovery(entryPath)) return true
-    } else if (entry.isFile() && SOURCE_FILE.test(entry.name)) {
-      const source = await readFile(entryPath, 'utf8').catch(() => '')
-      if (DISCOVERY_SPECIFIERS.some((specifier) => source.includes(specifier))) return true
-    }
-  }
-  return false
+export async function usesResourceDiscovery(workDir: string): Promise<boolean> {
+  // A missing, duplicated or v2 config is reported by the command itself
+  const configPath = await tryFindStudioConfigPath(workDir).catch(() => null)
+  if (!configPath) return false
+  const source = await readFile(configPath, 'utf8').catch(() => '')
+  return DISCOVERY_SPECIFIERS.some((specifier) => source.includes(specifier))
 }
 
 /**

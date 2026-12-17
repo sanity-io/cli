@@ -220,8 +220,8 @@ describe('prepareResourceBindings', () => {
 })
 
 describe('usesResourceDiscovery', () => {
-  test('finds a discovery import in a nested source file', async () => {
-    await writeStudioFile('src/structure/helpers.tsx', DISCOVERY_CONFIG)
+  test('finds discovery imported in sanity.config', async () => {
+    await writeStudioFile('sanity.config.tsx', DISCOVERY_CONFIG)
 
     await expect(usesResourceDiscovery(studioDir)).resolves.toBe(true)
   })
@@ -232,15 +232,15 @@ describe('usesResourceDiscovery', () => {
     await expect(usesResourceDiscovery(studioDir)).resolves.toBe(true)
   })
 
-  test('ignores dependencies, build output, static assets, dot directories and non-source files', async () => {
-    await writeStudioFile('node_modules/plugin/index.js', DISCOVERY_CONFIG)
-    await writeStudioFile('dist/static/app.js', DISCOVERY_CONFIG)
-    for (const dir of ['build', 'coverage', 'out', 'public', 'static']) {
-      await writeStudioFile(`${dir}/app.js`, DISCOVERY_CONFIG)
-    }
-    await writeStudioFile('.sanity/runtime/app.js', DISCOVERY_CONFIG)
-    await writeStudioFile('README.md', DISCOVERY_CONFIG)
+  test('reads only sanity.config, not the other source files', async () => {
     await writeStudioFile('sanity.config.ts', `export default {projectId: 'abc123'}`)
+    await writeStudioFile('src/structure/helpers.ts', DISCOVERY_CONFIG)
+
+    await expect(usesResourceDiscovery(studioDir)).resolves.toBe(false)
+  })
+
+  test('is false without a sanity.config', async () => {
+    await writeStudioFile('src/App.tsx', DISCOVERY_CONFIG)
 
     await expect(usesResourceDiscovery(studioDir)).resolves.toBe(false)
   })

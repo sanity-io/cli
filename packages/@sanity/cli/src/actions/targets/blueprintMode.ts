@@ -23,8 +23,9 @@ export function resolveStudioBlueprintMode(
 }
 
 /**
- * Fails early when a project inside a Blueprint uses `@sanity/blueprints/discovery` in classic
- * mode, where nothing provides the resource bindings. Projects outside a Blueprint aren't scanned.
+ * Fails early when a project inside a Blueprint imports `@sanity/blueprints/discovery` in its
+ * `sanity.config.*` in classic mode, where nothing provides the resource bindings. Projects
+ * outside a Blueprint aren't checked.
  *
  * @param fix - What to do instead, shown after the explanation
  */
