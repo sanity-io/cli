@@ -84,10 +84,10 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
 
     const mode = resolveBlueprintMode(flags.blueprints)
     if (mode === 'classic' && (flags.project || flags.dataset)) {
-      this.error(
-        'The `--project` and `--dataset` flags require Blueprint mode. In Classic mode, schemas are listed from the Studio workspaces.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
+      const message = flags.blueprints
+        ? 'No Blueprint found in this checkout. Run `sanity blueprints config --edit` to link a Stack before using `--project` or `--dataset`.'
+        : 'The `--project` and `--dataset` flags require Blueprint mode. In Classic mode, schemas are listed from the Studio workspaces.'
+      this.error(message, {exit: exitCodes.USAGE_ERROR})
     }
 
     const target =

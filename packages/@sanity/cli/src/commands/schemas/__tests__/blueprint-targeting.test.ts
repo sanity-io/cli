@@ -93,6 +93,28 @@ test('reads an explicit schema from the supplied project and dataset', async () 
   expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
+test.each([
+  ['--project', 'explicit-project'],
+  ['--dataset', 'catalog'],
+])('rejects %s when listing in Classic mode', async (flag, value) => {
+  const {error} = await testCommand(ListSchemaCommand, ['--no-blueprints', flag, value], {mocks})
+
+  expect(error?.oclif?.exit).toBe(2)
+  expect(error?.message).toContain('require Blueprint mode')
+})
+
+test('explains why Blueprint targeting cannot be used in a plain Studio checkout', async () => {
+  hasBlueprintConfig.mockReturnValue(false)
+
+  const {error} = await testCommand(ListSchemaCommand, ['--blueprints', '--dataset', dataset], {
+    mocks,
+  })
+
+  expect(error?.oclif?.exit).toBe(2)
+  expect(error?.message).toContain('No Blueprint found in this checkout.')
+  expect(error?.message).toContain('sanity blueprints config --edit')
+})
+
 test('requires a dataset before deleting schemas from an ambiguous linked Stack', async () => {
   setStackDatasets('preview', 'catalog')
 
@@ -135,6 +157,22 @@ test('deletes a schema from the linked project and dataset', async () => {
 
   expect(error).toBeUndefined()
   expect(stdout).toContain('Successfully deleted 1/1 schemas')
+})
+
+test('deletes a schema from an explicit project and dataset without reading the Stack', async () => {
+  const uri = `/projects/explicit-project/datasets/catalog/schemas/${schemaId}`
+  mockApi({apiVersion: SCHEMA_API_VERSION, uri}).reply(200, [{_id: schemaId}])
+  mockApi({apiVersion: SCHEMA_API_VERSION, method: 'delete', uri}).reply(200, {deleted: true})
+
+  const {error, stdout} = await testCommand(
+    DeleteSchemaCommand,
+    ['--blueprints', '--ids', schemaId, '-p', 'explicit-project', '-d', 'catalog', '--yes'],
+    {mocks},
+  )
+
+  expect(error).toBeUndefined()
+  expect(stdout).toContain('Successfully deleted 1/1 schemas')
+  expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
 test('directs Blueprint-managed schema deployment to the Blueprint workflow before loading a Studio', async () => {
