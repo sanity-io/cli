@@ -2,6 +2,7 @@ import {Args, Flags} from '@oclif/core'
 import {
   colorizeJson,
   exitCodes,
+  getCliToken,
   getProjectCliClient,
   SanityCommand,
   subdebug,
@@ -75,20 +76,8 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(QueryDocumentCommand)
     const {query} = args
-    const {anonymous, 'api-version': apiVersion, dataset, pretty} = flags
-
-    const mode = resolveBlueprintMode(flags.blueprints)
-    const {dataset: targetDataset, projectId} =
-      mode === 'blueprints'
-        ? await resolveCommandTarget({
-            dataset,
-            mode,
-            needsDataset: true,
-            project: flags.project,
-            unattended: this.isUnattended(),
-          })
-        : await this.resolveClassicTarget(dataset)
-
+    const {anonymous, 'api-version': apiVersion, pretty} = flags
+    const {dataset: targetDataset, projectId} = await this.resolveQueryTarget(flags)
     const requireUser = !anonymous
 
     const configuredApiVersion =
@@ -147,5 +136,23 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
     }
 
     return {dataset, projectId}
+  }
+
+  private async resolveQueryTarget(flags: typeof this.flags) {
+    const {anonymous, blueprints, dataset, project} = flags
+    const mode = resolveBlueprintMode(blueprints)
+    if (mode === 'classic') return this.resolveClassicTarget(dataset)
+
+    // Stack discovery requires a token, but a public dataset can be queried directly.
+    if (anonymous && project && dataset && !(await getCliToken())) {
+      return {dataset, projectId: project}
+    }
+    return resolveCommandTarget({
+      dataset,
+      mode,
+      needsDataset: true,
+      project,
+      unattended: this.isUnattended(),
+    })
   }
 }

@@ -133,6 +133,19 @@ require('node:module').syncBuiltinESMExports()
       }),
     ])
 
+    const anonymous = await runCli({
+      args: [...blueprintArgs, '--anonymous', '--project', 'studio-project', '--dataset', 'public'],
+      cwd: nested,
+      env: {...env, SANITY_AUTH_TOKEN: ''},
+    })
+    expect(anonymous.exitCode, anonymous.stderr).toBe(0)
+    expect(requests.splice(0)).toEqual([
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/public'),
+      }),
+    ])
+
     const named = await runCli({
       args: [...blueprintArgs, '--project', 'editorial', '--dataset', 'preview'],
       cwd: nested,
