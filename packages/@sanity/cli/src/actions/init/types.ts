@@ -48,8 +48,11 @@ export interface InitOptions {
   projectPlan?: string
   provider?: string
   reconfigure?: boolean
+  requiresAccount?: boolean
+  skipProject?: boolean
   template?: string
   templateToken?: string
+  temporaryProject?: boolean
   typescript?: boolean
   visibility?: 'private' | 'public'
   withBlueprints?: boolean
@@ -93,11 +96,25 @@ interface InitCommandFlags {
   'project-plan'?: string
   provider?: string
   reconfigure?: boolean
+  'skip-project'?: boolean
   template?: string
   'template-token'?: string
+  'temporary-project'?: boolean
   typescript?: boolean
   visibility?: string
 }
+
+// Keep interactive setup choices in sync with the command's exclusive flags.
+export const PROJECT_SETUP_EXCLUSIVE = [
+  'coupon',
+  'create-project',
+  'dataset',
+  'dataset-default',
+  'organization',
+  'project',
+  'project-plan',
+  'visibility',
+] as const
 
 interface InitCommandArgs {
   type?: string
@@ -150,9 +167,12 @@ export function flagsToInitOptions(
     projectPlan: flags['project-plan'],
     provider: flags.provider,
     reconfigure: flags.reconfigure,
+    requiresAccount: PROJECT_SETUP_EXCLUSIVE.some((flag) => Boolean(flags[flag])),
     skillsMode,
+    skipProject: flags['skip-project'],
     template: flags.template,
     templateToken: flags['template-token'],
+    temporaryProject: flags['temporary-project'],
     typescript: flags.typescript,
     unattended: isUnattended,
     visibility: narrowVisibility(flags.visibility),

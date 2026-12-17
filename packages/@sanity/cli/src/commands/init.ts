@@ -5,7 +5,8 @@ import {getTelemetryTokenDigest} from '@sanity/cli-setup/telemetry'
 
 import {initAction} from '../actions/init/initAction.js'
 import {InitError} from '../actions/init/initError.js'
-import {flagsToInitOptions} from '../actions/init/types.js'
+import {flagsToInitOptions, PROJECT_SETUP_EXCLUSIVE} from '../actions/init/types.js'
+import {CLAIM_WINDOW_HOURS} from '../util/mintProjectConstants.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
@@ -208,6 +209,16 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
       default: true,
       description: 'Install Sanity agent skills globally for detected AI editors',
     }),
+    'skip-project': Flags.boolean({
+      description:
+        'Set up the Studio without a project or account, and connect a project later (built-in Studio templates only)',
+      exclusive: [
+        ...PROJECT_SETUP_EXCLUSIVE,
+        'temporary-project',
+        'project-name',
+        'import-dataset',
+      ],
+    }),
     template: Flags.string({
       description: 'Project template to use [default: "clean"]',
       exclusive: ['bare'],
@@ -218,6 +229,10 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     'template-token': Flags.string({
       description: 'Used for accessing private GitHub repo templates',
       hidden: true,
+    }),
+    'temporary-project': Flags.boolean({
+      description: `Create a temporary project without an account, which you claim within ${CLAIM_WINDOW_HOURS} hours to keep (built-in Studio templates only)`,
+      exclusive: [...PROJECT_SETUP_EXCLUSIVE, 'skip-project'],
     }),
     typescript: Flags.boolean({
       allowNo: true,
