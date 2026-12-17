@@ -57,9 +57,9 @@ catalog:
   strip-ansi: ^7.1.0
 
   # CLI Framework
-  '@oclif/core': ^4.14.0
-  '@oclif/plugin-help': ^6.3.0
-  '@oclif/plugin-not-found': ^3.3.0
+  '@oclif/core': ^5.1.17
+  '@oclif/plugin-help': ^7.0.13
+  '@oclif/plugin-not-found': ^4.0.7
 
   # Utilities
   get-it: ^9.8.0

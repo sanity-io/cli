@@ -183,6 +183,7 @@ const commandPaths = new Set([
   'workflows list',
   'workflows nuke',
   'workflows reset-activity',
+  'workflows roles',
   'workflows show',
   'workflows start',
   'workflows tail',

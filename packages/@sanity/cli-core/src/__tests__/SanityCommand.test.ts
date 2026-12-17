@@ -410,6 +410,7 @@ describe('SanityCommand', () => {
 
     test('without an execution context, a command failure still sets process.exitCode as before', async () => {
       const previousExitCode = process.exitCode
+      process.exitCode = undefined
       const cmdClass = createMockedRunCommand({
         run: async () => {
           throw new Error('kaboom')
