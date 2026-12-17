@@ -1,24 +1,28 @@
 import {styleText} from 'node:util'
 
 import {type StoredWorkspaceSchema} from '@sanity/cli-build/_internal/manifest'
-import {type Output, studioWorkerTask} from '@sanity/cli-core'
+import {type Output} from '@sanity/cli-core'
 import {logSymbols} from '@sanity/cli-core/ux'
-import {type Workspace} from 'sanity'
 
 import {getSchemas} from '../../services/schemas.js'
 import {Table} from '../../util/responsiveTable.js'
 import {isDefined} from './schemaTypeHelpers.js'
-import {type UniqWorkspaceWorkerData} from './types.js'
 import {getDatasetsOutString} from './utils/schemaStoreOutStrings.js'
 import {SCHEMA_PERMISSION_HELP_TEXT} from './utils/schemaStoreValidation.js'
 
 interface ListSchemasOptions {
-  configPath: string
   json: boolean
   output: Output
-  workDir: string
+  targets: SchemaListTarget[]
 
   id?: string
+}
+
+interface SchemaListTarget {
+  dataset: string
+  projectId: string
+
+  name?: string
 }
 
 class DatasetError extends Error {
@@ -33,22 +37,12 @@ class DatasetError extends Error {
 }
 
 export async function listSchemas(options: ListSchemasOptions): Promise<void> {
-  const {configPath, id, json, output, workDir} = options
-
-  const projectDatasets = await studioWorkerTask<(Workspace & {key: string})[]>(
-    new URL('uniqueWorkspaces.worker.js', import.meta.url),
-    {
-      name: 'uniqueWorkspaces',
-      studioRootPath: workDir,
-      workerData: {configPath} satisfies UniqWorkspaceWorkerData,
-    },
-  )
-
-  const schemas = await getDatasetSchemas(projectDatasets, id)
+  const {id, json, output, targets} = options
+  const schemas = await getDatasetSchemas(targets, id)
   const parsedSchemas = parseSchemas(schemas, output, json)
 
   if (parsedSchemas.length === 0) {
-    const datasetString = getDatasetsOutString(projectDatasets.map((dataset) => dataset.dataset))
+    const datasetString = getDatasetsOutString(targets.map(({dataset}) => dataset))
 
     throw new Error(
       id
@@ -60,13 +54,13 @@ export async function listSchemas(options: ListSchemasOptions): Promise<void> {
   if (json) {
     output.logJson(id ? parsedSchemas[0] : parsedSchemas)
   } else {
-    printSchemas({output, schemas: parsedSchemas, workspaces: projectDatasets})
+    printSchemas({output, schemas: parsedSchemas, targets})
   }
 }
 
-async function getDatasetSchemas(projectDatasets: Workspace[], id?: string) {
+async function getDatasetSchemas(targets: SchemaListTarget[], id?: string) {
   return Promise.allSettled(
-    projectDatasets.map(async ({dataset, projectId}) => {
+    targets.map(async ({dataset, projectId}) => {
       try {
         return await getSchemas(dataset, projectId, id)
       } catch (error) {
@@ -123,23 +117,23 @@ function parseSchemas(
 function printSchemas({
   output,
   schemas,
-  workspaces,
+  targets,
 }: {
   output: Output
   schemas: StoredWorkspaceSchema[]
-  workspaces: Workspace[]
+  targets: SchemaListTarget[]
 }) {
   const rows = schemas
     .toSorted((a, b) => -(a._createdAt || '').localeCompare(b._createdAt || ''))
     .map(({_createdAt: createdAt, _id: id, workspace}) => {
-      const workspaceData = workspaces.find((w) => w.name === workspace.name)
-      if (!workspaceData) return
+      const target = targets.find(({name}) => name === undefined || name === workspace.name)
+      if (!target) return
 
       return {
         CreatedAt: createdAt,
-        Dataset: workspaceData.dataset,
+        Dataset: target.dataset,
         Id: id,
-        ProjectId: workspaceData.projectId,
+        ProjectId: target.projectId,
         Workspace: workspace.name,
       }
     })
