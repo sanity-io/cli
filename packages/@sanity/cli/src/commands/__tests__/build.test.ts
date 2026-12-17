@@ -18,6 +18,7 @@ vi.mock('../../server/resourceBindings.js', () => ({
 }))
 vi.mock('../../actions/targets/blueprintMode.js', () => ({
   resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
+    buildDefaults: {},
     cliConfig: await loadCliConfig(),
     mode: 'classic' as const,
   })),
@@ -63,6 +64,7 @@ describe('#build', () => {
 
   test('bakes the resource bindings into a build in Blueprints mode', async () => {
     vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      buildDefaults: {},
       cliConfig: mocks.cliConfig,
       mode: 'blueprints',
     })
@@ -90,6 +92,44 @@ describe('#build', () => {
     )
     expect(prepareResourceBindings).not.toHaveBeenCalled()
     expect(buildStudio).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
+  })
+
+  test("uses defineStudio's minify and sourceMap as flag defaults", async () => {
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      buildDefaults: {minify: false, sourceMap: true},
+      cliConfig: mocks.cliConfig,
+      mode: 'blueprints',
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        flags: expect.objectContaining({minify: false, 'source-maps': true}),
+      }),
+    )
+  })
+
+  test('lets a command line flag win over the defineStudio default', async () => {
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      buildDefaults: {minify: false, sourceMap: true},
+      cliConfig: mocks.cliConfig,
+      mode: 'blueprints',
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes', '--minify', '--no-source-maps'], {
+      mocks,
+    })
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        flags: expect.objectContaining({minify: true, 'source-maps': false}),
+      }),
+    )
   })
 
   test('prints no summary when the version mismatch prompt stops the build', async () => {

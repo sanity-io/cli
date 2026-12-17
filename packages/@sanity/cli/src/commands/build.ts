@@ -11,6 +11,10 @@ import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
+function isFlagPassed(argv: string[], flag: string): boolean {
+  return argv.some((arg) => arg === `--${flag}` || arg === `--no-${flag}`)
+}
+
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
     outputDir: Args.directory({description: 'Output directory'}),
@@ -56,12 +60,20 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
 
     const workDir = (await this.getProjectRoot()).directory
 
-    const {cliConfig, mode} = await resolveStudioCommandConfig({
+    const {buildDefaults, cliConfig, mode} = await resolveStudioCommandConfig({
       blueprints: flags.blueprints,
       loadCliConfig: () => this.getCliConfig(),
       warn: (message) => this.output.warn(message),
       workDir,
     })
+
+    // The blueprint's defineStudio sets the defaults; a flag on the command line still wins
+    if (!isFlagPassed(this.argv, 'minify') && buildDefaults.minify !== undefined) {
+      flags.minify = buildDefaults.minify
+    }
+    if (!isFlagPassed(this.argv, 'source-maps') && buildDefaults.sourceMap !== undefined) {
+      flags['source-maps'] = buildDefaults.sourceMap
+    }
 
     const isApp = determineIsApp(cliConfig)
 

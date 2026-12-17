@@ -5,7 +5,7 @@ import {type BlueprintStudioResource} from '@sanity/blueprints'
 import {type CliConfig, exitCodes, isNotFoundError, tryFindStudioConfigPath} from '@sanity/cli-core'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
-import {getCliConfigOrBlueprintDefault} from '../../util/blueprintCliConfig.js'
+import {getBlueprintStudioCliConfig, type StudioCliConfig} from '../../util/blueprintCliConfig.js'
 import {findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 
@@ -102,7 +102,8 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
 /**
  * Resolves the mode and CLI config for `sanity dev`, `sanity build` and `sanity preview`.
  *
- * In Blueprints mode a missing `sanity.cli.*` is fine. In classic mode it is still required, and a
+ * In Blueprints mode a missing `sanity.cli.*` is fine, and the studio's `defineStudio` settings
+ * apply (see `getBlueprintStudioCliConfig`). In classic mode it is still required, and a
  * studio inside a Blueprint that imports discovery fails early with what to do instead. Why the
  * studio isn't in Blueprints mode is only reported when it matters: discovery is used,
  * `sanity.cli.*` is missing, or `--blueprints` asked for Blueprints mode.
@@ -114,7 +115,7 @@ export async function resolveStudioCommandConfig(options: {
   loadCliConfig: () => Promise<CliConfig>
   warn: (message: string) => void
   workDir: string
-}): Promise<{cliConfig: CliConfig; mode: BlueprintMode}> {
+}): Promise<StudioCliConfig & {mode: BlueprintMode}> {
   const {blueprints, loadCliConfig, warn, workDir} = options
   const studioMode = await resolveStudioBlueprintMode(blueprints, workDir)
 
@@ -126,13 +127,18 @@ export async function resolveStudioCommandConfig(options: {
       if (blueprints === true)
         warn(`Blueprints mode isn't available, so classic mode is used. ${fix}`)
       await assertNoResourceDiscoveryInClassicMode(workDir, fix)
-      return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
+      const cliConfig = await loadClassicCliConfig(loadCliConfig, fix)
+      return {buildDefaults: {}, cliConfig, mode: 'classic'}
     }
     case 'declared': {
-      return {cliConfig: await getCliConfigOrBlueprintDefault(loadCliConfig), mode: 'blueprints'}
+      const {studio} = studioMode
+      return {
+        ...(await getBlueprintStudioCliConfig({loadCliConfig, studio, warn})),
+        mode: 'blueprints',
+      }
     }
     case 'no-blueprint': {
-      return {cliConfig: await loadCliConfig(), mode: 'classic'}
+      return {buildDefaults: {}, cliConfig: await loadCliConfig(), mode: 'classic'}
     }
     case 'not-a-studio': {
       if (blueprints === true) {
@@ -140,11 +146,11 @@ export async function resolveStudioCommandConfig(options: {
           'Blueprints mode only applies to studios (a project with a `sanity.config.*`), so classic mode is used.',
         )
       }
-      return {cliConfig: await loadCliConfig(), mode: 'classic'}
+      return {buildDefaults: {}, cliConfig: await loadCliConfig(), mode: 'classic'}
     }
     case 'opted-out': {
       await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
-      return {cliConfig: await loadCliConfig(), mode: 'classic'}
+      return {buildDefaults: {}, cliConfig: await loadCliConfig(), mode: 'classic'}
     }
     default: {
       const unhandled: never = studioMode
