@@ -250,7 +250,7 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
     }
 
     if (blueprintTarget) {
-      this.log(`Using Blueprint target ${blueprintTarget.projectId}/${blueprintTarget.dataset}`)
+      this.log(`Using Blueprint target ${blueprintTarget.projectId}.${blueprintTarget.dataset}`)
     }
 
     const confirmBlueprintOverrides =
@@ -259,7 +259,12 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
       (hasFlagOverrides || overridesConfiguredTarget) &&
       !flags.yes
     if (blueprintTarget && hasMultipleApis && overridesConfiguredTarget) {
-      this.warn('Blueprint mode uses one target project and dataset for all selected APIs.')
+      this.warn(
+        'All selected APIs will use the Blueprint target, overriding their configured targets where they differ.',
+      )
+      this.warn(
+        'To keep the configured targets, rerun with `--no-blueprints` and omit `--project` and `--dataset`.',
+      )
     }
     if (confirmBlueprintOverrides && this.isUnattended()) {
       this.error(

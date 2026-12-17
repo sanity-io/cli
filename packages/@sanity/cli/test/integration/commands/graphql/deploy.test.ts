@@ -8,15 +8,6 @@ import {GraphQLDeployCommand} from '../../../../src/commands/graphql/deploy.js'
 import {GRAPHQL_API_VERSION} from '../../../../src/services/graphql.js'
 
 const mockConfirm = vi.hoisted(() => vi.fn())
-const mockHasBlueprintConfig = vi.hoisted(() => vi.fn())
-const mockResolveCommandTarget = vi.hoisted(() => vi.fn())
-
-vi.mock('../../../../src/actions/targets/resolveCommandTarget.js', () => ({
-  resolveCommandTarget: mockResolveCommandTarget,
-}))
-vi.mock('../../../../src/util/checkoutBlueprint.js', () => ({
-  hasBlueprintConfig: mockHasBlueprintConfig,
-}))
 
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual('@sanity/cli-core/ux')
@@ -86,58 +77,6 @@ describe('#graphql:deploy', {timeout: 60 * 1000}, () => {
       `https://${projectId}.api.sanity.io/${GRAPHQL_API_VERSION}/graphql/${dataset}/default`,
     )
     expect(stderr).toContain('Deployed!')
-  })
-
-  test.each([
-    {args: ['--blueprints'], mode: 'Blueprint', targetDataset: 'stack-preview'},
-    {
-      args: ['--blueprints', '--project', 'target-project', '--dataset', 'explicit-preview'],
-      mode: 'explicit Blueprint',
-      targetDataset: 'explicit-preview',
-    },
-    {args: ['--project', 'target-project'], mode: 'Classic', targetDataset: undefined},
-  ])('validates and deploys to the $mode target', async ({args, targetDataset}) => {
-    const targetProject = 'target-project'
-    const target = targetDataset ?? dataset
-    const blueprints = args.includes('--blueprints')
-    if (blueprints) {
-      mockHasBlueprintConfig.mockReturnValueOnce(true)
-      mockResolveCommandTarget.mockResolvedValueOnce({dataset: target, projectId: targetProject})
-    }
-    const uri = `/apis/graphql/${target}/default`
-    nock(`https://${targetProject}.api.sanity.io`).head(`/${GRAPHQL_API_VERSION}${uri}`).reply(404)
-    mockApi({
-      apiVersion: GRAPHQL_API_VERSION,
-      method: 'post',
-      projectId: targetProject,
-      uri: `${uri}/validate`,
-    }).reply(200, {breakingChanges: [], dangerousChanges: [], validationError: null})
-    mockApi({
-      apiVersion: GRAPHQL_API_VERSION,
-      method: 'put',
-      projectId: targetProject,
-      uri,
-    }).reply(200, {location: `/v1/graphql/${target}/default`})
-
-    const {error, stdout} = await testCommand(GraphQLDeployCommand, args, {
-      config: {root: cwd},
-    })
-
-    if (error) throw error
-    expect(stdout).toContain(`Project: ${targetProject}`)
-    expect(stdout).toContain(`Dataset: ${target}`)
-    if (blueprints) {
-      expect(stdout).toContain(`Using Blueprint target ${targetProject}/${target}`)
-      expect(mockResolveCommandTarget).toHaveBeenCalledWith(
-        expect.objectContaining({
-          dataset: args.includes('--dataset') ? targetDataset : undefined,
-          mode: 'blueprints',
-          needsDataset: true,
-          project: args.includes('--project') ? targetProject : undefined,
-          requiredProjectPermissions: [{grant: 'manage', permission: 'sanity.project.graphql'}],
-        }),
-      )
-    }
   })
 
   test('handles breaking and dangerous changes with --force flag', async () => {

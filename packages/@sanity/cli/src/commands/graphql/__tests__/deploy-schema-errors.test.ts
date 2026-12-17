@@ -4,7 +4,12 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {SchemaError} from '../../../actions/graphql/SchemaError.js'
 import {type ExtractedGraphQLAPI} from '../../../actions/graphql/types.js'
-import {getCurrentSchemaProps, validateGraphQLAPI} from '../../../services/graphql.js'
+import {
+  deployGraphQLAPI,
+  getClientUrl,
+  getCurrentSchemaProps,
+  validateGraphQLAPI,
+} from '../../../services/graphql.js'
 import {hasBlueprintConfig} from '../../../util/checkoutBlueprint.js'
 import {GraphQLDeployCommand} from '../deploy.js'
 
@@ -20,6 +25,7 @@ vi.mock('../../../actions/targets/resolveCommandTarget.js', () => ({
 }))
 vi.mock('../../../services/graphql.js', () => ({
   deployGraphQLAPI: vi.fn(),
+  getClientUrl: vi.fn(),
   getCurrentSchemaProps: vi.fn(),
   validateGraphQLAPI: vi.fn(),
 }))
@@ -253,6 +259,88 @@ describe('#graphql:deploy schema errors', () => {
     })
   })
 
+  test.each([
+    {
+      args: ['--blueprints'],
+      mode: 'linked Blueprint',
+      targetDataset: 'stack-preview',
+    },
+    {
+      args: ['--blueprints', '--project', 'target-project', '--dataset', 'explicit-preview'],
+      datasetFlag: 'explicit-preview',
+      mode: 'explicit Blueprint',
+      projectFlag: 'target-project',
+      targetDataset: 'explicit-preview',
+    },
+    {
+      args: ['--no-blueprints', '--project', 'target-project'],
+      mode: 'Classic',
+      targetDataset: 'production',
+    },
+  ])(
+    'validates and deploys to the $mode target',
+    async ({args, datasetFlag, projectFlag, targetDataset}) => {
+      const targetProject = 'target-project'
+      const blueprints = args.includes('--blueprints')
+      if (blueprints) {
+        vi.mocked(hasBlueprintConfig).mockReturnValueOnce(true)
+        mockResolveCommandTarget.mockResolvedValueOnce({
+          dataset: targetDataset,
+          projectId: targetProject,
+        })
+      }
+      mockExtractGraphQLAPIs.mockResolvedValueOnce([
+        {
+          dataset: 'production',
+          extracted: {interfaces: [{fields: [], kind: 'Interface', name: 'Document'}], types: []},
+          projectId: 'configured-project',
+        },
+      ] satisfies ExtractedGraphQLAPI[])
+      vi.mocked(getCurrentSchemaProps).mockResolvedValueOnce({
+        currentGeneration: 'gen3',
+        playgroundEnabled: false,
+      })
+      vi.mocked(validateGraphQLAPI).mockResolvedValueOnce({
+        breakingChanges: [],
+        dangerousChanges: [],
+        validationError: '',
+      })
+      vi.mocked(deployGraphQLAPI).mockResolvedValueOnce({
+        location: `/v1/graphql/${targetDataset}/default`,
+      })
+      vi.mocked(getClientUrl).mockResolvedValueOnce(
+        `https://${targetProject}.api.sanity.io/v1/graphql/${targetDataset}/default`,
+      )
+
+      const {error, stdout} = await testCommand(GraphQLDeployCommand, args, {
+        mocks: {...defaultMocks, isInteractive: false},
+      })
+
+      if (error) throw error
+      const target = {dataset: targetDataset, projectId: targetProject, tag: 'default'}
+      expect(getCurrentSchemaProps).toHaveBeenCalledExactlyOnceWith(
+        targetProject,
+        targetDataset,
+        'default',
+      )
+      expect(validateGraphQLAPI).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target))
+      expect(deployGraphQLAPI).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(target))
+      if (blueprints) {
+        expect(stdout).toContain(`Using Blueprint target ${targetProject}.${targetDataset}`)
+        expect(mockResolveCommandTarget).toHaveBeenCalledExactlyOnceWith({
+          dataset: datasetFlag,
+          mode: 'blueprints',
+          needsDataset: true,
+          project: projectFlag,
+          requiredProjectPermissions: [{grant: 'manage', permission: 'sanity.project.graphql'}],
+          unattended: true,
+        })
+      } else {
+        expect(mockResolveCommandTarget).not.toHaveBeenCalled()
+      }
+    },
+  )
+
   describe('multi-API flag override', () => {
     const multiApiMocks = {
       ...defaultMocks,
@@ -319,7 +407,9 @@ describe('#graphql:deploy schema errors', () => {
 
       expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
       expect(error?.message).toContain('Pass `--yes` to continue')
-      expect(stderr).toContain('Blueprint mode uses one target project and dataset')
+      expect(stderr).toContain('All selected APIs will use the Blueprint target')
+      expect(stderr).toContain('rerun with `--no-blueprints`')
+      expect(stderr).toContain('omit `--project` and `--dataset`')
       expect(getCurrentSchemaProps).not.toHaveBeenCalled()
     })
 
@@ -461,7 +551,7 @@ describe('#graphql:deploy schema errors', () => {
       })
 
       expect(error?.oclif?.exit).toBe(exitCodes.USER_ABORT)
-      expect(stdout).toContain('Using Blueprint target stack-project/stack-preview')
+      expect(stdout).toContain('Using Blueprint target stack-project.stack-preview')
       expect(mockConfirm).toHaveBeenCalledWith(
         expect.objectContaining({
           message: 'Use one target project and dataset for all selected APIs?',
