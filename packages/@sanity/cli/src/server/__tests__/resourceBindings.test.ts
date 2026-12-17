@@ -8,7 +8,11 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {getDeployedStack} from '../../services/blueprints.js'
 import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
-import {createResourceBindingsResolver, readResourceBindings} from '../resourceBindings.js'
+import {
+  createResourceBindingsResolver,
+  prepareResourceBindings,
+  readResourceBindings,
+} from '../resourceBindings.js'
 
 vi.mock('../../services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
 vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: vi.fn()}))
@@ -63,6 +67,37 @@ describe('createResourceBindingsResolver', () => {
     expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toBeUndefined()
     expect(process.env[RESOURCE_BINDINGS_ENV]).toBe(JSON.stringify(BINDINGS))
     expect(read).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('prepareResourceBindings', () => {
+  test('hands the bindings to studio workers before returning the plugin', async () => {
+    vi.mocked(getCheckoutBlueprint).mockReturnValue({
+      directory: '/repo',
+      scopeId: 'abcd1234',
+      scopeType: 'project',
+      stackId: 'st-1',
+    })
+    vi.mocked(getDeployedStack).mockResolvedValue(
+      deployedStack([
+        {externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
+        {externalId: 'abcd1234:production', name: 'demo-dataset', type: 'sanity.project.dataset'},
+      ]),
+    )
+
+    const plugin = await prepareResourceBindings('/repo/studio')
+
+    expect(plugin.name).toBe('sanity/resource-bindings')
+    expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toStrictEqual(BINDINGS)
+  })
+
+  test('still returns the plugin when the Stack cannot be read', async () => {
+    vi.mocked(getCheckoutBlueprint).mockReturnValue(undefined)
+
+    const plugin = await prepareResourceBindings('/repo/studio')
+
+    expect(plugin.name).toBe('sanity/resource-bindings')
+    expect(process.env[RESOURCE_BINDINGS_ERROR_ENV]).toMatch(/No Stack is linked/)
   })
 })
 

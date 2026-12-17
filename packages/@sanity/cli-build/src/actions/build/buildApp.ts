@@ -10,6 +10,7 @@ import {isInteractive} from '@sanity/cli-core/util'
 import {confirm, getTimer, logSymbols, spinner, type SpinnerInstance} from '@sanity/cli-core/ux'
 import {readBuiltManifest, type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {parse as semverParse} from 'semver'
+import {type Plugin} from 'vite'
 
 import {AppBuildTrace} from '../../telemetry/build.telemetry.js'
 import {
@@ -49,6 +50,8 @@ export interface BuildOptions {
   vite: UserViteConfig | undefined
   workDir: string
 
+  /** Plugins the caller adds to the build, eg. the resource bindings plugin for `sanity build`. */
+  additionalPlugins?: Plugin[]
   /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
   documentComponent?: boolean
   exposes?: WorkbenchExposes
@@ -231,6 +234,7 @@ export async function buildApp(
     timer.start('bundleStudio')
 
     const bundle = await buildStaticFiles({
+      additionalPlugins: options.additionalPlugins,
       appTitle: options.appTitle,
       autoUpdates,
       basePath,

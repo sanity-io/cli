@@ -65,7 +65,12 @@ export function sanityResourceBindingsPlugin(options: ResourceBindingsPluginOpti
       if (!id.startsWith(VIRTUAL_PREFIX)) return null
 
       const specifier = id.slice(VIRTUAL_PREFIX.length)
-      const bindings = await getBindings()
+      const bindings = await getBindings().catch((error: unknown) => {
+        // The message says how to fix it; a stack into the CLI would only bury it
+        const failure = new Error(error instanceof Error ? error.message : String(error))
+        failure.stack = ''
+        throw failure
+      })
       return [
         `export * from ${JSON.stringify(specifier)}`,
         `globalThis.__SANITY_RESOURCE_BINDINGS__ = JSON.parse(${JSON.stringify(JSON.stringify(bindings))})`,

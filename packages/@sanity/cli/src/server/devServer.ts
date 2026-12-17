@@ -10,12 +10,11 @@ import {
   getStudioEnvironmentVariables,
 } from '@sanity/cli-build/_internal/env'
 import {CliConfig, getCliTelemetry, type UserViteConfig} from '@sanity/cli-core'
-import {sanityResourceBindingsPlugin} from '@sanity/cli-core/tasks'
 import {type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {type FSWatcher} from 'chokidar'
 import {createLogger, createServer, type InlineConfig, type ViteDevServer} from 'vite'
 
-import {createResourceBindingsResolver} from './resourceBindings.js'
+import {prepareResourceBindings} from './resourceBindings.js'
 import {serverDebug} from './serverDebug.js'
 import {sanityTypegenPlugin} from './vite/plugin-typegen.js'
 
@@ -80,13 +79,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     workbenchAppId,
   } = options
 
-  // Resolved before the server starts, so the studio workers it starts (schema extraction)
-  // inherit the bindings, or the error, through the environment. Only a config that imports
-  // discovery surfaces a failure.
-  const resolveResourceBindings = createResourceBindingsResolver(cwd)
-  const resourceBindingsReady = resolveResourceBindings().catch((error: unknown) => {
-    debug('Resource bindings unavailable: %s', error)
-  })
+  const resourceBindingsPlugin = prepareResourceBindings(cwd)
 
   debug('Writing Sanity runtime files')
   const {entries, watcher} = await writeSanityRuntime({
@@ -110,11 +103,9 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       : getStudioEnvironmentVariables({jsonEncode: true, prefix: 'process.env.'})
   }
 
-  await resourceBindingsReady
-
   let viteConfig: InlineConfig = await getViteConfig({
     additionalPlugins: [
-      sanityResourceBindingsPlugin({resolveBindings: resolveResourceBindings}),
+      await resourceBindingsPlugin,
       // Add typegen when enabled
       ...(typegen?.enabled
         ? [

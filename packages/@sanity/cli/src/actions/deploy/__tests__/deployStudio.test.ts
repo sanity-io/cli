@@ -137,6 +137,14 @@ describe('deployStudio (federated studio)', () => {
     )
   })
 
+  test('leaves the resource bindings out of the build for Brett to fill in', async () => {
+    await deployStudio(deployOptions())
+
+    expect(mockBuildStudio).toHaveBeenCalledWith(
+      expect.not.objectContaining({additionalPlugins: expect.anything()}),
+    )
+  })
+
   test('deploys pinned when auto-updates were never configured', async () => {
     const options = deployOptions()
 

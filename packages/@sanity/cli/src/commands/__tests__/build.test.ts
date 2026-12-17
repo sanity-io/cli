@@ -5,10 +5,14 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {buildApp} from '../../actions/build/buildApp.js'
 import {buildStudio} from '../../actions/build/buildStudio.js'
+import {prepareResourceBindings} from '../../server/resourceBindings.js'
 import {BuildCommand} from '../build.js'
 
 vi.mock('../../actions/build/buildApp.js', () => ({buildApp: vi.fn()}))
 vi.mock('../../actions/build/buildStudio.js', () => ({buildStudio: vi.fn()}))
+vi.mock('../../server/resourceBindings.js', () => ({
+  prepareResourceBindings: vi.fn(async () => ({name: 'sanity/resource-bindings'})),
+}))
 
 const mocks = {
   cliConfig: {
@@ -46,6 +50,18 @@ describe('#build', () => {
     if (error) throw error
     expect(stdout).toContain('My Studio built in')
     expect(stdout).toContain('Organization  Acme')
+  })
+
+  test('bakes the resource bindings into the build', async () => {
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(prepareResourceBindings).toHaveBeenCalledWith('/test/path')
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({additionalPlugins: [{name: 'sanity/resource-bindings'}]}),
+    )
   })
 
   test('prints no summary when the version mismatch prompt stops the build', async () => {

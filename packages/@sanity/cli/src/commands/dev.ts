@@ -1,13 +1,13 @@
 import {styleText} from 'node:util'
 
 import {Flags} from '@oclif/core'
-import {type CliConfig, exitCodes, isNotFoundError, SanityCommand} from '@sanity/cli-core'
+import {type CliConfig, exitCodes, SanityCommand} from '@sanity/cli-core'
 import {isWorkbenchApp} from '@sanity/workbench-cli'
 import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
-import {hasBlueprintConfig} from '../util/checkoutBlueprint.js'
+import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {toStderrOutput} from '../util/toStderrOutput.js'
 
@@ -62,7 +62,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
     const workDir = (await this.getProjectRoot()).directory
-    const cliConfig = await this.getDevCliConfig(workDir)
+    const cliConfig = await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
     const isApp = determineIsApp(cliConfig)
 
     if (shouldWarnDashboardFlagIgnored(cliConfig, flags['load-in-dashboard'])) {
@@ -101,19 +101,5 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
 
   protected override toSuccessJson(result: {summary?: DevSummary}): DevSummary | undefined {
     return result.summary
-  }
-
-  /**
-   * A studio inside a Blueprint gets its settings from the Blueprint, so it can run
-   * without `sanity.cli.*`. Elsewhere a missing CLI config is still an error.
-   */
-  private async getDevCliConfig(workDir: string): Promise<CliConfig> {
-    try {
-      return await this.getCliConfig()
-    } catch (error) {
-      if (!isNotFoundError(error) || !hasBlueprintConfig(workDir)) throw error
-      devDebug('No CLI config in %s, using an empty one inside a Blueprint', workDir)
-      return {}
-    }
   }
 }

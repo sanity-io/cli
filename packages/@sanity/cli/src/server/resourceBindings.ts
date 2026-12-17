@@ -1,15 +1,38 @@
 import {StackReadError} from '@sanity/blueprints/resolve'
+import {subdebug} from '@sanity/cli-core'
 import {
   RESOURCE_BINDINGS_ENV,
   RESOURCE_BINDINGS_ERROR_ENV,
   type ResourceBinding,
+  sanityResourceBindingsPlugin,
 } from '@sanity/cli-core/tasks'
+import {type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
 import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 
+const debug = subdebug('resourceBindings')
+
 const ERROR_PREFIX =
   "Couldn't load the Blueprint resources that this studio looks up with `resources`."
+
+/**
+ * Resolves the resource bindings for `workDir` before a dev server, build or preview starts,
+ * so the studio workers it starts (schema extraction, the workbench manifest) inherit them, or
+ * the error, through the environment. Returns the Vite plugin that gives the browser bundle the
+ * same bindings. Only a config that imports discovery surfaces a failure.
+ *
+ * Deploys must not call this: Brett fills in the bindings when the bundle is uploaded.
+ *
+ * @internal
+ */
+export async function prepareResourceBindings(workDir: string): Promise<Plugin> {
+  const resolveBindings = createResourceBindingsResolver(workDir)
+  await resolveBindings().catch((error: unknown) => {
+    debug('Resource bindings unavailable: %s', error)
+  })
+  return sanityResourceBindingsPlugin({resolveBindings})
+}
 
 /**
  * Returns a function that resolves the resource bindings for `workDir` once per process.
@@ -78,8 +101,8 @@ export async function readResourceBindings(workDir: string): Promise<ResourceBin
   )
   if (bindings.length === 0) {
     throw new Error(
-      `${ERROR_PREFIX}\nStack ${stackId} hasn't been deployed yet, so its resources have no IDs. ` +
-        'Local development needs a deployment first.\nRun `sanity blueprints deploy`, then restart `sanity dev`.',
+      `${ERROR_PREFIX}\nStack ${stackId} hasn't been deployed yet, so its resources have no IDs.\n` +
+        'Run `sanity blueprints deploy`, then try again.',
     )
   }
   return bindings

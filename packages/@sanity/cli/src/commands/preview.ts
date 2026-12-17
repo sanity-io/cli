@@ -5,6 +5,7 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {previewAction} from '../actions/preview/previewAction.js'
 import {type PreviewServer} from '../server/previewServer.js'
+import {getCliConfigOrBlueprintDefault} from '../util/blueprintCliConfig.js'
 
 export const previewDebug = subdebug('preview')
 
@@ -37,7 +38,7 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     const {args, flags} = await this.parse(PreviewCommand)
 
     const workDir = (await this.getProjectRoot()).directory
-    const cliConfig = await this.getCliConfig()
+    const cliConfig = await getCliConfigOrBlueprintDefault(() => this.getCliConfig(), workDir)
 
     const {outputDir} = args
 

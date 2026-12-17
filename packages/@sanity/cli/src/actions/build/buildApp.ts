@@ -41,6 +41,7 @@ export async function buildApp(
   const appId = getAppId(cliConfig)
 
   return internalBuildApp({
+    additionalPlugins: options.additionalPlugins,
     appId,
     appTitle: app?.title,
     autoUpdatesEnabled: options.autoUpdatesEnabled,
