@@ -5,6 +5,7 @@ import {resolveTitleUpdate} from '@sanity/cli-test/mocks/cli-build/manifest'
 import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {prepareResourceBindings} from '../../../server/resourceBindings.js'
 import {
   createDeployment,
   updateUserApplication,
@@ -45,6 +46,7 @@ vi.mock('../../../services/userApplications.js', () => ({
   updateUserApplication: vi.fn(),
 }))
 vi.mock('../../build/buildApp.js', () => ({buildApp: vi.fn()}))
+vi.mock('../../../server/resourceBindings.js', () => ({prepareResourceBindings: vi.fn()}))
 vi.mock('../checkDir.js', () => ({checkDir: vi.fn()}))
 vi.mock('../findUserApplication.js', () => ({findUserApplication: vi.fn()}))
 vi.mock(import('../resolveDeployTarget.js'), async (importOriginal) => ({
@@ -337,6 +339,19 @@ test('deploys directly in classic mode from an app declared in a Blueprint', asy
   expect(options.output.error).not.toHaveBeenCalled()
   expect(mockReadBlueprint).not.toHaveBeenCalled()
   expect(createDeployment).toHaveBeenCalledWith(expect.objectContaining({applicationId: 'app-1'}))
+})
+
+test('does not resolve resource bindings', async () => {
+  // By design: deploys never resolve resource bindings. Brett replaces the bindings placeholder
+  // in the uploaded bundle with the deployed Stack's IDs, see `extractTarballToStorage` in
+  // https://github.com/sanity-io/brett/blob/1b0da597449e2a8e2cf50c0a4c03d41f1e217638/src/api/applications/shared/deploy.ts#L174-L200
+  vi.clearAllMocks()
+  mockFindUserApplication.mockResolvedValue(existingApp)
+
+  await deployApp(deployOptions())
+
+  expect(createDeployment).toHaveBeenCalled()
+  expect(prepareResourceBindings).not.toHaveBeenCalled()
 })
 
 const upgradeNotice = {
