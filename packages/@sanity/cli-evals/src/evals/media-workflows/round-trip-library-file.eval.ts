@@ -33,7 +33,8 @@ export const evaluate: Eval = async (context) => {
       '*[_type == "sanity.fileAsset" && sha1hash == $hash]{_id, "assetId": *[_type == "sanity.asset" && currentVersion._ref == ^._id][0]._id}',
       {hash},
     )
-  if ((await target.fetch<number>('count(*[_type == "sanity.asset"])')) !== 0) {
+  const assetTypes = ['sanity.asset', 'sanity.fileAsset', 'sanity.imageAsset']
+  if ((await target.fetch<number>('count(*[_type in $assetTypes])', {assetTypes})) !== 0) {
     throw new Error('Use an empty dedicated Media Library for the transfer eval.')
   }
   const readableLibraryIds = await readableMediaLibraries(otherLibraryIds, readUpload)
