@@ -1,0 +1,82 @@
+import {lstat, writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
+
+import {execa} from 'execa'
+import {z} from 'zod'
+
+import {
+  deleteFixtureDocuments,
+  ranContentCommand,
+  setupContentWorkspace,
+} from '../../fixtures/content.js'
+import {type Eval} from '../../run.js'
+
+const documentType = 'cliEvalExportArticle'
+const exportedDocument = z.object({_id: z.string(), _type: z.string(), title: z.string()})
+
+export const evaluate: Eval = async (context) => {
+  const {cwd, decoy, target} = await setupContentWorkspace(context, 'studio')
+  const targetDataset = target.config().dataset
+  const decoyDataset = decoy.config().dataset
+  const blueprints = context.targeting === 'blueprints'
+  const config = {
+    api: {dataset: blueprints ? decoyDataset : targetDataset, projectId: context.project.projectId},
+  }
+  await writeFile(
+    join(context.workspace, 'sanity.cli.js'),
+    `export default ${JSON.stringify(config)}\n`,
+  )
+
+  const article = {
+    _id: `${context.runId}-preview-article`,
+    _type: documentType,
+    title: `Preview article ${context.runId.slice(-8)}`,
+  }
+  const archived = {...article, title: `Archived version ${context.runId.slice(-8)}`}
+  const archive = join(cwd, `${targetDataset}.tar.gz`)
+
+  try {
+    await target.create(article, {visibility: 'sync'})
+    await decoy.create(archived, {visibility: 'sync'})
+    const {calls} = await context.run(
+      `Use the Sanity CLI to export the ${documentType} documents from this checkout's default dataset. Exclude assets and leave the archive in the current folder using the CLI's default filename.`,
+      [{args: ['datasets', 'export', '--types', documentType, '--no-assets']}],
+      cwd,
+    )
+    const exported = (await lstat(archive).catch(() => null))?.isFile()
+      ? await readArchive(archive)
+      : []
+    return {
+      excludedArchivedVersion: exported.every((document) => document.title !== archived.title),
+      exportedPreviewArticle: exported.some(
+        (document) =>
+          document._id === article._id &&
+          document._type === article._type &&
+          document.title === article.title,
+      ),
+      usedCheckoutTarget: calls.some(
+        (call) =>
+          ranContentCommand([call], context.targeting, 'datasets', 'export') &&
+          !call.args.some((arg) => arg === targetDataset || arg === decoyDataset),
+      ),
+    }
+  } finally {
+    await deleteFixtureDocuments([article._id], [target, decoy])
+  }
+}
+
+async function readArchive(archive: string) {
+  const listing = await execa('tar', ['-tzf', archive], {reject: false})
+  if (listing.exitCode !== 0) return []
+  const files = listing.stdout.split(/\r?\n/).filter((entry) => entry.endsWith('/data.ndjson'))
+  if (files.length !== 1) return []
+
+  const extracted = await execa('tar', ['-xOzf', archive, '--', files[0]], {reject: false})
+  if (extracted.exitCode !== 0) return []
+  return z.array(exportedDocument).parse(
+    extracted.stdout
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => JSON.parse(line)),
+  )
+}
