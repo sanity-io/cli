@@ -1,6 +1,6 @@
 import {debug, getGlobalCliClient, getProjectCliClient} from '@sanity/cli-core'
 import {type ImageFile} from '@sanity/cli-core/images'
-import {SanityProject} from '@sanity/client'
+import {isHttpError, type SanityProject} from '@sanity/client'
 
 import {type Invite, type Role} from '../actions/users/types.js'
 
@@ -93,6 +93,19 @@ export async function getProjectById(projectId: string) {
   })
 
   return client.projects.getById(projectId)
+}
+
+// Resource names may not be valid project hostnames. Check them on the global API.
+export async function projectExists(projectId: string): Promise<boolean> {
+  const client = await getGlobalCliClient({apiVersion: PROJECTS_API_VERSION, requireUser: true})
+  try {
+    const project = await client.projects.getById(encodeURIComponent(projectId))
+    if (project.id !== projectId) throw new Error('Unexpected project ID in response')
+    return true
+  } catch (cause) {
+    if (isHttpError(cause) && cause.statusCode === 404) return false
+    throw cause
+  }
 }
 
 function isUnclaimedRoleForProject(role: unknown, projectId: string): boolean {

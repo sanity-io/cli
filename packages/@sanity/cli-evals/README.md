@@ -55,6 +55,13 @@ Use a project-scoped Stack with one deployed private preview dataset and a secon
 | `documents/validate-dispatch-export`       | Check a local NDJSON export against the Studio schema and report a missing title.      |
 | `migrations/fill-missing-article-language` | Run a checked-in migration and verify that only the intended article gains a language. |
 
+`documents/find-marketing-jackpot` uses a local organization Stack with two projects and overlapping dataset names. It does not need Sanity credentials. Run it on its own with these placeholder values.
+
+```sh
+SANITY_CLI_EVAL_PROJECT_ID=loopback SANITY_CLI_EVAL_AGENT_TOKEN=loopback \
+  pnpm test:evals documents/find-marketing-jackpot
+```
+
 ## Dataset resource rehearsals
 
 For `datasets/maintain-preview-aliases` and `datasets/rehearse-dataset-changes`, set `SANITY_CLI_EVAL_RESOURCE_STACK_ID` to a project-scoped Stack with a deployed dataset resource named `preview`. Use a dedicated fixture project. The alias rehearsal needs Advanced Dataset Management and a token that can manage aliases. The cutover rehearsal needs room for three temporary datasets and a token that can create datasets, change their visibility, and delete them. Only the empty rehearsal dataset is made public during setup.

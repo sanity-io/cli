@@ -28,6 +28,23 @@ describe('eval sandbox target', () => {
     })
   })
 
+  test('allows project hostnames for a loopback fixture', () => {
+    expect(
+      getEvalSandboxTarget(project, {loopbackPort: 49_152, loopbackProjectIds: ['abcdefgh']}),
+    ).toEqual({
+      allowedDomains: ['localhost:49152', 'abcdefgh.localhost:49152'],
+      apiOrigin: 'http://localhost:49152',
+      sanityEnv: 'http://localhost:49152',
+      token: 'local-eval-token',
+    })
+    expect(() =>
+      getEvalSandboxTarget(project, {
+        loopbackPort: 49_152,
+        loopbackProjectIds: ['api.example.com'],
+      }),
+    ).toThrow('valid loopback project IDs')
+  })
+
   test('keeps the configured environment and isolates offline cases from the API', () => {
     expect(getEvalSandboxTarget(project, {offline: true})).toEqual({
       allowedDomains: [],

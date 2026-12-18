@@ -1413,6 +1413,9 @@ importers:
       execa:
         specifier: 'catalog:'
         version: 10.0.1
+      groq-js:
+        specifier: 'catalog:'
+        version: 2.0.4
       oxlint:
         specifier: 'catalog:'
         version: 1.98.0

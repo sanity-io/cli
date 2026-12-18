@@ -18,6 +18,7 @@
     "@types/node": "catalog:",
     "ai": "^6.0.347",
     "execa": "catalog:",
+    "groq-js": "catalog:",
     "oxlint": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
