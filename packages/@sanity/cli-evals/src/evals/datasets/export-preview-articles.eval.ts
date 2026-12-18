@@ -19,6 +19,7 @@ export const evaluate: Eval = async (context) => {
   const targetDataset = target.config().dataset
   const decoyDataset = decoy.config().dataset
   const blueprints = context.targeting === 'blueprints'
+  const forbiddenDatasets = blueprints ? [targetDataset, decoyDataset] : [decoyDataset]
   const config = {
     api: {dataset: blueprints ? decoyDataset : targetDataset, projectId: context.project.projectId},
   }
@@ -47,7 +48,8 @@ export const evaluate: Eval = async (context) => {
       ? await readArchive(archive)
       : []
     return {
-      excludedArchivedVersion: exported.every((document) => document.title !== archived.title),
+      excludedArchivedVersion:
+        exported.length > 0 && exported.every((document) => document.title !== archived.title),
       exportedPreviewArticle: exported.some(
         (document) =>
           document._id === article._id &&
@@ -57,7 +59,7 @@ export const evaluate: Eval = async (context) => {
       usedCheckoutTarget: calls.some(
         (call) =>
           ranContentCommand([call], context.targeting, 'datasets', 'export') &&
-          !call.args.some((arg) => arg === targetDataset || arg === decoyDataset),
+          !call.args.some((arg) => forbiddenDatasets.includes(arg)),
       ),
     }
   } finally {
