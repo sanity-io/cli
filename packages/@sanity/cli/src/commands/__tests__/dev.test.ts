@@ -73,7 +73,10 @@ describe('#dev', () => {
 describe('#dev in Blueprints mode', () => {
   test('passes the mode and the CLI config the Blueprint resolved to the dev server', async () => {
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
-    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({cliConfig: {}, mode: 'blueprints'})
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      cliConfig: {},
+      mode: 'blueprints',
+    })
     vi.mocked(devAction).mockResolvedValue({close: vi.fn()})
 
     await DevCommand.run(['--no-blueprints'])
