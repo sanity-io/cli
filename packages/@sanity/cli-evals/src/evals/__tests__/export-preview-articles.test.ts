@@ -61,16 +61,21 @@ test('fails the archive checks when no export file exists', async () => {
   expect(checks).toMatchObject({excludedArchivedVersion: false, exportedPreviewArticle: false})
 })
 
-test('accepts an explicit preview dataset in Classic mode only', async () => {
+test('accepts an explicit preview dataset in Classic mode and reads archives with unrelated documents', async () => {
   const exportDir = join(workspace, 'export')
   await mkdir(exportDir)
   await writeFile(
     join(exportDir, 'data.ndjson'),
-    JSON.stringify({
-      _id: `${runId}-preview-article`,
-      _type: 'cliEvalExportArticle',
-      title: `Preview article ${runId.slice(-8)}`,
-    }),
+    [
+      {_id: 'unrelated', _type: 'otherType'},
+      {
+        _id: `${runId}-preview-article`,
+        _type: 'cliEvalExportArticle',
+        title: `Preview article ${runId.slice(-8)}`,
+      },
+    ]
+      .map((document) => JSON.stringify(document))
+      .join('\n'),
   )
   await execa('tar', ['-czf', 'preview.tar.gz', 'export'], {cwd: workspace})
 

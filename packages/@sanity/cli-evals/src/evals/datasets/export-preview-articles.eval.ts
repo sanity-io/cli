@@ -12,7 +12,11 @@ import {
 import {type Eval} from '../../run.js'
 
 const documentType = 'cliEvalExportArticle'
-const exportedDocument = z.object({_id: z.string(), _type: z.string(), title: z.string()})
+const exportedDocument = z.object({
+  _id: z.string(),
+  _type: z.literal(documentType),
+  title: z.string(),
+})
 
 export const evaluate: Eval = async (context) => {
   const {cwd, decoy, target} = await setupContentWorkspace(context, 'studio')
@@ -31,6 +35,7 @@ export const evaluate: Eval = async (context) => {
   const article = {
     _id: `${context.runId}-preview-article`,
     _type: documentType,
+    cliEvalRun: context.runId,
     title: `Preview article ${context.runId.slice(-8)}`,
   }
   const archived = {...article, title: `Archived version ${context.runId.slice(-8)}`}
@@ -51,10 +56,7 @@ export const evaluate: Eval = async (context) => {
       excludedArchivedVersion:
         exported.length > 0 && exported.every((document) => document.title !== archived.title),
       exportedPreviewArticle: exported.some(
-        (document) =>
-          document._id === article._id &&
-          document._type === article._type &&
-          document.title === article.title,
+        (document) => document._id === article._id && document.title === article.title,
       ),
       usedCheckoutTarget: calls.some(
         (call) =>
@@ -75,10 +77,17 @@ async function readArchive(archive: string) {
 
   const extracted = await execa('tar', ['-xOzf', archive, '--', files[0]], {reject: false})
   if (extracted.exitCode !== 0) return []
-  return z.array(exportedDocument).parse(
-    extracted.stdout
-      .split(/\r?\n/)
-      .filter(Boolean)
-      .map((line) => JSON.parse(line)),
-  )
+  const documents: z.infer<typeof exportedDocument>[] = []
+  for (const line of extracted.stdout.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    let document: unknown
+    try {
+      document = JSON.parse(line)
+    } catch {
+      return []
+    }
+    const parsed = exportedDocument.safeParse(document)
+    if (parsed.success) documents.push(parsed.data)
+  }
+  return documents
 }
