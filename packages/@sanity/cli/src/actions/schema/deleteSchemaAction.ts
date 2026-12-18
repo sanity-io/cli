@@ -1,12 +1,10 @@
 import {styleText} from 'node:util'
 
 import {CLIError} from '@oclif/core/errors'
-import {type Output, studioWorkerTask} from '@sanity/cli-core'
-import {type Workspace} from 'sanity'
+import {type Output} from '@sanity/cli-core'
 
 import {deleteSchema} from '../../services/schemas.js'
 import {isDefined} from './schemaTypeHelpers.js'
-import {type UniqWorkspaceWorkerData} from './types.js'
 import {getDatasetsOutString, getStringList} from './utils/schemaStoreOutStrings.js'
 import {type WorkspaceSchemaId} from './utils/schemaStoreValidation.js'
 
@@ -16,14 +14,11 @@ function uniq<T>(array: T[]): T[] {
 }
 
 interface DeleteSchemasOptions {
-  configPath: string
+  datasets: string[]
   ids: WorkspaceSchemaId[]
   output: Output
   projectId: string
   verbose: boolean
-  workDir: string
-
-  dataset?: string
 }
 
 interface DeleteResult {
@@ -44,18 +39,7 @@ class DeleteIdError extends Error {
 }
 
 export async function deleteSchemaAction(options: DeleteSchemasOptions): Promise<void> {
-  const {configPath, dataset, ids, output, projectId, verbose, workDir} = options
-
-  const projectDatasets = await studioWorkerTask<(Workspace & {key: string})[]>(
-    new URL('uniqueWorkspaces.worker.js', import.meta.url),
-    {
-      name: 'uniqueWorkspaces',
-      studioRootPath: workDir,
-      workerData: {configPath, dataset} satisfies UniqWorkspaceWorkerData,
-    },
-  )
-
-  const datasets = projectDatasets.map((w) => w.dataset)
+  const {datasets, ids, output, projectId, verbose} = options
 
   const results = await Promise.allSettled(
     datasets.flatMap((targetDataset: string) => {

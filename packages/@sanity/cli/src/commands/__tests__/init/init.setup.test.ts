@@ -10,6 +10,7 @@ import {InitCommand} from '../../init.js'
 const mocks = vi.hoisted(() => ({
   checkIsRemoteTemplate: vi.fn().mockReturnValue(false),
   detectFrameworkRecord: vi.fn(),
+  fetchNewInstructions: vi.fn(),
   getById: vi.fn(),
   getGitHubRepoInfo: vi.fn(),
   listDatasets: vi.fn(),
@@ -17,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   promptForTypeScript: vi.fn(),
 }))
 
+vi.mock('../../../services/newInstructions.js', () => ({
+  fetchNewInstructions: mocks.fetchNewInstructions,
+}))
 vi.mock('../../../util/detectFramework.js', () => ({
   detectFrameworkRecord: mocks.detectFrameworkRecord,
 }))
@@ -87,6 +91,15 @@ const setupBareProjectMocks = () => {
 }
 
 describe('#init: oclif command setup', () => {
+  test('--instructions prints the agent guide before setup', async () => {
+    mocks.fetchNewInstructions.mockResolvedValueOnce('# Agent guide')
+    const {stdout} = await testCommand(InitCommand, ['--instructions'], {mocks: defaultMocks})
+    expect(stdout).toContain('# Nothing has been created yet')
+    expect(stdout).toContain('npm create sanity@latest -- --temporary-project --with-nextjs')
+    expect(stdout).toContain('# Agent guide')
+    expect(mocks.detectFrameworkRecord).not.toHaveBeenCalled()
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
     const pending = pendingMocks()

@@ -53,6 +53,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 const mockExportDataset = vi.mocked(exportDataset)
 const mockInput = vi.mocked(input)

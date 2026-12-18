@@ -202,25 +202,34 @@ describe('invokeSanityCli', () => {
 
     expect(result.exitCode, result.output).toBe(0)
     expect(JSON.parse(result.output)).toEqual([{_id: 'document'}])
+    expect(fetch).toHaveBeenCalledOnce()
     expect(String(fetch.mock.calls[0]?.[0])).toContain(
       `${projectId}.api.sanity.io/v2025-02-19/data/query/production`,
     )
   })
 
-  test('asks for explicit targets when hosted Blueprints mode has no Stack link', async () => {
-    const fetch = vi.fn()
-    const result = await invoke({
-      args: 'documents query "*[]" --blueprints',
-      config,
-      fetch,
-      source: 'mcp',
-      token: 'user-token',
-    })
+  test.each([
+    ['', '--project <project-id> --dataset <name>'],
+    [` --project ${projectId}`, '--dataset <name>'],
+    [' --dataset production', '--project <project-id>'],
+  ])(
+    'asks for the missing targets in hosted Blueprints mode with "%s"',
+    async (targetArgs, missingArgs) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `documents query "*[]" --blueprints${targetArgs}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
 
-    expect(result.exitCode).toBe(2)
-    expect(result.output).toContain('--project <project-id> --dataset <name>')
-    expect(fetch).not.toHaveBeenCalled()
-  })
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode requires explicit targets')
+      expect(result.output).toContain(`Try again with \`${missingArgs}\`.`)
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
 
   test('lets --no-blueprints select the Classic write path', async () => {
     mockApi({

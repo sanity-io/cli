@@ -18,6 +18,10 @@ const mockGet = vi.hoisted(() => vi.fn())
 const mockContextRequest = vi.hoisted(() => vi.fn())
 const mockRequest = vi.hoisted(() => vi.fn())
 const mockGetGlobalCliClient = vi.hoisted(() => vi.fn())
+const getDeployedStack = vi.hoisted(() => vi.fn())
+
+vi.mock('../../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../../services/projects.js', () => ({projectExists: async () => false}))
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
@@ -162,23 +166,56 @@ describe('context mcp update', () => {
     expect(mockEdit).not.toHaveBeenCalled()
   })
 
-  test('uses an explicit dataset project in Blueprints mode', async () => {
+  test.each(['explicit-project', 'marketing'])(
+    'uses dataset project %s in Blueprints mode',
+    async (project) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValueOnce({
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValueOnce({
+        resources: [{externalId: 'explicit-project', name: 'marketing', type: 'sanity.project'}],
+      })
+
+      const {error} = await testCommand(
+        UpdateMcpEndpointCommand,
+        [...base, '--blueprints', '--project', project, '--dataset', 'staging'],
+        {mocks: {cliConfig: {api: {projectId: 'studio-project'}}, isInteractive: false}},
+      )
+
+      expect(error).toBeUndefined()
+      expect(mockEdit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sources: expect.arrayContaining([
+            expect.objectContaining({id: 'explicit-project.staging', type: 'dataset'}),
+          ]),
+        }),
+      )
+    },
+  )
+
+  test('stops before patching a dataset source when the project resource cannot be resolved', async () => {
     hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValueOnce({
+      scopeId: 'org-linked',
+      scopeType: 'organization',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockRejectedValueOnce(new Error('Stack unavailable'))
 
-    const {error} = await testCommand(
-      UpdateMcpEndpointCommand,
-      [...base, '--blueprints', '--project', 'explicit-project', '--dataset', 'staging'],
-      {mocks: {cliConfig: {api: {projectId: 'studio-project'}}, isInteractive: false}},
-    )
+    const {error} = await testCommand(UpdateMcpEndpointCommand, [
+      ...base,
+      '--blueprints',
+      '--project',
+      'project1',
+      '--dataset',
+      'staging',
+    ])
 
-    expect(error).toBeUndefined()
-    expect(mockEdit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sources: expect.arrayContaining([
-          expect.objectContaining({id: 'explicit-project.staging', type: 'dataset'}),
-        ]),
-      }),
-    )
+    expect(error?.message).toContain('Could not read Stack ST-checkout')
+    expect(mockEdit).not.toHaveBeenCalled()
   })
 
   test('sends only the fields passed, and clears instructions and GROQ filter with ""', async () => {

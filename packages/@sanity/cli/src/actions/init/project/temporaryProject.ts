@@ -115,6 +115,10 @@ export function printTemporaryProjectNextSteps(output: Output, project: MintedPr
   )
   output.log(`  ${styleText('cyan', project.claimUrl)}`)
   output.log(
+    'To sign in before claiming, replace $token with the URL-encoded SANITY_AUTH_TOKEN from the Studio’s .env.local file.',
+  )
+  output.log(`http://localhost:3333/#token=$token&claim=${encodeURIComponent(project.claimUrl)}`)
+  output.log(
     `The project token is saved in ${TEMPORARY_PROJECT_ENV_FILE}. Keep that file out of git; anyone with the token can change the project.\n`,
   )
 }

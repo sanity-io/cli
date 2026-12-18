@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import {type BlueprintStudioResource} from '@sanity/blueprints'
 import {mockApi, testCommand} from '@sanity/cli-test'
 import {defineApplication} from '@sanity/workbench-cli'
 import {cleanAll} from 'nock'
@@ -22,6 +23,15 @@ vi.mock('../../actions/targets/blueprintMode.js', () => ({
     mode: 'classic' as const,
   })),
 }))
+
+const STUDIO: BlueprintStudioResource = {
+  autoUpdates: {enabled: true},
+  name: 'studio',
+  root: 'path',
+  slug: 'studio',
+  title: 'Studio',
+  type: 'sanity.studio',
+}
 
 const mocks = {
   cliConfig: {
@@ -90,6 +100,57 @@ describe('#build', () => {
     )
     expect(prepareResourceBindings).not.toHaveBeenCalled()
     expect(buildStudio).toHaveBeenCalledWith(expect.objectContaining({additionalPlugins: []}))
+  })
+
+  test('minifies without source maps by default', async () => {
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        flags: expect.objectContaining({minify: true, 'source-maps': false}),
+      }),
+    )
+  })
+
+  test("uses defineStudio's minify and sourceMap as flag defaults", async () => {
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      cliConfig: mocks.cliConfig,
+      mode: 'blueprints',
+      studio: {...STUDIO, minify: false, sourceMap: true},
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        flags: expect.objectContaining({minify: false, 'source-maps': true}),
+      }),
+    )
+  })
+
+  test('lets a command line flag win over the defineStudio default', async () => {
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      cliConfig: mocks.cliConfig,
+      mode: 'blueprints',
+      studio: {...STUDIO, minify: false, sourceMap: true},
+    })
+    vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
+
+    const {error} = await testCommand(BuildCommand, ['--yes', '--minify', '--no-source-maps'], {
+      mocks,
+    })
+
+    if (error) throw error
+    expect(buildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        flags: expect.objectContaining({minify: true, 'source-maps': false}),
+      }),
+    )
   })
 
   test('prints no summary when the version mismatch prompt stops the build', async () => {

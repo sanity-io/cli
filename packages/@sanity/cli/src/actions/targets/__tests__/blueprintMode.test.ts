@@ -250,7 +250,7 @@ describe('resolveStudioCommandConfig', () => {
     usesResourceDiscovery.mockReset().mockResolvedValue(false)
   })
 
-  test('uses Blueprints mode and an empty config without sanity.cli for a declared studio', async () => {
+  test('uses Blueprints mode and the defineStudio settings without sanity.cli for a declared studio', async () => {
     await expect(
       resolveStudioCommandConfig({
         blueprints: undefined,
@@ -258,7 +258,11 @@ describe('resolveStudioCommandConfig', () => {
         warn,
         workDir: '/repo/studio',
       }),
-    ).resolves.toStrictEqual({cliConfig: {}, mode: 'blueprints'})
+    ).resolves.toStrictEqual({
+      cliConfig: {deployment: {autoUpdates: true}},
+      mode: 'blueprints',
+      studio: STUDIO,
+    })
     expect(usesResourceDiscovery).not.toHaveBeenCalled()
   })
 

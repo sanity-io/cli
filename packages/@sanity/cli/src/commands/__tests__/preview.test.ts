@@ -28,7 +28,10 @@ afterEach(() => {
 
 describe('#preview', () => {
   test('passes the mode and the CLI config the Blueprint resolved to the preview server', async () => {
-    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({cliConfig: {}, mode: 'blueprints'})
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      cliConfig: {},
+      mode: 'blueprints',
+    })
     vi.mocked(previewAction).mockResolvedValue({close: vi.fn()})
 
     const {error} = await testCommand(PreviewCommand, [], {mocks: {projectRoot}})

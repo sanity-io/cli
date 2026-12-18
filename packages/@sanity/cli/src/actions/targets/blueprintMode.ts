@@ -6,7 +6,7 @@ import {type CliConfig, exitCodes, isNotFoundError, tryFindStudioConfigPath} fro
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
-import {getCliConfigOrBlueprintDefault} from '../../util/blueprintCliConfig.js'
+import {getBlueprintStudioCliConfig} from '../../util/blueprintCliConfig.js'
 import {findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 
@@ -50,12 +50,13 @@ export type StudioClassicModeInBlueprint =
 export async function resolveStudioBlueprintMode(
   blueprints: boolean | undefined,
   workDir: string,
+  configPath?: string,
 ): Promise<StudioBlueprintMode> {
   if (!hasBlueprintConfig(workDir)) return {mode: 'classic', reason: 'no-blueprint'}
   if (blueprints === false) return {mode: 'classic', reason: 'opted-out'}
 
   // A missing, duplicated or v2 config is reported by the command itself
-  const studioConfig = await tryFindStudioConfigPath(workDir).catch(() => null)
+  const studioConfig = configPath ?? (await tryFindStudioConfigPath(workDir).catch(() => null))
   if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
 
   const lookup = await findBlueprintStudio(workDir)
@@ -108,7 +109,9 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
 /**
  * Resolves the mode and CLI config for `sanity dev`, `sanity build` and `sanity preview`.
  *
- * In Blueprints mode a missing `sanity.cli.*` is fine. In classic mode it is still required, and a
+ * In Blueprints mode a missing `sanity.cli.*` is fine, the studio's `defineStudio` settings
+ * apply (see `getBlueprintStudioCliConfig`), and the declared `studio` is returned for the
+ * settings that are command flags, like `minify`. In classic mode it is still required, and a
  * studio inside a Blueprint that imports discovery fails early with what to do instead. Why the
  * studio isn't in Blueprints mode is only reported when it matters: discovery is used,
  * `sanity.cli.*` is missing, or `--blueprints` asked for Blueprints mode.
@@ -120,7 +123,7 @@ export async function resolveStudioCommandConfig(options: {
   loadCliConfig: () => Promise<CliConfig>
   warn: (message: string) => void
   workDir: string
-}): Promise<{cliConfig: CliConfig; mode: BlueprintMode}> {
+}): Promise<{cliConfig: CliConfig; mode: BlueprintMode; studio?: BlueprintStudioResource}> {
   const {blueprints, loadCliConfig, warn, workDir} = options
   const studioMode = await resolveStudioBlueprintMode(blueprints, workDir)
 
@@ -135,7 +138,9 @@ export async function resolveStudioCommandConfig(options: {
       return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
     }
     case 'declared': {
-      return {cliConfig: await getCliConfigOrBlueprintDefault(loadCliConfig), mode: 'blueprints'}
+      const {studio} = studioMode
+      const cliConfig = await getBlueprintStudioCliConfig({loadCliConfig, studio, warn})
+      return {cliConfig, mode: 'blueprints', studio}
     }
     case 'no-blueprint': {
       return {cliConfig: await loadCliConfig(), mode: 'classic'}

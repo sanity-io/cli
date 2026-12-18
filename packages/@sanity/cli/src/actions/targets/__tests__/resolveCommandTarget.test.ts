@@ -1,21 +1,31 @@
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {beforeEach, expect, test, vi} from 'vitest'
 
+import {httpError} from '../../../../test/helpers/httpError.js'
 import {resolveCommandTarget} from '../resolveCommandTarget.js'
 
-const {checkout, getDeployedStack, listDatasets, promptForDataset, promptForProject, select} =
-  vi.hoisted(() => ({
-    checkout: vi.fn(),
-    getDeployedStack: vi.fn(),
-    listDatasets: vi.fn(),
-    promptForDataset: vi.fn(),
-    promptForProject: vi.fn(),
-    select: vi.fn(),
-  }))
+const {
+  checkout,
+  getDeployedStack,
+  listDatasets,
+  projectExists,
+  promptForDataset,
+  promptForProject,
+  select,
+} = vi.hoisted(() => ({
+  checkout: vi.fn(),
+  getDeployedStack: vi.fn(),
+  listDatasets: vi.fn(),
+  projectExists: vi.fn(),
+  promptForDataset: vi.fn(),
+  promptForProject: vi.fn(),
+  select: vi.fn(),
+}))
 
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint: checkout}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 vi.mock('../../../services/datasets.js', () => ({listDatasets}))
+vi.mock('../../../services/projects.js', () => ({projectExists}))
 vi.mock('../../../prompts/promptForDataset.js', () => ({promptForDataset}))
 vi.mock('../../../prompts/promptForProject.js', () => ({promptForProject}))
 vi.mock('@sanity/cli-core/ux', () => ({select}))
@@ -29,6 +39,7 @@ const orgStack = {scopeId: 'org-abc', scopeType: 'organization', stackId: 'ST-or
 beforeEach(() => {
   vi.resetAllMocks()
   loadCliConfig.mockResolvedValue({})
+  projectExists.mockResolvedValue(false)
 })
 
 test('resolves the real deployed dataset name from a project Stack', async () => {
@@ -121,15 +132,226 @@ test('stops Blueprint targeting when the required Stack cannot be read', async (
   expect(listDatasets).not.toHaveBeenCalled()
 })
 
-test('bypasses the Blueprint link for a complete explicit query target', async () => {
+test('verifies a complete explicit ID when the Blueprint link is unreadable', async () => {
+  projectExists.mockResolvedValue(true)
   checkout.mockImplementation(() => {
     throw new Error('Invalid JSON')
   })
 
   await expect(
-    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'explicit'}),
-  ).resolves.toEqual({dataset: 'preview', projectId: 'explicit'})
-  expect(checkout).not.toHaveBeenCalled()
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'p123abcd'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'p123abcd'})
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('verifies a complete explicit target when the linked Stack is inaccessible', async () => {
+  projectExists.mockResolvedValue(true)
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, 403, 'Forbidden'))
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'longer-id'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'longer-id'})
+  expect(projectExists).toHaveBeenCalledExactlyOnceWith('longer-id')
+})
+
+test.each([false, new Error('Offline')])(
+  'preserves the Stack error if project1 cannot be verified (%s)',
+  async (result) => {
+    checkout.mockReturnValue(orgStack)
+    getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, 403, 'Forbidden'))
+    if (result instanceof Error) projectExists.mockRejectedValue(result)
+    else projectExists.mockResolvedValue(result)
+    await expect(
+      resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'project1'}),
+    ).rejects.toThrow('You do not have access to Stack ST-organization.')
+    expect(projectExists).toHaveBeenCalledExactlyOnceWith('project1')
+  },
+)
+
+test('does not verify an ID when the Stack is required for dataset selection', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new Error('Offline'))
+  await expect(resolveCommandTarget({...blueprintQuery, project: 'project1'})).rejects.toThrow(
+    'Could not read Stack ST-organization.',
+  )
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test('requires a readable Blueprint link to resolve a resource name', async () => {
+  checkout.mockImplementation(() => {
+    throw new Error('Invalid JSON')
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow(
+    'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json. Try again with `--project <project-id>`.',
+  )
+})
+
+test('requires a linked Stack to resolve a resource name', async () => {
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow('Link a Stack with `sanity blueprints config --edit`')
+})
+
+test('reports Stack access errors when a resource name and dataset were supplied', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, 403, 'Forbidden'))
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow('You do not have access to Stack ST-organization.')
+})
+
+test('uses the deployed project ID for a resource name before choosing the dataset', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    defaultProjectId: 'decoy123',
+    resources: [
+      {externalId: 'p123abcd', name: 'marketing', type: 'sanity.project'},
+      {externalId: 'decoy123', name: 'editorial', type: 'sanity.project'},
+      {externalId: 'p123abcd:preview', name: 'preview', type: 'sanity.project.dataset'},
+      {externalId: 'decoy123:preview', name: 'decoy-preview', type: 'sanity.project.dataset'},
+    ],
+  })
+
+  await expect(resolveCommandTarget({...blueprintQuery, project: 'marketing'})).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'p123abcd',
+  })
+  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(orgStack)
+  expect(projectExists).toHaveBeenCalledExactlyOnceWith('marketing')
+})
+
+test.each([
+  {dataset: 'preview', needsDataset: true},
+  {dataset: undefined, needsDataset: false},
+])(
+  'resolves an explicit project resource for a complete target %j',
+  async ({dataset, needsDataset}) => {
+    checkout.mockReturnValue(orgStack)
+    getDeployedStack.mockResolvedValue({
+      resources: [
+        {externalId: 'p123abcd', name: 'marketing', type: 'sanity.project'},
+        {externalId: 'decoy123:preview', name: 'preview', type: 'sanity.project.dataset'},
+      ],
+    })
+
+    await expect(
+      resolveCommandTarget({...blueprintQuery, dataset, needsDataset, project: 'marketing'}),
+    ).resolves.toEqual({dataset, projectId: 'p123abcd'})
+  },
+)
+
+test('matches only project resource names, ignoring display names and dataset resource names', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {
+        externalId: 'p123abcd',
+        name: 'editorial',
+        parameters: {displayName: 'marketing'},
+        type: 'sanity.project',
+      },
+      {externalId: 'p123abcd:preview', name: 'marketing', type: 'sanity.project.dataset'},
+    ],
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'marketing'})
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test('reports a project resource that has no deployed ID', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: null, name: 'marketing', type: 'sanity.project'}],
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
+  ).rejects.toThrow('Project resource "marketing" has no deployed project ID.')
+})
+
+test('prefers a project ID already in the Stack over a matching resource name', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'p123abcd', name: 'decoy123', type: 'sanity.project'},
+      {externalId: 'decoy123:preview', name: 'preview', type: 'sanity.project.dataset'},
+    ],
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'decoy123'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'decoy123'})
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test.each(['project1', 'marketing', 'team_site'])(
+  'checks for an existing ID outside the Stack for resource %s',
+  async (project) => {
+    checkout.mockReturnValue(orgStack)
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'p123abcd', name: project, type: 'sanity.project'}],
+    })
+    projectExists.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    const options = {...blueprintQuery, dataset: 'preview', project}
+
+    await expect(resolveCommandTarget(options)).resolves.toEqual({
+      dataset: 'preview',
+      projectId: project,
+    })
+    await expect(resolveCommandTarget(options)).resolves.toEqual({
+      dataset: 'preview',
+      projectId: 'p123abcd',
+    })
+    expect(projectExists).toHaveBeenCalledTimes(2)
+    expect(projectExists).toHaveBeenCalledWith(project)
+  },
+)
+
+test.each([401, 403, 503])(
+  'gives the deployed resource ID when an ambiguous project lookup returns %i',
+  async (status) => {
+    checkout.mockReturnValue(orgStack)
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'p123abcd', name: 'frontend', type: 'sanity.project'}],
+    })
+    projectExists.mockRejectedValueOnce(httpError(status))
+
+    await expect(
+      resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'frontend'}),
+    ).rejects.toThrow(
+      'Could not verify project ID "frontend". The Blueprint resource uses project ID "p123abcd".',
+    )
+  },
+)
+
+test('uses the linked project ID without looking up an alias', async () => {
+  checkout.mockReturnValue(projectStack)
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: projectStack.scopeId}),
+  ).resolves.toEqual({dataset: 'preview', projectId: projectStack.scopeId})
+  expect(getDeployedStack).not.toHaveBeenCalled()
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test('does not inherit datasets from a different project after resolving a resource', async () => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'another-project', name: 'marketing', type: 'sanity.project'},
+      {externalId: 'linkedproject:preview', type: 'sanity.project.dataset'},
+    ],
+  })
+  await expect(resolveCommandTarget({...blueprintQuery, project: 'marketing'})).rejects.toThrow(
+    'Dataset is required. Try again with `--dataset <name>`.',
+  )
+  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStack)
 })
 
 test('uses the organization Stack default project and can narrow by explicit dataset', async () => {
@@ -210,6 +432,20 @@ test('offers live datasets when the Stack has only an undeployed declaration', a
   expect(listDatasets).toHaveBeenCalledExactlyOnceWith('linkedproject')
   expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
   expect(select).not.toHaveBeenCalled()
+})
+
+test('checks live datasets on the resolved project before reporting an empty project', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'p123abcd', name: 'marketing', type: 'sanity.project'}],
+  })
+  listDatasets.mockResolvedValue([])
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, project: 'marketing', unattended: false}),
+  ).rejects.toThrow('No datasets found in this project.')
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('p123abcd')
+  expect(promptForDataset).not.toHaveBeenCalled()
 })
 
 test('uses both explicit flags without consulting either local config or the Stack', async () => {
