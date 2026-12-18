@@ -1,5 +1,13 @@
 # media-library-fixture
 
+## 1.0.79
+
+### Patch Changes
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.43.0
+
 ## 1.0.78
 
 ### Patch Changes

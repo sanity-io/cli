@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.2.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.1.1...create-sanity-v6.2.0)
+
+_2026-12-18_
+
+### Features
+
+- Let init set up a Studio without an account. ([#2530](https://github.com/sanity-io/cli/pull/2530)) ([2a7e396](https://github.com/sanity-io/cli/commit/2a7e39640d1602d23233b90c4404a719271f0df3))
+- **init:** support next.js scaffolding and agent setup for temporary projects ([#2558](https://github.com/sanity-io/cli/pull/2558)) ([c4a16e8](https://github.com/sanity-io/cli/commit/c4a16e8786eec5cc87cf2f66cba46155ecc47aae))
+
 ## 6.1.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.1.0...create-sanity-v6.1.1)
