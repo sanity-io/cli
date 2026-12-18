@@ -5,6 +5,7 @@ import {exitCodes, findProjectRoot, SanityCommand} from '@sanity/cli-core'
 import {manifestDebug} from '../../actions/manifest/debug.js'
 import {extractManifest} from '../../actions/manifest/extractManifest.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
 Extract studio configuration as JSON manifest files.
@@ -40,11 +41,13 @@ export class ExtractManifestCommand extends SanityCommand<typeof ExtractManifest
 
     try {
       const projectRoot = await findProjectRoot(process.cwd())
-      await extractManifest({
-        outPath: flags.path,
-        path: projectRoot.path,
-        workDir: projectRoot.directory,
-      })
+      await withBlueprintResourceBindings(() =>
+        extractManifest({
+          outPath: flags.path,
+          path: projectRoot.path,
+          workDir: projectRoot.directory,
+        }),
+      )
     } catch (error) {
       manifestDebug('Error extracting manifest in command', error)
       if (

@@ -25,7 +25,7 @@ const defaultMocks = {
 
 describe('#list', () => {
   afterEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])

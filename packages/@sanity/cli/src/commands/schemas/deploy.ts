@@ -9,6 +9,7 @@ import {deploySchemas} from '../../actions/schema/deploySchemas.js'
 import {schemasDeployDebug} from '../../actions/schema/utils/debug.js'
 import {parseTag} from '../../actions/schema/utils/schemaStoreValidation.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
 Deploy schema documents into workspace datasets.
@@ -78,12 +79,14 @@ export class DeploySchemaCommand extends SanityCommand<typeof DeploySchemaComman
     try {
       const workDir = (await this.getProjectRoot()).directory
 
-      await deploySchemas({
-        tag,
-        verbose: flags['verbose'],
-        workDir,
-        workspaceName: workspace,
-      })
+      await withBlueprintResourceBindings(() =>
+        deploySchemas({
+          tag,
+          verbose: flags['verbose'],
+          workDir,
+          workspaceName: workspace,
+        }),
+      )
 
       this.log(
         `${styleText('gray', '↳ List deployed schemas with:')} ${styleText('cyan', 'sanity schema list')}`,

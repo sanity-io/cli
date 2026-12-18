@@ -14,6 +14,7 @@ import {confirm} from '@sanity/cli-core/ux'
 import {extractSchema} from '../../actions/schema/extractSchema.js'
 import {getExtractOptions} from '../../actions/schema/getExtractOptions.js'
 import {watchExtractSchema} from '../../actions/schema/watchExtractSchema.js'
+import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const description = `
@@ -90,7 +91,10 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
     try {
       cliConfig = await getCliConfig(projectRoot.directory)
     } catch (err) {
-      if (!configPath || !isNotFoundError(err)) throw err
+      if (!isNotFoundError(err)) throw err
+      const linkedStudio =
+        projectRoot.type === 'studio' && hasBlueprintConfig(projectRoot.directory)
+      if (!configPath && !linkedStudio) throw err
       cliConfig = {}
     }
 

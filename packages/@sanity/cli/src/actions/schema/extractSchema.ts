@@ -9,6 +9,7 @@ import {
 import {exitCodes, getCliTelemetry, type Output} from '@sanity/cli-core'
 import {spinner} from '@sanity/cli-core/ux'
 
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 import {schemasExtractDebug} from './utils/debug.js'
 
 interface ExtractSchemaActionOptions {
@@ -30,7 +31,7 @@ export async function extractSchema(options: ExtractSchemaActionOptions): Promis
   try {
     spin.text = `Writing schema to ${outputPath}`
 
-    const schema = await runSchemaExtraction(extractOptions)
+    const schema = await withBlueprintResourceBindings(() => runSchemaExtraction(extractOptions))
 
     trace.log({
       enforceRequiredFields,

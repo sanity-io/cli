@@ -4,6 +4,7 @@ import {Worker, type WorkerOptions} from 'node:worker_threads'
 import {type RequireProps} from '../../types.js'
 import {isRecord} from '../../util/isRecord.js'
 import {promisifyWorker} from '../../util/promisifyWorker.js'
+import {getStudioWorkerBindingOptions} from './studioWorkerBindings.js'
 import {
   deserializeStudioWorkerError,
   isStudioWorkerErrorMessage,
@@ -63,12 +64,14 @@ export function studioWorkerTask<T = unknown>(
   }
 
   const {applicationId, studioRootPath, timeout, ...workerOptions} = options
+  const {env: bindingEnv, onStart} = getStudioWorkerBindingOptions(studioRootPath)
   const workerPromise = promisifyWorker<StudioWorkerErrorMessage | T>(
     new URL('studioWorkerLoader.worker.js', import.meta.url),
     {
       ...workerOptions,
       env: {
         ...(isRecord(workerOptions.env) ? workerOptions.env : process.env),
+        ...bindingEnv,
         ...(applicationId ? {STUDIO_WORKER_APPLICATION_ID: applicationId} : {}),
         // Tasks spawned here are one-shot: the loader closes its Vite
         // (rolldown) server before any message reaches the main thread, so
@@ -78,6 +81,7 @@ export function studioWorkerTask<T = unknown>(
         STUDIO_WORKER_STUDIO_ROOT_PATH: studioRootPath,
         STUDIO_WORKER_TASK_FILE: normalizedFilePath,
       },
+      onStart,
       // Never terminate() a worker hosting rolldown's native threads — let it
       // exit on its own (it closes its server first) or tear down with the
       // process.
@@ -131,14 +135,18 @@ export function createStudioWorker(filePath: URL, options: StudioWorkerTaskOptio
   }
 
   const {applicationId, ...workerOptions} = options
+  const {env: bindingEnv, onStart} = getStudioWorkerBindingOptions(options.studioRootPath)
 
-  return new Worker(new URL('studioWorkerLoader.worker.js', import.meta.url), {
+  const worker = new Worker(new URL('studioWorkerLoader.worker.js', import.meta.url), {
     ...workerOptions,
     env: {
       ...(isRecord(workerOptions.env) ? workerOptions.env : process.env),
+      ...bindingEnv,
       ...(applicationId ? {STUDIO_WORKER_APPLICATION_ID: applicationId} : {}),
       STUDIO_WORKER_STUDIO_ROOT_PATH: options.studioRootPath,
       STUDIO_WORKER_TASK_FILE: normalizedFilePath,
     },
   })
+  onStart?.(worker)
+  return worker
 }

@@ -17,9 +17,13 @@ import {isNotFoundError} from '../../errors/NotFoundError.js'
 import {getStudioEnvironmentVariables} from '../../util/environment/getStudioEnvironmentVariables.js'
 import {setupBrowserStubs} from '../../util/environment/setupBrowserStubs.js'
 import {isRecord} from '../../util/isRecord.js'
-import {resourceBindingsPluginFromEnv} from './resourceBindingsPlugin.js'
+import {
+  resourceBindingsPluginFromEnv,
+  sanityResourceBindingsPlugin,
+} from './resourceBindingsPlugin.js'
 import {skipDependencySourcemapsPlugin} from './skipDependencySourcemapsPlugin.js'
 import {StudioModuleEvaluator} from './studioModuleEvaluator.js'
+import {getStudioWorkerBindingResolver} from './studioWorkerBindings.js'
 import {createOneShotWorkerLifecycle} from './studioWorkerLifecycle.js'
 
 if (isMainThread) {
@@ -81,6 +85,11 @@ function isHttpsUrl(id: string): boolean {
   return id.startsWith('https://')
 }
 
+const resolveBindings = await getStudioWorkerBindingResolver()
+const bindingPlugins = resolveBindings
+  ? [sanityResourceBindingsPlugin({resolveBindings})]
+  : resourceBindingsPluginFromEnv()
+
 const defaultViteConfig: InlineConfig = {
   build: {target: 'node'},
   configFile: false,
@@ -105,7 +114,7 @@ const defaultViteConfig: InlineConfig = {
     noDiscovery: true,
   },
   // Dependency source maps are the largest contributor to the worker's peak memory
-  plugins: [skipDependencySourcemapsPlugin(), ...resourceBindingsPluginFromEnv()],
+  plugins: [skipDependencySourcemapsPlugin(), ...bindingPlugins],
   resolve: {
     // Resolve the studio's tsconfig `paths` natively (Vite 8+), replacing the
     // custom alias mapping and the need for a user-added `vite-tsconfig-paths`.

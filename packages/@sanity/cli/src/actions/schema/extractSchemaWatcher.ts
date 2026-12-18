@@ -13,6 +13,7 @@ import {watch as chokidarWatch, type FSWatcher} from 'chokidar'
 import debounce from 'lodash-es/debounce.js'
 import picomatch from 'picomatch'
 
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 import {schemasExtractDebug} from './utils/debug.js'
 
 /** Default glob patterns to watch for schema changes */
@@ -150,7 +151,7 @@ export async function startExtractSchemaWatcher(
     const extractionStartTime = Date.now()
 
     try {
-      await runSchemaExtraction(extractOptions)
+      await withBlueprintResourceBindings(() => runSchemaExtraction(extractOptions))
 
       spin.succeed(
         enforceRequiredFields

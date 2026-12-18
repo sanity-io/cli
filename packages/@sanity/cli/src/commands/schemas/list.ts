@@ -5,6 +5,7 @@ import {listSchemas} from '../../actions/schema/listSchemas.js'
 import {schemasListDebug} from '../../actions/schema/utils/debug.js'
 import {parseWorkspaceSchemaId} from '../../actions/schema/utils/schemaStoreValidation.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
 List all schemas in the current dataset.
@@ -74,13 +75,15 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
     try {
       const projectRoot = await this.getProjectRoot()
 
-      await listSchemas({
-        configPath: projectRoot.path,
-        id,
-        json: !!flags.json,
-        output: this.output,
-        workDir: projectRoot.directory,
-      })
+      await withBlueprintResourceBindings(() =>
+        listSchemas({
+          configPath: projectRoot.path,
+          id,
+          json: !!flags.json,
+          output: this.output,
+          workDir: projectRoot.directory,
+        }),
+      )
     } catch (error) {
       schemasListDebug('Failed to list schemas', error)
 

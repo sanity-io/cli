@@ -5,6 +5,7 @@ import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 
 import {validateAction} from '../../actions/schema/validateAction.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const debug = subdebug('schema:validate')
 export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
@@ -70,7 +71,7 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
     }
 
     try {
-      await validateAction(options)
+      await withBlueprintResourceBindings(() => validateAction(options))
     } catch (error) {
       debug('Error validating schema', error)
       return this.output.error(

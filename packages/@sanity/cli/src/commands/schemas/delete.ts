@@ -4,11 +4,13 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {confirm} from '@sanity/cli-core/ux'
 
+import {getLinkedStudioProjectId} from '../../actions/projects/getLinkedStudioProjectId.js'
 import {deleteSchemaAction} from '../../actions/schema/deleteSchemaAction.js'
 import {parseIds} from '../../actions/schema/utils/schemaStoreValidation.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const deleteSchemaDebug = subdebug('schema:delete')
 
@@ -89,21 +91,26 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
 
     try {
       const workDir = await this.getProjectRoot()
-      const projectId = await this.getProjectId({
-        fallback: () =>
-          promptForProject({
-            requiredPermissions: [{grant: 'deployStudio', permission: 'sanity.project'}],
-          }),
-      })
+      await withBlueprintResourceBindings(async () => {
+        const projectId = await this.getProjectId({
+          fallback: async () =>
+            (workDir.type === 'studio'
+              ? await getLinkedStudioProjectId(workDir.directory, dataset)
+              : undefined) ??
+            promptForProject({
+              requiredPermissions: [{grant: 'deployStudio', permission: 'sanity.project'}],
+            }),
+        })
 
-      await deleteSchemaAction({
-        configPath: workDir.path,
-        dataset,
-        ids,
-        output: this.output,
-        projectId,
-        verbose: flags['verbose'],
-        workDir: workDir.directory,
+        await deleteSchemaAction({
+          configPath: workDir.path,
+          dataset,
+          ids,
+          output: this.output,
+          projectId,
+          verbose: flags['verbose'],
+          workDir: workDir.directory,
+        })
       })
     } catch (error) {
       if (error instanceof CLIError) {

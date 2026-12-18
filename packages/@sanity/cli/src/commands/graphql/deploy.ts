@@ -22,7 +22,9 @@ import {
   getCurrentSchemaProps,
   validateGraphQLAPI,
 } from '../../services/graphql.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {getDatasetFlag} from '../../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 interface DeployTask {
   dataset: string
@@ -118,15 +120,19 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
     let spin: ReturnType<typeof spinner>
 
     try {
-      const sourceDeprecation = getSourceDeprecationWarning((await this.getCliConfig()).graphql)
+      const sourceDeprecation = getSourceDeprecationWarning(
+        (await loadOptionalCliConfig(() => this.getCliConfig())).graphql,
+      )
       if (sourceDeprecation) {
         this.warn(sourceDeprecation)
       }
 
-      apiDefs = await extractGraphQLAPIs(workDir, {
-        nonNullDocumentFieldsFlag,
-        withUnionCache,
-      })
+      apiDefs = await withBlueprintResourceBindings(() =>
+        extractGraphQLAPIs(workDir, {
+          nonNullDocumentFieldsFlag,
+          withUnionCache,
+        }),
+      )
     } catch (error) {
       if (error instanceof SchemaError) {
         debug('Schema validation errors: %O', error.problemGroups)

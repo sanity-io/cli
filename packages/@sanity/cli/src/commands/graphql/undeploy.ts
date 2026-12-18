@@ -9,7 +9,9 @@ import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {deleteGraphQLAPI} from '../../services/graphql.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const undeployGraphqlDebug = subdebug('graphql:undeploy')
 
@@ -86,12 +88,14 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
       }
 
       const workDir = (await this.getProjectRoot()).directory
-      const sourceDeprecation = getSourceDeprecationWarning((await this.getCliConfig()).graphql)
+      const sourceDeprecation = getSourceDeprecationWarning(
+        (await loadOptionalCliConfig(() => this.getCliConfig())).graphql,
+      )
       if (sourceDeprecation) {
         this.warn(sourceDeprecation)
       }
 
-      const apiDefs = await getGraphQLAPIs(workDir)
+      const apiDefs = await withBlueprintResourceBindings(() => getGraphQLAPIs(workDir))
       const apiDef = apiDefs.find((def) => def.id === apiFlag)
 
       if (!apiDef) {

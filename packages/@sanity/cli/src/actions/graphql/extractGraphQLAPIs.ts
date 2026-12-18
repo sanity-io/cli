@@ -7,6 +7,7 @@ import {studioWorkerTask} from '@sanity/cli-core/tasks'
 import {type CliConfig} from '@sanity/cli-core/types'
 
 import {isSchemaError} from '../../util/isSchemaError.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {extractFromSanitySchema} from './extractFromSanitySchema.js'
 import {resolveGraphQLApis, type Workspace} from './resolveGraphQLApisFromWorkspaces.js'
 import {SchemaError} from './SchemaError.js'
@@ -25,7 +26,7 @@ export async function extractGraphQLAPIs(
   }
 
   const [cliConfig, configPath] = await Promise.all([
-    getCliConfig(workDir),
+    loadOptionalCliConfig(() => getCliConfig(workDir)),
     findStudioConfigPath(workDir),
   ])
 
