@@ -1,4 +1,5 @@
 import {Flags, type Interfaces} from '@oclif/core'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 /**
  * Controls how the flag relates to CLI configuration:
@@ -127,17 +128,23 @@ export function getDatasetFlag(options: SharedFlagOptions) {
  */
 export function getBlueprintsFlag(
   options: Pick<Interfaces.BooleanFlag<boolean>, 'description' | 'relationships'> = {},
-) {
+): {blueprints: Interfaces.BooleanFlag<boolean>} {
+  const flag = Flags.boolean({
+    aliases: ['with-blueprints'],
+    allowNo: true,
+    deprecateAliases: true,
+    description: 'Use Blueprints mode',
+    hidden: true,
+    ...options,
+  })
+
   return {
-    blueprints: Flags.boolean({
-      aliases: ['with-blueprints'],
-      allowNo: true,
-      deprecateAliases: true,
-      description: 'Use Blueprints mode',
-      env: 'SANITY_CLI_BLUEPRINTS_ENABLED',
-      hidden: true,
-      ...options,
-    }),
+    blueprints: {
+      ...flag,
+      get env() {
+        return getCliExecutionContext() ? undefined : 'SANITY_CLI_BLUEPRINTS_ENABLED'
+      },
+    },
   }
 }
 

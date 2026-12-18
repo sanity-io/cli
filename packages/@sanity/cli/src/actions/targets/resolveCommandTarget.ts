@@ -2,6 +2,7 @@ import {CLIError} from '@oclif/core/errors'
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {select} from '@sanity/cli-core/ux'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
@@ -61,6 +62,14 @@ async function resolveTargetContext(options: TargetOptions): Promise<TargetConte
   const {dataset, loadCliConfig, mode, needsDataset, project} = options
   const complete = project && (!needsDataset || dataset)
   if (mode !== 'blueprints' && complete) return {}
+
+  if (mode === 'blueprints' && getCliExecutionContext()) {
+    if (complete) return {}
+    throw targetError(
+      'Blueprints mode requires explicit targets in this environment.',
+      retryInputs(options, project),
+    )
+  }
 
   try {
     const checkout = discoverCheckout(options)

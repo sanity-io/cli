@@ -18,7 +18,7 @@ export interface CheckoutStack {
 }
 
 export function getCheckoutBlueprint(
-  cwd = process.cwd(),
+  cwd?: string,
 ): CheckoutStack | {incompleteLink: true} | undefined {
   const checkout = inspectCheckoutBlueprint(cwd)
   if (!checkout || 'unlinked' in checkout) return
@@ -33,12 +33,10 @@ type CheckoutBlueprintDiagnostic =
   | {directory: string; incompleteLink: true}
   | {directory: string; unlinked: true}
 
-export function inspectCheckoutBlueprint(
-  cwd = process.cwd(),
-): CheckoutBlueprintDiagnostic | undefined {
+export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnostic | undefined {
   if (getCliExecutionContext()) return
 
-  for (const directory of checkoutDirectories(cwd)) {
+  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
     let link: ReturnType<typeof readStackConfigFile>
     try {
       link = readStackConfigFile(directory)
@@ -64,10 +62,10 @@ export function inspectCheckoutBlueprint(
   }
 }
 
-export function hasBlueprintConfig(cwd = process.cwd()): boolean {
+export function hasBlueprintConfig(cwd?: string): boolean {
   if (getCliExecutionContext()) return false
 
-  for (const directory of checkoutDirectories(cwd)) {
+  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
     if (
       hasBlueprintManifest(directory) ||
       existsSync(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE))

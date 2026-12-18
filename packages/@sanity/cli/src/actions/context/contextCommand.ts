@@ -180,7 +180,9 @@ export function contextCommand(id: ContextCommandId) {
       const args: Values = {...this.args}
       let organizationId
       if (needsOrganization(operation)) {
-        const mode = resolveBlueprintMode(entry.blueprintOrganization && values.blueprints === true)
+        const mode = entry.blueprintOrganization
+          ? resolveBlueprintMode(this.flags.blueprints)
+          : 'classic'
         organizationId = await resolveOrganizationId({
           configuredOrganizationId:
             mode === 'classic' ? (await this.tryGetCliConfig()).app?.organizationId : undefined,
