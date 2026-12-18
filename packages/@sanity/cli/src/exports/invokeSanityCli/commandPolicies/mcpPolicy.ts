@@ -43,7 +43,51 @@ function apiValidator({
     endpoint !== null && (endpoint.username !== '' || endpoint.password !== '')
   if (urlEmbedsCredentials) return false
 
-  return !endpointHandlesTokens(args.endpoint)
+  if (typeof args.endpoint === 'string' && hasAmbiguousCharacters(args.endpoint)) return false
+
+  const urlValuesAreUnsafe = URL_VALUE_FLAGS.some(
+    (name) => flags[name] !== undefined && !isSafeUrlValue(flags[name]),
+  )
+  if (urlValuesAreUnsafe) return false
+
+  return !requestHandlesTokens({args, flags})
+}
+
+/**
+ * ASCII control characters, which the WHATWG URL parser strips (tab, LF, CR)
+ * or trims (leading and trailing C0 controls) before the request goes out, so
+ * `tok\tens` would be matched as written but sent as `tokens`.
+ */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL_CHARACTER_RE = /[\u0000-\u001F\u007F]/
+
+/**
+ * Whether the endpoint could be read differently by this policy and by the
+ * URL parser that builds the request: any ASCII control character, or
+ * whitespace in the path. Whitespace after `?` or `#` stays allowed, so GROQ
+ * queries can be passed in the query string.
+ */
+function hasAmbiguousCharacters(endpoint: string): boolean {
+  const path = endpoint.split(/[?#]/, 1)[0] ?? ''
+  return CONTROL_CHARACTER_RE.test(endpoint) || /\s/.test(path)
+}
+
+/**
+ * Flags whose values `sanity api` writes into the request URL: `--project`
+ * fills `{projectId}` and the project host name, `--dataset` fills the
+ * dataset placeholders, and `--api-version` becomes the version segment.
+ */
+const URL_VALUE_FLAGS = ['api-version', 'dataset', 'project'] as const
+
+/**
+ * Project IDs, dataset names (and `~` aliases) and API versions are all a
+ * single segment of letters, digits, `_`, `-` and `~`. Anything else (a
+ * separator, an escape, a dot segment, whitespace or a control character)
+ * could change the request URL after the endpoint was checked, so it is
+ * refused.
+ */
+function isSafeUrlValue(value: unknown): boolean {
+  return typeof value === 'string' && /^[\w~-]+$/.test(value)
 }
 
 const TOKEN_ENDPOINT_DENIAL =
@@ -81,11 +125,15 @@ const TOKEN_ROUTE_MARKERS: Record<string, ReadonlySet<string>> = {
 function endpointHandlesTokens(endpoint: unknown): boolean {
   if (typeof endpoint !== 'string') return false
 
-  const paths = [endpoint.split(/[?#]/, 1)[0] ?? '']
-  if (/^https?:/i.test(endpoint)) {
-    const url = URL.parse(endpoint)
-    if (url) paths.push(url.pathname)
-  }
+  // `resolveEndpoint` only splits off the query string, so a path that goes
+  // on after a `#` is checked both with and without it.
+  const paths = [endpoint.split(/[?#]/, 1)[0] ?? '', endpoint.split('?', 1)[0] ?? '']
+  // The pathname the URL parser itself produces, which also drops what it
+  // strips (control characters are refused before this, as a second line).
+  const url = /^https?:/i.test(endpoint)
+    ? URL.parse(endpoint)
+    : URL.parse(endpoint, 'https://api.sanity.io/')
+  if (url) paths.push(url.pathname)
 
   return paths.some((path) => {
     const segments = decodePercentEncoding(path)
@@ -95,6 +143,43 @@ function endpointHandlesTokens(endpoint: unknown): boolean {
       .filter((segment) => segment !== '' && segment !== '.')
     return containsTokenRoute(segments) || containsTokenRoute(resolveDotSegments(segments))
   })
+}
+
+/**
+ * Whether the request `sanity api` would send reaches a token route, checking
+ * the endpoint both as written and with its placeholders filled in from
+ * `--project` and `--dataset`, the way `resolveEndpoint` fills them (MCP
+ * invocations never read them from a CLI config). Placeholders are matched
+ * in any letter case, `{name}` after any segment and full URLs too, so the
+ * only difference from the command is extra refusals.
+ */
+function requestHandlesTokens({
+  args,
+  flags,
+}: {
+  args: Readonly<Record<string, unknown>>
+  flags: Readonly<Record<string, unknown>>
+}): boolean {
+  if (typeof args.endpoint !== 'string') return false
+  if (endpointHandlesTokens(args.endpoint)) return true
+
+  const values: Record<string, unknown> = {
+    dataset: flags.dataset,
+    datasetname: flags.dataset,
+    name: flags.dataset,
+    projectid: flags.project,
+  }
+  const [path = '', ...query] = args.endpoint.split('?')
+  const filled = path
+    .split('/')
+    .map((segment) => {
+      const placeholder = /^\{([^{}]+)\}$/.exec(segment)?.[1]?.toLowerCase()
+      const value = placeholder === undefined ? undefined : values[placeholder]
+      return typeof value === 'string' ? value : segment
+    })
+    .join('/')
+
+  return endpointHandlesTokens([filled, ...query].join('?'))
 }
 
 function containsTokenRoute(segments: string[]): boolean {
@@ -185,8 +270,8 @@ export const mcpPolicy: CommandPolicySet = {
   // Token routes are refused like the `tokens` commands: a minted or rotated
   // secret would come back in the tool output.
   api: conditionalPolicy({
-    denialReason: ({args}) =>
-      endpointHandlesTokens(args.endpoint) ? TOKEN_ENDPOINT_DENIAL : undefined,
+    denialReason: (invocation) =>
+      requestHandlesTokens(invocation) ? TOKEN_ENDPOINT_DENIAL : undefined,
     deniedFlags: ['input', 'token'],
     validate: apiValidator,
   }),

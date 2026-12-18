@@ -11,10 +11,10 @@ function validate(
   return policy.validate({args: invocation.args ?? {}, flags: invocation.flags ?? {}})
 }
 
-function denialReason(endpoint: unknown): string | undefined {
+function denialReason(endpoint: unknown, flags: Record<string, unknown> = {}): string | undefined {
   const policy = mcpPolicy.api
   if (policy?.kind !== 'conditional') throw new Error('api policy is not conditional')
-  return policy.denialReason?.({args: {endpoint}, flags: {}})
+  return policy.denialReason?.({args: {endpoint}, flags})
 }
 
 describe('mcpPolicy media:import', () => {
@@ -144,7 +144,6 @@ describe('mcpPolicy api token routes', () => {
     'data/doc/production/tokens',
     'https://api.sanity.io/v2021-06-07/projects/abc123',
     'https://abc123.api.sanity.io/v1/data/query/production?tokens=1',
-    'not a URL',
     '',
     42,
     undefined,
@@ -199,6 +198,85 @@ describe('mcpPolicy api token routes', () => {
     const reason = denialReason(endpoint)
     expect(reason).toContain('https://www.sanity.io/manage')
     expect(reason).toContain('sanity tokens create')
+  })
+
+  test.each([
+    'projects/abc123/tok\tens',
+    'projects/abc123/tok\nens',
+    'projects/abc123/tok\rens',
+    'projects/abc123/\ttokens',
+    'pro\tjects/abc123/tokens',
+    '\u0000projects/abc123/tokens',
+    'projects/abc123/tokens\u001F',
+    'projects/abc123/tok\u007Fens',
+    'https://api.sanity.io/v1/projects/abc123/tok\tens',
+    'https://api.sanity.io/v1/projects/abc123/datasets?x=\t',
+    ' projects/abc123/tokens',
+    'projects/abc123/tokens ',
+    'projects/abc123/tok ens',
+    'projects/abc123/tok\u00A0ens',
+    'not a URL',
+  ])('refuses %j, which the URL parser could read differently', (endpoint) => {
+    expect(validate('api', {args: {endpoint}})).toBe(false)
+  })
+
+  test.each([
+    {endpoint: '{projectId}/tokens', flags: {project: 'projects'}},
+    {endpoint: 'v1/{projectId}/abc123/tokens', flags: {project: 'projects'}},
+    {endpoint: 'projects/abc123/{dataset}', flags: {dataset: 'tokens'}},
+    {endpoint: 'projects/abc123/{datasetName}', flags: {dataset: 'robots'}},
+    {endpoint: 'projects/abc123/datasets/{name}', flags: {dataset: 'tokens'}},
+    {endpoint: 'projects/{projectId}/{dataset}', flags: {dataset: 'tokens', project: 'abc123'}},
+    {endpoint: '{projectId}/abc123/{dataset}', flags: {dataset: 'tokens', project: 'projects'}},
+    {endpoint: 'auth/{dataset}?sid=session', flags: {dataset: 'fetch'}},
+    {endpoint: 'access/robots/{projectId}', flags: {project: 'me'}},
+    {endpoint: 'access/{projectId}/abc123/robots', flags: {project: 'project'}},
+    {endpoint: '{PROJECTID}/abc123/tokens', flags: {project: 'projects'}},
+    {endpoint: 'organizations/org1/{dataset}?x=1', flags: {dataset: 'tokens'}},
+    {endpoint: 'https://api.sanity.io/v1/projects/abc123/{dataset}', flags: {dataset: 'tokens'}},
+  ])('refuses $endpoint when a placeholder value completes a token route', ({endpoint, flags}) => {
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+    expect(denialReason(endpoint, flags)).toContain('sanity tokens create')
+  })
+
+  test.each([
+    {endpoint: 'projects/{projectId}/datasets', flags: {project: 'abc123'}},
+    {endpoint: 'data/query/{dataset}', flags: {dataset: 'production', project: 'abc123'}},
+    {endpoint: 'data/query/{dataset}', flags: {dataset: 'tokens', project: 'abc123'}},
+    {endpoint: 'data/query/{dataset}', flags: {dataset: '~alias_1'}},
+    {endpoint: 'projects/{projectId}/datasets/{name}', flags: {dataset: 'prod-2', project: 'a1'}},
+    {endpoint: 'projects/{projectId}', flags: {'api-version': 'v2025-02-19'}},
+    {endpoint: 'projects/{projectId}', flags: {'api-version': 'vX'}},
+    {endpoint: 'users/me', flags: {'api-version': '1'}},
+  ])('allows $endpoint with safe placeholder values', ({endpoint, flags}) => {
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+  })
+
+  test.each([
+    {project: 'abc/../projects'},
+    {project: 'projects/abc123/tokens'},
+    {project: 'abc/tokens'},
+    {project: 'abc123\\tokens'},
+    {project: 'abc123?x'},
+    {project: 'abc123#x'},
+    {project: 'abc%2Ftokens'},
+    {project: '..'},
+    {project: 'abc.evil'},
+    {project: 'user@abc123'},
+    {project: 'abc\t123'},
+    {project: 'abc 123'},
+    {project: 'abc\u0000'},
+    {project: ''},
+    {project: 42},
+    {dataset: 'production/../../tokens'},
+    {dataset: 'prod%2e%2e'},
+    {dataset: 'tok\nens'},
+    {dataset: 'a b'},
+    {'api-version': 'v1/projects/abc123/tokens'},
+    {'api-version': 'v2021-06-07#'},
+  ])('refuses the URL value %j, which could change the request path or host', (flags) => {
+    expect(validate('api', {args: {endpoint: 'data/query/{dataset}'}, flags})).toBe(false)
+    expect(validate('api', {args: {endpoint: 'users/me'}, flags})).toBe(false)
   })
 
   test('keeps the generic refusal for other denials', () => {
