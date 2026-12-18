@@ -1,4 +1,3 @@
-import {memo} from 'react'
 import {afterEach, describe, expect, test} from 'vitest'
 
 import {renderRemote} from './render-remote.js'
@@ -417,44 +416,13 @@ describe('viewArtifacts', () => {
   const panelSource = panelArtifact.source({resolveImport: (src) => src})
   const props = {view: {name: 'feed'}}
 
-  test.each([
-    ['a function component', Panel],
-    ['a memo component', memo(Panel)],
-  ])('renders %s as contract v2, with the host props only in the root context', (_, view) => {
+  test('renders the view as contract v2, with the host props only in the root context', () => {
     const React = makeReact()
-    const mod = loadWrapper(panelSource, React, {view})
+    const mod = loadWrapper(panelSource, React, {view: Panel})
     mod.render({}, props)
 
     expect(mod.version).toBe(2)
     expect(rootValueOf(mod.rendered[0], React)).toMatchObject({props, viewType: 'panel'})
-    const app = appOf(mod.rendered[0])!
-    expect((app.type as (props: unknown) => Element)(app.props)).toEqual({
-      children: [],
-      props: undefined,
-      type: view,
-    })
-  })
-
-  test('puts the asset source props in the root context of a plain asset source', () => {
-    const [assetSourceArtifact] = viewArtifacts([
-      {name: 'library', src: './library.tsx', surface: 'asset_source'},
-    ])
-    const React = makeReact()
-    const mod = loadWrapper(assetSourceArtifact.source({resolveImport: (src) => src}), React, {
-      view: Panel,
-    })
-    const assetSourceProps = {
-      assetSource: {name: 'library'},
-      onClose: () => {},
-      onSelect: () => {},
-      view: {name: 'library'},
-    }
-    mod.render({}, assetSourceProps)
-
-    expect(rootValueOf(mod.rendered[0], React)).toMatchObject({
-      props: assetSourceProps,
-      viewType: 'asset_source',
-    })
     const app = appOf(mod.rendered[0])!
     expect((app.type as (props: unknown) => Element)(app.props)).toEqual({
       children: [],

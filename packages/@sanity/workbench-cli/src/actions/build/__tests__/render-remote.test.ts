@@ -19,17 +19,6 @@ import {renderRemote} from '../render-remote.js'
 import {sanityAppId} from '../vite/plugins/plugin-sanity-app-id.js'
 
 describe('renderRemote', () => {
-  test('exports a render entry that mounts the bound App into the host node', () => {
-    const source = renderRemote({
-      app: '() => React.createElement(view)',
-      preamble: 'import view from "./view.js"',
-      version: '2',
-    })
-    expect(source).toContain('const App = () => React.createElement(view)')
-    expect(source).toContain('export function render(rootElement, props, renderOptions)')
-    expect(source).toContain('React.createElement(App, args.props)')
-  })
-
   // Pin the whole emitted module: fragment checks can't catch a dropped newline
   // gluing two statements onto one line, a reordered body, or an edit to an
   // unasserted line. The output is a code blob, so the snapshot is the contract.
