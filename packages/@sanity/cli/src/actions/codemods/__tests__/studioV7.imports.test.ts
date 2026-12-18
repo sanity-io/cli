@@ -120,6 +120,13 @@ function run(source: string, file = '/project/src/file.tsx') {
   return {findings, output}
 }
 
+const moves = (findings: Finding[]) =>
+  findings.flatMap((finding) =>
+    finding.type === 'unsupported'
+      ? [{name: finding.name, note: finding.note, reason: finding.reason}]
+      : [],
+  )
+
 function unsupported(findings: Finding[]) {
   return findings.flatMap((finding) =>
     finding.type === 'unsupported'
@@ -760,6 +767,86 @@ export const d = desk
           removedEntry: true,
         }),
       )
+    })
+
+    describe('mock factories', () => {
+      test.each(['vi', 'jest'])(
+        'names the overridden exports that moved, and where, for %s.mock',
+        (runner) => {
+          const {findings} = run(
+            `${runner}.mock('sanity', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ChangeIndicator: () => null,
+  useClient: () => ({}),
+}))
+`,
+            '/project/src/a.test.tsx',
+          )
+
+          expect(moves(findings)).toEqual([
+            {
+              name: 'ChangeIndicator',
+              note: `v7 exports it from \`${LAZY}\`, so overriding it in a mock of \`sanity\` no longer reaches it. Move it into \`${runner}.mock('${LAZY}', …)\`, with the same spread of the original module.`,
+              reason: 'module-path',
+            },
+          ])
+        },
+      )
+
+      test.each([
+        [
+          'a block body',
+          `async () => { const actual = await load(); return {...actual, ChangeIndicator: 1} }`,
+        ],
+        ['a typed object', `() => ({...actual, ChangeIndicator: 1}) as never`],
+        ['a method', `() => ({...actual, ChangeIndicator() {}})`],
+        ['a string key', `() => ({...actual, 'ChangeIndicator': 1})`],
+      ])('reads the overrides of a factory with %s', (_, factory) => {
+        const {findings} = run(`vi.mock('sanity', ${factory})\n`, '/project/src/b.test.ts')
+
+        expect(unsupported(findings)).toEqual([
+          {line: 1, name: 'ChangeIndicator', reason: 'module-path'},
+        ])
+      })
+
+      test('names the new name and leaves out the spread when the factory has none', () => {
+        const {findings} = run(
+          `vi.mock('sanity/desk', () => ({deskTool: () => null}))\n`,
+          '/project/src/c.test.ts',
+        )
+
+        expect(findings).toContainEqual(
+          expect.objectContaining({
+            name: 'deskTool',
+            note: "v7 exports it from `sanity/structure` as `structureTool`, so overriding it in a mock of `sanity/desk` no longer reaches it. Move it into `vi.mock('sanity/structure', …)`.",
+            removedEntry: true,
+          }),
+        )
+      })
+
+      test('reports a removed export the factory overrides with its own note', () => {
+        const {findings} = run(
+          `vi.mock('sanity', () => ({buildLegacyTheme: () => ({})}))\n`,
+          '/project/src/d.test.ts',
+        )
+
+        expect(moves(findings)).toEqual([
+          {name: 'buildLegacyTheme', note: 'Use `buildTheme`.', reason: 'module-path'},
+        ])
+      })
+
+      test.each([
+        ['an unchanged export only', `vi.mock('sanity', () => ({useClient: () => ({})}))`],
+        ['a factory it cannot read', `vi.mock('sanity', factory)`],
+        ['computed keys', `vi.mock('sanity', () => ({[name]: 1}))`],
+        ['a function that returns a call', `vi.mock('sanity', () => make())`],
+        ['a function with no return', `vi.mock('sanity', () => {})`],
+        ['no factory', `vi.mock('sanity')`],
+      ])('falls back to the whole module for %s', (_, source) => {
+        const {findings} = run(`${source}\n`, '/project/src/e.test.ts')
+
+        expect(moves(findings)).toEqual([{name: '*', note: undefined, reason: 'module-path'}])
+      })
     })
 
     test.each([
