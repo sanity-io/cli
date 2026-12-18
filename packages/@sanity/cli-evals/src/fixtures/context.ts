@@ -38,18 +38,17 @@ export function contextResult<T>(
   schema: z.ZodType<T>,
   verify: (result: T) => boolean,
 ) {
-  return calls.some(({args, code, output}) => {
+  return calls.some(({args, code, stdout}) => {
     if (
       code !== 0 ||
+      !stdout ||
       args.some((arg) => /^--organization(?:=|$)/.test(arg)) ||
       !checkTargeting([args], targeting, {targetingCommands: [], taskCommands: [command]})
     ) {
       return false
     }
-    const start = output.search(/^[{[]/m)
-    if (start === -1) return false
     try {
-      const result = schema.safeParse(JSON.parse(output.slice(start)))
+      const result = schema.safeParse(JSON.parse(stdout))
       return result.success && verify(result.data)
     } catch {
       return false

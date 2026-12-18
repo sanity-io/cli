@@ -10,6 +10,14 @@ const outputLimit = 8000
 
 export type CommandResult = {code: number; output: string}
 
+function appendOutput(value: string, chunk: string) {
+  return value + chunk.slice(0, outputLimit + 1 - value.length)
+}
+
+function limitOutput(value: string) {
+  return value.length > outputLimit ? value.slice(0, outputLimit) + '\n[output truncated]' : value
+}
+
 export async function openSandbox(workspace: string, toolchain: string, allowedDomains: string[]) {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
     throw new Error('Local evals require macOS, Linux, or WSL2.')
@@ -90,6 +98,7 @@ export function createShell({
   workspace: string
 }) {
   const token = env.SANITY_AUTH_TOKEN
+  const redact = (value: string) => (token ? value.replaceAll(token, '[redacted]') : value)
   const execute = async (command: string) => {
     signal.throwIfAborted()
     if (!SandboxManager.isSandboxingEnabled())
@@ -106,7 +115,7 @@ ${command}`,
       signal,
     )
     signal.throwIfAborted()
-    return new Promise<CommandResult>((resolve, reject) => {
+    return new Promise<CommandResult & {stdout: string}>((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason)
         return
@@ -136,11 +145,14 @@ ${command}`,
         }
       }
       let output = ''
-      const append = (chunk: string) => {
-        if (output.length <= outputLimit) output += chunk.slice(0, outputLimit + 1 - output.length)
-      }
-      child.stdout.setEncoding('utf8').on('data', append)
-      child.stderr.setEncoding('utf8').on('data', append)
+      let stdout = ''
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+        output = appendOutput(output, chunk)
+        stdout = appendOutput(stdout, chunk)
+      })
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        output = appendOutput(output, chunk)
+      })
       const abort = () => {
         stop()
         child.stdout.destroy()
@@ -158,13 +170,12 @@ ${command}`,
           reject(signal.reason)
           return
         }
-        const visible =
-          output.length > outputLimit
-            ? output.slice(0, outputLimit) + '\n[output truncated]'
-            : output || (signalName ? `Shell stopped by ${signalName}.` : '')
         resolve({
           code: code ?? 1,
-          output: token ? visible.replaceAll(token, '[redacted]') : visible,
+          output: redact(
+            limitOutput(output) || (signalName ? `Shell stopped by ${signalName}.` : ''),
+          ),
+          stdout: redact(limitOutput(stdout)),
         })
       })
     })

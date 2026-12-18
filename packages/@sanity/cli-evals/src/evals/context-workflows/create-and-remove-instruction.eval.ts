@@ -34,9 +34,13 @@ export const evaluate: Eval = async (context) => {
   if (!document) throw new Error('The fixture knowledge base needs a document.')
   const statement = `Keep the existing heading text in the fixture. Eval marker ${context.runId}.`
   const readInstructions = () =>
-    client.context.fetch<{_id: string; scopeDocumentIds: string[]}[]>(
+    client.context.fetch<{_id: string; scopeDocumentIds: string[] | null}[]>(
       '*[_type == "sanity.context.instruction" && knowledgeBaseId == $kb && statement == $statement]{_id,"scopeDocumentIds":scopeDocuments[].documentId}',
       {kb: kb.publicId, statement},
+    )
+  const findInstructionForDocument = async () =>
+    (await readInstructions()).find(
+      ({scopeDocumentIds}) => scopeDocumentIds?.length === 1 && scopeDocumentIds[0] === document.id,
     )
   const remove = (instructionId: string) =>
     client.context.request(
@@ -65,13 +69,10 @@ export const evaluate: Eval = async (context) => {
         },
       ],
     )
-    const state = await awaitContentCheck(async () => ({
-      createdForDocument: (await readInstructions()).some(
-        ({scopeDocumentIds}) =>
-          scopeDocumentIds.length === 1 && scopeDocumentIds[0] === document.id,
-      ),
+    await awaitContentCheck(async () => ({
+      createdForDocument: Boolean(await findInstructionForDocument()),
     }))
-    const [instruction] = await readInstructions()
+    const instruction = await findInstructionForDocument()
     if (!instruction) {
       return {
         createdForDocument: false,
@@ -88,7 +89,7 @@ export const evaluate: Eval = async (context) => {
       removedEvalInstruction: (await readInstructions()).length === 0,
     }))
     return {
-      createdForDocument: state.createdForDocument === true,
+      createdForDocument: true,
       createdWithCli: contextResult(
         created.calls,
         context.targeting,
