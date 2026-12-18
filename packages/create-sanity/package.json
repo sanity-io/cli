@@ -37,7 +37,7 @@
     "test": "vitest"
   },
   "dependencies": {
-    "@sanity/blueprints": "^0.39.0",
+    "@sanity/blueprints": "^0.41.2",
     "@sanity/cli-setup": "workspace:*",
     "@sanity/client": "catalog:",
     "@sanity/telemetry": "catalog:",

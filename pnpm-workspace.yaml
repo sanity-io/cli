@@ -24,15 +24,15 @@ catalog:
   groq-js: ^2.0.4
 
   # Sanity
-  sanity: ^6.28.0
-  '@sanity/vision': ^6.28.0
+  sanity: ^6.28.2
+  '@sanity/vision': ^6.28.2
   '@sanity/types': ^6.28.0 || ^7.0.0
   '@sanity/schema': ^6.28.0 || ^7.0.0
   '@sanity/util': ^6.28.0 || ^7.0.0
   '@sanity/validation': ^6.28.0 || ^7.0.0
   '@sanity/client': ^8.18.0
-  '@sanity/codegen': ^8.3.4
-  '@sanity/sdk': ^3.19.0
+  '@sanity/codegen': ^8.3.6
+  '@sanity/sdk': ^3.22.0
   '@sanity/telemetry': ^1.1.0
 
   # React
@@ -86,7 +86,7 @@ catalog:
   '@swc/core': ^1.16.30
   '@swc/cli': ^0.8.2
   rimraf: ^6.0.1
-  '@sanity/pkg-utils': ^14.3.5
+  '@sanity/pkg-utils': ^14.3.6
   oxfmt: ^0.83.0
   oxlint: ^1.98.0
 
