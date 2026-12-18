@@ -11,6 +11,12 @@ function validate(
   return policy.validate({args: invocation.args ?? {}, flags: invocation.flags ?? {}})
 }
 
+function denialReason(endpoint: unknown): string | undefined {
+  const policy = mcpPolicy.api
+  if (policy?.kind !== 'conditional') throw new Error('api policy is not conditional')
+  return policy.denialReason?.({args: {endpoint}, flags: {}})
+}
+
 describe('mcpPolicy media:import', () => {
   test('is conditional rather than an outright deny', () => {
     expect(mcpPolicy['media:import']?.kind).toBe('conditional')
@@ -118,5 +124,87 @@ describe('mcpPolicy project logos', () => {
 
   test('allows creating a project without a logo', () => {
     expect(validate('projects:create', {flags: {organization: 'acme'}})).toBe(true)
+  })
+})
+
+describe('mcpPolicy api token routes', () => {
+  test.each([
+    'users/me',
+    'projects',
+    'projects/{projectId}',
+    'projects/abc123/datasets',
+    'projects/abc123/users/me',
+    'v2021-06-07/projects/abc123/cors',
+    'organizations/org1/grants',
+    'access/project/abc123/roles',
+    'access/project/abc123/users',
+    'access/project/abc123/invites/token/lookup',
+    'auth/providers',
+    'data/query/production?query=*[_type == "tokens"]',
+    'data/doc/production/tokens',
+    'https://api.sanity.io/v2021-06-07/projects/abc123',
+    'https://abc123.api.sanity.io/v1/data/query/production?tokens=1',
+    'not a URL',
+    '',
+    42,
+    undefined,
+  ])('allows %j', (endpoint) => {
+    expect(validate('api', {args: {endpoint}})).toBe(true)
+    expect(denialReason(endpoint)).toBeUndefined()
+  })
+
+  test.each([
+    // Projects API
+    'projects/abc123/tokens',
+    'projects/{projectId}/tokens',
+    'projects/abc123/tokens/tok_1',
+    '/projects/abc123/tokens/',
+    '//projects//abc123//tokens',
+    'v2021-06-07/projects/abc123/tokens',
+    '/vX/projects/abc123/tokens',
+    'v1/projects/abc123/tokens?label=agent',
+    'projects/abc123/tokens#fragment',
+    'PROJECTS/abc123/Tokens',
+    'projects/abc123/%74okens',
+    'projects/abc123/%2574okens',
+    'projects%2Fabc123%2Ftokens',
+    'projects\\abc123\\tokens',
+    'projects/abc123/tokens;x=1',
+    'projects/abc123/datasets/../tokens',
+    'projects/abc123/datasets/%2e%2e/tokens',
+    'users/../projects/abc123/tokens',
+    // Organizations
+    'organizations/org1/tokens',
+    'organizations/org1/robots',
+    // Access API robots, used by `sanity tokens`
+    'access/project/abc123/robots',
+    'access/organization/org1/robots/robot1',
+    'access/robots/me',
+    'access/robots/me/rotate',
+    'v2025-07-11/access/project/abc123/robots?sendNotification=false',
+    // Auth session exchange
+    'auth/fetch?sid=session',
+    // Full URLs, on either host family
+    'https://api.sanity.io/v2021-06-07/projects/abc123/tokens',
+    'https://api.sanity.io/v2021-06-07/projects/abc123/datasets/../tokens',
+    'https://abc123.api.sanity.io/v1/projects/abc123/tokens',
+    'https://api.sanity.work/v2025-07-11/access/project/abc123/robots',
+    'HTTPS://API.SANITY.IO/V2021-06-07/PROJECTS/ABC123/TOKENS',
+    'https://api.sanity.io/v1/projects/abc123/%74okens?x=1',
+  ])('refuses %j and explains how to create a token instead', (endpoint) => {
+    expect(validate('api', {args: {endpoint}})).toBe(false)
+    expect(validate('api', {args: {endpoint}, flags: {method: 'GET'}})).toBe(false)
+    expect(validate('api', {args: {endpoint}, flags: {method: 'DELETE'}})).toBe(false)
+
+    const reason = denialReason(endpoint)
+    expect(reason).toContain('https://www.sanity.io/manage')
+    expect(reason).toContain('sanity tokens create')
+  })
+
+  test('keeps the generic refusal for other denials', () => {
+    expect(validate('api', {args: {endpoint: 'users/me'}, flags: {field: ['body=@x.json']}})).toBe(
+      false,
+    )
+    expect(denialReason('users/me')).toBeUndefined()
   })
 })

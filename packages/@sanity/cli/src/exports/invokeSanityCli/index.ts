@@ -303,6 +303,9 @@ async function invokeSanityCliInContext(
       )
       if (usedDeniedFlags.length > 0) {
         output = `\nThe ${usedDeniedFlags.map((name) => `--${name}`).join(', ')} flag is not supported here for \`${displayId}\``
+      } else {
+        const reason = policy.denialReason?.(invocation)
+        if (reason) output = `${output}. ${reason}`
       }
     }
 

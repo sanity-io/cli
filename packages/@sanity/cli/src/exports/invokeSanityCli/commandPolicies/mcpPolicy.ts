@@ -41,8 +41,93 @@ function apiValidator({
   const endpoint = typeof args.endpoint === 'string' ? URL.parse(args.endpoint) : null
   const urlEmbedsCredentials =
     endpoint !== null && (endpoint.username !== '' || endpoint.password !== '')
+  if (urlEmbedsCredentials) return false
 
-  return !urlEmbedsCredentials
+  return !endpointHandlesTokens(args.endpoint)
+}
+
+const TOKEN_ENDPOINT_DENIAL =
+  'Requests to token endpoints would return the secret in this output. ' +
+  'Ask the user to create the token in Manage (https://www.sanity.io/manage) ' +
+  'or by running `sanity tokens create` in their own terminal, and to store it themselves.'
+
+/**
+ * Token-handling routes, as a root segment and the segments that mark a token
+ * route anywhere after it: `projects/{id}/tokens[/{tokenId}]`, the
+ * `organizations/{id}` equivalent, the Access API robots that
+ * `sanity tokens` uses (`access/{type}/{id}/robots[/{robotId}]`,
+ * `access/robots/me[/rotate]`), and `auth/fetch`, which exchanges a login
+ * session for a token.
+ */
+const TOKEN_ROUTE_MARKERS: Record<string, ReadonlySet<string>> = {
+  access: new Set(['robots', 'tokens']),
+  auth: new Set(['fetch', 'token', 'tokens']),
+  organizations: new Set(['robots', 'tokens']),
+  projects: new Set(['robots', 'tokens']),
+}
+
+/**
+ * Whether a `sanity api` endpoint argument reaches a route that creates,
+ * rotates, lists or reveals API tokens. Matched on every HTTP method, since
+ * the `tokens` commands are denied outright as well.
+ *
+ * The path is normalized to see past spellings that resolve to the same
+ * route: full URLs on any host, an API version prefix, query strings and
+ * fragments, letter case, repeated or trailing slashes, backslashes,
+ * (repeatedly) percent-encoded characters, `;` parameters and dot segments.
+ * Both the raw and the dot-resolved segments are checked, and a marker
+ * anywhere after its root counts, so ambiguous paths are refused.
+ */
+function endpointHandlesTokens(endpoint: unknown): boolean {
+  if (typeof endpoint !== 'string') return false
+
+  const paths = [endpoint.split(/[?#]/, 1)[0] ?? '']
+  if (/^https?:/i.test(endpoint)) {
+    const url = URL.parse(endpoint)
+    if (url) paths.push(url.pathname)
+  }
+
+  return paths.some((path) => {
+    const segments = decodePercentEncoding(path)
+      .toLowerCase()
+      .split(/[/\\]/)
+      .map((segment) => segment.split(';', 1)[0] ?? '')
+      .filter((segment) => segment !== '' && segment !== '.')
+    return containsTokenRoute(segments) || containsTokenRoute(resolveDotSegments(segments))
+  })
+}
+
+function containsTokenRoute(segments: string[]): boolean {
+  return segments.some((segment, index) => {
+    const markers = TOKEN_ROUTE_MARKERS[segment]
+    return markers !== undefined && segments.slice(index + 1).some((next) => markers.has(next))
+  })
+}
+
+function resolveDotSegments(segments: string[]): string[] {
+  const resolved: string[] = []
+  for (const segment of segments) {
+    if (segment === '..') resolved.pop()
+    else resolved.push(segment)
+  }
+  return resolved
+}
+
+/**
+ * Decodes ASCII percent-escapes until none remain, so double-encoded names
+ * are caught too. Malformed or non-ASCII escapes are left as they are rather
+ * than failing the whole path.
+ */
+function decodePercentEncoding(value: string): string {
+  let current = value
+  for (let round = 0; round < 8; round++) {
+    const next = current.replaceAll(/%([0-7][\da-f])/gi, (_match, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
+    )
+    if (next === current) return current
+    current = next
+  }
+  return current
 }
 
 /**
@@ -97,7 +182,11 @@ export const mcpPolicy: CommandPolicySet = {
   // URL-embedded credentials replace it with Basic authentication,
   // `--input` reads the request body from the host's filesystem or stdin, and
   // `-F key=@<file>` / `-F key=@-` field values do the same.
+  // Token routes are refused like the `tokens` commands: a minted or rotated
+  // secret would come back in the tool output.
   api: conditionalPolicy({
+    denialReason: ({args}) =>
+      endpointHandlesTokens(args.endpoint) ? TOKEN_ENDPOINT_DENIAL : undefined,
     deniedFlags: ['input', 'token'],
     validate: apiValidator,
   }),

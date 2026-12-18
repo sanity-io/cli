@@ -740,6 +740,19 @@ describe('invokeSanityCli', () => {
     expect(result.output).toBe('This invocation of `api` is not supported here')
   })
 
+  test.each([
+    ['a project token route', 'api projects/test-project/tokens -F label=agent -F roleName=editor'],
+    ['an Access API robot route', 'api access/project/test-project/robots -X POST'],
+    ['a token route behind a full URL', 'api https://api.sanity.io/v2021-06-07/projects/x/tokens'],
+  ])('`api` requests to %s are refused with guidance', async (_route, args) => {
+    const result = await invoke({args, config, source: 'mcp', token: 'user-token'})
+
+    expect(result.exitCode).toBe(2)
+    expect(result.output).toMatch(/^This invocation of `api` is not supported here\. /)
+    expect(result.output).toContain('https://www.sanity.io/manage')
+    expect(result.output).toContain('`sanity tokens create`')
+  })
+
   test('the api policy refuses authentication overrides and host input channels', () => {
     const policy = commandPolicies.mcp.api
     const validate = (flags: Record<string, unknown>, endpoint: unknown = 'users/me') =>
