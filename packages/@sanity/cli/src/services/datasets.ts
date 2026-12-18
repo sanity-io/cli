@@ -9,16 +9,17 @@ import {Observable} from 'rxjs'
 
 export const DATASET_API_VERSION = 'v2025-09-16'
 
-function getDatasetClient(projectId: string) {
+function getDatasetClient(projectId: string, token?: string) {
   return getProjectCliClient({
     apiVersion: DATASET_API_VERSION,
     projectId,
     requireUser: true,
+    ...(token ? {token} : {}),
   })
 }
 
-export async function listDatasets(projectId: string) {
-  const client = await getDatasetClient(projectId)
+export async function listDatasets(projectId: string, token?: string) {
+  const client = await getDatasetClient(projectId, token)
   return client.datasets.list()
 }
 
@@ -59,6 +60,7 @@ interface CreateDatasetOptions {
 
   aclMode?: DatasetAclMode
   embeddings?: EmbeddingsSettingsBody
+  token?: string
 }
 
 export async function createDataset({
@@ -66,8 +68,9 @@ export async function createDataset({
   datasetName,
   embeddings,
   projectId,
+  token,
 }: CreateDatasetOptions) {
-  const client = await getDatasetClient(projectId)
+  const client = await getDatasetClient(projectId, token)
   const options: ClientCreateOptions = {}
 
   if (aclMode) {
