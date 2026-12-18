@@ -1,5 +1,44 @@
 # Change Log
 
+## 8.43.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.42.0...cli-v8.43.0)
+
+_2026-12-18_
+
+### Features
+
+- **cli:** accept blueprint project resource names in --project ([#2630](https://github.com/sanity-io/cli/pull/2630)) ([db5284b](https://github.com/sanity-io/cli/commit/db5284b212aa1472a7382138beda62c9bd8eb5a1))
+- **cli:** set up MCP in non-interactive init outside CI ([#2236](https://github.com/sanity-io/cli/pull/2236)) ([c8b4d8b](https://github.com/sanity-io/cli/commit/c8b4d8ba3b637e00a94a372ac469b910e4597adc))
+- Let init set up a Studio without an account. ([#2530](https://github.com/sanity-io/cli/pull/2530)) ([2a7e396](https://github.com/sanity-io/cli/commit/2a7e39640d1602d23233b90c4404a719271f0df3))
+- **init:** support next.js scaffolding and agent setup for temporary projects ([#2558](https://github.com/sanity-io/cli/pull/2558)) ([c4a16e8](https://github.com/sanity-io/cli/commit/c4a16e8786eec5cc87cf2f66cba46155ecc47aae))
+- **cli:** set up MCP in `sanity new` outside CI ([#2567](https://github.com/sanity-io/cli/pull/2567)) ([9869b69](https://github.com/sanity-io/cli/commit/9869b697cc29e1eea535bae1ac187943108a6c2a))
+- **cli:** support blueprints mode for dataset embeddings ([#2574](https://github.com/sanity-io/cli/pull/2574)) ([702ab73](https://github.com/sanity-io/cli/commit/702ab734a6b1801989abbb57abcf0234cdbdf80b))
+- `sanity dev`, `sanity build` and `sanity preview` now resolve `@sanity/blueprints/discovery` lookups from the deployed Stack for a studio that its blueprint declares with `defineStudio`. Such a studio no longer needs a `sanity.cli.ts`. ([#2575](https://github.com/sanity-io/cli/pull/2575)) ([cb5cd71](https://github.com/sanity-io/cli/commit/cb5cd7165136d974481ee1acf38d38c9e789c01e))
+- **cli:** Use `sanity migrations create <title> --yes` to create a starter migration without prompts. ([#2592](https://github.com/sanity-io/cli/pull/2592)) ([f40a029](https://github.com/sanity-io/cli/commit/f40a0299a4a4a16b2ca9fac112ed624c8ee74887))
+- **cli:** guard token rotation in blueprint mode ([#2594](https://github.com/sanity-io/cli/pull/2594)) ([c33f751](https://github.com/sanity-io/cli/commit/c33f751ae70461146476b8a923295a7b93a6e1d2))
+- **cli:** `media pull-aspects` and `media prune-aspect-data` accept `--organization`, which is required when the linked Blueprint Stack and Media Library config target different organizations. ([#2595](https://github.com/sanity-io/cli/pull/2595)) ([8fcf6ac](https://github.com/sanity-io/cli/commit/8fcf6acb0f5b1af784c7d6516d4538620f6d2e9d))
+- **cli:** `sanity graphql deploy` uses the linked Stack's project and dataset in Blueprint mode. Pass `--yes` to confirm target or flag overrides for multiple APIs in unattended runs. ([#2597](https://github.com/sanity-io/cli/pull/2597)) ([0172315](https://github.com/sanity-io/cli/commit/017231535cf90a4e208b1dd29cc00def9be307b2))
+- **cli:** print dashboard links without opening a browser ([#2599](https://github.com/sanity-io/cli/pull/2599)) ([16ab33e](https://github.com/sanity-io/cli/commit/16ab33ec8f0748c25e576825f334fc209465848e))
+- **cli:** List and delete stored schemas in the dataset linked to a Blueprint Stack. ([#2620](https://github.com/sanity-io/cli/pull/2620)) ([cb623aa](https://github.com/sanity-io/cli/commit/cb623aa251edbe15f4131856f09b59e148bc1fcb))
+- **cli:** apply the blueprint's defineStudio settings in sanity dev, build and preview ([#2628](https://github.com/sanity-io/cli/pull/2628)) ([784cc87](https://github.com/sanity-io/cli/commit/784cc87f7e3b273e1c54de6d337660a7b707c909))
+
+### Bug Fixes
+
+- **cli-core:** resolve the nearest project root so nested apps aren't built as an ancestor Studio ([#2568](https://github.com/sanity-io/cli/pull/2568)) ([ee64c6b](https://github.com/sanity-io/cli/commit/ee64c6b884e7c679e4ffe3bd5229d340848f29e0))
+- **cli-core:** resolve the nearest project root so nested apps aren't built as an ancestor Studio ([#2568](https://github.com/sanity-io/cli/pull/2568)) ([ee64c6b](https://github.com/sanity-io/cli/commit/ee64c6b884e7c679e4ffe3bd5229d340848f29e0))
+- **cli:** resolve nested projects consistently across commands ([#2570](https://github.com/sanity-io/cli/pull/2570)) ([8c8f853](https://github.com/sanity-io/cli/commit/8c8f853098d4180dc6931f099a094882f496c8b9))
+- **deps:** update dependency skills to ^1.11.0 ([#2632](https://github.com/sanity-io/cli/pull/2632)) ([126f5c2](https://github.com/sanity-io/cli/commit/126f5c299666854d66926b56bd92cdf8c18e26c8))
+- **cli:** improve Studio v7 migration checks ([#2576](https://github.com/sanity-io/cli/pull/2576)) ([9542fa7](https://github.com/sanity-io/cli/commit/9542fa74054da61685d2102c0eed743a466d62e2))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.25.0
+    - @sanity/cli-core bumped to 3.20.0
+    - @sanity/cli-build bumped to 7.8.0
+
 ## 8.42.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.41.0...cli-v8.42.0)
