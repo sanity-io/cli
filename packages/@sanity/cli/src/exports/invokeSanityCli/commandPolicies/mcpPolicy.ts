@@ -43,7 +43,7 @@ function apiValidator({
     endpoint !== null && (endpoint.username !== '' || endpoint.password !== '')
   if (urlEmbedsCredentials) return false
 
-  return !endpointHandlesTokens(args.endpoint)
+  return !endpointHandlesTokens(args.endpoint, flags)
 }
 
 const TOKEN_ENDPOINT_DENIAL =
@@ -78,23 +78,66 @@ const TOKEN_ROUTE_MARKERS: Record<string, ReadonlySet<string>> = {
  * Both the raw and the dot-resolved segments are checked, and a marker
  * anywhere after its root counts, so ambiguous paths are refused.
  */
-function endpointHandlesTokens(endpoint: unknown): boolean {
+function endpointHandlesTokens(
+  endpoint: unknown,
+  flags?: Readonly<Record<string, unknown>>,
+): boolean {
   if (typeof endpoint !== 'string') return false
 
-  const paths = [endpoint.split(/[?#]/, 1)[0] ?? '']
+  const rawPath = endpoint.split(/[?#]/, 1)[0] ?? ''
+  const paths = [rawPath]
   if (/^https?:/i.test(endpoint)) {
     const url = URL.parse(endpoint)
     if (url) paths.push(url.pathname)
+  } else if (flags) {
+    const substituted = substituteEndpointPlaceholders(rawPath, flags)
+    if (substituted !== rawPath) paths.push(substituted.split(/[?#]/, 1)[0] ?? '')
   }
 
   return paths.some((path) => {
     const segments = decodePercentEncoding(path)
+      .replaceAll(/[\t\n\r]/g, '')
       .toLowerCase()
       .split(/[/\\]/)
       .map((segment) => segment.split(';', 1)[0] ?? '')
       .filter((segment) => segment !== '' && segment !== '.')
     return containsTokenRoute(segments) || containsTokenRoute(resolveDotSegments(segments))
   })
+}
+
+/**
+ * Mirrors the placeholder substitution `resolveEndpoint` performs from flags
+ * so a token route hidden behind `{projectId}`, `{dataset}`, `{datasetName}`,
+ * or dataset `{name}` is caught before the request runs.
+ */
+function substituteEndpointPlaceholders(
+  path: string,
+  flags: Readonly<Record<string, unknown>>,
+): string {
+  const projectId = typeof flags.project === 'string' ? flags.project : undefined
+  const dataset = typeof flags.dataset === 'string' ? flags.dataset : undefined
+  if (!projectId && !dataset) return path
+
+  const segments = path.split('/').filter((segment) => segment !== '')
+  let changed = false
+  const substituted = segments.map((segment, index) => {
+    if (segment === '{projectId}' && projectId) {
+      changed = true
+      return projectId
+    }
+    if (
+      dataset &&
+      (segment === '{dataset}' ||
+        segment === '{datasetName}' ||
+        (segment === '{name}' && segments[index - 1] === 'datasets'))
+    ) {
+      changed = true
+      return dataset
+    }
+    return segment
+  })
+
+  return changed ? substituted.join('/') : path
 }
 
 function containsTokenRoute(segments: string[]): boolean {
@@ -185,8 +228,8 @@ export const mcpPolicy: CommandPolicySet = {
   // Token routes are refused like the `tokens` commands: a minted or rotated
   // secret would come back in the tool output.
   api: conditionalPolicy({
-    denialReason: ({args}) =>
-      endpointHandlesTokens(args.endpoint) ? TOKEN_ENDPOINT_DENIAL : undefined,
+    denialReason: ({args, flags}) =>
+      endpointHandlesTokens(args.endpoint, flags) ? TOKEN_ENDPOINT_DENIAL : undefined,
     deniedFlags: ['input', 'token'],
     validate: apiValidator,
   }),

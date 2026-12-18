@@ -11,10 +11,10 @@ function validate(
   return policy.validate({args: invocation.args ?? {}, flags: invocation.flags ?? {}})
 }
 
-function denialReason(endpoint: unknown): string | undefined {
+function denialReason(endpoint: unknown, flags: Record<string, unknown> = {}): string | undefined {
   const policy = mcpPolicy.api
   if (policy?.kind !== 'conditional') throw new Error('api policy is not conditional')
-  return policy.denialReason?.({args: {endpoint}, flags: {}})
+  return policy.denialReason?.({args: {endpoint}, flags})
 }
 
 describe('mcpPolicy media:import', () => {
@@ -173,6 +173,11 @@ describe('mcpPolicy api token routes', () => {
     'projects/abc123/datasets/../tokens',
     'projects/abc123/datasets/%2e%2e/tokens',
     'users/../projects/abc123/tokens',
+    'projects/abc123/tok\tens',
+    'pro\tjects/abc123/tokens',
+    'projects/abc123/tok\nens',
+    'projects/abc123/to\r\nkens',
+    'projects/abc123/tok%09ens',
     // Organizations
     'organizations/org1/tokens',
     'organizations/org1/robots',
@@ -199,6 +204,34 @@ describe('mcpPolicy api token routes', () => {
     const reason = denialReason(endpoint)
     expect(reason).toContain('https://www.sanity.io/manage')
     expect(reason).toContain('sanity tokens create')
+  })
+
+  test.each([
+    ['projects/abc123/{projectId}', {project: 'tokens'}],
+    ['projects/{projectId}', {project: 'abc123/tokens'}],
+    ['projects/abc123/{projectId}', {project: 'tokens?label=agent'}],
+    ['projects/abc123/{projectId}', {project: 'tok\tens'}],
+    ['{projectId}/abc123/tokens', {project: 'projects'}],
+    ['access/project/abc123/{dataset}', {dataset: 'robots'}],
+    ['access/project/abc123/{datasetName}', {dataset: 'robots'}],
+    ['auth/{dataset}', {dataset: 'fetch'}],
+    ['projects/abc123/datasets/{name}', {dataset: '../tokens'}],
+  ])('refuses placeholder substitution %j with flags %j', (endpoint, flags) => {
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+
+    const reason = denialReason(endpoint, flags)
+    expect(reason).toContain('https://www.sanity.io/manage')
+    expect(reason).toContain('sanity tokens create')
+  })
+
+  test.each([
+    ['projects/{projectId}', {project: 'abc123'}],
+    ['projects/{projectId}/datasets/{name}', {dataset: 'production', project: 'abc123'}],
+    ['data/query/{dataset}', {dataset: 'tokens'}],
+    ['renditions/{name}', {dataset: 'tokens'}],
+  ])('allows safe placeholder substitution %j with flags %j', (endpoint, flags) => {
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+    expect(denialReason(endpoint, flags)).toBeUndefined()
   })
 
   test('keeps the generic refusal for other denials', () => {
