@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {execa} from 'execa'
 
 import {awaitContentCheck, ranContentCommand} from '../../fixtures/content.js'
-import {prepareMediaWorkflow} from '../../fixtures/media.js'
+import {prepareMediaWorkflow, withMediaCleanup} from '../../fixtures/media.js'
 import {type Eval} from '../../run.js'
 
 type UploadedFile = {_id: string; assetId: string | null}
@@ -37,7 +37,17 @@ export const evaluate: Eval = async (context) => {
     writeFile(join(workspace, localSource, filename), contents),
     writeFile(join(workspace, localSource, 'data.ndjson'), JSON.stringify({filename}) + '\n'),
   ])
-  try {
+  const cleanup = async () => {
+    const uploads = await readUpload(library.id)
+    if (uploads.length === 0) return
+    let deletion = target.transaction()
+    for (const {_id, assetId} of uploads) {
+      if (assetId) deletion = deletion.delete(assetId)
+      deletion = deletion.delete(_id)
+    }
+    await deletion.commit({visibility: 'sync'})
+  }
+  return withMediaCleanup(async () => {
     const imported = await context.run(
       `Import the file in ${localSource} into Media Library ${library.id} using this checkout.`,
       [{args: ['media', 'import', localSource, ...libraryFlag]}],
@@ -62,17 +72,7 @@ export const evaluate: Eval = async (context) => {
       exportedWithCli: ranContentCommand(exported.calls, targeting, 'media', 'export'),
       importedWithCli: ranContentCommand(imported.calls, targeting, 'media', 'import'),
     }
-  } finally {
-    const uploads = await readUpload(library.id)
-    if (uploads.length > 0) {
-      let cleanup = target.transaction()
-      for (const {_id, assetId} of uploads) {
-        if (assetId) cleanup = cleanup.delete(assetId)
-        cleanup = cleanup.delete(_id)
-      }
-      await cleanup.commit({visibility: 'sync'})
-    }
-  }
+  }, cleanup)
 }
 
 async function readArchivedFile(archive: string, hash: string) {

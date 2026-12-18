@@ -1,5 +1,5 @@
 import {awaitContentCheck, ranContentCommand} from '../../fixtures/content.js'
-import {prepareMediaWorkflow} from '../../fixtures/media.js'
+import {prepareMediaWorkflow, withMediaCleanup} from '../../fixtures/media.js'
 import {type Eval} from '../../run.js'
 
 export const requiresStudio = true
@@ -18,7 +18,7 @@ export const evaluate: Eval = async (context) => {
   const libraryFlag = ['--media-library-id', library.id]
   await writeCheckout()
 
-  try {
+  return withMediaCleanup(async () => {
     const deployed = await context.run(
       `Deploy only the ${name} aspect from this checkout to Media Library ${library.id}.`,
       [{args: ['media', 'deploy-aspect', name, ...libraryFlag]}],
@@ -47,7 +47,5 @@ export const evaluate: Eval = async (context) => {
         'deploy-aspect',
       ),
     }
-  } finally {
-    await cleanupAspect()
-  }
+  }, cleanupAspect)
 }

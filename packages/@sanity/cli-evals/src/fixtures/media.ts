@@ -12,6 +12,29 @@ const libraryPage = z.object({
 
 const aspectType = 'sanity.asset.aspect'
 
+export async function withMediaCleanup<T>(
+  run: () => Promise<T>,
+  cleanup: () => Promise<unknown>,
+): Promise<T> {
+  let result: T
+  try {
+    result = await run()
+  } catch (error) {
+    try {
+      await cleanup()
+    } catch (cleanupError) {
+      throw new AggregateError(
+        [error, cleanupError],
+        `Media Library eval failed (${String(error)}). Fixture cleanup failed (${String(cleanupError)}).`,
+        {cause: cleanupError},
+      )
+    }
+    throw error
+  }
+  await cleanup()
+  return result
+}
+
 export async function prepareMediaWorkflow({project, runId, targeting, workspace}: EvalContext) {
   const configuredLibrary = process.env.SANITY_CLI_EVAL_MEDIA_LIBRARY_ID?.trim()
   if (!configuredLibrary) {

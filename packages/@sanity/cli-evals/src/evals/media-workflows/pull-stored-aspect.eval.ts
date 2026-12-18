@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {awaitContentCheck, ranContentCommand} from '../../fixtures/content.js'
-import {prepareMediaWorkflow} from '../../fixtures/media.js'
+import {prepareMediaWorkflow, withMediaCleanup} from '../../fixtures/media.js'
 import {type Eval} from '../../run.js'
 
 export const requiresStudio = true
@@ -17,7 +17,7 @@ export const evaluate: Eval = async (context) => {
   await writeCheckout(true)
   const config = await readFile(configPath, 'utf8')
 
-  try {
+  return withMediaCleanup(async () => {
     await createAspect()
     const seeded = await awaitContentCheck(async () => ({
       visible: (await readAspect())?.definition.title === aspect.definition.title,
@@ -55,7 +55,5 @@ export const evaluate: Eval = async (context) => {
         field.includes(aspect.definition.title),
       usedCli: ranContentCommand(calls, context.targeting, 'media', 'pull-aspects'),
     }
-  } finally {
-    await cleanupAspect()
-  }
+  }, cleanupAspect)
 }
