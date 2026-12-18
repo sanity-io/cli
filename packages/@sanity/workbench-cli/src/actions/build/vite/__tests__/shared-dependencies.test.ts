@@ -1,9 +1,9 @@
 import {describe, expect, test} from 'vitest'
 
 import {
-  aliasMayRewriteSharedImport,
   createFederationSharing,
   type FederationSharing,
+  findAliasedSharedDependencies,
   type ResolvedDependency,
 } from '../shared-dependencies.js'
 
@@ -28,7 +28,8 @@ function dependencies(reactVersion = '19.2.0') {
 function sharing(resolved: ResolvedDependency[]): FederationSharing {
   const result = createFederationSharing(resolved)
   if ('disabledReason' in result) throw new Error(`sharing disabled: ${result.disabledReason}`)
-  return result
+  if (result.excluded.length > 0) throw new Error(`excluded: ${JSON.stringify(result.excluded)}`)
+  return result.sharing
 }
 
 function provider(version: string) {
@@ -40,6 +41,16 @@ function provider(version: string) {
     strictVersion: true,
     version,
   }
+}
+
+const REACT_ONLY = {
+  shared: {
+    react: provider('19.2.0'),
+    'react-dom/client': provider('19.2.0'),
+    'react/jsx-runtime': provider('19.2.0'),
+  },
+  shareScope: [REACT_POOL],
+  shareStrategy: 'loaded-first',
 }
 
 describe('shared dependency policy', () => {
@@ -120,6 +131,46 @@ describe('shared dependency policy', () => {
     ).toEqual({disabledReason: 'Multiple installed copies of react were found'})
   })
 
+  test('keeps a duplicated styled-components local and shares React', () => {
+    expect(
+      createFederationSharing([
+        ...dependencies(),
+        {name: 'styled-components', root: '/other/styled', version: '6.1.19'},
+      ]),
+    ).toStrictEqual({
+      excluded: [
+        {
+          name: 'styled-components',
+          reason: 'Multiple installed copies of styled-components were found',
+        },
+      ],
+      sharing: REACT_ONLY,
+    })
+  })
+
+  test('keeps styled-components local when discovery excludes it', () => {
+    const result = createFederationSharing(
+      dependencies(),
+      new Map([['styled-components', 'The Vite alias styled-components may rewrite it']]),
+    )
+
+    expect(result).toStrictEqual({
+      excluded: [
+        {name: 'styled-components', reason: 'The Vite alias styled-components may rewrite it'},
+      ],
+      sharing: REACT_ONLY,
+    })
+  })
+
+  test('keeps React local when discovery excludes react-dom', () => {
+    expect(
+      createFederationSharing(
+        dependencies(),
+        new Map([['react-dom', 'react-dom/client could not be resolved']]),
+      ),
+    ).toStrictEqual({disabledReason: 'react-dom/client could not be resolved'})
+  })
+
   test('keeps patched packages local', () => {
     expect(
       createFederationSharing(
@@ -129,15 +180,19 @@ describe('shared dependency policy', () => {
   })
 })
 
+const ALL = ['react', 'react-dom', 'scheduler', 'styled-components']
+
 test.each([
-  {alias: /^@app\//, rewrites: false},
-  {alias: /^\/?@vite\/client/, rewrites: false},
-  {alias: 'my-lib', rewrites: false},
-  {alias: 'react-dom/client', rewrites: true},
-  {alias: /^react\//, rewrites: true},
-  {alias: /^@app\/|react/, rewrites: true},
-  {alias: /^rea\/?ct/, rewrites: true},
-  {alias: /^@app\//i, rewrites: true},
-])('alias $alias may rewrite a shared import: $rewrites', ({alias, rewrites}) => {
-  expect(aliasMayRewriteSharedImport(alias)).toBe(rewrites)
+  {alias: /^@app\//, rewrites: []},
+  {alias: /^\/?@vite\/client/, rewrites: []},
+  {alias: 'my-lib', rewrites: []},
+  {alias: 'react-dom/client', rewrites: ['react-dom']},
+  {alias: /^react\//, rewrites: ['react']},
+  {alias: 'styled-components', rewrites: ['styled-components']},
+  {alias: /^styled-components\//, rewrites: ['styled-components']},
+  {alias: /^@app\/|react/, rewrites: ALL},
+  {alias: /^rea\/?ct/, rewrites: ALL},
+  {alias: /^@app\//i, rewrites: ALL},
+])('alias $alias may rewrite imports of $rewrites', ({alias, rewrites}) => {
+  expect(findAliasedSharedDependencies(alias)).toEqual(rewrites)
 })

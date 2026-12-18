@@ -311,6 +311,39 @@ test('keeps dependencies local when an alias may rewrite a shared import', async
   )
 }, 60_000)
 
+test('keeps only styled-components local when an alias may rewrite its import', async () => {
+  const app = await createApp()
+  const {manifest, warn} = await app.build({
+    plugins: [
+      {
+        config: (config) => ({
+          resolve: {
+            alias: [
+              {
+                find: 'styled-components',
+                replacement: normalizePath(
+                  path.join(config.root!, 'node_modules/styled-components'),
+                ),
+              },
+            ],
+          },
+        }),
+        name: 'test/alias',
+      },
+    ],
+  })
+
+  expect(manifest.shared.map(({name}) => name).toSorted()).toEqual([
+    'react',
+    'react-dom',
+    'react-dom/client',
+    'react/jsx-runtime',
+  ])
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    'Dependency sharing disabled for styled-components: The Vite alias styled-components may rewrite a shared dependency import. It will be bundled locally.',
+  )
+}, 60_000)
+
 test('propagates a resolveId failure during discovery', async () => {
   const app = await createApp()
   const fail = vi.fn().mockImplementationOnce(() => {
@@ -460,6 +493,30 @@ test('keeps dependencies local when only the federation build reaches a second R
   expect(manifest.shared).toEqual([])
   expect(warn).toHaveBeenCalledExactlyOnceWith(
     'Dependency sharing disabled: Multiple installed copies of react were found. Dependencies will be bundled locally.',
+  )
+}, 60_000)
+
+test('keeps only styled-components local when a second copy of it is installed', async () => {
+  const app = await createApp()
+  await app.write(
+    'other-styled/package.json',
+    JSON.stringify({name: 'styled-components', version: await fixtureVersion('styled-components')}),
+  )
+  await app.write('other-styled/index.js', "export const marker = 'second styled-components copy'")
+  await app.write(
+    'View.tsx',
+    "import App from './App.tsx'; import './other-styled/index.js'; export default {components: App, version: '1.0'}",
+  )
+  const {manifest, warn} = await app.build({exposes: tileView})
+
+  expect(manifest.shared.map(({name}) => name).toSorted()).toEqual([
+    'react',
+    'react-dom',
+    'react-dom/client',
+    'react/jsx-runtime',
+  ])
+  expect(warn).toHaveBeenCalledExactlyOnceWith(
+    'Dependency sharing disabled for styled-components: Multiple installed copies of styled-components were found. It will be bundled locally.',
   )
 }, 60_000)
 

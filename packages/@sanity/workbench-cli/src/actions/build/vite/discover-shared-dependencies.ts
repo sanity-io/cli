@@ -7,8 +7,8 @@ import {FEDERATION_DIR_NAME} from './constants.js'
 import {getFederationHostApi} from './plugins/plugin-federation-host.js'
 import {getFederationApi} from './plugins/plugin-module-federation.js'
 import {
-  aliasMayRewriteSharedImport,
   createFederationSharing,
+  findAliasedSharedDependencies,
   findSharedDependencyName,
   type ResolvedDependency,
 } from './shared-dependencies.js'
@@ -50,11 +50,11 @@ export async function buildFederatedApp(
   const firstFederationPlugin = plugins.find(
     (plugin) => plugin.api?.sanityFederation === federation,
   )
-  const sharing = discovery.getSharing()
-  const enabledSharing = 'disabledReason' in sharing ? undefined : sharing
+  const result = discovery.getSharing()
+  const sharing = 'sharing' in result ? result.sharing : undefined
   const host = getFederationHostApi(plugins)
-  if (host) host.sharing = enabledSharing
-  const replacement = federation.create(enabledSharing)
+  if (host) host.sharing = sharing
+  const replacement = federation.create(sharing)
   const builder = await createBuilder({
     ...config,
     plugins: plugins.flatMap((plugin): PluginOption[] => {
@@ -62,12 +62,18 @@ export async function buildFederatedApp(
       return plugin.api?.sanityFederation === federation ? [] : [plugin]
     }),
   })
-  if ('disabledReason' in sharing) {
-    // CLI builds silence Vite's progress output; keep the reason for disabled sharing visible.
-    createLogger('warn', {customLogger: builder.config.customLogger}).warn(
-      `Dependency sharing disabled: ${sharing.disabledReason}. Dependencies will be bundled locally.`,
+  // CLI builds silence Vite's progress output; keep the reason for disabled sharing visible.
+  const logger = createLogger('warn', {customLogger: builder.config.customLogger})
+  if ('disabledReason' in result) {
+    logger.warn(
+      `Dependency sharing disabled: ${result.disabledReason}. Dependencies will be bundled locally.`,
     )
+  } else {
+    for (const {name, reason} of result.excluded) {
+      logger.warn(`Dependency sharing disabled for ${name}: ${reason}. It will be bundled locally.`)
+    }
   }
+
   // A reused standalone build served the host module before discovery settled its providers.
   await (reuseStandaloneBuild && !host?.requested
     ? builder.build(builder.environments[FEDERATION_DIR_NAME])
@@ -150,7 +156,12 @@ function createSharedDependencyDiscovery(environmentName: string): {
 } {
   const dependencies: ResolvedDependency[] = []
   const packageCache = new Map<string, Promise<ResolvedDependency | undefined>>()
+  const excluded = new Map<string, string>()
   let disabledReason: string | undefined
+
+  function exclude(name: string, reason: string) {
+    if (!excluded.has(name)) excluded.set(name, reason)
+  }
 
   async function findSharedPackage(id: string): Promise<ResolvedDependency | undefined> {
     let directory = path.dirname(id)
@@ -163,7 +174,7 @@ function createSharedDependencyDiscovery(environmentName: string): {
 
       if (!manifest.name || findSharedDependencyName(manifest.name) !== manifest.name) return
       if (!manifest.version) {
-        disabledReason ??= `${manifest.name} has no version in its package.json`
+        exclude(manifest.name, `${manifest.name} has no version in its package.json`)
         return
       }
       return {name: manifest.name, root: directory, version: manifest.version}
@@ -187,9 +198,11 @@ function createSharedDependencyDiscovery(environmentName: string): {
     applyToEnvironment: (environment) => environment.name === environmentName,
     configResolved(config) {
       if (!config.isProduction) disabledReason ??= 'This is not a production build'
-      const alias = config.resolve.alias.find(({find}) => aliasMayRewriteSharedImport(find))
-      if (alias)
-        disabledReason ??= `The Vite alias ${String(alias.find)} may rewrite a shared dependency import`
+      for (const {find} of config.resolve.alias) {
+        for (const name of findAliasedSharedDependencies(find)) {
+          exclude(name, `The Vite alias ${String(find)} may rewrite a shared dependency import`)
+        }
+      }
     },
     enforce: 'pre',
     // Relative imports can reach a second installed copy without a bare package import.
@@ -204,22 +217,29 @@ function createSharedDependencyDiscovery(environmentName: string): {
 
       const resolved = await this.resolve(source, importer, {...options, skipSelf: true})
       if (!resolved || resolved.external) {
-        disabledReason ??= resolved?.external
-          ? `${source} is external to the build`
-          : `${source} could not be resolved`
+        exclude(
+          dependencyName,
+          resolved?.external
+            ? `${source} is external to the build`
+            : `${source} could not be resolved`,
+        )
         return resolved
       }
 
       const dependency = await packageForModule(resolved.id)
       if (!dependency || dependency.name !== dependencyName) {
-        disabledReason ??= `${source} does not resolve to an installed ${dependencyName} package`
+        exclude(
+          dependencyName,
+          `${source} does not resolve to an installed ${dependencyName} package`,
+        )
       } else dependencies.push({...dependency, specifier: source})
       return resolved
     },
   }
 
   return {
-    getSharing: () => (disabledReason ? {disabledReason} : createFederationSharing(dependencies)),
+    getSharing: () =>
+      disabledReason ? {disabledReason} : createFederationSharing(dependencies, excluded),
     plugin,
   }
 }

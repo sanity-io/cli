@@ -48,11 +48,40 @@ export function findSharedDependencyName(specifier: string): string | undefined 
     ?.name
 }
 
+export interface Exclusion {
+  name: string
+  reason: string
+}
+
 export function createFederationSharing(
   dependencies: ResolvedDependency[],
-): FederationSharing | {disabledReason: string} {
-  const versions = resolveCompatibleVersions(dependencies)
-  if (!(versions instanceof Map)) return versions
+  discoveryExclusions: ReadonlyMap<string, string> = new Map(),
+): {disabledReason: string} | {excluded: Exclusion[]; sharing: FederationSharing} {
+  const versions = new Map<string, string>()
+  const excluded: Exclusion[] = []
+  for (const dependency of sharedDependencies) {
+    const reason = discoveryExclusions.get(dependency.name)
+    const result = reason ? {reason} : resolveVersion(dependency, dependencies)
+    if ('version' in result) {
+      versions.set(dependency.name, result.version)
+      continue
+    }
+
+    // Pool members name the share scope, so one that cannot be shared disables sharing for all.
+    if (dependency.scope !== false) return {disabledReason: result.reason}
+    excluded.push({name: dependency.name, reason: result.reason})
+  }
+
+  // Sharing the renderer without its React import would split hook and context identity.
+  if (!dependencies.some(({name, specifier}) => name === 'react' && specifier === 'react')) {
+    return {disabledReason: 'The react import could not be resolved to a shared provider'}
+  }
+
+  if (versions.get('react') !== versions.get('react-dom')) {
+    return {
+      disabledReason: `React (${versions.get('react')}) and React DOM (${versions.get('react-dom')}) versions differ`,
+    }
+  }
 
   // React and its renderer must agree; styled-components selects its own exact version in this pool.
   const shareScope =
@@ -61,66 +90,62 @@ export function createFederationSharing(
       .filter(({scope}) => scope !== false)
       .map(({name}) => `${name}-${versions.get(name)}`)
       .join('-')
+
   return {
-    shared: createSharedEntries(dependencies, shareScope),
-    // The array form makes Module Federation use named pools instead of the host's default pool.
-    shareScope: [shareScope],
-    // Prefer a compatible provider that another app already loaded before downloading a local copy.
-    shareStrategy: 'loaded-first',
+    excluded,
+    sharing: {
+      shared: createSharedEntries(
+        dependencies.filter(({name}) => versions.has(name)),
+        shareScope,
+      ),
+      // The array form makes Module Federation use named pools instead of the host's default pool.
+      shareScope: [shareScope],
+      // Prefer a compatible provider that another app already loaded before downloading a local copy.
+      shareStrategy: 'loaded-first',
+    },
   }
 }
 
-export function aliasMayRewriteSharedImport(find: RegExp | string): boolean {
-  if (typeof find === 'string') {
-    return (
-      Boolean(findSharedDependencyName(find)) ||
-      sharedDependencies.some(({name}) => name.startsWith(`${find}/`))
-    )
-  }
+export function findAliasedSharedDependencies(find: RegExp | string): string[] {
+  return sharedDependencies
+    .map(({name}) => name)
+    .filter((name) => {
+      if (typeof find === 'string') {
+        return find === name || find.startsWith(`${name}/`) || name.startsWith(`${find}/`)
+      }
 
-  if (find.ignoreCase || find.multiline) return true
-  if (viteInternalAliases.has(find.source)) return false
+      if (find.ignoreCase || find.multiline) return true
+      if (viteInternalAliases.has(find.source)) return false
 
-  // Only accept a literal prefix like /^@app\//; more complex regexes may also match shared imports.
-  const namespace = find.source.match(/^\^([@\w-]+)\\\/$/u)?.[1]
-  if (!namespace) return true
-  return sharedDependencies.some(({name}) => name === namespace || name.startsWith(`${namespace}/`))
+      // Only accept a literal prefix like /^@app\//; more complex regexes may also match shared imports.
+      const namespace = find.source.match(/^\^([@\w-]+)\\\/$/u)?.[1]
+      if (!namespace) return true
+
+      return name === namespace || name.startsWith(`${namespace}/`)
+    })
 }
 
-function resolveCompatibleVersions(
+function resolveVersion(
+  {name, optional}: SharedDependency,
   dependencies: ResolvedDependency[],
-): Map<string, string> | {disabledReason: string} {
-  const versions = new Map<string, string>()
-  for (const {name, optional} of sharedDependencies) {
-    const copies = dependencies.filter((dependency) => dependency.name === name)
-    if (copies.length === 0 && optional) {
-      versions.set(name, 'none')
-      continue
-    }
-    if (copies.length === 0) return {disabledReason: `No installed copy of ${name} was found`}
-    const {root, version} = copies[0]
-    if (copies.some((copy) => copy.root !== root || copy.version !== version)) {
-      return {disabledReason: `Multiple installed copies of ${name} were found`}
-    }
-    // pnpm patch hashes identify different package code under the same version, so patched copies stay local.
-    if (root.includes('patch_hash=')) return {disabledReason: `${name} has a local pnpm patch`}
-    // Semver ignores build metadata, so only its unchanged canonical form is safe to share.
-    if (validSemver(version) !== version) {
-      return {disabledReason: `${name} has an unsupported version: ${JSON.stringify(version)}`}
-    }
-    versions.set(name, version)
+): {reason: string} | {version: string} {
+  const copies = dependencies.filter((dependency) => dependency.name === name)
+  if (copies.length === 0 && optional) return {version: 'none'}
+  if (copies.length === 0) return {reason: `No installed copy of ${name} was found`}
+
+  const {root, version} = copies[0]
+  if (copies.some((copy) => copy.root !== root || copy.version !== version)) {
+    return {reason: `Multiple installed copies of ${name} were found`}
   }
 
-  // Sharing the renderer without its React import would split hook and context identity.
-  if (!dependencies.some(({name, specifier}) => name === 'react' && specifier === 'react')) {
-    return {disabledReason: 'The react import could not be resolved to a shared provider'}
+  // pnpm patch hashes identify different package code under the same version, so patched copies stay local.
+  if (root.includes('patch_hash=')) return {reason: `${name} has a local pnpm patch`}
+  // Semver ignores build metadata, so only its unchanged canonical form is safe to share.
+  if (validSemver(version) !== version) {
+    return {reason: `${name} has an unsupported version: ${JSON.stringify(version)}`}
   }
-  if (versions.get('react') !== versions.get('react-dom')) {
-    return {
-      disabledReason: `React (${versions.get('react')}) and React DOM (${versions.get('react-dom')}) versions differ`,
-    }
-  }
-  return versions
+
+  return {version}
 }
 
 function createSharedEntries(
