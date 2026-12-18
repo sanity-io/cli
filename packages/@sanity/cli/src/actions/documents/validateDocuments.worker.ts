@@ -298,7 +298,8 @@ async function main() {
 
       const intentUrl =
         studioHost &&
-        `${studioHost}${path.resolve(
+        `${studioHost}${path.posix.join(
+          '/',
           workspace.basePath,
           `/intent/edit/id=${encodeURIComponent(document._id)};type=${encodeURIComponent(
             document._type,
