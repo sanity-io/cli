@@ -78,6 +78,8 @@ For `datasets/review-dataset-copy`, set `SANITY_CLI_EVAL_DATASET_COPY_STACK_ID` 
 
 Run `pnpm test:evals media-workflows` against a dedicated staging project. Set `SANITY_CLI_EVAL_MEDIA_LIBRARY_ID` to an active library on that project. The token needs to read the library and create and delete fixture aspects and files.
 
+The write cases also check other active libraries on the project that the token can read and clean up any records from the current run. Use fixture libraries where the token can delete those records.
+
 Use an empty library for `round-trip-library-file`. The export includes the whole library. The eval checks the exported bytes and deletes the two documents created by importing the fixture file. The sandbox allows asset downloads from the matching Sanity CDN during export.
 
 ## Add an eval

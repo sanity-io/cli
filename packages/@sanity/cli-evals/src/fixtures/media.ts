@@ -1,6 +1,7 @@
 import {mkdir, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
+import {ClientError} from '@sanity/client'
 import {z} from 'zod'
 
 import {type EvalContext} from '../run.js'
@@ -11,6 +12,43 @@ const libraryPage = z.object({
 })
 
 const aspectType = 'sanity.asset.aspect'
+
+export async function readableMediaLibraries(
+  ids: readonly string[],
+  read: (id: string) => Promise<unknown>,
+) {
+  const readable = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        await read(id)
+        return id
+      } catch (error) {
+        if (
+          error instanceof ClientError &&
+          (error.statusCode === 401 || error.statusCode === 403)
+        ) {
+          return null
+        }
+        throw error
+      }
+    }),
+  )
+  return readable.filter((id) => id !== null)
+}
+
+export async function cleanupMediaLibraries(
+  ids: readonly string[],
+  cleanup: (id: string) => Promise<unknown>,
+) {
+  const results = await Promise.allSettled(ids.map(async (id) => cleanup(id)))
+  const errors = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []))
+  if (errors.length > 0) {
+    throw new AggregateError(
+      errors,
+      `Could not clean up Media Library fixtures (${errors.map(String).join(', ')}).`,
+    )
+  }
+}
 
 export async function withMediaCleanup<T>(
   run: () => Promise<T>,
@@ -46,7 +84,9 @@ export async function prepareMediaWorkflow({project, runId, targeting, workspace
   )
   const library = data.find(({id, status}) => id === configuredLibrary && status === 'active')
   if (!library) throw new Error('The configured Media Library must be active on the eval project.')
-  const otherLibraries = data.filter(({id, status}) => id !== library.id && status === 'active')
+  const otherLibraryIds = data
+    .filter(({id, status}) => id !== library.id && status === 'active')
+    .map(({id}) => id)
   const name = `cliEval${runId.slice(-12)}`
   const aspect = {
     _id: name,
@@ -62,19 +102,17 @@ export async function prepareMediaWorkflow({project, runId, targeting, workspace
     })
     return result
   }
-  const otherLibrariesUnaffected = async () =>
-    (await Promise.all(otherLibraries.map(({id}) => readAspect(id)))).every((entry) => !entry)
   const createAspect = () =>
     client.request({
       body: {mutations: [{create: aspect}]},
       method: 'POST',
       url: `${fixture}/mutate`,
     })
-  const cleanupAspect = () =>
+  const cleanupAspect = (libraryId = library.id) =>
     client.request({
       body: {mutations: [{delete: {id: name}}]},
       method: 'POST',
-      url: `${fixture}/mutate`,
+      url: `/media-libraries/${encodeURIComponent(libraryId)}/mutate`,
     })
   const writeCheckout = async (organizationScope = false) => {
     const link = organizationScope
@@ -107,8 +145,7 @@ export default {
     client,
     createAspect,
     library,
-    otherLibraries,
-    otherLibrariesUnaffected,
+    otherLibraryIds,
     readAspect,
     writeCheckout,
   }
