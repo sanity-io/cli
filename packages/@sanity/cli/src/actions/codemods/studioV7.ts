@@ -5,6 +5,7 @@ import path from 'node:path'
 import {getLocalPackageVersion} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
+import {productionEnvironmentNotice} from './studioV7/environment.js'
 import {packagesImportedFrom, projectPath, readFindings} from './studioV7/findings.js'
 import {
   findMajorUpgrades,
@@ -84,6 +85,7 @@ export const studioV7: CodeMod = {
             `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.`,
           ]
         : []),
+      ...(options.environmentNotice ? [options.environmentNotice] : []),
       ...(unparsed.length > 0
         ? [
             `The codemod can't parse these files, which import from Sanity: ${unparsed.join(', ')}. Check their imports against the list of changed exports by hand.`,
@@ -112,6 +114,9 @@ export const studioV7: CodeMod = {
   },
   prepare: async ({answers, dry, interactive, output, workDir}) => {
     const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
+    const environmentNotice = decided.result.configError
+      ? undefined
+      : await productionEnvironmentNotice(workDir)
     // A major release can break more than v7 compatibility, so the user takes those first
     const majorUpgrades = await findMajorUpgrades(workDir)
     const blocking = unaccepted(majorUpgrades.packages, answers[MAJOR_UPGRADES_OPTION])
@@ -146,6 +151,7 @@ export const studioV7: CodeMod = {
         ...rest,
         ...(studioWorkspaces ? {studioWorkspacesPath: workspacesPath} : {}),
         ...(decided.result.configError ? {configError: decided.result.configError} : {}),
+        ...(environmentNotice ? {environmentNotice} : {}),
         ...(upgradeAnyway ? {untriedUpgrades: JSON.stringify(blocking)} : {}),
       },
       paths: [workDir],
