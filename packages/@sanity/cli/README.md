@@ -3695,6 +3695,10 @@ EXAMPLES
   Query documents in a specific project and dataset
 
     $ sanity documents query '*[_type == "post"]' --project abc123 --dataset production
+
+  Query a dataset by project resource name in the linked Blueprint Stack
+
+    $ sanity documents query '*[_type == "post"]' --blueprints --project editorial --dataset production
 ```
 
 ## `sanity documents validate`
@@ -4063,19 +4067,24 @@ Deploy a GraphQL API from the current Sanity schema
 ```
 USAGE
   $ sanity graphql deploy [--api <value>...] [-d <name>] [--dry-run] [--force] [--generation gen1|gen2|gen3]
-    [--non-null-document-fields] [--playground] [--tag <value>] [--with-union-cache]
+    [--non-null-document-fields] [--playground] [-p <id>] [--tag <value>] [--with-union-cache] [-y]
 
 FLAGS
   -d, --dataset=<name>            Deploy API for the given dataset
+  -y, --yes                       Run unattended and confirm target or flag overrides. Use --force to accept breaking
+                                  schema changes.
       --api=<value>...            Only deploy API with this ID (can be specified multiple times)
       --dry-run                   Validate defined GraphQL APIs, check for breaking changes, skip deploy
-      --force                     Deploy API without confirming breaking changes
+      --force                     Deploy without confirming breaking changes (also confirms Classic flag overrides)
       --generation=<option>       API generation to deploy (defaults to "gen3")
                                   <options: gen1|gen2|gen3>
       --non-null-document-fields  Use non-null document fields (_id, _type etc)
       --[no-]playground           Enable GraphQL playground for easier debugging
       --tag=<value>               Deploy API(s) to given tag (defaults to "default")
       --with-union-cache          Cache union types (faster for schemas with many self-references)
+
+OVERRIDE FLAGS
+  -p, --project=<id>  Project ID to deploy GraphQL APIs to (overrides CLI configuration)
 
 DESCRIPTION
   Deploy a GraphQL API from the current Sanity schema
@@ -4332,18 +4341,19 @@ Initialize a new Sanity Studio, project and/or app
 
 ```
 USAGE
-  $ sanity init [--json] [--auto-updates | --bare] [--coupon <code> | --project-plan <name>] [--dashboard
-    |  | --env <filename>] [--dataset <name> | --dataset-default] [--git <message> | ] [--import-dataset] [--install | ]
-    [--mcp] [--nextjs-add-config-files] [--nextjs-append-env] [--nextjs-embed-studio] [--organization <id>]
-    [--output-path <path> | ] [--overwrite-files] [--package-manager <manager> | ] [-p <id> |  | --project-name <name>]
-    [--provider <provider>] [--skills] [--template <template> | ] [--typescript | ] [--visibility <mode>] [-y]
+  $ sanity init [--json] [--auto-updates | --bare] [--dashboard |  | --env <filename>] [--git <message> |
+    ] [--install | ] [--instructions] [--mcp] [--nextjs-add-config-files] [--nextjs-append-env] [--nextjs-embed-studio]
+    [--output-path <path> | ] [--overwrite-files] [--package-manager <manager> | ] [--with-nextjs --temporary-project]
+    [--provider <provider>] [--skills] [--skip-project | [--coupon <code> | --project-plan <name>] |  | [--dataset
+    <name> | --dataset-default] |  | --organization <id> | [-p <id> |  | --project-name <name>] |  | --visibility <mode>
+    |  |  |  | --import-dataset] [--template <template> | ] [--typescript | ] [-y]
 
 FLAGS
   -p, --project=<id>               Project ID to use for the studio
   -y, --yes                        Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults
       --[no-]auto-updates          Enable auto updates of studio versions
-      --bare                       Skip the Studio initialization and only print the selected project ID and dataset
-                                   name to stdout
+      --bare                       Print project details without scaffolding a Studio. Use --temporary-project --bare
+                                   --json for claim details.
       --coupon=<code>              Optionally select a coupon for a new project (cannot be used with --project-plan)
       --dashboard                  Set up the project to run in the Sanity Dashboard (beta)
       --dataset=<name>             Dataset name for the studio
@@ -4352,6 +4362,7 @@ FLAGS
       --[no-]git=<message>         Specify a commit message for initial commit, or disable git init
       --[no-]import-dataset        Import template sample dataset
       --[no-]install               Install dependencies after scaffolding
+      --instructions               Print the setup guide for AI agents without creating a project or files
       --[no-]mcp                   Enable AI editor integration (MCP) setup
       --organization=<id>          Organization ID to use for the project (required for unattended project creation)
       --output-path=<path>         Path to write studio project to
@@ -4361,7 +4372,11 @@ FLAGS
       --project-plan=<name>        Optionally select a plan for a new project
       --provider=<provider>        Login provider to use
       --[no-]skills                Install Sanity agent skills globally for detected AI editors
+      --skip-project               Set up the Studio without a project or account, and connect a project later (built-in
+                                   Studio templates only)
       --template=<template>        Project template to use [default: "clean"]
+      --temporary-project          Create a temporary project without an account, which you claim within 72 hours to
+                                   keep (built-in Studio templates only)
       --[no-]typescript            Enable TypeScript support
       --visibility=<mode>          Visibility mode for dataset
 
@@ -4372,12 +4387,22 @@ NEXT.JS FLAGS
   --[no-]nextjs-add-config-files  Add config files to Next.js project
   --[no-]nextjs-append-env        Append project ID and dataset to .env file
   --[no-]nextjs-embed-studio      Embed the Studio in Next.js application
+  --with-nextjs                   Create a Studio in ./sanity with --temporary-project. Add a Next.js website in ./web
+                                  unless an app already exists.
 
 DESCRIPTION
   Initialize a new Sanity Studio, project and/or app
 
 EXAMPLES
   $ sanity init
+
+  Set up a Studio and website without an account
+
+    $ sanity init --temporary-project --with-nextjs --yes
+
+  Create a temporary project and print its claim details as JSON
+
+    $ sanity init --temporary-project --bare --json
 
   Initialize a new project with a public dataset named "production"
 
@@ -4489,7 +4514,10 @@ Open project settings in your browser
 
 ```
 USAGE
-  $ sanity manage
+  $ sanity manage [--print-url]
+
+FLAGS
+  --print-url  Print the Dashboard URL without opening a browser
 
 DESCRIPTION
   Open project settings in your browser
@@ -4711,10 +4739,14 @@ Create a new migration within your project
 
 ```
 USAGE
-  $ sanity migrations create [TITLE]
+  $ sanity migrations create [TITLE] [-y]
 
 ARGUMENTS
   [TITLE]  Title of migration
+
+FLAGS
+  -y, --yes  Use the minimal template without prompts or a document-type filter. Requires a title with an unused
+             migration ID.
 
 DESCRIPTION
   Create a new migration within your project
@@ -4727,6 +4759,10 @@ EXAMPLES
   Create a new migration with the provided title, prompting for options
 
     $ sanity migrations create "Rename field from location to address"
+
+  Create a migration from the minimal template without prompts
+
+    $ sanity migrations create "Add event descriptions" --yes
 ```
 
 ## `sanity migrations list`
@@ -4795,7 +4831,7 @@ Create a Sanity project without an account, and claim it within 72 hours to keep
 
 ```
 USAGE
-  $ sanity new [PROJECTNAME] [--json] [--instructions] [--scaffold] [-y]
+  $ sanity new [PROJECTNAME] [--json] [--instructions] [--mcp] [--scaffold] [-y]
 
 ARGUMENTS
   [PROJECTNAME]  Display name for the new project
@@ -4803,6 +4839,8 @@ ARGUMENTS
 FLAGS
   -y, --yes            Skip prompts and use defaults (project: "My Sanity project")
       --instructions   Print the full setup guide from https://sanity.new and exit, creating nothing
+      --[no-]mcp       Add the Sanity MCP server to AI editors found on this machine (on by default; skipped in CI and
+                       with --no-scaffold or --json)
       --[no-]scaffold  Set up a Studio in ./sanity and a Next.js website in ./web (on by default)
 
 GLOBAL FLAGS
@@ -5301,7 +5339,7 @@ EXAMPLES
 
 ## `sanity schemas list`
 
-List all schemas in the current dataset.
+List stored schemas in the Studio workspaces or in the dataset selected in Blueprint mode.
 
 ```
 USAGE
@@ -5314,11 +5352,9 @@ GLOBAL FLAGS
   --json  Format output as json.
 
 DESCRIPTION
-  List all schemas in the current dataset.
+  List stored schemas in the Studio workspaces or in the dataset selected in Blueprint mode.
 
   Note: This command is experimental and subject to change.
-
-  Regenerates a manifest file by default. To reuse an existing manifest, use --no-extract-manifest.
 
 EXAMPLES
   List all schemas found in any workspace dataset in a table
