@@ -13,8 +13,10 @@ import {validateDocuments} from '../../actions/documents/validate.js'
 import {reporters} from '../../actions/documents/validation/reporters/index.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocumentsCommand> {
   static description = 'Validate documents in a dataset against the studio schema'
@@ -112,7 +114,7 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
       const root = await this.getProjectRoot()
       workDir = root.directory
       if (mode === 'classic') {
-        studioHost = (await this.getCliConfig()).studioHost
+        studioHost = (await loadOptionalCliConfig(() => this.getCliConfig())).studioHost
       }
     } catch (err) {
       if (err instanceof ProjectRootNotFoundError) {
@@ -124,7 +126,7 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
       throw err
     }
 
-    let ndjsonFilePath
+    let ndjsonFilePath: string | undefined
     if (file) {
       const filePath = path.resolve(workDir, file)
 
@@ -199,29 +201,31 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
         : {dataset, projectId}
 
     try {
-      const overallLevel = await validateDocuments({
-        dataset: target.dataset,
-        level,
-        maxCustomValidationConcurrency,
-        maxFetchConcurrency,
-        ndjsonFilePath,
-        projectId: target.projectId,
-        reporter: (worker) => {
-          const reporter =
-            format && format in reporters
-              ? reporters[format as keyof typeof reporters]
-              : reporters.pretty
+      const overallLevel = await withBlueprintResourceBindings(() =>
+        validateDocuments({
+          dataset: target.dataset,
+          level,
+          maxCustomValidationConcurrency,
+          maxFetchConcurrency,
+          ndjsonFilePath,
+          projectId: target.projectId,
+          reporter: (worker) => {
+            const reporter =
+              format && format in reporters
+                ? reporters[format as keyof typeof reporters]
+                : reporters.pretty
 
-          return reporter({
-            flags: {...flags, dataset: target.dataset, project: target.projectId},
-            output: this.output,
-            worker,
-          })
-        },
-        studioHost,
-        workDir,
-        workspace,
-      })
+            return reporter({
+              flags: {...flags, dataset: target.dataset, project: target.projectId},
+              output: this.output,
+              worker,
+            })
+          },
+          studioHost,
+          workDir,
+          workspace,
+        }),
+      )
 
       if (overallLevel === 'error') {
         return this.exit(exitCodes.RUNTIME_ERROR)

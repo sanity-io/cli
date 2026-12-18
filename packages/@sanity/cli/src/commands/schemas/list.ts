@@ -9,6 +9,7 @@ import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
 List stored schemas in the Studio workspaces or in the dataset selected in Blueprint mode.
@@ -104,7 +105,9 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
         : undefined
 
     try {
-      const targets = target ? [target] : await this.readClassicWorkspaces()
+      const targets = target
+        ? [target]
+        : await withBlueprintResourceBindings(() => this.readClassicWorkspaces())
       await listSchemas({
         id,
         json: !!flags.json,

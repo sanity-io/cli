@@ -1,7 +1,14 @@
 import {styleText} from 'node:util'
 
-import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/cli-core'
+import {
+  exitCodes,
+  getProjectCliClient,
+  ProjectRootNotFoundError,
+  SanityCommand,
+  subdebug,
+} from '@sanity/cli-core'
 
+import {getLinkedStudioProjectId} from '../../actions/projects/getLinkedStudioProjectId.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
@@ -11,6 +18,7 @@ import {
   listGraphQLEndpoints,
 } from '../../services/graphql.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const listGraphQLDebug = subdebug('graphql:list')
 
@@ -47,7 +55,20 @@ export class List extends SanityCommand<typeof List> {
               unattended: this.isUnattended(),
             })
           ).projectId
-        : await this.getProjectId({fallback: () => promptForProject({})})
+        : await this.getProjectId({
+            fallback: async () => {
+              const root = await this.getProjectRoot().catch((error: unknown) => {
+                if (!(error instanceof ProjectRootNotFoundError)) throw error
+              })
+              const studioProject =
+                root?.type === 'studio'
+                  ? await withBlueprintResourceBindings(() =>
+                      getLinkedStudioProjectId(root.directory),
+                    )
+                  : undefined
+              return studioProject ?? promptForProject({})
+            },
+          })
 
     let endpoints: GraphQLEndpoint[] | undefined
     try {

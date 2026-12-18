@@ -13,9 +13,9 @@ import {confirm} from '@sanity/cli-core/ux'
 
 import {extractSchema} from '../../actions/schema/extractSchema.js'
 import {getExtractOptions} from '../../actions/schema/getExtractOptions.js'
-import {getSchemaWorkerEnv} from '../../actions/schema/getSchemaWorkerEnv.js'
 import {watchExtractSchema} from '../../actions/schema/watchExtractSchema.js'
-import {resolveStudioBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {withSchemaResourceBindings} from '../../actions/schema/withSchemaResourceBindings.js'
+import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
@@ -95,10 +95,11 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
       cliConfig = await getCliConfig(projectRoot.directory)
     } catch (err) {
       if (!isNotFoundError(err)) throw err
-      if (!configPath) {
-        const mode = await resolveStudioBlueprintMode(flags.blueprints, projectRoot.directory)
-        if (mode.mode !== 'blueprints') throw err
-      }
+      const blueprintStudio =
+        flags.blueprints !== false &&
+        projectRoot.type === 'studio' &&
+        hasBlueprintConfig(projectRoot.directory)
+      if (!configPath && !blueprintStudio) throw err
       cliConfig = {}
     }
 
@@ -132,21 +133,10 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
       }
     }
 
-    const getWorkerEnv = () =>
-      getSchemaWorkerEnv(projectRoot.directory, flags.blueprints, configPath)
-
-    if (flags.watch) {
-      return watchExtractSchema({
-        extractOptions,
-        getWorkerEnv,
-        output: this.output,
-      })
-    }
-
-    return extractSchema({
-      extractOptions,
-      getWorkerEnv,
-      output: this.output,
-    })
+    const extract = flags.watch ? watchExtractSchema : extractSchema
+    return withSchemaResourceBindings(
+      {blueprints: flags.blueprints, configPath, workDir: projectRoot.directory},
+      async () => extract({extractOptions, output: this.output}),
+    )
   }
 }

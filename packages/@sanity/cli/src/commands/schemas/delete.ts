@@ -4,6 +4,7 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {confirm} from '@sanity/cli-core/ux'
 
+import {getLinkedStudioProjectId} from '../../actions/projects/getLinkedStudioProjectId.js'
 import {deleteSchemaAction} from '../../actions/schema/deleteSchemaAction.js'
 import {readSchemaWorkspaces} from '../../actions/schema/readSchemaWorkspaces.js'
 import {parseIds} from '../../actions/schema/utils/schemaStoreValidation.js'
@@ -12,6 +13,7 @@ import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.j
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const deleteSchemaDebug = subdebug('schema:delete')
 const requiredProjectPermissions = [{grant: 'deployStudio', permission: 'sanity.project'}]
@@ -110,7 +112,7 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
     try {
       const {datasets, projectId} = target
         ? {datasets: [target.dataset], projectId: target.projectId}
-        : await this.readClassicTarget(dataset)
+        : await withBlueprintResourceBindings(() => this.readClassicTarget(dataset))
       await deleteSchemaAction({
         datasets,
         ids,
@@ -132,9 +134,11 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
   }
 
   private async readClassicTarget(dataset?: string) {
-    const {directory, path} = await this.getProjectRoot()
+    const {directory, path, type} = await this.getProjectRoot()
     const projectId = await this.getProjectId({
-      fallback: () => promptForProject({requiredPermissions: requiredProjectPermissions}),
+      fallback: async () =>
+        (type === 'studio' ? await getLinkedStudioProjectId(directory, dataset) : undefined) ??
+        promptForProject({requiredPermissions: requiredProjectPermissions}),
     })
     const workspaces = await readSchemaWorkspaces({configPath: path, dataset, workDir: directory})
     return {datasets: workspaces.map((workspace) => workspace.dataset), projectId}

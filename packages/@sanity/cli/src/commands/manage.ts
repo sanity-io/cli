@@ -6,7 +6,9 @@ import open from 'open'
 import {getManageUrl} from '../actions/projects/getManageUrl.js'
 import {resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
 import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
+import {loadOptionalCliConfig} from '../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag} from '../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../util/withBlueprintResourceBindings.js'
 
 export class ManageCommand extends SanityCommand<typeof ManageCommand> {
   static override description = 'Open project settings in your browser'
@@ -56,13 +58,15 @@ export class ManageCommand extends SanityCommand<typeof ManageCommand> {
   }
 
   private async getStudioProjectId(requireProject: boolean): Promise<string | undefined> {
-    const cliConfig = await this.getCliConfig()
+    const cliConfig = await loadOptionalCliConfig(() => this.getCliConfig())
     if (cliConfig?.api?.projectId) {
       return cliConfig.api.projectId
     }
 
     const projectRoot = await this.getProjectRoot()
-    const config = await getStudioConfig(projectRoot.directory, {resolvePlugins: false})
+    const config = await withBlueprintResourceBindings(() =>
+      getStudioConfig(projectRoot.directory, {resolvePlugins: false}),
+    )
     if (Array.isArray(config)) {
       const projectId = config[0]?.projectId
       if (projectId && config.every((workspace) => workspace.projectId === projectId)) {

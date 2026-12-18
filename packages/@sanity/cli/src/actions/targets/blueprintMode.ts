@@ -183,8 +183,9 @@ async function loadClassicCliConfig(
 export async function assertNoResourceDiscoveryInClassicMode(
   workDir: string,
   fix: string,
+  configPath?: string,
 ): Promise<void> {
-  if (!hasBlueprintConfig(workDir) || !(await usesResourceDiscovery(workDir))) return
+  if (!hasBlueprintConfig(workDir) || !(await usesResourceDiscovery(workDir, configPath))) return
   throw new CLIError(
     `This project uses \`@sanity/blueprints/discovery\`, which only works with its Blueprint. ${fix}`,
     {exit: exitCodes.USAGE_ERROR},

@@ -4,6 +4,7 @@ import {getProjectCliClient, getStudioConfig, type Output, subdebug} from '@sani
 import {confirm} from '@sanity/cli-core/ux'
 
 import {type LoadedPlugin} from '../../../../codemods/studioV7/configMigrations/types.js'
+import {withBlueprintResourceBindings} from '../../../util/withBlueprintResourceBindings.js'
 
 const debug = subdebug('codemod:studio-v7:scheduled-publishing')
 
@@ -167,7 +168,9 @@ async function hasScheduledContent({apiHost, dataset, projectId}: RawWorkspace):
 }
 
 async function loadWorkspaces(workDir: string): Promise<RawWorkspace[]> {
-  const config = await getStudioConfig(workDir, {resolvePlugins: false})
+  const config = await withBlueprintResourceBindings(() =>
+    getStudioConfig(workDir, {resolvePlugins: false}),
+  )
   const list = (Array.isArray(config) ? config : [config]) as RawWorkspace[]
   // Studio names a lone unnamed workspace `default`
   return list.map((workspace) =>
