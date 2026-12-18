@@ -44,12 +44,13 @@ export type StudioClassicModeInBlueprint =
 export async function resolveStudioBlueprintMode(
   blueprints: boolean | undefined,
   workDir: string,
+  configPath?: string,
 ): Promise<StudioBlueprintMode> {
   if (!hasBlueprintConfig(workDir)) return {mode: 'classic', reason: 'no-blueprint'}
   if (blueprints === false) return {mode: 'classic', reason: 'opted-out'}
 
   // A missing, duplicated or v2 config is reported by the command itself
-  const studioConfig = await tryFindStudioConfigPath(workDir).catch(() => null)
+  const studioConfig = configPath ?? (await tryFindStudioConfigPath(workDir).catch(() => null))
   if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
 
   const lookup = await findBlueprintStudio(workDir)

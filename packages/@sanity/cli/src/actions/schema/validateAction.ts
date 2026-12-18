@@ -18,6 +18,7 @@ interface Options {
   debugMetafilePath?: string
   format?: string
   level?: 'error' | 'warning'
+  workerEnv?: NodeJS.ProcessEnv
   workspace?: string
 }
 
@@ -35,6 +36,7 @@ export async function validateAction(options: Options): Promise<void> {
   const {serializedDebug, validation} = await studioWorkerTask<ValidateSchemaWorkerResult>(
     new URL('validateSchema.worker.js', import.meta.url),
     {
+      ...(options.workerEnv && {env: options.workerEnv}),
       name: 'validateSchema',
       studioRootPath: workDir,
       workerData: {

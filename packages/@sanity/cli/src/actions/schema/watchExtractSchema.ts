@@ -11,12 +11,14 @@ import {DEFAULT_WATCH_PATTERNS, startExtractSchemaWatcher} from './extractSchema
 interface WatchExtractSchemaOptions {
   extractOptions: ExtractOptions
   output: Output
+
+  getWorkerEnv?: () => Promise<NodeJS.ProcessEnv | undefined>
 }
 
 export async function watchExtractSchema(
   options: WatchExtractSchemaOptions,
 ): Promise<{close: () => Promise<void>}> {
-  const {extractOptions, output} = options
+  const {extractOptions, getWorkerEnv, output} = options
 
   // Keep the start time + some simple stats for extractions as they happen
   const startTime = Date.now()
@@ -44,6 +46,7 @@ export async function watchExtractSchema(
   // Start the watcher (includes initial extraction)
   const {close} = await startExtractSchemaWatcher({
     extractOptions,
+    getWorkerEnv,
     onExtraction: ({duration, success}) => {
       if (success) {
         stats.successfulDurations.push(duration)

@@ -31,6 +31,10 @@ const baseConfig = {
       // Used for CLI
       ignoreDependencies: ['sanity'],
     },
+    'fixtures/basic-studio': {
+      // Imported by the Studio config written by the schema resource discovery integration tests.
+      ignoreDependencies: ['@sanity/blueprints'],
+    },
     'fixtures/media-library': {
       // Config `src` files are referenced by string path in `sanity.cli.ts`, not
       // imported — list them so knip sees them as used.

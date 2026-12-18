@@ -13,7 +13,10 @@ import {confirm} from '@sanity/cli-core/ux'
 
 import {extractSchema} from '../../actions/schema/extractSchema.js'
 import {getExtractOptions} from '../../actions/schema/getExtractOptions.js'
+import {getSchemaWorkerEnv} from '../../actions/schema/getSchemaWorkerEnv.js'
 import {watchExtractSchema} from '../../actions/schema/watchExtractSchema.js'
+import {resolveStudioBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const description = `
@@ -41,6 +44,7 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'config-path': Flags.string({
       description: 'Path to the Sanity Studio config file',
       helpValue: '<path>',
@@ -90,7 +94,11 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
     try {
       cliConfig = await getCliConfig(projectRoot.directory)
     } catch (err) {
-      if (!configPath || !isNotFoundError(err)) throw err
+      if (!isNotFoundError(err)) throw err
+      if (!configPath) {
+        const mode = await resolveStudioBlueprintMode(flags.blueprints, projectRoot.directory)
+        if (mode.mode !== 'blueprints') throw err
+      }
       cliConfig = {}
     }
 
@@ -124,15 +132,20 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
       }
     }
 
+    const getWorkerEnv = () =>
+      getSchemaWorkerEnv(projectRoot.directory, flags.blueprints, configPath)
+
     if (flags.watch) {
       return watchExtractSchema({
         extractOptions,
+        getWorkerEnv,
         output: this.output,
       })
     }
 
     return extractSchema({
       extractOptions,
+      getWorkerEnv,
       output: this.output,
     })
   }
