@@ -28,8 +28,10 @@ import {sanitySchemaExtractionPlugin} from '../schema/vite/plugin-schema-extract
 import {type AutoUpdatesBuildConfig} from './autoUpdates.js'
 import {getStudioBrowserTarget} from './browserTargets.js'
 import {buildDebug} from './buildDebug.js'
+import {type ExportUsageCollector} from './exportUsage/createExportUsageCollector.js'
 import {normalizeBasePath} from './normalizeBasePath.js'
 import {sanityBuildEntries} from './vite/plugin-sanity-build-entries.js'
+import {sanityExportUsagePlugin} from './vite/plugin-sanity-export-usage.js'
 import {sanityFaviconsPlugin} from './vite/plugin-sanity-favicons.js'
 import {sanityRuntimeRewritePlugin} from './vite/plugin-sanity-runtime-rewrite.js'
 import {sanityVendorChunks} from './vite/plugin-sanity-vendor-chunks.js'
@@ -88,6 +90,11 @@ interface ViteOptions {
    * component from the project root. Defaults to `true`.
    */
   documentComponent?: boolean
+
+  /**
+   * Collects the sanity internals and deprecated exports the build imports (production builds only)
+   */
+  exportUsage?: ExportUsageCollector
 
   exposes?: WorkbenchExposes
 
@@ -154,6 +161,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
     cwd,
     documentComponent,
     entries,
+    exportUsage,
     exposes,
     isApp,
     isBlueprints,
@@ -182,6 +190,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
   const browserTarget = isApp ? undefined : await getStudioBrowserTarget(cwd)
 
   const sharedPlugins: PluginOption = [
+    ...(exportUsage ? [sanityExportUsagePlugin(exportUsage)] : []),
     ...(browserTarget
       ? [
           {
