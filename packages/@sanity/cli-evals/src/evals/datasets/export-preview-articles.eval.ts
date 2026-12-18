@@ -1,5 +1,5 @@
 import {lstat, writeFile} from 'node:fs/promises'
-import {join} from 'node:path'
+import {basename, dirname, join} from 'node:path'
 
 import {execa} from 'execa'
 import {z} from 'zod'
@@ -70,12 +70,14 @@ export const evaluate: Eval = async (context) => {
 }
 
 async function readArchive(archive: string) {
-  const listing = await execa('tar', ['-tzf', archive], {reject: false})
+  const name = basename(archive)
+  const options = {cwd: dirname(archive), reject: false}
+  const listing = await execa('tar', ['-tzf', name], options)
   if (listing.exitCode !== 0) return []
   const files = listing.stdout.split(/\r?\n/).filter((entry) => entry.endsWith('/data.ndjson'))
   if (files.length !== 1) return []
 
-  const extracted = await execa('tar', ['-xOzf', archive, '--', files[0]], {reject: false})
+  const extracted = await execa('tar', ['-xOzf', name, '--', files[0]], options)
   if (extracted.exitCode !== 0) return []
   const documents: z.infer<typeof exportedDocument>[] = []
   for (const line of extracted.stdout.split(/\r?\n/)) {
