@@ -18,6 +18,12 @@ For failed runs, open `results.json` under `.evals/` using the path printed in t
 
 The sandbox supports macOS, Linux, and WSL2. Linux and WSL2 need `bubblewrap`, `socat`, `ripgrep`, and user namespaces. [Sandbox setup](https://github.com/anthropics/sandbox-runtime)
 
+## Signed-out evals
+
+For a workflow that needs a signed-out session, export `const unauthenticatedHosts = []`. This gives the CLI and the model's shell no network access or Sanity token. For a public read, list only the exact hosts the command uses. Docs commands use `www.sanity.work` in staging and `www.sanity.io` in production. The [docs eval](src/evals/docs/find-studio-installation.eval.ts) includes both so it can run in either environment.
+
+Setup and verification still use the eval project configuration on the host.
+
 ## Dataset setup
 
 Each dataset case needs a deployed, project-scoped Blueprint Stack with the resources below. Use a token that can read the Stack and read and write its datasets.
