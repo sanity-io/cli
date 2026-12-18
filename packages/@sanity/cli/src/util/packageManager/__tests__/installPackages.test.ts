@@ -8,6 +8,7 @@ import {
   getInstallCommand,
   installDeclaredPackages,
   installNewPackages,
+  PackageManagerCommandError,
 } from '../installPackages.js'
 import {getPartialEnvWithNpmPath} from '../packageManagerChoice.js'
 
@@ -208,6 +209,24 @@ describe('installDeclaredPackages', () => {
     expect(mockSpinnerInstance.fail).toHaveBeenCalled()
     expect(mockOutput.log).toHaveBeenCalledWith('Error: Package not found')
     expect(mockOutput.error).not.toHaveBeenCalled()
+  })
+
+  test('keeps what the package manager printed on the error it throws', async () => {
+    const options = {packageManager: 'npm' as const, packages: ['nonexistent-package']}
+    const mockResult: Partial<Result> = {
+      exitCode: 1,
+      failed: true,
+      stderr: 'npm error code E404',
+      stdout: 'Error: Package not found',
+    }
+    mockExeca.mockResolvedValueOnce(mockResult as Result)
+
+    const error = await installNewPackages(options, context).catch((error: unknown) => error)
+
+    expect(error).toBeInstanceOf(PackageManagerCommandError)
+    expect(error).toMatchObject({
+      commandOutput: 'Error: Package not found\nnpm error code E404',
+    })
   })
 
   test('handles installation failure with failed flag', async () => {

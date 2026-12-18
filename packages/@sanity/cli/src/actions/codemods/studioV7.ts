@@ -5,6 +5,7 @@ import path from 'node:path'
 import {getLocalPackageVersion} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
+import {PackageManagerCommandError} from '../../util/packageManager/installPackages.js'
 import {packagesImportedFrom, projectPath, readFindings} from './studioV7/findings.js'
 import {
   findMajorUpgrades,
@@ -24,7 +25,7 @@ import {
   SCHEDULED_PUBLISHING_PACKAGE,
 } from './studioV7/scheduledPublishing.js'
 import {unparsedFiles} from './studioV7/unparsed.js'
-import {type CodeMod} from './types.js'
+import {type CodeMod, CodeModFinalizeError} from './types.js'
 
 const purpose = 'Migrate a Studio to v7'
 const description = `
@@ -47,6 +48,9 @@ ${MAJOR_UPGRADES_OPTION}=<names>, or all, to let it upgrade them once you've mad
 changelogs describe.
 `.trim()
 
+const INSTALL_FAILED_NOTE =
+  'Installing the upgraded packages failed, so they may not all be upgraded: fix what the package manager reported, then run its install command again.'
+
 export const studioV7: CodeMod = {
   answers: {
     [MAJOR_UPGRADES_OPTION]:
@@ -57,7 +61,7 @@ export const studioV7: CodeMod = {
   description,
   extensions: ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts', 'tsx'],
   filename: 'studioV7.ts',
-  finalize: async ({dry, options, output, workDir}) => {
+  finalize: async ({dry, json, options, output, workDir}) => {
     const findings = await readFindings(options.reportPath)
     const required = [
       ...((await needsPlugin(options)) ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
@@ -94,7 +98,12 @@ export const studioV7: CodeMod = {
     packageNotes = [
       ...untried.map((upgrade) => untriedUpgradeNote(upgrade, !upgradeError)),
       ...packageNotes,
+      ...(upgradeError ? [INSTALL_FAILED_NOTE] : []),
     ]
+    // The install helper logs its output, which `--json` prints nothing of
+    if (json && upgradeError instanceof PackageManagerCommandError && upgradeError.commandOutput) {
+      output.logDiagnostic(upgradeError.commandOutput)
+    }
     output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
     // Written before rethrowing a failed install, which is when the notes matter most
     const notes = {notices, packages: packageNotes}
@@ -102,13 +111,18 @@ export const studioV7: CodeMod = {
       !dry && hasReport(findings, notes)
         ? await writeReportFile(findings, workDir, notes)
         : undefined
-    if (upgradeError) throw upgradeError
-    return {
-      result: {
-        ...reportDocument(findings, workDir, notes),
-        ...(reportFile ? {reportFile: projectPath(workDir, reportFile)} : {}),
-      },
+    const result = {
+      ...reportDocument(findings, workDir, notes),
+      ...(reportFile ? {reportFile: projectPath(workDir, reportFile)} : {}),
     }
+    if (upgradeError) {
+      throw new CodeModFinalizeError(
+        upgradeError instanceof Error ? upgradeError.message : String(upgradeError),
+        result,
+        {cause: upgradeError},
+      )
+    }
+    return {result}
   },
   prepare: async ({answers, dry, interactive, output, workDir}) => {
     const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
