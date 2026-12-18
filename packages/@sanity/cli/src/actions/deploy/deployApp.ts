@@ -390,6 +390,7 @@ async function runAppDeployment(
       }
       if (installationId && version && organizationId) {
         const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
+        const url = getWorkbenchUrl(organizationId, (await organization)?.hostSlug)
         output.log(
           formatDeploySummary({
             created: false,
@@ -398,7 +399,7 @@ async function runAppDeployment(
             organizationName,
             title: 'Media Library configuration',
             type: 'config',
-            url: getWorkbenchUrl(organizationId, (await organization)?.hostSlug),
+            url,
             userName,
           }),
         )
@@ -408,6 +409,7 @@ async function runAppDeployment(
           installationId,
           organizationName,
           payload,
+          url,
         }
       }
       return
