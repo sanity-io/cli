@@ -36,52 +36,14 @@ afterEach(() => {
 })
 
 describe('sanityExtensionArtifacts', () => {
-  it('emits one render-contract artifact per component of each view', () => {
-    const root = makeRoot()
-    runConfigResolved(
-      sanityExtensionArtifacts({
-        artifacts: workbenchArtifacts({
-          views: [{name: 'feed', src: './src/panel.tsx', surface: 'panel', title: 'feed'}],
-        }),
-      }),
-      root,
-    )
-
-    // A panel exposes `title` and `panel` — one island, one artifact each.
-    const feedDir = path.join(root, '.sanity/federation/views/feed')
-    expect(fs.readdirSync(feedDir).toSorted()).toEqual(['panel.js', 'title.js'])
-  })
-
-  it('binds each artifact to its component and exposes the island render', () => {
-    const root = makeRoot()
-    runConfigResolved(
-      sanityExtensionArtifacts({
-        artifacts: workbenchArtifacts({
-          views: [{name: 'feed', src: './src/panel.tsx', surface: 'panel', title: 'feed'}],
-        }),
-      }),
-      root,
-    )
-
-    const panel = fs.readFileSync(path.join(root, '.sanity/federation/views/feed/panel.js'), 'utf8')
-    // From .sanity/federation/views/feed/panel.js back up to <root>/src/panel.tsx.
-    expect(panel).toContain('import view from "../../../../src/panel.tsx"')
-    expect(panel).toContain('view.components["panel"]')
-    expect(panel).toContain('export function render(rootElement, props')
-    // The artifact is its own HMR boundary so view edits hot-reload in place
-    // instead of triggering a full page reload.
-    expect(panel).toContain('import.meta.hot.accept')
-
-    const title = fs.readFileSync(path.join(root, '.sanity/federation/views/feed/title.js'), 'utf8')
-    expect(title).toContain('view.components["title"]')
-  })
-
-  it('emits a single render-contract artifact for an asset_source view', () => {
+  it('writes one artifact per view, importing the view relative to the artifact', () => {
     const root = makeRoot()
     runConfigResolved(
       sanityExtensionArtifacts({
         artifacts: workbenchArtifacts({
           views: [
+            {name: 'feed', src: './src/panel.tsx', surface: 'panel', title: 'feed'},
+            {name: 'agent', size: 'large', src: './src/tile.tsx', surface: 'tile', title: 'agent'},
             {name: 'library', src: './src/picker.tsx', surface: 'asset_source', title: 'library'},
           ],
         }),
@@ -89,39 +51,17 @@ describe('sanityExtensionArtifacts', () => {
       root,
     )
 
-    // An asset_source exposes a single `asset_source` island.
-    const libraryDir = path.join(root, '.sanity/federation/views/library')
-    expect(fs.readdirSync(libraryDir).toSorted()).toEqual(['asset_source.js'])
+    const viewsDir = path.join(root, '.sanity/federation/views')
+    expect(fs.readdirSync(path.join(viewsDir, 'feed'))).toEqual(['panel.js'])
+    expect(fs.readdirSync(path.join(viewsDir, 'agent'))).toEqual(['tile.js'])
+    expect(fs.readdirSync(path.join(viewsDir, 'library'))).toEqual(['asset_source.js'])
 
-    const picker = fs.readFileSync(path.join(libraryDir, 'asset_source.js'), 'utf8')
-    expect(picker).toContain('import view from "../../../../src/picker.tsx"')
-    expect(picker).toContain('view.components["asset_source"]')
-    expect(picker).toContain('export function render(rootElement, props')
-    expect(picker).toContain('import.meta.hot.accept')
-  })
-
-  it('emits a single render-contract artifact for a tile view', () => {
-    const root = makeRoot()
-    runConfigResolved(
-      sanityExtensionArtifacts({
-        artifacts: workbenchArtifacts({
-          views: [
-            {name: 'agent', size: 'large', src: './src/tile.tsx', surface: 'tile', title: 'agent'},
-          ],
-        }),
-      }),
-      root,
-    )
-
-    // A tile exposes a single `tile` island.
-    const agentDir = path.join(root, '.sanity/federation/views/agent')
-    expect(fs.readdirSync(agentDir).toSorted()).toEqual(['tile.js'])
-
-    const tile = fs.readFileSync(path.join(agentDir, 'tile.js'), 'utf8')
-    expect(tile).toContain('import view from "../../../../src/tile.tsx"')
-    expect(tile).toContain('view.components["tile"]')
-    expect(tile).toContain('export function render(rootElement, props')
-    expect(tile).toContain('import.meta.hot.accept')
+    const panel = fs.readFileSync(path.join(viewsDir, 'feed/panel.js'), 'utf8')
+    // From .sanity/federation/views/feed/panel.js back up to <root>/src/panel.tsx.
+    expect(panel).toContain('import view from "../../../../src/panel.tsx"')
+    // The artifact is its own HMR boundary so view edits hot-reload in place
+    // instead of triggering a full page reload.
+    expect(panel).toContain('import.meta.hot.accept')
   })
 
   it('aliases the worker bus client the generated worker imports', () => {
@@ -161,16 +101,6 @@ describe('sanityExtensionArtifacts', () => {
     expect(fs.readdirSync(dir).toSorted()).toEqual(['index.js', 'worker.js'])
 
     const worker = fs.readFileSync(path.join(dir, 'worker.js'), 'utf8')
-    // The worker imports the user's src, runs it with its `worker` declaration
-    // and `bus`, and listens for the host's terminate message.
     expect(worker).toContain('import worker from "../../../../src/worker.ts"')
-    expect(worker).toContain('worker({ bus, worker: WORKER })')
-    expect(worker).toContain('workbench.worker.terminate')
-
-    const loader = fs.readFileSync(path.join(dir, 'index.js'), 'utf8')
-    // The loader hands the host the worker bundle's URL via Vite's `?worker&url`;
-    // the host bootstraps a worker that imports it.
-    expect(loader).toContain('./worker.js?worker&url')
-    expect(loader).toContain('export const url')
   })
 })

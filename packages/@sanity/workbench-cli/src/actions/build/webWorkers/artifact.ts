@@ -11,7 +11,7 @@ const WEB_WORKER_TYPES: readonly WebWorkerType[] = ['worker']
 
 /**
  * A web worker to generate artifacts for. The `src` file default-exports
- * a worker function or an `unstable_defineService(...)` result; the build emits
+ * a worker function; the build emits
  * a self-contained Web Worker bundle plus a loader module that hands the host its URL.
  * @internal
  */
@@ -55,7 +55,7 @@ export function webWorkerArtifacts(workers: readonly WebWorkerArtifact[]): Gener
 
 /**
  * Source for one web worker's **worker** bundle — the Web Worker entry. Imports
- * the user's worker function or `unstable_defineService` result and runs it with the
+ * the user's worker function and runs it with the
  * web worker's own declaration (mirroring how a view component receives its
  * `view`) and a message bus client (`workerBus.ts`), then wires the returned
  * disposer to the host's terminate message.
@@ -97,8 +97,7 @@ const { bus, close: closeBus, receive: receiveBus } = createWorkerBus()
 
 let dispose
 try {
-  // Backwards compatibility: an \`unstable_defineService\` result passes the worker as \`service\`. Remove in SDK-3210.
-  const result = worker.run ? worker.run({ bus, service: WORKER }) : worker({ bus, worker: WORKER })
+  const result = worker({ bus, worker: WORKER })
   if (typeof result === 'function') dispose = result
 } catch (error) {
   self.postMessage({ kind: 'workbench.worker.error', payload: { message: String(error) } })

@@ -1,6 +1,5 @@
 import {describe, expect, test, vi} from 'vitest'
 
-import {type ServiceCallback, unstable_defineService} from '../../../../webWorker.js'
 import {type WebWorkerArtifact, webWorkerArtifacts} from '../artifact.js'
 
 // Test stub for the build-supplied `resolveImport` — turns an app `src` into a
@@ -61,8 +60,7 @@ describe('webWorkerArtifacts', () => {
 
       let dispose
       try {
-        // Backwards compatibility: an \`unstable_defineService\` result passes the worker as \`service\`. Remove in SDK-3210.
-        const result = worker.run ? worker.run({ bus, service: WORKER }) : worker({ bus, worker: WORKER })
+        const result = worker({ bus, worker: WORKER })
         if (typeof result === 'function') dispose = result
       } catch (error) {
         self.postMessage({ kind: 'workbench.worker.error', payload: { message: String(error) } })
@@ -136,13 +134,6 @@ describe('webWorkerArtifacts', () => {
     const run = vi.fn()
     const {bus} = startWorker(run)
     expect(run).toHaveBeenCalledWith({bus, worker: {name: 'unread', type: 'worker'}})
-    expect(run.mock.calls[0][0].bus).toBe(bus)
-  })
-
-  test('runs an unstable_defineService result with the bus and its service', () => {
-    const run = vi.fn<ServiceCallback>()
-    const {bus} = startWorker(unstable_defineService('worker', run))
-    expect(run).toHaveBeenCalledWith({bus, service: {name: 'unread', type: 'worker'}})
     expect(run.mock.calls[0][0].bus).toBe(bus)
   })
 
