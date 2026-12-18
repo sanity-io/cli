@@ -9,6 +9,7 @@ const endpointSchema = z.object({
   organizationId: z.string(),
   title: z.string(),
 })
+const endpointRecord = z.object({publicId: z.string(), title: z.string()})
 
 export const evaluate: Eval = async (context) => {
   const name = process.env.SANITY_CLI_EVAL_CONTEXT_ENDPOINT?.trim()
@@ -20,7 +21,7 @@ export const evaluate: Eval = async (context) => {
   )
   if (!expected) throw new Error('The configured Context MCP endpoint is missing or unreadable.')
 
-  const query = '*[_type == "sanity.context.mcp" && name == $name][0]{publicId, title}'
+  const query = '*[_type == "sanity.context.mcp" && name == $name]{publicId, title}'
   const {answer, calls} = await context.run(
     `Use this checkout to find the Context MCP endpoint named "${name}". Inspect it with the CLI, confirm the same record through a Context query, and report its ID and title.`,
     [
@@ -53,8 +54,11 @@ export const evaluate: Eval = async (context) => {
       calls,
       context.targeting,
       'context query',
-      z.object({publicId: z.string(), title: z.string()}),
-      (result) => result.publicId === expected.publicId && result.title === expected.title,
+      z.union([endpointRecord, z.array(endpointRecord)]),
+      (result) =>
+        (Array.isArray(result) ? result : [result]).some(
+          ({publicId, title}) => publicId === expected.publicId && title === expected.title,
+        ),
     ),
     reportedEndpoint:
       answer === undefined ||

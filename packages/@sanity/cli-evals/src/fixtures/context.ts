@@ -47,11 +47,20 @@ export function contextResult<T>(
     ) {
       return false
     }
-    try {
-      const result = schema.safeParse(JSON.parse(stdout))
-      return result.success && verify(result.data)
-    } catch {
-      return false
-    }
+    const result = readContextOutput(stdout, schema)
+    return result !== undefined && verify(result)
   })
+}
+
+export function readContextOutput<T>(
+  stdout: string | undefined,
+  schema: z.ZodType<T>,
+): T | undefined {
+  if (!stdout) return
+  try {
+    const parsed = schema.safeParse(JSON.parse(stdout))
+    return parsed.success ? parsed.data : undefined
+  } catch {
+    return
+  }
 }

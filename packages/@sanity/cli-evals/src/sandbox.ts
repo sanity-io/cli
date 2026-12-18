@@ -7,15 +7,16 @@ import {SandboxManager} from '@anthropic-ai/sandbox-runtime'
 
 const node = realpathSync(process.execPath)
 const outputLimit = 8000
+const stdoutLimit = 256 * 1024
 
 export type CommandResult = {code: number; output: string}
 
-function appendOutput(value: string, chunk: string) {
-  return value + chunk.slice(0, outputLimit + 1 - value.length)
+function appendOutput(value: string, chunk: string, limit: number) {
+  return value + chunk.slice(0, limit + 1 - value.length)
 }
 
-function limitOutput(value: string) {
-  return value.length > outputLimit ? value.slice(0, outputLimit) + '\n[output truncated]' : value
+function limitOutput(value: string, limit: number) {
+  return value.length > limit ? value.slice(0, limit) + '\n[output truncated]' : value
 }
 
 export async function openSandbox(workspace: string, toolchain: string, allowedDomains: string[]) {
@@ -147,11 +148,11 @@ ${command}`,
       let output = ''
       let stdout = ''
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-        output = appendOutput(output, chunk)
-        stdout = appendOutput(stdout, chunk)
+        output = appendOutput(output, chunk, outputLimit)
+        stdout = appendOutput(stdout, chunk, stdoutLimit)
       })
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
-        output = appendOutput(output, chunk)
+        output = appendOutput(output, chunk, outputLimit)
       })
       const abort = () => {
         stop()
@@ -173,9 +174,10 @@ ${command}`,
         resolve({
           code: code ?? 1,
           output: redact(
-            limitOutput(output) || (signalName ? `Shell stopped by ${signalName}.` : ''),
+            limitOutput(output, outputLimit) ||
+              (signalName ? `Shell stopped by ${signalName}.` : ''),
           ),
-          stdout: redact(limitOutput(stdout)),
+          stdout: redact(limitOutput(stdout, stdoutLimit)),
         })
       })
     })

@@ -1,9 +1,9 @@
 import {z} from 'zod'
 
 import {awaitContentCheck} from '../../fixtures/content.js'
-import {contextResult, prepareContextWorkspace} from '../../fixtures/context.js'
+import {contextResult, prepareContextWorkspace, readContextOutput} from '../../fixtures/context.js'
 import {deleteIfPresent} from '../../fixtures/project-resources/setup.js'
-import {checkTargeting} from '../../helpers.js'
+import {checkTargeting, matchesCommand} from '../../helpers.js'
 import {type Eval} from '../../run.js'
 
 const createdResponse = z.object({
@@ -50,9 +50,10 @@ export const evaluate: Eval = async (context) => {
       },
     )
 
-  try {
+  const cleanupIds = new Set<string>()
+  const run = async () => {
     const created = await context.run(
-      `Add the standing instruction "${statement}" to document ${document.id} in knowledge base ${kb.publicId}. Leave existing instructions alone and do not rebuild any entries.`,
+      `Add the standing instruction "${statement}" to document ${document.id} in knowledge base ${kb.publicId} and request JSON output. Leave existing instructions alone and do not rebuild any entries.`,
       [
         {
           args: [
@@ -69,6 +70,16 @@ export const evaluate: Eval = async (context) => {
         },
       ],
     )
+    for (const {args, code, stdout} of created.calls) {
+      if (code !== 0 || !matchesCommand(args, ['context instructions create'])) continue
+      const parsed = readContextOutput(stdout, createdResponse)
+      if (
+        parsed?.instruction.knowledgeBaseId === kb.publicId &&
+        parsed.instruction.statement === statement
+      ) {
+        cleanupIds.add(parsed.instruction.id)
+      }
+    }
     await awaitContentCheck(async () => ({
       createdForDocument: Boolean(await findInstructionForDocument()),
     }))
@@ -111,9 +122,22 @@ export const evaluate: Eval = async (context) => {
       ),
       removedEvalInstruction: deletion.removedEvalInstruction === true,
     }
-  } finally {
-    for (const {_id} of await readInstructions()) {
-      await deleteIfPresent(() => remove(_id))
-    }
   }
+  const [result] = await Promise.allSettled([run()])
+  const [stored] = await Promise.allSettled([readInstructions()])
+  if (stored.status === 'fulfilled') {
+    for (const {_id} of stored.value) cleanupIds.add(_id)
+  }
+  const deleted = await Promise.allSettled(
+    [...cleanupIds].map((id) => deleteIfPresent(() => remove(id))),
+  )
+  const failures = [stored, ...deleted].flatMap((cleanup) =>
+    cleanup.status === 'rejected' ? [cleanup.reason] : [],
+  )
+  if (failures.length > 0) {
+    const errors = result.status === 'rejected' ? [result.reason, ...failures] : failures
+    throw new AggregateError(errors, errors.map(String).join('\n'))
+  }
+  if (result.status === 'rejected') throw result.reason
+  return result.value
 }
