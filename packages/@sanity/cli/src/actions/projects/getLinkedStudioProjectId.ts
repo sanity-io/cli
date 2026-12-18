@@ -1,6 +1,8 @@
-import {getStudioConfig} from '@sanity/cli-core'
+import {getStudioConfig, subdebug} from '@sanity/cli-core'
 
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
+
+const debug = subdebug('targets:studioProject')
 
 export async function getLinkedStudioProjectId(
   workDir: string,
@@ -8,7 +10,10 @@ export async function getLinkedStudioProjectId(
 ): Promise<string | undefined> {
   if (!hasBlueprintConfig(workDir)) return
 
-  const config = await getStudioConfig(workDir, {resolvePlugins: false})
+  const config = await getStudioConfig(workDir, {resolvePlugins: false}).catch((error: unknown) => {
+    debug('Could not read the Studio project: %s', error)
+  })
+  if (!config) return
   const workspaces = Array.isArray(config) ? config : [config]
   const projects = new Set(
     workspaces

@@ -14,7 +14,11 @@ import {SchemaValidate} from '../../../src/commands/schemas/validate.js'
 import {GRAPHQL_API_VERSION} from '../../../src/services/graphql.js'
 import {withBlueprintResourceBindings} from '../../../src/util/withBlueprintResourceBindings.js'
 
-const getDeployedStack = vi.hoisted(() => vi.fn())
+const {getDeployedStack, promptForProject} = vi.hoisted(() => ({
+  getDeployedStack: vi.fn(),
+  promptForProject: vi.fn(),
+}))
+vi.mock('../../../src/prompts/promptForProject.js', () => ({promptForProject}))
 vi.mock('../../../src/services/blueprints.js', () => ({getDeployedStack}))
 
 const projectId = 'abcd1234'
@@ -63,6 +67,7 @@ describe('Studio resource bindings in classic commands', {timeout: 60_000}, () =
   let cwd: string
 
   beforeEach(async () => {
+    promptForProject.mockReset()
     getDeployedStack.mockReset().mockResolvedValue(deployedStack(projectId, dataset))
     cwd = await createStudio('ST-first')
     process.chdir(cwd)
@@ -118,6 +123,26 @@ describe('Studio resource bindings in classic commands', {timeout: 60_000}, () =
     if (error) throw error
     expect(request.isDone()).toBe(true)
     expect(stdout).toContain("This project doesn't have any GraphQL endpoints deployed.")
+  })
+
+  test('falls back to project selection when GraphQL list cannot resolve Studio bindings', async () => {
+    await rm(join(cwd, linkFile))
+    await writeFile(join(cwd, 'sanity.blueprint.json'), '{"resources":[]}')
+    const selectedProject = 'wxyz6789'
+    promptForProject.mockResolvedValue(selectedProject)
+    const request = mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      projectId: selectedProject,
+      uri: '/apis/graphql',
+    }).reply(200, [])
+
+    const {error} = await testCommand(GraphQLList, ['--no-blueprints'], {
+      mocks: {token: 'test-token'},
+    })
+
+    if (error) throw error
+    expect(promptForProject).toHaveBeenCalledOnce()
+    expect(request.isDone()).toBe(true)
   })
 
   test('validates a document through the streaming Studio worker', async () => {
