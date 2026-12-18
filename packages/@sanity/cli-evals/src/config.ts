@@ -105,20 +105,44 @@ export function readStackId(variable: string) {
 }
 
 export type EvalSandboxOptions =
-  | {loopbackPort: number; offline?: never}
-  | {loopbackPort?: never; offline: true}
+  | {loopbackPort: number; loopbackProjectIds?: readonly string[]; offline?: never}
+  | {loopbackPort?: never; loopbackProjectIds?: never; offline: true}
 
-export function getEvalSandboxTarget(project: EvalProjectConfig, options?: EvalSandboxOptions) {
+export function getEvalSandboxTarget(
+  project: EvalProjectConfig,
+  options?: EvalSandboxOptions,
+  unauthenticatedHosts?: readonly string[],
+) {
   const loopbackPort = options?.loopbackPort
   if (loopbackPort !== undefined) {
+    if (unauthenticatedHosts !== undefined) {
+      throw new Error('Evals with an explicit host allowlist cannot use a loopback API.')
+    }
     if (!Number.isInteger(loopbackPort) || loopbackPort < 1 || loopbackPort > 65_535) {
       throw new Error('The eval fixture must listen on a valid loopback port.')
     }
-    const host = `127.0.0.1:${loopbackPort}`
+    const projectIds = options?.loopbackProjectIds ?? []
+    if (projectIds.some((id) => !/^[a-z0-9-]+$/.test(id))) {
+      throw new Error('The eval fixture requires valid loopback project IDs.')
+    }
+    const host = `${projectIds.length > 0 ? 'localhost' : '127.0.0.1'}:${loopbackPort}`
     const apiOrigin = `http://${host}`
-    return {allowedDomains: [host], apiOrigin, sanityEnv: apiOrigin, token: 'local-eval-token'}
+    return {
+      allowedDomains: [host, ...projectIds.map((id) => `${id}.${host}`)],
+      apiOrigin,
+      sanityEnv: apiOrigin,
+      token: 'local-eval-token',
+    }
   }
   const {apiUrl, projectId, sanityEnv, token} = project
+  if (unauthenticatedHosts !== undefined) {
+    return {
+      allowedDomains: options?.offline ? [] : [...unauthenticatedHosts],
+      apiOrigin: apiUrl.origin,
+      sanityEnv,
+      token: undefined,
+    }
+  }
   return {
     allowedDomains: options?.offline ? [] : [apiUrl.host, `${projectId}.${apiUrl.host}`],
     apiOrigin: apiUrl.origin,

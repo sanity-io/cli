@@ -4,8 +4,9 @@ import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 
 import {validateAction} from '../../actions/schema/validateAction.js'
+import {withSchemaResourceBindings} from '../../actions/schema/withSchemaResourceBindings.js'
+import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
-import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const debug = subdebug('schema:validate')
 export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
@@ -32,6 +33,7 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'debug-metafile-path': Flags.string({
       description:
         'Optional path where a metafile will be written for build analysis. Only written on successful validation. Can be analyzed at https://esbuild.github.io/analyze/',
@@ -71,7 +73,9 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
     }
 
     try {
-      await withBlueprintResourceBindings(() => validateAction(options))
+      await withSchemaResourceBindings({blueprints: flags.blueprints, workDir}, () =>
+        validateAction(options),
+      )
     } catch (error) {
       debug('Error validating schema', error)
       return this.output.error(

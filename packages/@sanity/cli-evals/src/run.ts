@@ -58,6 +58,7 @@ interface EvalCase {
   targeting: TargetingMode
 
   requiresStudio?: boolean
+  unauthenticatedHosts?: readonly string[]
 }
 
 const caseSuffix = '.eval.ts'
@@ -115,7 +116,7 @@ async function installCli(root: string, scratch: string, includeStudio: boolean)
 }
 
 async function runCase(
-  {evaluate, name, requiresStudio, targeting}: EvalCase,
+  {evaluate, name, requiresStudio, targeting, unauthenticatedHosts}: EvalCase,
   workspace: string,
   toolchain: string,
   project: EvalProjectConfig,
@@ -131,7 +132,11 @@ async function runCase(
 
   const run: EvalContext['run'] = async (task, reference, cwd = workspace, options) => {
     prompt = task
-    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(project, options)
+    const {allowedDomains, apiOrigin, sanityEnv, token} = getEvalSandboxTarget(
+      project,
+      options,
+      unauthenticatedHosts,
+    )
     if (options?.loopbackPort !== undefined) fixtureApiHost = apiOrigin
     const closeSandbox = await openSandbox(workspace, toolchain, allowedDomains)
     const controller = new AbortController()
@@ -223,10 +228,20 @@ async function main() {
   const targets = (
     await Promise.all(
       selected.map(async (name) => {
-        const {evaluate, requiresStudio}: Pick<EvalCase, 'evaluate' | 'requiresStudio'> =
+        const {
+          evaluate,
+          requiresStudio,
+          unauthenticatedHosts,
+        }: Pick<EvalCase, 'evaluate' | 'requiresStudio' | 'unauthenticatedHosts'> =
           // oxlint-disable-next-line eslint-js/no-restricted-syntax -- Load local TypeScript cases before building the CLI.
           await import(`./evals/${name}${caseSuffix}`)
-        return targetingModes.map((targeting) => ({evaluate, name, requiresStudio, targeting}))
+        return targetingModes.map((targeting) => ({
+          evaluate,
+          name,
+          requiresStudio,
+          targeting,
+          unauthenticatedHosts,
+        }))
       }),
     )
   ).flat()

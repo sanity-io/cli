@@ -14,7 +14,9 @@ import {confirm} from '@sanity/cli-core/ux'
 import {extractSchema} from '../../actions/schema/extractSchema.js'
 import {getExtractOptions} from '../../actions/schema/getExtractOptions.js'
 import {watchExtractSchema} from '../../actions/schema/watchExtractSchema.js'
+import {withSchemaResourceBindings} from '../../actions/schema/withSchemaResourceBindings.js'
 import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
+import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const description = `
@@ -42,6 +44,7 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'config-path': Flags.string({
       description: 'Path to the Sanity Studio config file',
       helpValue: '<path>',
@@ -92,9 +95,11 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
       cliConfig = await getCliConfig(projectRoot.directory)
     } catch (err) {
       if (!isNotFoundError(err)) throw err
-      const linkedStudio =
-        projectRoot.type === 'studio' && hasBlueprintConfig(projectRoot.directory)
-      if (!configPath && !linkedStudio) throw err
+      const blueprintStudio =
+        flags.blueprints !== false &&
+        projectRoot.type === 'studio' &&
+        hasBlueprintConfig(projectRoot.directory)
+      if (!configPath && !blueprintStudio) throw err
       cliConfig = {}
     }
 
@@ -128,16 +133,10 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
       }
     }
 
-    if (flags.watch) {
-      return watchExtractSchema({
-        extractOptions,
-        output: this.output,
-      })
-    }
-
-    return extractSchema({
-      extractOptions,
-      output: this.output,
-    })
+    const extract = flags.watch ? watchExtractSchema : extractSchema
+    return withSchemaResourceBindings(
+      {blueprints: flags.blueprints, configPath, workDir: projectRoot.directory},
+      async () => extract({extractOptions, output: this.output}),
+    )
   }
 }

@@ -20,6 +20,7 @@ import {
   resolveOrganizationId,
 } from '../../../actions/context/resolveOrganizationId.js'
 import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../../actions/targets/resolveCommandTarget.js'
 import {
   describeBlueprintManager,
   getMcpEndpointBlueprintOwnership,
@@ -204,7 +205,11 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
       })
     }
     const cliConfig = mode === 'classic' ? await this.tryGetCliConfig() : undefined
-    const datasetId = datasetSourceId(dataset, project ?? cliConfig?.api?.projectId)
+    const projectId =
+      mode === 'blueprints' && project && dataset !== undefined
+        ? (await resolveCommandTarget({mode, project, unattended: this.isUnattended()})).projectId
+        : (project ?? cliConfig?.api?.projectId)
+    const datasetId = datasetSourceId(dataset, projectId)
 
     const params: Context.Body<'PATCH /organizations/{organizationId}/mcp/{mcpEndpoint}'> = {}
     if (title !== undefined) params.title = title

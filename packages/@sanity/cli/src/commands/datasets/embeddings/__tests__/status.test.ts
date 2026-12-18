@@ -92,20 +92,23 @@ describe('#dataset:embeddings:status', () => {
       dataset: 'preview',
       flags: ['--blueprints'],
       projectId: 'stack-project',
+      readsStack: true,
     },
     {
       dataset: 'explicit',
       flags: ['explicit', '--blueprints', '--project', 'explicit-project'],
       projectId: 'explicit-project',
+      readsStack: true,
     },
     {
       dataset: 'classic',
       flags: ['classic', '--no-blueprints'],
       projectId: testProjectId,
+      readsStack: false,
     },
   ])(
     'checks embeddings in $projectId/$dataset with $flags',
-    async ({dataset, flags, projectId}) => {
+    async ({dataset, flags, projectId, readsStack}) => {
       vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
       linkDatasets(['preview'])
       mockListDatasets.mockResolvedValue([{name: dataset}])
@@ -119,7 +122,7 @@ describe('#dataset:embeddings:status', () => {
       expect(stdout).toContain(`Dataset:    ${dataset}`)
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(expect.objectContaining({projectId}))
       expect(mockGetEmbeddingsSettings).toHaveBeenCalledWith(dataset)
-      expect(getDeployedStack).toHaveBeenCalledTimes(projectId === 'stack-project' ? 1 : 0)
+      expect(getDeployedStack).toHaveBeenCalledTimes(Number(readsStack))
     },
   )
 

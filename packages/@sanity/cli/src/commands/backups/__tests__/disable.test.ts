@@ -14,6 +14,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 const mockListDatasets = vi.hoisted(() => vi.fn())
 
@@ -128,7 +129,7 @@ describe('#backup:disable', () => {
 
     expect(retry.error).toBeUndefined()
     expect(retry.stdout).toContain('Disabled daily backups for dataset production')
-    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(1)
+    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(2)
   })
 
   test.each([
