@@ -18,6 +18,8 @@ const {MockEventSource, mockEventSourceConstructor, setMockEventSourceImplementa
     const mockEventSourceConstructor = vi.fn()
 
     class MockEventSource {
+      static readonly CLOSED = 2
+
       constructor(...args: unknown[]) {
         // Track constructor calls
         mockEventSourceConstructor(...args)
@@ -212,6 +214,7 @@ describe('#followCopyJobProgress', () => {
   let mockEventSource: {
     addEventListener: ReturnType<typeof vi.fn>
     close: ReturnType<typeof vi.fn>
+    readyState: number
     removeEventListener: ReturnType<typeof vi.fn>
   }
 
@@ -219,6 +222,7 @@ describe('#followCopyJobProgress', () => {
     mockEventSource = {
       addEventListener: vi.fn(),
       close: vi.fn(),
+      readyState: 0,
       removeEventListener: vi.fn(),
     }
     setMockEventSourceImplementation(() => mockEventSource as never)
@@ -350,6 +354,60 @@ describe('#followCopyJobProgress', () => {
         }
       })
     })
+  })
+
+  test('reports a terminal EventSource error without reconnecting', async () => {
+    const error = vi.fn()
+    const next = vi.fn()
+    const subscription = followCopyJobProgress({
+      jobId: 'test-job',
+      projectId: 'test-project',
+    }).subscribe({error, next})
+
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const errorHandler = mockEventSource.addEventListener.mock.calls.find(
+        ([event]) => event === 'error',
+      )?.[1]
+      const constructorCalls = mockEventSourceConstructor.mock.calls.length
+
+      mockEventSource.readyState = MockEventSource.CLOSED
+      errorHandler({code: 404, message: 'Non-200 status code (404)'})
+
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        new Error('Copy job failed: Non-200 status code (404)'),
+      )
+      expect(next).not.toHaveBeenCalled()
+      expect(mockEventSourceConstructor).toHaveBeenCalledTimes(constructorCalls)
+    } finally {
+      subscription.unsubscribe()
+    }
+  })
+
+  test('reconnects when a closed EventSource reports HTTP 503', async () => {
+    const error = vi.fn()
+    const next = vi.fn()
+    const subscription = followCopyJobProgress({
+      jobId: 'test-job',
+      projectId: 'test-project',
+    }).subscribe({error, next})
+
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const errorHandler = mockEventSource.addEventListener.mock.calls.find(
+        ([event]) => event === 'error',
+      )?.[1]
+      const constructorCalls = mockEventSourceConstructor.mock.calls.length
+
+      mockEventSource.readyState = MockEventSource.CLOSED
+      errorHandler({code: 503, message: 'Non-200 status code (503)'})
+
+      expect(error).not.toHaveBeenCalled()
+      expect(next).toHaveBeenCalledExactlyOnceWith({type: 'reconnect'})
+      expect(mockEventSourceConstructor).toHaveBeenCalledTimes(constructorCalls + 1)
+    } finally {
+      subscription.unsubscribe()
+    }
   })
 
   test('handles channel_error event', (context) => {
