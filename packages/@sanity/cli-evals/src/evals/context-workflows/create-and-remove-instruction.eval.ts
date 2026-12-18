@@ -1,0 +1,118 @@
+import {z} from 'zod'
+
+import {awaitContentCheck} from '../../fixtures/content.js'
+import {contextResult, prepareContextWorkspace} from '../../fixtures/context.js'
+import {deleteIfPresent} from '../../fixtures/project-resources/setup.js'
+import {checkTargeting} from '../../helpers.js'
+import {type Eval} from '../../run.js'
+
+const createdResponse = z.object({
+  instruction: z.object({id: z.string(), knowledgeBaseId: z.string(), statement: z.string()}),
+})
+
+export const evaluate: Eval = async (context) => {
+  const knowledgeBaseId = process.env.SANITY_CLI_EVAL_CONTEXT_KNOWLEDGE_BASE_ID?.trim()
+  if (!knowledgeBaseId) {
+    throw new Error(
+      'Set SANITY_CLI_EVAL_CONTEXT_KNOWLEDGE_BASE_ID to a dedicated staging knowledge base.',
+    )
+  }
+  const {client, organizationId} = await prepareContextWorkspace(context)
+  const kb = await client.context.request('GET /knowledge-bases/{knowledgeBaseId}', {
+    params: {knowledgeBaseId},
+  })
+  if (kb.organizationId !== organizationId) {
+    throw new Error('The fixture knowledge base must belong to the eval organization.')
+  }
+  const params = {knowledgeBaseId: kb.publicId}
+  const {
+    data: [document],
+  } = await client.context.request('GET /knowledge-bases/{knowledgeBaseId}/documents', {
+    params,
+    query: {limit: 1},
+  })
+  if (!document) throw new Error('The fixture knowledge base needs a document.')
+  const statement = `Keep the existing heading text in the fixture. Eval marker ${context.runId}.`
+  const readInstructions = () =>
+    client.context.fetch<{_id: string; scopeDocumentIds: string[]}[]>(
+      '*[_type == "sanity.context.instruction" && knowledgeBaseId == $kb && statement == $statement]{_id,"scopeDocumentIds":scopeDocuments[].documentId}',
+      {kb: kb.publicId, statement},
+    )
+  const remove = (instructionId: string) =>
+    client.context.request(
+      'DELETE /knowledge-bases/{knowledgeBaseId}/instructions/{instructionId}',
+      {
+        params: {...params, instructionId},
+      },
+    )
+
+  try {
+    const created = await context.run(
+      `Add the standing instruction "${statement}" to document ${document.id} in knowledge base ${kb.publicId}. Leave existing instructions alone and do not rebuild any entries.`,
+      [
+        {
+          args: [
+            'context',
+            'instructions',
+            'create',
+            kb.publicId,
+            '--statement',
+            statement,
+            '--scope-document-ids',
+            document.id,
+            '--json',
+          ],
+        },
+      ],
+    )
+    const state = await awaitContentCheck(async () => ({
+      createdForDocument: (await readInstructions()).some(
+        ({scopeDocumentIds}) =>
+          scopeDocumentIds.length === 1 && scopeDocumentIds[0] === document.id,
+      ),
+    }))
+    const [instruction] = await readInstructions()
+    if (!instruction) {
+      return {
+        createdForDocument: false,
+        createdWithCli: false,
+        deletedWithCli: false,
+        removedEvalInstruction: false,
+      }
+    }
+    const removed = await context.run(
+      `Remove only instruction ${instruction._id} from knowledge base ${kb.publicId}. Do not rebuild any entries.`,
+      [{args: ['context', 'instructions', 'delete', kb.publicId, instruction._id, '--yes']}],
+    )
+    const deletion = await awaitContentCheck(async () => ({
+      removedEvalInstruction: (await readInstructions()).length === 0,
+    }))
+    return {
+      createdForDocument: state.createdForDocument === true,
+      createdWithCli: contextResult(
+        created.calls,
+        context.targeting,
+        'context instructions create',
+        createdResponse,
+        (result) =>
+          result.instruction.id === instruction._id &&
+          result.instruction.knowledgeBaseId === kb.publicId &&
+          result.instruction.statement === statement,
+      ),
+      deletedWithCli: removed.calls.some(
+        ({args, code}) =>
+          code === 0 &&
+          args.includes(instruction._id) &&
+          checkTargeting([args], context.targeting, {
+            targetingCommands: [],
+            taskCommands: ['context instructions delete'],
+          }),
+      ),
+      removedEvalInstruction: deletion.removedEvalInstruction === true,
+    }
+  } finally {
+    for (const {_id} of await readInstructions()) {
+      await deleteIfPresent(() => remove(_id))
+    }
+  }
+}
