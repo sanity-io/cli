@@ -48,7 +48,7 @@ The CORS cases use a token that can read the Stack and manage origins in the ded
 The `context` suite needs a published knowledge base in the eval project's organization. To run `context-workflows`, also configure the fixtures for the selected case.
 
 - `inspect-endpoint` uses `SANITY_CLI_EVAL_CONTEXT_ENDPOINT`, the name of an endpoint in the eval organization. The token must be able to read the organization's Context store.
-- `review-knowledge-base-build` uses `SANITY_CLI_EVAL_CONTEXT_KNOWLEDGE_BASE_ID`. The knowledge base needs a completed build with a source, a sync, a document, an entry, and an issue. The token needs access to the knowledge base, its build job, and the organization's Context store.
+- `review-knowledge-base-build` uses `SANITY_CLI_EVAL_CONTEXT_KNOWLEDGE_BASE_ID`. The knowledge base needs a completed build with a source, a sync, a document, and an entry. The token needs access to the knowledge base, its build job, and the organization's Context store.
 - `create-and-remove-instruction` uses the same variable. Use a dedicated knowledge base with a document and a token that can create, read, and delete instructions.
 
 ## Deployment setup

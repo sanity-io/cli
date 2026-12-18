@@ -41,8 +41,8 @@ export const evaluate: Eval = async (context) => {
   ])
   const [source] = sources.data
   const [document] = documents.data
-  if (!source || !document || !entry || !issue) {
-    throw new Error('The fixture build needs a source, a document, an entry, and an issue.')
+  if (!source || !document || !entry) {
+    throw new Error('The fixture build needs a source, a document, and an entry.')
   }
   const {
     data: [sync],
@@ -88,7 +88,13 @@ export const evaluate: Eval = async (context) => {
     ),
     listedDocument: listed('context documents list', document.id),
     listedEntry: listedStore('context entries list', entry._id),
-    listedIssue: listedStore('context issues list', issue._id),
+    listedIssues: contextResult(
+      calls,
+      context.targeting,
+      'context issues list',
+      z.array(storeRecord),
+      (items) => (issue ? items.some((item) => item._id === issue._id) : items.length === 0),
+    ),
     listedSource: listed('context sources list', source.id),
     listedSync: listed('context sources syncs list', sync.id),
   }
