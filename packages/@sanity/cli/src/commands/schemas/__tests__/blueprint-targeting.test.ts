@@ -25,6 +25,12 @@ const schemaId = '_.schemas.catalog'
 const projectId = 'linked-project'
 const dataset = 'preview'
 const mocks = {token: 'test-token'}
+const stackLookup = {
+  retryTransient: true,
+  scopeId: projectId,
+  scopeType: 'project',
+  stackId: 'ST-checkout',
+}
 
 function setStackDatasets(...datasets: string[]) {
   getDeployedStack.mockResolvedValue({
@@ -90,7 +96,7 @@ test('reads an explicit schema from the supplied project and dataset', async () 
 
   expect(error).toBeUndefined()
   expect(JSON.parse(stdout)).toMatchObject({_id: schemaId})
-  expect(getDeployedStack).not.toHaveBeenCalled()
+  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(stackLookup)
 })
 
 test.each([
@@ -159,7 +165,7 @@ test('deletes a schema from the linked project and dataset', async () => {
   expect(stdout).toContain('Successfully deleted 1/1 schemas')
 })
 
-test('deletes a schema from an explicit project and dataset without reading the Stack', async () => {
+test('deletes a schema from the supplied project and dataset', async () => {
   const uri = `/projects/explicit-project/datasets/catalog/schemas/${schemaId}`
   mockApi({apiVersion: SCHEMA_API_VERSION, uri}).reply(200, [{_id: schemaId}])
   mockApi({apiVersion: SCHEMA_API_VERSION, method: 'delete', uri}).reply(200, {deleted: true})
@@ -172,7 +178,7 @@ test('deletes a schema from an explicit project and dataset without reading the 
 
   expect(error).toBeUndefined()
   expect(stdout).toContain('Successfully deleted 1/1 schemas')
-  expect(getDeployedStack).not.toHaveBeenCalled()
+  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(stackLookup)
 })
 
 test('directs Blueprint-managed schema deployment to the Blueprint workflow before loading a Studio', async () => {
