@@ -7,6 +7,7 @@ import {confirm} from '@sanity/cli-core/ux'
 
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {selectMediaLibrary} from '../../prompts/selectMediaLibrary.js'
 import {deleteAspect} from '../../services/mediaLibraries.js'
@@ -63,7 +64,8 @@ export class MediaDeleteAspectCommand extends SanityCommand<typeof MediaDeleteAs
     const projectId =
       mode === 'blueprints'
         ? (await resolveCommandTarget({mode, project, unattended: this.isUnattended()})).projectId
-        : await this.getProjectId({fallback: () => promptForProject({})})
+        : (readProjectTarget(project) ??
+          (await this.getProjectId({fallback: () => promptForProject({})})))
 
     let mediaLibraryId = mediaLibraryIdFlag
     if (!mediaLibraryId) {

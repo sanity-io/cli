@@ -10,8 +10,10 @@ import {
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
@@ -55,8 +57,14 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
   ]
 
   static override flags = {
-    ...getProjectIdFlag({description: 'Project ID to query', semantics: 'override'}),
-    ...getDatasetFlag({description: 'Dataset to query', semantics: 'override'}),
+    ...getProjectIdFlag({
+      description: 'Project ID to query. Can also be set with SANITY_CLI_PROJECT_ID',
+      semantics: 'override',
+    }),
+    ...getDatasetFlag({
+      description: 'Dataset to query. Can also be set with SANITY_CLI_DATASET',
+      semantics: 'override',
+    }),
     ...getBlueprintsFlag(),
     anonymous: Flags.boolean({
       default: false,
@@ -123,25 +131,17 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
     }
   }
 
-  private async resolveClassicTarget(datasetFlag?: string) {
-    const cliConfig = await this.tryGetCliConfig()
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-    const dataset = datasetFlag || cliConfig.api?.dataset
-
-    if (!dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
+  private async resolveQueryTarget(flags: typeof this.flags) {
+    const {anonymous, blueprints, project} = flags
+    const dataset = readDatasetTarget(flags.dataset)
+    const mode = resolveBlueprintMode(blueprints)
+    if (mode === 'classic') {
+      return resolveClassicDocumentTarget(
+        {dataset, project},
+        () => this.tryGetCliConfig(),
+        () => this.getProjectId({fallback: () => promptForProject({})}),
       )
     }
-
-    return {dataset, projectId}
-  }
-
-  private async resolveQueryTarget(flags: typeof this.flags) {
-    const {anonymous, blueprints, dataset, project} = flags
-    const mode = resolveBlueprintMode(blueprints)
-    if (mode === 'classic') return this.resolveClassicTarget(dataset)
 
     // Stack discovery requires a token, but a public dataset can be queried directly.
     if (anonymous && project && dataset && !(await getCliToken())) {

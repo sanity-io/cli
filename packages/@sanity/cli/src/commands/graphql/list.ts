@@ -4,6 +4,7 @@ import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/c
 
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {
   GRAPHQL_API_VERSION,
@@ -47,7 +48,8 @@ export class List extends SanityCommand<typeof List> {
               unattended: this.isUnattended(),
             })
           ).projectId
-        : await this.getProjectId({fallback: () => promptForProject({})})
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({fallback: () => promptForProject({})})))
 
     let endpoints: GraphQLEndpoint[] | undefined
     try {

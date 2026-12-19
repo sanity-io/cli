@@ -7,6 +7,7 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {editDatasetAcl, listDatasets} from '../../../services/datasets.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
@@ -54,15 +55,17 @@ export class DatasetVisibilitySetCommand extends SanityCommand<typeof DatasetVis
     assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     const {dataset, mode} = args
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'update', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [
+              {grant: 'read', permission: 'sanity.project.datasets'},
+              {grant: 'update', permission: 'sanity.project.datasets'},
+            ],
+          }),
+      }))
 
     const dsError = validateDatasetName(dataset)
     if (dsError) {

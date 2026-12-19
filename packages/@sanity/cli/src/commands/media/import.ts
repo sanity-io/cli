@@ -13,6 +13,7 @@ import {importMediaDebug} from '../../actions/media/importMediaDebug.js'
 import {ingestMediaAssetFromUrlWithProgress} from '../../actions/media/ingestMediaAssetFromUrlWithProgress.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForMediaLibrary} from '../../prompts/promptForMediaLibrary.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getMediaLibraries} from '../../services/mediaLibraries.js'
@@ -135,8 +136,12 @@ export class MediaImportCommand extends SanityCommand<typeof MediaImportCommand>
               unattended: this.isUnattended(),
             })
           ).projectId
-        : await this.getProjectId({fallback: () => promptForProject()})
-    const dataset = mode === 'classic' ? (await this.tryGetCliConfig()).api?.dataset : undefined
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({fallback: () => promptForProject()})))
+    const dataset =
+      mode === 'classic'
+        ? (readDatasetTarget() ?? (await this.tryGetCliConfig()).api?.dataset)
+        : undefined
 
     let mediaLibraries
     try {

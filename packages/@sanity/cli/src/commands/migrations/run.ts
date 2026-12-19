@@ -25,6 +25,7 @@ import {
 } from '../../actions/migration/resolveMigrationScript.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {Table} from '../../util/responsiveTable.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
@@ -180,11 +181,12 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
 
     const fromExport = flags['from-export']
     const dry = flags['dry-run']
-    const dataset = flags.dataset
+    const dataset = readDatasetTarget(flags.dataset)
     const project = flags.project
+    const directProject = readProjectTarget(project)
     const apiVersion = ensureApiVersionFormat(flags['api-version'] ?? DEFAULT_API_VERSION)
 
-    if ((dataset && !project) || (project && !dataset)) {
+    if ((flags.dataset || project) && (!dataset || !directProject)) {
       this.error('If either --dataset or --project is provided, both must be provided', {
         exit: exitCodes.RUNTIME_ERROR,
       })
@@ -200,7 +202,7 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
             project,
             unattended: this.isUnattended(),
           })
-        : await this.resolveClassicTarget({dataset, project})
+        : await this.resolveClassicTarget({dataset, project: directProject})
 
     const candidates = await resolveMigrationScript(workDir, id)
     const resolvedScripts = candidates.filter((candidate) => isLoadableMigrationScript(candidate))
@@ -461,6 +463,8 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
     dataset?: string
     project?: string
   }): Promise<{dataset: string; projectId: string}> {
+    if (dataset && project) return {dataset, projectId: project}
+
     const cliConfig = await this.getCliConfig()
     const projectId = project ?? (await this.getProjectId())
     const targetDataset = dataset ?? cliConfig.api?.dataset

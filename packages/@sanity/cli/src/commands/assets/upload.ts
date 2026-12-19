@@ -9,6 +9,7 @@ import {ingestAssetFromUrlWithProgress} from '../../actions/assets/ingestAssetFr
 import {uploadAssetWithProgress} from '../../actions/assets/uploadAssetWithProgress.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {type AssetType} from '../../services/assets.js'
 import {getAssetFilenameError, getIngestUrlError} from '../../util/assetSourceValidation.js'
@@ -116,7 +117,7 @@ export class UploadAssetCommand extends SanityCommand<typeof UploadAssetCommand>
             project: flags.project,
             unattended: this.isUnattended(),
           })
-        : await this.resolveClassicTarget(flags.dataset)
+        : await this.resolveClassicTarget(flags)
 
     const isInteractive = this.resolveIsInteractive()
 
@@ -199,10 +200,10 @@ export class UploadAssetCommand extends SanityCommand<typeof UploadAssetCommand>
     }
   }
 
-  private async resolveClassicTarget(datasetFlag?: string) {
-    const cliConfig = await this.tryGetCliConfig()
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-    const dataset = datasetFlag ?? cliConfig.api?.dataset
+  private async resolveClassicTarget(flags: {dataset?: string; project?: string}) {
+    const project = readProjectTarget(flags.project)
+    const dataset = readDatasetTarget(flags.dataset) ?? (await this.tryGetCliConfig()).api?.dataset
+    const projectId = project ?? (await this.getProjectId({fallback: () => promptForProject({})}))
 
     if (!dataset) {
       this.error(

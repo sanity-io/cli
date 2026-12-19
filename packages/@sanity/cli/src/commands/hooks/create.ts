@@ -2,6 +2,7 @@ import {exitCodes, getSanityUrl, SanityCommand, subdebug} from '@sanity/cli-core
 import open from 'open'
 
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getProjectById} from '../../services/projects.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -39,10 +40,12 @@ export class CreateHookCommand extends SanityCommand<typeof CreateHookCommand> {
       )
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({requiredPermissions: [{grant: 'read', permission: 'sanity.project'}]}),
-    })
+    const projectId =
+      readProjectTarget(this.flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({requiredPermissions: [{grant: 'read', permission: 'sanity.project'}]}),
+      }))
 
     let projectInfo: {organizationId?: string | null}
     try {
