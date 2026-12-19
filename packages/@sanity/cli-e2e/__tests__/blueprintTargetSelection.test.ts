@@ -204,6 +204,32 @@ require('node:module').syncBuiltinESMExports()
     expect(requests).toEqual([
       expect.objectContaining({path: expect.stringContaining('/datasets/preview')}),
     ])
+
+    requests.length = 0
+    const unlinked = join(nested, 'unlinked')
+    await mkdir(unlinked)
+    await writeFile(join(unlinked, 'sanity.blueprint.ts'), 'export default {resources: []}\n')
+    const missingProject = await runCli({
+      args: ['datasets', 'list', '--blueprints'],
+      cwd: unlinked,
+      env,
+    })
+    expect(missingProject.exitCode).toBe(2)
+    expect(missingProject.stderr).toContain('--project <project-id>')
+    expect(requests).toEqual([])
+
+    const explicitInUnlinked = await runCli({
+      args: [...blueprintArgs, '--project', 'studio-project', '--dataset', 'explicit'],
+      cwd: unlinked,
+      env,
+    })
+    expect(explicitInUnlinked.exitCode, explicitInUnlinked.stderr).toBe(0)
+    expect(requests).toEqual([
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/explicit'),
+      }),
+    ])
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

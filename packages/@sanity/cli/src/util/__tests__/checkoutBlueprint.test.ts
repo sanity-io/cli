@@ -18,7 +18,7 @@ function checkoutFixture() {
   return root
 }
 
-function writeStackLink(dir: string, link: Record<string, string>) {
+function writeStackLink(dir: string, link: Record<string, unknown>) {
   mkdirSync(join(dir, '.sanity'), {recursive: true})
   writeFileSync(join(dir, '.sanity', 'blueprint.config.json'), JSON.stringify(link))
 }
@@ -66,23 +66,24 @@ test.each(['.git', 'sanity.blueprint.ts'])(
   },
 )
 
-test.each<Record<string, string>>([{}, {projectId: 'inner-project'}, {stackId: 'ST-inner'}])(
-  'reports an incomplete local link instead of inheriting a parent Stack (%j)',
-  (link) => {
-    const root = checkoutFixture()
-    try {
-      const sub = join(root, 'sub')
-      writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
-      writeStackLink(sub, link)
+test.each([
+  {link: {}, missing: ['stackId', 'scope']},
+  {link: {projectId: 'inner-project'}, missing: ['stackId']},
+  {link: {stackId: 'ST-inner'}, missing: ['scope']},
+  {link: {projectId: 42, stackId: 'ST-inner'}, missing: ['scope']},
+])('reports missing fields $missing instead of inheriting a parent Stack', ({link, missing}) => {
+  const root = checkoutFixture()
+  try {
+    const sub = join(root, 'sub')
+    writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+    writeStackLink(sub, link)
 
-      expect(hasBlueprintConfig(sub)).toBe(true)
-      expect(getCheckoutBlueprint(sub)).toEqual({incompleteLink: true})
-      expect(inspectCheckoutBlueprint(sub)).toEqual({directory: sub, incompleteLink: true})
-    } finally {
-      rmSync(root, {force: true, recursive: true})
-    }
-  },
-)
+    expect(hasBlueprintConfig(sub)).toBe(true)
+    expect(getCheckoutBlueprint(sub)).toEqual({directory: sub, incompleteLink: true, missing})
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
 
 test('reports a malformed nested link without inheriting the parent Stack', () => {
   const root = checkoutFixture()

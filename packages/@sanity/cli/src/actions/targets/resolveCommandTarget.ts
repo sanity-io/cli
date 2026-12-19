@@ -102,18 +102,23 @@ function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   try {
     discovered = getCheckoutBlueprint()
   } catch (cause) {
+    const invalidJson = cause instanceof Error && cause.cause instanceof SyntaxError
+    const reason = invalidJson
+      ? 'The Stack link in .sanity/blueprint.config.json contains invalid JSON.'
+      : 'Could not read the local Blueprint Stack link at .sanity/blueprint.config.json.'
+    throw targetError(reason + ' Run `sanity blueprints config --edit` to repair it.', retry, cause)
+  }
+  if (!discovered) return
+  if ('scopeId' in discovered) return discovered
+  if (options.mode === 'blueprints') {
+    const missing = discovered.missing.map((field) =>
+      field === 'stackId' ? 'a valid `stackId`' : 'a valid scope (`projectId` or `organizationId`)',
+    )
     throw targetError(
-      'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
+      `The Stack link in .sanity/blueprint.config.json needs ${missing.join(' and ')}. Run \`sanity blueprints config --edit\` to repair it.`,
       retry,
-      cause,
     )
   }
-  if (discovered && 'scopeId' in discovered) return discovered
-  if (options.mode !== 'blueprints') return
-  const reason = discovered
-    ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
-    : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
-  throw targetError(reason, retry)
 }
 
 async function resolveProject(

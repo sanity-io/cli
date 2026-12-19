@@ -91,12 +91,16 @@ test('uses classic defaults after opt-out without reading the Blueprint link', a
   expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
-test('requires a Stack link for missing Blueprint targets before opening a picker', async () => {
-  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
-    'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets. Try again with `--project <project-id> --dataset <name>`.',
-  )
+test('uses the supplied project to choose a dataset in an unlinked Blueprint', async () => {
+  listDatasets.mockResolvedValue([{name: 'preview'}])
+  promptForDataset.mockResolvedValue('preview')
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, project: 'p123abcd', unattended: false}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'p123abcd'})
   expect(promptForProject).not.toHaveBeenCalled()
-  expect(listDatasets).not.toHaveBeenCalled()
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('p123abcd')
+  expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
 test('uses deployed Blueprint targets for a query with missing inputs', async () => {
@@ -112,14 +116,25 @@ test('uses deployed Blueprint targets for a query with missing inputs', async ()
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStack)
 })
 
-test('tells the user to update an incomplete Stack link', async () => {
-  checkout.mockReturnValue({incompleteLink: true})
+test.each([
+  {detail: 'a valid `stackId`', missing: ['stackId']},
+  {detail: 'a valid scope (`projectId` or `organizationId`)', missing: ['scope']},
+  {
+    detail: 'a valid `stackId` and a valid scope (`projectId` or `organizationId`)',
+    missing: ['stackId', 'scope'],
+  },
+])(
+  'explains what is missing from an incomplete Stack link ($missing)',
+  async ({detail, missing}) => {
+    checkout.mockReturnValue({incompleteLink: true, missing})
 
-  await expect(resolveCommandTarget(blueprintQuery)).rejects.toThrow(
-    'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it. Try again with `--project <project-id> --dataset <name>`.',
-  )
-  expect(getDeployedStack).not.toHaveBeenCalled()
-})
+    await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
+      `The Stack link in .sanity/blueprint.config.json needs ${detail}. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
+    )
+    expect(getDeployedStack).not.toHaveBeenCalled()
+    expect(promptForProject).not.toHaveBeenCalled()
+  },
+)
 
 test('stops Blueprint targeting when the required Stack cannot be read', async () => {
   checkout.mockReturnValue(orgStack)
@@ -178,22 +193,27 @@ test('does not verify an ID when the Stack is required for dataset selection', a
   expect(projectExists).not.toHaveBeenCalled()
 })
 
-test('requires a readable Blueprint link to resolve a resource name', async () => {
+test('explains how to repair invalid JSON in a Stack link', async () => {
   checkout.mockImplementation(() => {
-    throw new Error('Invalid JSON')
+    throw new Error('Unable to parse /private/path/blueprint.config.json', {
+      cause: new SyntaxError('Unexpected token in private file content'),
+    })
   })
 
   await expect(
     resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
-  ).rejects.toThrow(
-    'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json. Try again with `--project <project-id>`.',
-  )
+  ).rejects.toMatchObject({
+    message:
+      'The Stack link in .sanity/blueprint.config.json contains invalid JSON. Run `sanity blueprints config --edit` to repair it. Try again with `--project <project-id>`.',
+  })
 })
 
-test('requires a linked Stack to resolve a resource name', async () => {
+test('uses a complete explicit target in an unlinked Blueprint', async () => {
   await expect(
-    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
-  ).rejects.toThrow('Link a Stack with `sanity blueprints config --edit`')
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'p123abcd'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'p123abcd'})
+  expect(getDeployedStack).not.toHaveBeenCalled()
+  expect(projectExists).not.toHaveBeenCalled()
 })
 
 test('reports Stack access errors when a resource name and dataset were supplied', async () => {
@@ -534,7 +554,7 @@ test('reports an unreadable link with flags that bypass the checkout', async () 
   })
 
   await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json. Try again with `--project <project-id> --dataset <name>`.',
+    'Could not read the local Blueprint Stack link at .sanity/blueprint.config.json. Run `sanity blueprints config --edit` to repair it. Try again with `--project <project-id> --dataset <name>`.',
   )
 })
 

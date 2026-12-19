@@ -365,7 +365,11 @@ describe('readResourceBindings', () => {
   })
 
   test('says how to fix an incomplete Stack link', async () => {
-    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({directory: '/repo', incompleteLink: true})
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({
+      directory: '/repo',
+      incompleteLink: true,
+      missing: ['stackId', 'scope'],
+    })
 
     await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
       /sanity blueprints config --edit/,
