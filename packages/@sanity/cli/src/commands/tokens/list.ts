@@ -84,7 +84,7 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
                 [{grant: 'read', permission: 'sanity.project.tokens'}],
                 mode,
               )
-          : async () => directProject ?? this.getProjectId(),
+          : async (options) => directProject ?? this.getProjectId(options),
       grant: 'read',
       organization,
     })

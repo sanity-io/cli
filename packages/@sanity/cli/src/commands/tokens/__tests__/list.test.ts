@@ -6,10 +6,15 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {TokensListCommand} from '../list.js'
 
-const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+const {getCheckoutBlueprint, hasBlueprintConfig, promptForProject} = vi.hoisted(() => ({
   getCheckoutBlueprint: vi.fn(),
   hasBlueprintConfig: vi.fn(),
+  promptForProject: vi.fn(),
 }))
+vi.mock('../../../prompts/promptForProject.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../prompts/promptForProject.js')>()
+  return {promptForProject: promptForProject.mockImplementation(actual.promptForProject)}
+})
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({
   getDeployedStack: async () => ({resources: []}),
@@ -154,6 +159,25 @@ describe('#tokens:list', () => {
       expect(stdout).toBe(`No API tokens found for this ${resourceType}.\n`)
     },
   )
+
+  test('prompts for a Classic project when no direct or configured target is available', async () => {
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', undefined)
+    promptForProject.mockResolvedValueOnce('selected-project')
+    mockApi({
+      apiVersion: TOKENS_API_VERSION,
+      uri: '/access/project/selected-project/robots',
+    }).reply(200, robotsPage([]))
+
+    const {error, stdout} = await testCommand(TokensListCommand, [], {
+      mocks: {...defaultMocks, cliConfig: {}, isInteractive: true},
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe('No API tokens found for this project.\n')
+    expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+      requiredPermissions: [{grant: 'read', permission: 'sanity.project.tokens'}],
+    })
+  })
 
   test('reports an unreadable Stack link with explicit scope options', async () => {
     hasBlueprintConfig.mockReturnValue(true)
