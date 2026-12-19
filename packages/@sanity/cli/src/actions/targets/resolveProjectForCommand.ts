@@ -4,6 +4,7 @@ import {promptForProject} from '../../prompts/promptForProject.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type BlueprintMode} from './blueprintMode.js'
 import {resolveCommandTarget} from './resolveCommandTarget.js'
+import {readTargetEnvironment} from './targetEnvironment.js'
 
 type ProjectCommand = Pick<SanityCommandInterface, 'getCliConfig' | 'getProjectId' | 'isUnattended'>
 
@@ -14,7 +15,11 @@ export async function resolveProjectForCommand(
   mode?: BlueprintMode,
 ): Promise<string> {
   if (mode === 'classic' || (mode === undefined && !flags.blueprints)) {
-    return command.getProjectId({fallback: () => promptForProject({requiredPermissions})})
+    return (
+      flags.project ??
+      readTargetEnvironment('SANITY_CLI_PROJECT_ID') ??
+      command.getProjectId({fallback: () => promptForProject({requiredPermissions})})
+    )
   }
 
   const target = {

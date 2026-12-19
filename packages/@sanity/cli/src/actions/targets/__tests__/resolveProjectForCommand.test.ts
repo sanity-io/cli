@@ -1,4 +1,4 @@
-import {expect, test, vi} from 'vitest'
+import {afterEach, expect, test, vi} from 'vitest'
 
 import {resolveProjectForCommand} from '../resolveProjectForCommand.js'
 
@@ -8,6 +8,8 @@ vi.mock('../resolveCommandTarget.js', () => ({resolveCommandTarget}))
 vi.mock('../../../prompts/promptForProject.js', () => ({promptForProject: vi.fn()}))
 
 const requiredPermissions = [{grant: 'read', permission: 'sanity.project.datasets'}] as const
+
+afterEach(() => vi.unstubAllEnvs())
 
 test('uses the selected Blueprint mode for project-only targeting', async () => {
   const command = {
@@ -36,6 +38,7 @@ test('uses the selected Blueprint mode for project-only targeting', async () => 
 })
 
 test('uses classic project resolution if the resolved mode overrides the opt-in flag', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', undefined)
   const command = {
     getCliConfig: vi.fn(),
     getProjectId: vi.fn().mockResolvedValue('classic'),
@@ -46,4 +49,17 @@ test('uses classic project resolution if the resolved mode overrides the opt-in 
     resolveProjectForCommand(command, {blueprints: true}, [...requiredPermissions], 'classic'),
   ).resolves.toBe('classic')
   expect(command.getProjectId).toHaveBeenCalledExactlyOnceWith({fallback: expect.any(Function)})
+})
+
+test('uses the environment project in Classic mode unless the project flag is supplied', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  const command = {getCliConfig: vi.fn(), getProjectId: vi.fn(), isUnattended: () => true}
+
+  await expect(resolveProjectForCommand(command, {}, [], 'classic')).resolves.toBe(
+    'environment-project',
+  )
+  await expect(
+    resolveProjectForCommand(command, {project: 'flag-project'}, [], 'classic'),
+  ).resolves.toBe('flag-project')
+  expect(command.getProjectId).not.toHaveBeenCalled()
 })
