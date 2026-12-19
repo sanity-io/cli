@@ -20,7 +20,7 @@ import {
   targetingModes,
 } from './config.js'
 import {getStudioPackageSpecs, linkStudioDependencies} from './fixtures/studio.js'
-import {createShell, openSandbox, runSanity} from './sandbox.js'
+import {type CommandResult, createShell, openSandbox, runSanity} from './sandbox.js'
 
 type EvalResult = {
   agent?: Omit<Awaited<ReturnType<typeof runAgent>>, 'answer'>
@@ -35,7 +35,7 @@ type EvalResult = {
   targeting: TargetingMode
 }
 
-export type EvalCall = Awaited<ReturnType<typeof runSanity>> & {args: readonly string[]}
+export type EvalCall = CommandResult & {args: readonly string[]; stdout?: string}
 
 export interface EvalContext {
   project: EvalProjectConfig
@@ -154,9 +154,9 @@ async function runCase(
       workspace,
     })
     const sanity = async (args: readonly string[]) => {
-      const result = await runSanity(shell, toolchain, args)
-      calls.push({args, ...result})
-      return result
+      const {code, output, stdout} = await runSanity(shell, toolchain, args)
+      calls.push({args, code, output, stdout})
+      return {code, output}
     }
 
     try {
@@ -165,7 +165,10 @@ async function runCase(
           model,
           prompt,
           sanity,
-          shell,
+          async shell(command) {
+            const {code, output} = await shell(command)
+            return {code, output}
+          },
           signal,
           trace: steps,
           turns,
