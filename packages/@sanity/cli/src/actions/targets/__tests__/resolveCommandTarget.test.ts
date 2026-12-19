@@ -208,7 +208,6 @@ test('reports Stack access errors when a resource name and dataset were supplied
 test('uses the deployed project ID for a resource name before choosing the dataset', async () => {
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockResolvedValue({
-    defaultProjectId: 'decoy123',
     resources: [
       {externalId: 'p123abcd', name: 'marketing', type: 'sanity.project'},
       {externalId: 'decoy123', name: 'editorial', type: 'sanity.project'},

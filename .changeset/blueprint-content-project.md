@@ -2,4 +2,4 @@
 '@sanity/cli': patch
 ---
 
-Infer a content project in Blueprints mode when one deployed project matches. If the Stack has no matching project or has several matches, choose a project in a terminal or pass `--project`.
+In Blueprints mode, choose a project in a terminal or pass `--project` when deployed Stack resources identify zero or several projects, even if the Stack has a project owner or a saved default.
