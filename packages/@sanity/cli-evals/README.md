@@ -82,6 +82,14 @@ For `datasets/maintain-preview-aliases` and `datasets/rehearse-dataset-changes`,
 
 For `datasets/review-dataset-copy`, set `SANITY_CLI_EVAL_DATASET_COPY_STACK_ID` to a project-scoped Stack that deploys a private dataset named `copy-source`. Put exactly one sample document in that dataset and complete a test copy from it before running the eval. The token needs to read the Stack and copy jobs, read the fixture documents, and create and delete the temporary copy. Run one copy eval at a time. Classic runs delete the temporary dataset after a copy and leave the job in history. If the CLI times out while a copy is still running, clean up the `cli-eval-*` target after the job ends.
 
+## Media Library workflows
+
+Run `pnpm test:evals media-workflows` against a dedicated staging project. Set `SANITY_CLI_EVAL_MEDIA_LIBRARY_ID` to an active library on that project. The token needs to read the library and create and delete fixture aspects and files.
+
+The write cases also check other active libraries on the project that the token can read and clean up any records from the current run. Use fixture libraries where the token can delete those records.
+
+Use an empty library for `round-trip-library-file`. The export includes the whole library. The eval checks the exported bytes and deletes the two documents created by importing the fixture file. The sandbox allows asset downloads from the matching Sanity CDN during export.
+
 ## Add an eval
 
 Put each case in `src/evals/<family>/<case>.eval.ts` and export an `evaluate` function. The directory is the suite name and the filename is the case name. The function sets up its fixtures, calls `context.run`, checks the result, and cleans up.
