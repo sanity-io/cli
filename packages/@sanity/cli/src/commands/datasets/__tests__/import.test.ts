@@ -189,7 +189,12 @@ describe('#dataset:import', () => {
       mockListDatasets.mockResolvedValueOnce(datasets)
       mockPromptForDataset.mockResolvedValueOnce('existing')
 
-      await ImportDatasetCommand.run(['test-source.ndjson', '--blueprints'])
+      await ImportDatasetCommand.run([
+        'test-source.ndjson',
+        '--blueprints',
+        '--project',
+        'linked-project',
+      ])
 
       expect(mockListDatasets).toHaveBeenCalledWith('linked-project')
       expect(mockPromptForDataset).toHaveBeenCalledWith({datasets})

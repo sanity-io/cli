@@ -217,7 +217,7 @@ describe('#backup:download', () => {
 
       const {error} = await testCommand(
         DownloadBackupCommand,
-        ['--backup-id', 'backup-123', '--blueprints'],
+        ['--backup-id', 'backup-123', '--blueprints', '--project', 'linked-project'],
         {mocks: {...defaultMocks, isInteractive: false}},
       )
 

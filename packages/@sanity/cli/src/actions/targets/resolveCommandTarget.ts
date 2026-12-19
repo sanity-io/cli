@@ -42,6 +42,7 @@ interface TargetContext {
   dataset?: string
   organizationId?: string
   projectId?: string
+  projectScopeId?: string
   stack?: StackTargets
 }
 
@@ -81,17 +82,17 @@ async function loadStackContext(
   checkout: CheckoutStack,
 ): Promise<TargetContext> {
   const {dataset, mode, needsDataset, project} = options
-  const projectId = checkout.scopeType === 'project' ? checkout.scopeId : undefined
+  const projectScopeId = checkout.scopeType === 'project' ? checkout.scopeId : undefined
   const organizationId = checkout.scopeType === 'organization' ? checkout.scopeId : undefined
-  const context = {organizationId, projectId}
+  const context = {organizationId, projectScopeId}
 
-  if (project && project !== projectId && mode === 'blueprints') {
-    return {...context, stack: await readStackTargets(checkout, retryInputs(options))}
+  if (project && projectScopeId && project !== projectScopeId && mode !== 'blueprints') {
+    return context
   }
-  if (projectId && project && project !== projectId) return context
-  if ((project || projectId) && (!needsDataset || dataset)) return context
+  if (project && project === projectScopeId && (!needsDataset || dataset)) return context
 
-  const retry = retryInputs(options, project || projectId)
+  const knownProject = mode !== 'blueprints' || project === projectScopeId ? project : undefined
+  const retry = retryInputs(options, knownProject)
   return {...context, stack: await readStackTargets(checkout, retry)}
 }
 
@@ -118,11 +119,11 @@ function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
 
 async function resolveProject(
   options: TargetOptions,
-  {organizationId, projectId, stack}: TargetContext,
+  {organizationId, projectId, projectScopeId, stack}: TargetContext,
 ): Promise<string> {
   const {dataset, mode, project, requiredProjectPermissions, unattended} = options
   if (project) {
-    if (mode !== 'blueprints' || !stack || project === projectId) return project
+    if (mode !== 'blueprints' || !stack || project === projectScopeId) return project
     return resolveStackProject(project, stack, retryInputs(options))
   }
   if (projectId) return projectId
@@ -131,11 +132,6 @@ async function resolveProject(
   const matching = dataset
     ? projects.filter((id) => stack?.datasets.get(id)?.has(dataset))
     : projects
-  const defaultProject = stack?.defaultProjectId
-  if (defaultProject && (!dataset || matching.length === 0 || matching.includes(defaultProject))) {
-    return defaultProject
-  }
-
   const selected = await selectStackTarget(
     matching.length > 0 ? matching : projects,
     'project',
@@ -163,7 +159,7 @@ async function resolveDataset(
   if (!needsDataset) return
 
   const stack =
-    context.organizationId || projectId === context.projectId ? context.stack : undefined
+    context.projectScopeId && projectId !== context.projectScopeId ? undefined : context.stack
   const selected = await selectStackTarget(
     [...(stack?.datasets.get(projectId) ?? [])],
     'dataset',
@@ -198,7 +194,9 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
     for (const {externalId, name, type} of stack.resources) {
       if (type === 'sanity.project') {
         projectResources.set(name, externalId)
-        if (externalId) projects.add(externalId)
+        if (externalId && (scopeType === 'organization' || externalId === scopeId)) {
+          projects.add(externalId)
+        }
       }
       if (type !== 'sanity.project.dataset' || !externalId) continue
       const [projectId, dataset, remainder] = externalId.split(':')
@@ -209,7 +207,7 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
       datasets.set(projectId, names)
       projects.add(projectId)
     }
-    return {datasets, defaultProjectId: stack.defaultProjectId, projectResources, projects}
+    return {datasets, projectResources, projects}
   } catch (cause) {
     throw targetError(stackReadMessage(stackId, cause), retry, cause)
   }
@@ -217,10 +215,10 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
 
 async function resolveStackProject(
   project: string,
-  {defaultProjectId, projectResources, projects}: StackTargets,
+  {projectResources, projects}: StackTargets,
   retry: string,
 ): Promise<string> {
-  if (project === defaultProjectId || projects.has(project)) return project
+  if (projects.has(project)) return project
   if (!projectResources.has(project)) return project
 
   const deployedId = projectResources.get(project)
