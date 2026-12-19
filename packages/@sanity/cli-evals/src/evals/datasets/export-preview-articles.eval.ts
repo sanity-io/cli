@@ -74,7 +74,9 @@ async function readArchive(archive: string) {
   const options = {cwd: dirname(archive), reject: false}
   const listing = await execa('tar', ['-tzf', name], options)
   if (listing.exitCode !== 0) return []
-  const files = listing.stdout.split(/\r?\n/).filter((entry) => entry.endsWith('/data.ndjson'))
+  const files = listing.stdout
+    .split(/\r?\n/)
+    .filter((entry) => entry === 'data.ndjson' || entry.endsWith('/data.ndjson'))
   if (files.length !== 1) return []
 
   const extracted = await execa('tar', ['-xOzf', name, '--', files[0]], options)
