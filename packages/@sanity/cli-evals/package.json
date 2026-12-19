@@ -16,7 +16,7 @@
     "@repo/tsconfig": "workspace:*",
     "@sanity/client": "catalog:",
     "@types/node": "catalog:",
-    "ai": "^6.0.347",
+    "ai": "^6.0.348",
     "execa": "catalog:",
     "groq-js": "catalog:",
     "oxlint": "catalog:",

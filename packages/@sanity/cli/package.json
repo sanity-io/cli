@@ -156,7 +156,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@oxc-project/types": "0.162.0",
+    "@oxc-project/types": "0.163.0",
     "@repo/oxc-config": "workspace:*",
     "@repo/package.config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
