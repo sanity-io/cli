@@ -116,7 +116,7 @@ test('explains how to repair a Stack link path occupied by a directory', () => {
     mkdirSync(join(root, linkPath), {recursive: true})
 
     expect(() => getCheckoutBlueprint(root)).toThrow(
-      `The Stack link path \`${linkPath}\` is a directory. Move the directory first. Run \`sanity blueprints config --edit\` to repair it.`,
+      `The Stack link path \`${linkPath}\` is a directory. Move the directory to another path. Run \`sanity blueprints config --edit\` to repair it.`,
     )
   } finally {
     rmSync(root, {force: true, recursive: true})

@@ -33,7 +33,7 @@ export function describeStackLinkProblem(
 
     const code = cause instanceof Error && 'code' in cause ? cause.code : undefined
     if (code === 'EISDIR') {
-      return `The Stack link path \`${path}\` is a directory. Move the directory first. ${repair}`
+      return `The Stack link path \`${path}\` is a directory. Move the directory to another path. ${repair}`
     }
     const unreadable = `Could not read the local Blueprint Stack link at \`${path}\`.`
     if (code === 'EACCES' || code === 'EPERM') {
@@ -41,7 +41,7 @@ export function describeStackLinkProblem(
     }
     if (cause instanceof Error && 'errno' in cause && typeof cause.errno === 'number') {
       const reason = getSystemErrorMap().get(cause.errno)?.[1]
-      if (reason) return `${unreadable} The filesystem reported “${reason}”. ${repair}`
+      if (reason) return `${unreadable} The filesystem reported "${reason}". ${repair}`
     }
     return `${unreadable} ${repair}`
   }

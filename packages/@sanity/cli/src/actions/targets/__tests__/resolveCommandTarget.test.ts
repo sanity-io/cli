@@ -596,14 +596,14 @@ test('reports a filesystem read error without exposing the original message', as
   })
 
   await expect(resolveCommandTarget(query)).rejects.toMatchObject({
-    message: `Could not read the local Blueprint Stack link at \`${linkPath}\`. The filesystem reported “i/o error”. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
+    message: `Could not read the local Blueprint Stack link at \`${linkPath}\`. The filesystem reported "i/o error". Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
   })
 })
 
 test.each([
   ['EACCES', 'Check its file permissions.'],
   ['EPERM', 'Check its file permissions.'],
-  ['EISDIR', 'Move the directory first.'],
+  ['EISDIR', 'Move the directory to another path.'],
 ])('shows how to fix a Stack link with read error %s', async (code, guidance) => {
   const directory = process.cwd()
   checkout.mockImplementation(() => {
