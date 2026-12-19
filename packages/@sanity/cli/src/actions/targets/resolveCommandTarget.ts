@@ -98,22 +98,21 @@ async function loadStackContext(
   try {
     return {...context, stack: await readStackTargets(checkout)}
   } catch (cause) {
-    const message = stackReadMessage(checkout.stackId, cause)
     const needsTarget = !project || (needsDataset && !dataset)
-    if (
-      options.unattended ||
-      !needsTarget ||
-      !(cause instanceof StackReadError && cause.status === 403)
-    ) {
-      throw targetError(message, retry, cause)
+    const denied = cause instanceof StackReadError && cause.status === 403
+    const canPrompt = !options.unattended && needsTarget && denied
+    if (canPrompt && (!resolveProjectName || (await projectExists(project).catch(() => false)))) {
+      ux.warn(
+        `You do not have access to Stack ${checkout.stackId}. Choose the remaining targets from those you can access.`,
+      )
+      return context
     }
-    if (resolveProjectName && !(await projectExists(project).catch(() => false))) {
-      throw targetError(message, retry, cause)
-    }
-    ux.warn(
-      `You do not have access to Stack ${checkout.stackId}. Choose the remaining targets from those you can access.`,
+    throw targetError(
+      stackReadMessage(checkout.stackId, cause),
+      retry,
+      cause,
+      exitCodes.RUNTIME_ERROR,
     )
-    return context
   }
 }
 
@@ -304,8 +303,11 @@ function retryInputs(
   return inputs.join(' ')
 }
 
-function targetError(reason: string, retry: string, cause?: unknown): CLIError {
-  return new CLIError(new Error(`${reason} Try again with \`${retry}\`.`, {cause}), {
-    exit: exitCodes.USAGE_ERROR,
-  })
+function targetError(
+  reason: string,
+  retry: string,
+  cause?: unknown,
+  exit: number = exitCodes.USAGE_ERROR,
+): CLIError {
+  return new CLIError(new Error(`${reason} Try again with \`${retry}\`.`, {cause}), {exit})
 }

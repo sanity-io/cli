@@ -1,4 +1,5 @@
 import {StackReadError} from '@sanity/blueprints/resolve'
+import {exitCodes} from '@sanity/cli-core'
 import {beforeEach, expect, test, vi} from 'vitest'
 
 import {httpError} from '../../../../test/helpers/httpError.js'
@@ -236,9 +237,11 @@ test('gives an unattended command the missing target flags when Stack access is 
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockRejectedValue(new StackReadError(projectStack.stackId, 403, 'Forbidden'))
 
-  await expect(resolveCommandTarget(blueprintQuery)).rejects.toThrow(
-    'You do not have access to Stack ST-checkout. Ask your project or organization admin for access. Try again with `--dataset <name>`.',
-  )
+  await expect(resolveCommandTarget(blueprintQuery)).rejects.toMatchObject({
+    message:
+      'You do not have access to Stack ST-checkout. Ask your project or organization admin for access. Try again with `--dataset <name>`.',
+    oclif: {exit: exitCodes.RUNTIME_ERROR},
+  })
   expect(listDatasets).not.toHaveBeenCalled()
   expect(promptForDataset).not.toHaveBeenCalled()
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStackLookup)
@@ -556,9 +559,10 @@ test('does not look up the Stack for a different explicit project in a project-s
 })
 
 test('requires both flags when running unattended outside any configured checkout', async () => {
-  await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'Project is required. Try again with `--project <project-id> --dataset <name>`.',
-  )
+  await expect(resolveCommandTarget(query)).rejects.toMatchObject({
+    message: 'Project is required. Try again with `--project <project-id> --dataset <name>`.',
+    oclif: {exit: exitCodes.USAGE_ERROR},
+  })
   expect(promptForProject).not.toHaveBeenCalled()
   expect(listDatasets).not.toHaveBeenCalled()
 })
@@ -608,9 +612,12 @@ test.each([
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, status, 'Failed'))
 
-  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
-    `${guidance} Try again with \`--project <project-id> --dataset <name>\`.`,
-  )
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toMatchObject({
+    message: expect.stringContaining(
+      `${guidance} Try again with \`--project <project-id> --dataset <name>\`.`,
+    ),
+    oclif: {exit: exitCodes.RUNTIME_ERROR},
+  })
   expect(promptForProject).not.toHaveBeenCalled()
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(orgStackLookup)
 })
@@ -619,9 +626,10 @@ test('reports an exhausted transient Stack lookup without prompting', async () =
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, 503, 'Unavailable'))
 
-  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
-    'Stack ST-organization is still unavailable after retrying.',
-  )
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toMatchObject({
+    message: expect.stringContaining('Stack ST-organization is still unavailable after retrying.'),
+    oclif: {exit: exitCodes.RUNTIME_ERROR},
+  })
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(orgStackLookup)
   expect(promptForProject).not.toHaveBeenCalled()
   expect(listDatasets).not.toHaveBeenCalled()
