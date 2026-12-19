@@ -4,7 +4,7 @@ import {generateText, type LanguageModel, stepCountIs, tool} from 'ai'
 import {z} from 'zod'
 
 import {type ModelProvider} from './config.js'
-import {type CommandResult, type createShell} from './sandbox.js'
+import {type CommandResult} from './sandbox.js'
 
 export function modelProvider(provider: ModelProvider, apiKey: string) {
   return provider === 'openrouter' ? createOpenRouter({apiKey}) : createAnthropic({apiKey})
@@ -22,7 +22,7 @@ export async function runAgent({
   model: LanguageModel
   prompt: string
   sanity: (args: string[]) => Promise<CommandResult>
-  shell: ReturnType<typeof createShell>['run']
+  shell: (command: string) => Promise<CommandResult>
   signal: AbortSignal
   trace: unknown[]
   turns: number
