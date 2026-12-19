@@ -38,8 +38,8 @@ const query = {loadCliConfig, needsDataset: true, unattended: true} as const
 const blueprintQuery = {mode: 'blueprints', needsDataset: true, unattended: true} as const
 const projectStack = {scopeId: 'linkedproject', scopeType: 'project', stackId: 'ST-checkout'}
 const orgStack = {scopeId: 'org-abc', scopeType: 'organization', stackId: 'ST-organization'}
-const projectStackLookup = {...projectStack, retryTransient: true}
-const orgStackLookup = {...orgStack, retryTransient: true}
+const projectStackLookup = {...projectStack, retryTransient: true, timeout: 30_000}
+const orgStackLookup = {...orgStack, retryTransient: true, timeout: 30_000}
 
 beforeEach(() => {
   vi.resetAllMocks()

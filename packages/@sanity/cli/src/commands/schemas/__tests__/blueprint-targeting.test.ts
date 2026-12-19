@@ -30,6 +30,7 @@ const stackLookup = {
   scopeId: projectId,
   scopeType: 'project',
   stackId: 'ST-checkout',
+  timeout: 30_000,
 }
 
 function setStackDatasets(...datasets: string[]) {

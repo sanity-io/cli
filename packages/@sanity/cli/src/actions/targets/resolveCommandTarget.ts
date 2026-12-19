@@ -15,6 +15,7 @@ import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBluep
 import {isTransientStackReadError} from '../../util/isTransientStackReadError.js'
 
 const projectRetryInput = '--project <project-id>'
+const stackReadTimeout = 30_000
 
 interface TargetInputs {
   unattended: boolean
@@ -209,7 +210,13 @@ async function resolveDataset(
 }
 
 async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack) {
-  const stack = await getDeployedStack({retryTransient: true, scopeId, scopeType, stackId})
+  const stack = await getDeployedStack({
+    retryTransient: true,
+    scopeId,
+    scopeType,
+    stackId,
+    timeout: stackReadTimeout,
+  })
   if (!Array.isArray(stack.resources)) throw new TypeError('Stack resources are missing')
 
   const projects = new Set<string>()
