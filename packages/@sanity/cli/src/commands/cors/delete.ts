@@ -6,6 +6,7 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {type CorsOrigin, deleteCorsOrigin, listCorsOrigins} from '../../services/cors.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -56,12 +57,14 @@ export class Delete extends SanityCommand<typeof Delete> {
     }
 
     // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'delete', permission: 'sanity.project.cors'}],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [{grant: 'delete', permission: 'sanity.project.cors'}],
+          }),
+      }))
 
     // Get the origin ID to delete
     const originId = await this.promptForOrigin(args.origin, projectId)

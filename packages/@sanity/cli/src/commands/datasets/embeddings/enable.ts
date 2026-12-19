@@ -10,6 +10,7 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../../actions/targets/blueprintMode.js'
+import {readDatasetTarget, readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {getEmbeddingsSettings, setEmbeddingsSettings} from '../../../services/embeddings.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
@@ -72,18 +73,20 @@ export class DatasetEmbeddingsEnableCommand extends SanityCommand<
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DatasetEmbeddingsEnableCommand)
     assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
-    let {dataset} = args
+    let dataset = readDatasetTarget(args.dataset)
     const {projection, wait} = flags
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'update', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [
+              {grant: 'read', permission: 'sanity.project.datasets'},
+              {grant: 'update', permission: 'sanity.project.datasets'},
+            ],
+          }),
+      }))
 
     try {
       ;({dataset} = await resolveDataset({

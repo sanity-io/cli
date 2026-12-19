@@ -83,6 +83,7 @@ function robotsPage(robots: unknown[]) {
 describe('#tokens:list', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
     Reflect.deleteProperty(process.stdout, 'columns')
     const pending = pendingMocks()
     cleanAll()
@@ -103,6 +104,13 @@ describe('#tokens:list', () => {
       scopeType: 'organization',
     },
     {
+      args: ['--blueprints'],
+      environmentProject: 'environment-project',
+      resourceId: 'environment-project',
+      resourceType: 'project',
+      scopeType: 'organization',
+    },
+    {
       args: ['--blueprints', '--project', 'explicit-project'],
       resourceId: 'explicit-project',
       resourceType: 'project',
@@ -110,6 +118,7 @@ describe('#tokens:list', () => {
     },
     {
       args: ['--blueprints', '--organization', 'explicit-organization'],
+      environmentProject: 'environment-project',
       resourceId: 'explicit-organization',
       resourceType: 'organization',
       scopeType: 'project',
@@ -122,7 +131,8 @@ describe('#tokens:list', () => {
     },
   ])(
     'lists $resourceId tokens with a $scopeType Stack and $args',
-    async ({args, resourceId, resourceType, scopeType}) => {
+    async ({args, environmentProject, resourceId, resourceType, scopeType}) => {
+      vi.stubEnv('SANITY_CLI_PROJECT_ID', environmentProject)
       hasBlueprintConfig.mockReturnValue(true)
       getCheckoutBlueprint.mockReturnValue({
         directory: '/test/path',

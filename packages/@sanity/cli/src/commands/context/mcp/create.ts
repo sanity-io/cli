@@ -14,6 +14,7 @@ import {
 } from '../../../actions/context/mcpEndpoint.js'
 import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
 import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {promptForText} from '../../../prompts/promptForText.js'
 import {createMcpEndpoint} from '../../../services/context.js'
 import {
@@ -139,7 +140,9 @@ export class CreateMcpEndpointCommand extends SanityCommand<typeof CreateMcpEndp
     } = this.flags
 
     const cliConfig = await this.tryGetCliConfig()
-    const datasetId = datasetSourceId(dataset, project ?? cliConfig.api?.projectId)
+    const datasetProject =
+      dataset === undefined ? undefined : (readProjectTarget(project) ?? cliConfig.api?.projectId)
+    const datasetId = datasetSourceId(dataset, datasetProject)
 
     const organizationId = await resolveOrganizationId({
       configuredOrganizationId: cliConfig.app?.organizationId,

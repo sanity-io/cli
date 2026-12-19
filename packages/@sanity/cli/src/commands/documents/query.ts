@@ -10,9 +10,10 @@ import {
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
-import {readTargetEnvironment} from '../../actions/targets/targetEnvironment.js'
+import {readDatasetTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
@@ -130,29 +131,15 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
     }
   }
 
-  private async resolveClassicTarget(directDataset?: string, directProject?: string) {
-    const dataset = directDataset ?? (await this.tryGetCliConfig()).api?.dataset
-    const projectId =
-      directProject ?? (await this.getProjectId({fallback: () => promptForProject({})}))
-
-    if (!dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    return {dataset, projectId}
-  }
-
   private async resolveQueryTarget(flags: typeof this.flags) {
     const {anonymous, blueprints, project} = flags
-    const dataset = flags.dataset ?? readTargetEnvironment('SANITY_CLI_DATASET')
+    const dataset = readDatasetTarget(flags.dataset)
     const mode = resolveBlueprintMode(blueprints)
     if (mode === 'classic') {
-      return this.resolveClassicTarget(
-        dataset,
-        project ?? readTargetEnvironment('SANITY_CLI_PROJECT_ID'),
+      return resolveClassicDocumentTarget(
+        {dataset, project},
+        () => this.tryGetCliConfig(),
+        () => this.getProjectId({fallback: () => promptForProject({})}),
       )
     }
 

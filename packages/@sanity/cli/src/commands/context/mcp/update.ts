@@ -21,6 +21,7 @@ import {
 } from '../../../actions/context/resolveOrganizationId.js'
 import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {
   describeBlueprintManager,
   getMcpEndpointBlueprintOwnership,
@@ -199,7 +200,8 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
     }
 
     const mode = resolveBlueprintMode(blueprints)
-    if (mode === 'blueprints' && dataset !== undefined && !project) {
+    const directProject = dataset === undefined ? project : readProjectTarget(project)
+    if (mode === 'blueprints' && dataset !== undefined && !directProject) {
       this.error('Pass `--project` with `--dataset` in Blueprints mode.', {
         exit: exitCodes.USAGE_ERROR,
       })
@@ -208,7 +210,7 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
     const projectId =
       mode === 'blueprints' && project && dataset !== undefined
         ? (await resolveCommandTarget({mode, project, unattended: this.isUnattended()})).projectId
-        : (project ?? cliConfig?.api?.projectId)
+        : (directProject ?? cliConfig?.api?.projectId)
     const datasetId = datasetSourceId(dataset, projectId)
 
     const params: Context.Body<'PATCH /organizations/{organizationId}/mcp/{mcpEndpoint}'> = {}

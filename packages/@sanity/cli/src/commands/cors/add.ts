@@ -13,6 +13,7 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {createCorsOrigin} from '../../services/cors.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -72,12 +73,14 @@ export class Add extends SanityCommand<typeof Add> {
     const {origin} = args
 
     // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'create', permission: 'sanity.project.cors'}],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [{grant: 'create', permission: 'sanity.project.cors'}],
+          }),
+      }))
 
     // Check if the origin argument looks like a file path and warn. This only
     // makes sense for shell usage (unquoted globs expanding to filenames), so

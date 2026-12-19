@@ -8,6 +8,7 @@ import {type DatasetsResponse} from '@sanity/client'
 import {assertDatasetExists} from '../../actions/backup/assertDatasetExist.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {setBackup} from '../../services/backup.js'
 import {listDatasets} from '../../services/datasets.js'
@@ -66,10 +67,11 @@ export class DisableBackupCommand extends SanityCommand<typeof DisableBackupComm
             unattended: this.isUnattended(),
           })
         : undefined
-    let dataset = blueprintTarget?.dataset ?? args.dataset
+    let dataset = blueprintTarget?.dataset ?? readDatasetTarget(args.dataset)
 
     const projectId =
       blueprintTarget?.projectId ??
+      readProjectTarget(flags.project) ??
       (await this.getProjectId({fallback: () => promptForProject({requiredPermissions})}))
 
     let datasets: DatasetsResponse

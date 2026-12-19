@@ -3,6 +3,7 @@ import {getErrorMessage} from '@sanity/cli-core/errors'
 
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {formatTokenAccess} from '../../actions/tokens/formatTokenAccess.js'
 import {type Robot} from '../../actions/tokens/types.js'
 import {getTokens} from '../../services/tokens.js'
@@ -57,7 +58,8 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
 
     const mode = resolveBlueprintMode(flags.blueprints)
     let {organization} = flags
-    if (mode === 'blueprints' && !organization && !flags.project) {
+    const directProject = organization ? undefined : readProjectTarget(flags.project)
+    if (mode === 'blueprints' && !organization && !directProject) {
       try {
         const checkout = getCheckoutBlueprint()
         if (checkout && 'scopeId' in checkout && checkout.scopeType === 'organization') {
@@ -82,7 +84,7 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
                 [{grant: 'read', permission: 'sanity.project.tokens'}],
                 mode,
               )
-          : this.getProjectId.bind(this),
+          : async () => directProject ?? this.getProjectId(),
       grant: 'read',
       organization,
     })

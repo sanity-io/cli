@@ -16,6 +16,7 @@ import {getMediaLibraryConfig} from '../../actions/media/getMediaLibraryConfig.j
 import {importAspects} from '../../actions/media/importAspects.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {selectMediaLibrary} from '../../prompts/selectMediaLibrary.js'
 import {deployAspects} from '../../services/mediaLibraries.js'
@@ -104,7 +105,8 @@ export class MediaDeployAspectCommand extends SanityCommand<typeof MediaDeployAs
     const projectId =
       mode === 'blueprints'
         ? (await resolveCommandTarget({mode, project, unattended: this.isUnattended()})).projectId
-        : await this.getProjectId({fallback: () => promptForProject({})})
+        : (readProjectTarget(project) ??
+          (await this.getProjectId({fallback: () => promptForProject({})})))
 
     try {
       // Determine target media library

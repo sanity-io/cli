@@ -5,6 +5,7 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {resolveDataset} from '../../../actions/dataset/resolveDataset.js'
 import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {getEmbeddingsSettings} from '../../../services/embeddings.js'
 import {type RequiredPermission} from '../../../types/grants.js'
@@ -60,9 +61,10 @@ export class DatasetEmbeddingsStatusCommand extends SanityCommand<
             unattended,
           })
         : undefined
-    let dataset = blueprintTarget?.dataset ?? args.dataset
+    let dataset = blueprintTarget?.dataset ?? readDatasetTarget(args.dataset)
     const projectId =
       blueprintTarget?.projectId ??
+      readProjectTarget(flags.project) ??
       (await this.getProjectId({fallback: () => promptForProject({requiredPermissions})}))
 
     try {

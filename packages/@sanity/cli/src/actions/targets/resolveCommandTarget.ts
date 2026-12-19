@@ -11,7 +11,7 @@ import {listDatasets} from '../../services/datasets.js'
 import {projectExists} from '../../services/projects.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
-import {readTargetEnvironment} from './targetEnvironment.js'
+import {readDatasetTarget, readProjectTarget} from './targetEnvironment.js'
 
 const projectRetryInput = '--project <project-id>'
 
@@ -52,11 +52,8 @@ export function resolveCommandTarget(
 ): Promise<CommandTarget & {dataset: string}>
 export function resolveCommandTarget(options: TargetOptions): Promise<CommandTarget>
 export async function resolveCommandTarget(options: TargetOptions): Promise<CommandTarget> {
-  const environmentProjectId =
-    options.project === undefined ? readTargetEnvironment('SANITY_CLI_PROJECT_ID') : undefined
-  const directDataset =
-    options.dataset ??
-    (options.needsDataset ? readTargetEnvironment('SANITY_CLI_DATASET') : undefined)
+  const environmentProjectId = options.project === undefined ? readProjectTarget() : undefined
+  const directDataset = options.needsDataset ? readDatasetTarget(options.dataset) : options.dataset
 
   if (environmentProjectId && (!options.needsDataset || directDataset)) {
     return {dataset: directDataset, projectId: environmentProjectId}
