@@ -188,7 +188,7 @@ describe('#backup:enable', () => {
     expect(error?.message).toBe(
       'Could not read Stack ST-checkout. Check your Stack access. Try again with `--project <project-id> <dataset>`.',
     )
-    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
 
     const explicitProjectId = 'explicit-project'
     mockListDatasets.mockResolvedValue([{name: 'production'}])
