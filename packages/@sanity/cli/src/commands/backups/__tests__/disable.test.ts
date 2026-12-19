@@ -153,9 +153,13 @@ describe('#backup:disable', () => {
       })),
     })
 
-    const {error} = await testCommand(DisableBackupCommand, ['--blueprints'], {
-      mocks: {...defaultMocks, isInteractive: false},
-    })
+    const {error} = await testCommand(
+      DisableBackupCommand,
+      ['--blueprints', '--project', 'linked-project'],
+      {
+        mocks: {...defaultMocks, isInteractive: false},
+      },
+    )
 
     expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
