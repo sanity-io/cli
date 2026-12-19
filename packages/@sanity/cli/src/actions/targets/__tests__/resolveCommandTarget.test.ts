@@ -1,4 +1,5 @@
 import {dirname, join} from 'node:path'
+import {getSystemErrorMap} from 'node:util'
 
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {beforeEach, expect, test, vi} from 'vitest'
@@ -154,8 +155,9 @@ test('stops Blueprint targeting when the required Stack cannot be read', async (
 
 test('verifies a complete explicit ID when the Blueprint link is unreadable', async () => {
   projectExists.mockResolvedValue(true)
+  const directory = process.cwd()
   checkout.mockImplementation(() => {
-    throw new Error('Invalid JSON')
+    throw new StackLinkReadError({directory, error: new SyntaxError('Invalid JSON')}, directory)
   })
 
   await expect(
@@ -561,14 +563,41 @@ test.each([
 })
 
 test('reports an unreadable link with flags that bypass the checkout', async () => {
+  const directory = process.cwd()
   const linkPath = join('.sanity', 'blueprint.config.json')
   checkout.mockImplementation(() => {
-    throw new Error('Invalid JSON')
+    throw new StackLinkReadError({directory, error: new Error('Read failed')}, directory)
   })
 
   await expect(resolveCommandTarget(query)).rejects.toThrow(
     `Could not read the local Blueprint Stack link at \`${linkPath}\`. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
   )
+})
+
+test('preserves an unexpected checkout discovery error', async () => {
+  const error = new Error('Unexpected checkout discovery failure')
+  checkout.mockImplementation(() => {
+    throw error
+  })
+
+  await expect(resolveCommandTarget(query)).rejects.toBe(error)
+})
+
+test('reports a filesystem read error without exposing the original message', async () => {
+  const directory = process.cwd()
+  const linkPath = join('.sanity', 'blueprint.config.json')
+  const errno = [...getSystemErrorMap()].find(([, [code]]) => code === 'EIO')?.[0]
+  checkout.mockImplementation(() => {
+    const cause = Object.assign(new Error('Private filesystem details'), {code: 'EIO', errno})
+    throw new StackLinkReadError(
+      {directory, error: new Error('Cannot read link', {cause})},
+      directory,
+    )
+  })
+
+  await expect(resolveCommandTarget(query)).rejects.toMatchObject({
+    message: `Could not read the local Blueprint Stack link at \`${linkPath}\`. The filesystem reported “i/o error”. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
+  })
 })
 
 test.each([

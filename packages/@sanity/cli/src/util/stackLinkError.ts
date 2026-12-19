@@ -1,4 +1,5 @@
 import {join, relative} from 'node:path'
+import {getSystemErrorMap} from 'node:util'
 
 import {STACK_CONFIG_DIR, STACK_CONFIG_FILE} from '@sanity/blueprints/resolve'
 
@@ -37,6 +38,10 @@ export function describeStackLinkProblem(
     const unreadable = `Could not read the local Blueprint Stack link at \`${path}\`.`
     if (code === 'EACCES' || code === 'EPERM') {
       return `${unreadable} Check its file permissions. ${repair}`
+    }
+    if (cause instanceof Error && 'errno' in cause && typeof cause.errno === 'number') {
+      const reason = getSystemErrorMap().get(cause.errno)?.[1]
+      if (reason) return `${unreadable} The filesystem reported “${reason}”. ${repair}`
     }
     return `${unreadable} ${repair}`
   }

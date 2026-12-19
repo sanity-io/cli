@@ -109,6 +109,20 @@ test('reports a malformed nested link without inheriting the parent Stack', () =
   }
 })
 
+test('explains how to repair a Stack link path occupied by a directory', () => {
+  const root = checkoutFixture()
+  try {
+    const linkPath = join('.sanity', 'blueprint.config.json')
+    mkdirSync(join(root, linkPath), {recursive: true})
+
+    expect(() => getCheckoutBlueprint(root)).toThrow(
+      `The Stack link path \`${linkPath}\` is a directory. Move the directory first. Run \`sanity blueprints config --edit\` to repair it.`,
+    )
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
+
 test('ignores the host filesystem in an embedded invocation', () => {
   const root = checkoutFixture()
   try {

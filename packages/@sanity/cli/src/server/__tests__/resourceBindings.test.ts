@@ -143,9 +143,10 @@ describe('prepareResourceBindings', () => {
   })
 
   test('explains an unreadable Stack link where discovery is imported', async () => {
+    const error = new SyntaxError('Unexpected token } in JSON')
     vi.mocked(inspectCheckoutBlueprint).mockReturnValue({
       directory: path.resolve('blueprint'),
-      error: new SyntaxError('Unexpected token } in JSON'),
+      error,
     })
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
@@ -156,6 +157,7 @@ describe('prepareResourceBindings', () => {
     await expect(load('\0sanity-resource-bindings:@sanity/blueprints/discovery')).rejects.toThrow(
       `The Stack link in \`${path.resolve('blueprint', '.sanity', 'blueprint.config.json')}\` contains invalid JSON. Run \`sanity blueprints config --edit\` to repair it.`,
     )
+    await expect(readResourceBindings(studioDir)).rejects.toHaveProperty('cause', error)
     expect(getDeployedStack).not.toHaveBeenCalled()
   })
 

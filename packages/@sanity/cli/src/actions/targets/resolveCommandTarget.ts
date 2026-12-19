@@ -104,11 +104,8 @@ function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   try {
     discovered = getCheckoutBlueprint()
   } catch (cause) {
-    const reason =
-      cause instanceof StackLinkReadError
-        ? cause.message
-        : describeStackLinkProblem({directory: cwd, error: cause}, cwd)
-    throw targetError(reason, retry, cause)
+    if (!(cause instanceof StackLinkReadError)) throw cause
+    throw targetError(cause.message, retry, cause)
   }
   if (!discovered) return
   if ('scopeId' in discovered) return discovered
