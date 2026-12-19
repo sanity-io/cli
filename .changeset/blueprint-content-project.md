@@ -2,4 +2,4 @@
 '@sanity/cli': patch
 ---
 
-In Blueprints mode, choose a project in a terminal or pass `--project` when deployed Stack resources identify zero or several projects, even if the Stack has a project owner or a saved default.
+Stack links and saved defaults no longer select a project in Blueprints mode, so CI requires `--project` when deployed resources identify zero or multiple projects.

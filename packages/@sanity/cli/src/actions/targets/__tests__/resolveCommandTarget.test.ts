@@ -407,6 +407,20 @@ test('requires or prompts for a project in a Functions-only project Stack', asyn
   expect(promptForProject).toHaveBeenCalledExactlyOnceWith({organizationId: undefined})
 })
 
+test('does not infer a project from a deployed project outside the Stack scope', async () => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'other-project', name: 'editorial', type: 'sanity.project'},
+      {externalId: 'fn-example', type: 'sanity.function.document'},
+    ],
+  })
+
+  await expect(resolveCommandTarget({...blueprintQuery, needsDataset: false})).rejects.toThrow(
+    'No deployed project found in the linked Stack. Try again with `--project <project-id>`.',
+  )
+})
+
 test('asks for a choice among deployed candidates and requires flags unattended', async () => {
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockResolvedValue({
