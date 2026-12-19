@@ -1,7 +1,10 @@
+import {dirname, join} from 'node:path'
+
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {beforeEach, expect, test, vi} from 'vitest'
 
 import {httpError} from '../../../../test/helpers/httpError.js'
+import {StackLinkReadError} from '../../../util/stackLinkError.js'
 import {resolveCommandTarget} from '../resolveCommandTarget.js'
 
 const {
@@ -126,10 +129,12 @@ test.each([
 ])(
   'explains what is missing from an incomplete Stack link ($missing)',
   async ({detail, missing}) => {
-    checkout.mockReturnValue({incompleteLink: true, missing})
+    const directory = dirname(process.cwd())
+    const linkPath = join('..', '.sanity', 'blueprint.config.json')
+    checkout.mockReturnValue({directory, incompleteLink: true, missing})
 
     await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).rejects.toThrow(
-      `The Stack link in .sanity/blueprint.config.json needs ${detail}. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
+      `The Stack link in \`${linkPath}\` needs ${detail}. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
     )
     expect(getDeployedStack).not.toHaveBeenCalled()
     expect(promptForProject).not.toHaveBeenCalled()
@@ -193,18 +198,25 @@ test('does not verify an ID when the Stack is required for dataset selection', a
   expect(projectExists).not.toHaveBeenCalled()
 })
 
-test('explains how to repair invalid JSON in a Stack link', async () => {
+test('explains how to repair invalid JSON in a parent Stack link', async () => {
+  const cwd = process.cwd()
+  const linkPath = join('..', '.sanity', 'blueprint.config.json')
   checkout.mockImplementation(() => {
-    throw new Error('Unable to parse /private/path/blueprint.config.json', {
-      cause: new SyntaxError('Unexpected token in private file content'),
-    })
+    throw new StackLinkReadError(
+      {
+        directory: dirname(cwd),
+        error: new Error('Unable to parse link', {
+          cause: new SyntaxError('Unexpected token in private file content'),
+        }),
+      },
+      cwd,
+    )
   })
 
   await expect(
     resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'marketing'}),
   ).rejects.toMatchObject({
-    message:
-      'The Stack link in .sanity/blueprint.config.json contains invalid JSON. Run `sanity blueprints config --edit` to repair it. Try again with `--project <project-id>`.',
+    message: `The Stack link in \`${linkPath}\` contains invalid JSON. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id>\`.`,
   })
 })
 
@@ -549,12 +561,32 @@ test.each([
 })
 
 test('reports an unreadable link with flags that bypass the checkout', async () => {
+  const linkPath = join('.sanity', 'blueprint.config.json')
   checkout.mockImplementation(() => {
     throw new Error('Invalid JSON')
   })
 
   await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'Could not read the local Blueprint Stack link at .sanity/blueprint.config.json. Run `sanity blueprints config --edit` to repair it. Try again with `--project <project-id> --dataset <name>`.',
+    `Could not read the local Blueprint Stack link at \`${linkPath}\`. Run \`sanity blueprints config --edit\` to repair it. Try again with \`--project <project-id> --dataset <name>\`.`,
+  )
+})
+
+test.each([
+  ['EACCES', 'Check its file permissions.'],
+  ['EPERM', 'Check its file permissions.'],
+  ['EISDIR', 'Move the directory first.'],
+])('shows how to fix a Stack link with read error %s', async (code, guidance) => {
+  const directory = process.cwd()
+  checkout.mockImplementation(() => {
+    const cause = Object.assign(new Error('Private filesystem details'), {code})
+    throw new StackLinkReadError(
+      {directory, error: new Error('Cannot read link', {cause})},
+      directory,
+    )
+  })
+
+  await expect(resolveCommandTarget(blueprintQuery)).rejects.toThrow(
+    `${guidance} Run \`sanity blueprints config --edit\` to repair it.`,
   )
 })
 

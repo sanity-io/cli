@@ -89,16 +89,21 @@ test('reports a malformed nested link without inheriting the parent Stack', () =
   const root = checkoutFixture()
   try {
     const directory = join(root, 'sub')
+    const nested = join(directory, 'src')
     const path = join(directory, '.sanity', 'blueprint.config.json')
     writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
     mkdirSync(join(directory, '.sanity'), {recursive: true})
+    mkdirSync(nested)
     writeFileSync(path, '{invalid')
 
     expect(inspectCheckoutBlueprint(directory)).toEqual({
       directory,
       error: expect.objectContaining({cause: expect.any(SyntaxError)}),
     })
-    expect(() => getCheckoutBlueprint(directory)).toThrow(`Unable to parse ${path}`)
+    const linkPath = join('..', '.sanity', 'blueprint.config.json')
+    expect(() => getCheckoutBlueprint(nested)).toThrow(
+      `The Stack link in \`${linkPath}\` contains invalid JSON.`,
+    )
   } finally {
     rmSync(root, {force: true, recursive: true})
   }

@@ -11,6 +11,7 @@ import {listDatasets} from '../../services/datasets.js'
 import {projectExists} from '../../services/projects.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {describeStackLinkProblem, StackLinkReadError} from '../../util/stackLinkError.js'
 
 const projectRetryInput = '--project <project-id>'
 
@@ -97,27 +98,22 @@ async function loadStackContext(
 
 function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   if (options.mode === 'classic') return
+  const cwd = process.cwd()
   const retry = retryInputs(options, options.mode === 'blueprints' ? undefined : options.project)
   let discovered: ReturnType<typeof getCheckoutBlueprint>
   try {
     discovered = getCheckoutBlueprint()
   } catch (cause) {
-    const invalidJson = cause instanceof Error && cause.cause instanceof SyntaxError
-    const reason = invalidJson
-      ? 'The Stack link in .sanity/blueprint.config.json contains invalid JSON.'
-      : 'Could not read the local Blueprint Stack link at .sanity/blueprint.config.json.'
-    throw targetError(reason + ' Run `sanity blueprints config --edit` to repair it.', retry, cause)
+    const reason =
+      cause instanceof StackLinkReadError
+        ? cause.message
+        : describeStackLinkProblem({directory: cwd, error: cause}, cwd)
+    throw targetError(reason, retry, cause)
   }
   if (!discovered) return
   if ('scopeId' in discovered) return discovered
   if (options.mode === 'blueprints') {
-    const missing = discovered.missing.map((field) =>
-      field === 'stackId' ? 'a valid `stackId`' : 'a valid scope (`projectId` or `organizationId`)',
-    )
-    throw targetError(
-      `The Stack link in .sanity/blueprint.config.json needs ${missing.join(' and ')}. Run \`sanity blueprints config --edit\` to repair it.`,
-      retry,
-    )
+    throw targetError(describeStackLinkProblem(discovered, cwd), retry)
   }
 }
 

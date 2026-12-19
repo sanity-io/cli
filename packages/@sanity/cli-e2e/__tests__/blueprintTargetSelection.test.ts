@@ -230,6 +230,19 @@ require('node:module').syncBuiltinESMExports()
         path: expect.stringContaining('/data/query/explicit'),
       }),
     ])
+
+    requests.length = 0
+    await writeFile(join(root, '.sanity', 'blueprint.config.json'), '{invalid')
+    const brokenLink = await runCli({
+      args: ['datasets', 'list', '--blueprints'],
+      cwd: nested,
+      env,
+    })
+    expect(brokenLink.exitCode).toBe(2)
+    expect(brokenLink.stderr).toContain(join('..', '.sanity', 'blueprint.config.json'))
+    const brokenLinkMessage = brokenLink.stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')
+    expect(brokenLinkMessage).toContain('contains invalid JSON')
+    expect(requests).toEqual([])
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

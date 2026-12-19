@@ -178,7 +178,11 @@ describe('#backup:list', () => {
 
   test('suggests a project flag and dataset argument when the Stack link is incomplete', async () => {
     hasBlueprintConfig.mockReturnValueOnce(true)
-    getCheckoutBlueprint.mockReturnValueOnce({incompleteLink: true, missing: ['stackId']})
+    getCheckoutBlueprint.mockReturnValueOnce({
+      directory: process.cwd(),
+      incompleteLink: true,
+      missing: ['stackId'],
+    })
 
     const {error} = await testCommand(ListBackupCommand, ['--blueprints'], {
       mocks: {...defaultMocks, isInteractive: false},

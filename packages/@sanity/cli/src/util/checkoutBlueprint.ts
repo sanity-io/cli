@@ -10,6 +10,8 @@ import {
 } from '@sanity/blueprints/resolve'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
+import {StackLinkReadError} from './stackLinkError.js'
+
 export interface CheckoutStack {
   directory: string
   scopeId: string
@@ -17,7 +19,7 @@ export interface CheckoutStack {
   stackId: string
 }
 
-interface IncompleteStackLink {
+export interface IncompleteStackLink {
   directory: string
   incompleteLink: true
   missing: Array<'scope' | 'stackId'>
@@ -28,7 +30,7 @@ export function getCheckoutBlueprint(
 ): CheckoutStack | IncompleteStackLink | undefined {
   const checkout = inspectCheckoutBlueprint(cwd)
   if (!checkout || 'unlinked' in checkout) return
-  if ('error' in checkout) throw checkout.error
+  if ('error' in checkout) throw new StackLinkReadError(checkout, cwd)
   return checkout
 }
 
