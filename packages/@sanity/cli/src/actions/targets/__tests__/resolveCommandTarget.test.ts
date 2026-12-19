@@ -339,7 +339,7 @@ test('uses the linked project ID without looking up an alias', async () => {
   expect(projectExists).not.toHaveBeenCalled()
 })
 
-test('does not inherit datasets from a different project after resolving a resource', async () => {
+test('resolves an explicit project outside the Stack scope without inheriting datasets', async () => {
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockResolvedValue({
     resources: [
@@ -347,10 +347,16 @@ test('does not inherit datasets from a different project after resolving a resou
       {externalId: 'linkedproject:preview', type: 'sanity.project.dataset'},
     ],
   })
-  await expect(resolveCommandTarget({...blueprintQuery, project: 'marketing'})).rejects.toThrow(
+  const options = {...blueprintQuery, project: 'marketing'}
+  await expect(resolveCommandTarget({...options, dataset: 'requested'})).resolves.toEqual({
+    dataset: 'requested',
+    projectId: 'another-project',
+  })
+  await expect(resolveCommandTarget(options)).rejects.toThrow(
     'Dataset is required. Try again with `--dataset <name>`.',
   )
-  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStack)
+  expect(getDeployedStack).toHaveBeenNthCalledWith(1, projectStack)
+  expect(getDeployedStack).toHaveBeenNthCalledWith(2, projectStack)
 })
 
 test('requires a project when a historical default competes with another deployed project', async () => {
