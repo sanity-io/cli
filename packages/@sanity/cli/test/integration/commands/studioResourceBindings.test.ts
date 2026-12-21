@@ -1,15 +1,18 @@
 import {type SpawnOptions, type StdioOptions} from 'node:child_process'
 import {mkdir, readFile, rm, writeFile} from 'node:fs/promises'
-import {join} from 'node:path'
+import {basename, dirname, join} from 'node:path'
 
 import {getStudioConfig} from '@sanity/cli-core'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {ValidateDocumentsCommand} from '../../../src/commands/documents/validate.js'
 import {ExecCommand} from '../../../src/commands/exec.js'
 import {List as GraphQLList} from '../../../src/commands/graphql/list.js'
 import {ManageCommand} from '../../../src/commands/manage.js'
 import {ExtractManifestCommand} from '../../../src/commands/manifest/extract.js'
+import {ExtractSchemaCommand} from '../../../src/commands/schemas/extract.js'
+import {SchemaValidate} from '../../../src/commands/schemas/validate.js'
 import {GRAPHQL_API_VERSION} from '../../../src/services/graphql.js'
 import {withBlueprintResourceBindings} from '../../../src/util/withBlueprintResourceBindings.js'
 
@@ -92,6 +95,25 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     process.chdir(cwd)
   })
 
+  test.each([
+    {flags: [], source: 'the project root'},
+    {flags: ['--config-path', 'custom.config.ts'], source: 'an explicit config path'},
+  ])('extracts schema from $source without a CLI config', async ({flags}) => {
+    if (flags.length > 0) {
+      await rm(join(cwd, 'sanity.config.ts'))
+      await writeFile(join(cwd, 'custom.config.ts'), configSource)
+    }
+
+    const {error} = await testCommand(ExtractSchemaCommand, flags)
+
+    if (error) throw error
+    const schema = JSON.parse(await readFile(join(cwd, 'schema.json'), 'utf8'))
+    expect(schema).toEqual(expect.arrayContaining([expect.objectContaining({name: 'article'})]))
+    expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({scopeId: projectId, stackId: 'ST-first'}),
+    )
+  })
+
   test('writes the deployed project ID and dataset into the manifest', async () => {
     const {error} = await testCommand(ExtractManifestCommand, ['--path', './manifest'])
 
@@ -142,6 +164,69 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     if (error) throw error
     expect(promptForProject).toHaveBeenCalledOnce()
     expect(request.isDone()).toBe(true)
+  })
+
+  test('validates a document through the streaming Studio worker', async () => {
+    await writeFile(
+      join(cwd, 'articles.ndjson'),
+      JSON.stringify({_id: 'article-1', _type: 'article', title: 'A published article'}) + '\n',
+    )
+
+    const {error} = await testCommand(
+      ValidateDocumentsCommand,
+      ['--file', 'articles.ndjson', '--format', 'ndjson'],
+      {mocks: {token: 'test-token'}},
+    )
+
+    if (error) throw error
+    expect(getDeployedStack).toHaveBeenCalledOnce()
+  })
+
+  test('validates a literal Studio config without reading the linked Stack', async () => {
+    await writeFile(
+      join(cwd, 'bindings.ts'),
+      `export const projectId = '${projectId}'\nexport const dataset = '${dataset}'\n`,
+    )
+
+    const {error, stdout} = await testCommand(SchemaValidate, ['--format', 'json'])
+
+    if (error) throw error
+    expect(JSON.parse(stdout)).toEqual([])
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
+  test('reports how to link a Stack when an import needs one', async () => {
+    await rm(join(cwd, linkFile))
+
+    const {error} = await testCommand(SchemaValidate, ['--format', 'json'])
+
+    expect(error?.message).toContain('No Stack is linked')
+    expect(error?.message).toContain('sanity blueprints config --edit')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
+  test('uses the Stack linked beside the Blueprint that declares the Studio', async () => {
+    const studioDir = join(cwd, 'studio')
+    await mkdir(studioDir)
+    await Promise.all([
+      writeFile(join(studioDir, 'sanity.config.ts'), configSource),
+      writeFile(join(studioDir, 'bindings.ts'), bindingsSource),
+      writeFile(
+        join(cwd, blueprintFile),
+        JSON.stringify({resources: [{...studioDeclaration, root: basename(studioDir)}]}),
+      ),
+      rm(join(cwd, 'sanity.config.ts')),
+    ])
+    await mkdir(dirname(join(studioDir, linkFile)), {recursive: true})
+    await writeFile(join(studioDir, linkFile), JSON.stringify({projectId, stackId: 'ST-unrelated'}))
+    process.chdir(studioDir)
+
+    const {error} = await testCommand(SchemaValidate, ['--format', 'json'])
+
+    if (error) throw error
+    expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({stackId: 'ST-first'}),
+    )
   })
 
   test.each([

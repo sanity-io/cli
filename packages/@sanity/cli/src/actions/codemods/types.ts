@@ -15,6 +15,8 @@ export interface CodeModContext {
   json: boolean
   output: Output
   workDir: string
+
+  blueprints?: boolean
 }
 
 interface PrepareResult {

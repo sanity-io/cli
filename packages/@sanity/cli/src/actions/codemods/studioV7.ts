@@ -110,8 +110,15 @@ export const studioV7: CodeMod = {
       },
     }
   },
-  prepare: async ({answers, dry, interactive, output, workDir}) => {
-    const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
+  prepare: async ({answers, blueprints, dry, interactive, output, workDir}) => {
+    const decided = await decideScheduledPublishing({
+      answers,
+      blueprints,
+      dry,
+      interactive,
+      output,
+      workDir,
+    })
     // A major release can break more than v7 compatibility, so the user takes those first
     const majorUpgrades = await findMajorUpgrades(workDir)
     const blocking = unaccepted(majorUpgrades.packages, answers[MAJOR_UPGRADES_OPTION])

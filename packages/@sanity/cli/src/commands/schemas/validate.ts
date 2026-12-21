@@ -3,10 +3,10 @@ import {subdebug} from '@sanity/cli-core/debug'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 
-import {getSchemaWorkerEnv} from '../../actions/schema/getSchemaWorkerEnv.js'
 import {validateAction} from '../../actions/schema/validateAction.js'
 import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const debug = subdebug('schema:validate')
 export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
@@ -73,8 +73,9 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
     }
 
     try {
-      const workerEnv = await getSchemaWorkerEnv(workDir, flags.blueprints)
-      await validateAction(workerEnv ? {...options, workerEnv} : options)
+      await withBlueprintResourceBindings({blueprints: flags.blueprints, workDir}, () =>
+        validateAction(options),
+      )
     } catch (error) {
       debug('Error validating schema', error)
       return this.output.error(
