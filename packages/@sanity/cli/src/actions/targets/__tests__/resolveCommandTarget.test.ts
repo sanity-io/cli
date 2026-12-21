@@ -290,6 +290,34 @@ test('prefers a project ID already in the Stack over a matching resource name', 
   expect(projectExists).not.toHaveBeenCalled()
 })
 
+test('uses an explicit historical default project ID before a matching resource name', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    defaultProjectId: 'decoy123',
+    resources: [{externalId: 'p123abcd', name: 'decoy123', type: 'sanity.project'}],
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'decoy123'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'decoy123'})
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test('uses an explicit deployed project ID outside the Stack scope before a matching resource name', async () => {
+  checkout.mockReturnValue(projectStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'decoy123', name: 'editorial', type: 'sanity.project'},
+      {externalId: projectStack.scopeId, name: 'decoy123', type: 'sanity.project'},
+    ],
+  })
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', project: 'decoy123'}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'decoy123'})
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
 test.each(['project1', 'marketing', 'team_site'])(
   'checks for an existing ID outside the Stack for resource %s',
   async (project) => {

@@ -128,7 +128,9 @@ async function resolveProject(
   }
   if (projectId) return projectId
 
-  const projects = [...(stack?.projects ?? [])]
+  const projects = [...(stack?.projects ?? [])].filter(
+    (id) => !projectScopeId || id === projectScopeId,
+  )
   const matching = dataset
     ? projects.filter((id) => stack?.datasets.get(id)?.has(dataset))
     : projects
@@ -194,9 +196,7 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
     for (const {externalId, name, type} of stack.resources) {
       if (type === 'sanity.project') {
         projectResources.set(name, externalId)
-        if (externalId && (scopeType === 'organization' || externalId === scopeId)) {
-          projects.add(externalId)
-        }
+        if (externalId) projects.add(externalId)
       }
       if (type !== 'sanity.project.dataset' || !externalId) continue
       const [projectId, dataset, remainder] = externalId.split(':')
@@ -207,7 +207,7 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
       datasets.set(projectId, names)
       projects.add(projectId)
     }
-    return {datasets, projectResources, projects}
+    return {datasets, defaultProjectId: stack.defaultProjectId, projectResources, projects}
   } catch (cause) {
     throw targetError(stackReadMessage(stackId, cause), retry, cause)
   }
@@ -215,10 +215,10 @@ async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack, re
 
 async function resolveStackProject(
   project: string,
-  {projectResources, projects}: StackTargets,
+  {defaultProjectId, projectResources, projects}: StackTargets,
   retry: string,
 ): Promise<string> {
-  if (projects.has(project)) return project
+  if (project === defaultProjectId || projects.has(project)) return project
   if (!projectResources.has(project)) return project
 
   const deployedId = projectResources.get(project)
