@@ -618,6 +618,51 @@ describe('#migration:run', () => {
     )
   })
 
+  test('reports when a dry run produces no mutations', async () => {
+    mockDryRun.mockImplementationOnce(async function* () {})
+
+    const {stdout} = await testCommand(RunMigrationCommand, ['my-migration'], {
+      mocks: {
+        ...defaultMocks,
+        cliConfig: {api: {dataset: 'production', projectId: 'test-project'}},
+      },
+    })
+
+    expect(stdout).toContain('No mutations were produced by this migration.')
+    expect(stdout).not.toContain('must be an archive')
+  })
+
+  test('explains the archive requirement when a dry run from export produces no mutations', async () => {
+    mockDryRun.mockImplementationOnce(async function* () {})
+
+    const {stdout} = await testCommand(
+      RunMigrationCommand,
+      ['my-migration', '--from-export', 'production.ndjson'],
+      {
+        mocks: {
+          ...defaultMocks,
+          cliConfig: {api: {dataset: 'production', projectId: 'test-project'}},
+        },
+      },
+    )
+
+    expect(stdout).toContain('No mutations were produced by this migration.')
+    expect(stdout).toContain(
+      'The export must be an archive (.tar.gz) containing an .ndjson data file.',
+    )
+  })
+
+  test('does not report an empty dry run when mutations were produced', async () => {
+    const {stdout} = await testCommand(RunMigrationCommand, ['my-migration'], {
+      mocks: {
+        ...defaultMocks,
+        cliConfig: {api: {dataset: 'production', projectId: 'test-project'}},
+      },
+    })
+
+    expect(stdout).not.toContain('No mutations were produced')
+  })
+
   test('runs dry run migration from export', async () => {
     const {stdout} = await testCommand(
       RunMigrationCommand,

@@ -110,7 +110,7 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
     }),
     'from-export': Flags.string({
       description:
-        'Use a local dataset export as source for migration instead of calling the Sanity API. Note: this is only supported for dry runs.',
+        'Use a local dataset export archive (.tar.gz, as produced by `sanity dataset export`) as source for migration instead of calling the Sanity API. Plain .ndjson files are not supported. Note: this is only supported for dry runs.',
     }),
     progress: Flags.boolean({
       allowNo: true,
@@ -400,8 +400,10 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
     this.log(`Project id:  ${styleText('bold', apiConfig.projectId)}`)
     this.log(`Dataset:     ${styleText('bold', apiConfig.dataset)}`)
 
+    let mutationCount = 0
     for await (const mutation of dryRun({api: apiConfig, exportPath: fromExport}, migration)) {
       if (!mutation) continue
+      mutationCount++
       this.log()
       this.log(
         prettyFormat({
@@ -409,6 +411,14 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
           subject: mutation,
         }),
       )
+    }
+
+    if (mutationCount === 0) {
+      this.log()
+      this.log('No mutations were produced by this migration.')
+      if (fromExport) {
+        this.log('The export must be an archive (.tar.gz) containing an .ndjson data file.')
+      }
     }
   }
 
