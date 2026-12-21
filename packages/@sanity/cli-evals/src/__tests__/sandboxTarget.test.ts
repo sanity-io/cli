@@ -72,6 +72,18 @@ describe('eval sandbox target', () => {
     ).toThrow('valid loopback project IDs')
   })
 
+  test('allows only the matching Sanity asset CDN when an export needs it', () => {
+    expect(getEvalSandboxTarget(project, {allowSanityAssetDownloads: true}).allowedDomains).toEqual(
+      ['api.sanity.work', 'example.api.sanity.work', 'cdn.sanity.work'],
+    )
+    expect(
+      getEvalSandboxTarget(
+        {...project, apiUrl: new URL('https://api.example.com')},
+        {allowSanityAssetDownloads: true},
+      ).allowedDomains,
+    ).toEqual(['api.example.com', 'example.api.example.com'])
+  })
+
   test('keeps the configured environment and isolates offline cases from the API', () => {
     expect(getEvalSandboxTarget(project, {offline: true})).toEqual({
       allowedDomains: [],

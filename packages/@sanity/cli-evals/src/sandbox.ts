@@ -7,8 +7,17 @@ import {SandboxManager} from '@anthropic-ai/sandbox-runtime'
 
 const node = realpathSync(process.execPath)
 const outputLimit = 8000
+const stdoutLimit = 256 * 1024
 
 export type CommandResult = {code: number; output: string}
+
+function appendOutput(value: string, chunk: string, limit: number) {
+  return value + chunk.slice(0, limit + 1 - value.length)
+}
+
+function limitOutput(value: string, limit: number) {
+  return value.length > limit ? value.slice(0, limit) + '\n[output truncated]' : value
+}
 
 export async function openSandbox(workspace: string, toolchain: string, allowedDomains: string[]) {
   if (process.platform !== 'darwin' && process.platform !== 'linux') {
@@ -90,6 +99,7 @@ export function createShell({
   workspace: string
 }) {
   const token = env.SANITY_AUTH_TOKEN
+  const redact = (value: string) => (token ? value.replaceAll(token, '[redacted]') : value)
   const execute = async (command: string) => {
     signal.throwIfAborted()
     if (!SandboxManager.isSandboxingEnabled())
@@ -106,7 +116,7 @@ ${command}`,
       signal,
     )
     signal.throwIfAborted()
-    return new Promise<CommandResult>((resolve, reject) => {
+    return new Promise<CommandResult & {stdout: string}>((resolve, reject) => {
       if (signal.aborted) {
         reject(signal.reason)
         return
@@ -136,11 +146,14 @@ ${command}`,
         }
       }
       let output = ''
-      const append = (chunk: string) => {
-        if (output.length <= outputLimit) output += chunk.slice(0, outputLimit + 1 - output.length)
-      }
-      child.stdout.setEncoding('utf8').on('data', append)
-      child.stderr.setEncoding('utf8').on('data', append)
+      let stdout = ''
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+        output = appendOutput(output, chunk, outputLimit)
+        stdout = appendOutput(stdout, chunk, stdoutLimit)
+      })
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        output = appendOutput(output, chunk, outputLimit)
+      })
       const abort = () => {
         stop()
         child.stdout.destroy()
@@ -158,13 +171,13 @@ ${command}`,
           reject(signal.reason)
           return
         }
-        const visible =
-          output.length > outputLimit
-            ? output.slice(0, outputLimit) + '\n[output truncated]'
-            : output || (signalName ? `Shell stopped by ${signalName}.` : '')
         resolve({
           code: code ?? 1,
-          output: token ? visible.replaceAll(token, '[redacted]') : visible,
+          output: redact(
+            limitOutput(output, outputLimit) ||
+              (signalName ? `Shell stopped by ${signalName}.` : ''),
+          ),
+          stdout: redact(limitOutput(stdout, stdoutLimit)),
         })
       })
     })
