@@ -29,6 +29,7 @@ import {
   warnAboutSecretEnvironmentVariables,
   warnAboutSecretsInBuildOutput,
 } from './secretScan/scanForSecrets.js'
+import {warnAboutLegacyEnvironmentVariables} from './warnAboutLegacyEnvironmentVariables.js'
 
 export type BuildAppEventListener = BuildEventListener
 export interface BuildOptions {
@@ -190,6 +191,7 @@ export async function buildApp(
 
   const envVars = getAppEnvironmentVariables()
   logPublicEnvironmentVariables(output, Object.keys(envVars), 'app')
+  warnAboutLegacyEnvironmentVariables(output, envVars, 'app')
   const knownSecrets = warnAboutSecretEnvironmentVariables(output, envVars, 'app', {
     allowedKeys: options.secretScan?.allowEnvironmentVariables,
     onDetect: options.secretScan?.onDetect,

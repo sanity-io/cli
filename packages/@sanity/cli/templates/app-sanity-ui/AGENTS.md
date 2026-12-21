@@ -67,7 +67,7 @@ Guide: https://www.sanity.io/docs/app-sdk/sdk-typegen
 - `npm run build`: production build.
 - `npm run deploy`: deploy to the Sanity Dashboard.
 
-Environment variables prefixed with `SANITY_APP_` are bundled into the app.
+Environment variables prefixed with `SANITY_PUBLIC_` are bundled into the app, so their values are public. Don't put tokens or other secrets in them.
 
 ## Deploying without prompts
 
