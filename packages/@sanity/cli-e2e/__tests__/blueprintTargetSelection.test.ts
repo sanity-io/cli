@@ -8,7 +8,7 @@ import {expect, test} from 'vitest'
 
 import {runCli} from '../helpers/runCli.js'
 
-test('discovers a Stack from a subdirectory and handles an ambiguous dataset', async () => {
+test('resolves targets in a checkout with both Studio config and a Stack link', async () => {
   const root = await mkdtemp(join(tmpdir(), 'cli-blueprint-target-'))
   const nested = join(root, 'src')
   const requests: Array<{
@@ -17,6 +17,7 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
     scope: unknown
     scopeType: unknown
   }> = []
+  let functionsOnly = false
   const server = createServer((request, response) => {
     if (request.url === '/') {
       response.end('pong')
@@ -40,12 +41,15 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
     }
     response.end(
       JSON.stringify({
-        resources: [
-          {externalId: 'test-project', name: 'editorial', type: 'sanity.project'},
-          {externalId: 'test-project:preview', type: 'sanity.project.dataset'},
-          {externalId: 'test-project:production', type: 'sanity.project.dataset'},
-          {externalId: null, name: 'future-dataset', type: 'sanity.project.dataset'},
-        ],
+        defaultProjectId: 'test-project',
+        resources: functionsOnly
+          ? [{externalId: 'fn-example', type: 'sanity.function.document'}]
+          : [
+              {externalId: 'test-project', name: 'editorial', type: 'sanity.project'},
+              {externalId: 'test-project:preview', type: 'sanity.project.dataset'},
+              {externalId: 'test-project:production', type: 'sanity.project.dataset'},
+              {externalId: null, name: 'future-dataset', type: 'sanity.project.dataset'},
+            ],
       }),
     )
   })
@@ -58,7 +62,7 @@ test('discovers a Stack from a subdirectory and handles an ambiguous dataset', a
       JSON.stringify({projectId: 'test-project', stackId: 'ST-1234567890'}),
     )
     await writeFile(
-      join(root, 'sanity.cli.js'),
+      join(root, 'sanity.cli.ts'),
       'export default {api: {projectId: "studio-project", dataset: "classic"}}\n',
     )
     const loopbackLookup = join(root, 'loopback.cjs')
@@ -102,6 +106,12 @@ require('node:module').syncBuiltinESMExports()
       ])
     }
 
+    const stackLookup = {
+      host: 'blueprints.test',
+      path: expect.stringContaining('/blueprints/stacks/ST-1234567890'),
+      scope: 'test-project',
+      scopeType: 'project',
+    }
     const blueprintArgs = [...args, '--blueprints']
     const linked = await runCli({
       args: [...blueprintArgs, '--dataset', 'preview'],
@@ -110,6 +120,7 @@ require('node:module').syncBuiltinESMExports()
     })
     expect(linked.exitCode, linked.stderr).toBe(0)
     expect(requests.splice(0)).toEqual([
+      stackLookup,
       expect.objectContaining({
         host: 'test-project.blueprints.test',
         path: expect.stringContaining('/data/query/preview'),
@@ -181,15 +192,35 @@ require('node:module').syncBuiltinESMExports()
     terminal.sendControl('c')
     await terminal.waitForExit('any')
 
-    const expected = {
-      host: 'blueprints.test',
-      path: expect.stringContaining('/blueprints/stacks/ST-1234567890'),
-      scope: 'test-project',
-      scopeType: 'project',
-    }
-    expect(requests, JSON.stringify(requests)).toEqual([expected, expected])
+    expect(requests.splice(0)).toEqual([stackLookup, stackLookup])
 
-    requests.length = 0
+    functionsOnly = true
+    for (const command of [
+      ['datasets', 'list'],
+      ['cors', 'list'],
+      [...args, '--dataset', 'preview'],
+    ]) {
+      const missingProject = await runCli({
+        args: [...command, '--blueprints'],
+        cwd: nested,
+        env,
+      })
+      expect(missingProject.exitCode, missingProject.stderr).toBe(2)
+      const message = missingProject.stderr.replaceAll(/\s+/g, ' ')
+      expect(message).toContain('No deployed project found in the linked Stack.')
+      expect(message).toContain('`--project <project-id>`')
+      expect(requests.splice(0)).toEqual([stackLookup])
+    }
+
+    const classicRetry = await runCli({args: [...args, '--no-blueprints'], cwd: nested, env})
+    expect(classicRetry.exitCode, classicRetry.stderr).toBe(0)
+    expect(requests.splice(0)).toEqual([
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/classic'),
+      }),
+    ])
+
     const deleteArgs = ['datasets', 'delete', 'preview', '--project', 'test-project', '--force']
     for (const writeArgs of [['datasets', 'create'], deleteArgs]) {
       const blocked = await runCli({args: [...writeArgs, '--blueprints'], cwd: nested, env})
@@ -201,11 +232,49 @@ require('node:module').syncBuiltinESMExports()
     const retry = await runCli({args: [...deleteArgs, '--no-blueprints'], cwd: nested, env})
     expect(retry.exitCode, retry.stderr).toBe(0)
     expect(retry.stdout).toContain('Dataset deleted successfully')
-    expect(requests.splice(0)).toEqual([
+    expect(requests).toEqual([
       expect.objectContaining({path: expect.stringContaining('/datasets/preview')}),
     ])
 
-    await writeFile(join(root, '.sanity', 'blueprint.config.json'), '{')
+    requests.length = 0
+    const unlinked = join(nested, 'unlinked')
+    await mkdir(unlinked)
+    await writeFile(join(unlinked, 'sanity.blueprint.ts'), 'export default {resources: []}\n')
+    const missingProject = await runCli({
+      args: ['datasets', 'list', '--blueprints'],
+      cwd: unlinked,
+      env,
+    })
+    expect(missingProject.exitCode).toBe(2)
+    expect(missingProject.stderr).toContain('--project <project-id>')
+    expect(requests).toEqual([])
+
+    const explicitInUnlinked = await runCli({
+      args: [...blueprintArgs, '--project', 'studio-project', '--dataset', 'explicit'],
+      cwd: unlinked,
+      env,
+    })
+    expect(explicitInUnlinked.exitCode, explicitInUnlinked.stderr).toBe(0)
+    expect(requests).toEqual([
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/explicit'),
+      }),
+    ])
+
+    requests.length = 0
+    await writeFile(join(root, '.sanity', 'blueprint.config.json'), '{invalid')
+    const brokenLink = await runCli({
+      args: ['datasets', 'list', '--blueprints'],
+      cwd: nested,
+      env,
+    })
+    expect(brokenLink.exitCode).toBe(2)
+    expect(brokenLink.stderr).toContain(join('..', '.sanity', 'blueprint.config.json'))
+    const brokenLinkMessage = brokenLink.stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')
+    expect(brokenLinkMessage).toContain('contains invalid JSON')
+    expect(requests).toEqual([])
+
     await writeFile(
       join(root, '.env'),
       'SANITY_CLI_PROJECT_ID=studio-project\nSANITY_CLI_DATASET=file-preview\n',
