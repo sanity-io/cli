@@ -13,6 +13,7 @@ import {projectExists} from '../../services/projects.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {isTransientStackReadError} from '../../util/isTransientStackReadError.js'
+import {describeStackLinkProblem, StackLinkReadError} from '../../util/stackLinkError.js'
 
 const projectRetryInput = '--project <project-id>'
 const stackReadTimeout = 30_000
@@ -45,6 +46,7 @@ interface TargetContext {
   dataset?: string
   organizationId?: string
   projectId?: string
+  projectScopeId?: string
   stack?: StackTargets
 }
 
@@ -84,17 +86,17 @@ async function loadStackContext(
   checkout: CheckoutStack,
 ): Promise<TargetContext> {
   const {dataset, mode, needsDataset, project} = options
-  const projectId = checkout.scopeType === 'project' ? checkout.scopeId : undefined
+  const projectScopeId = checkout.scopeType === 'project' ? checkout.scopeId : undefined
   const organizationId = checkout.scopeType === 'organization' ? checkout.scopeId : undefined
-  const context = {organizationId, projectId}
+  const context = {organizationId, projectScopeId}
 
-  const resolveProjectName = mode === 'blueprints' && project && project !== projectId
-  if (!resolveProjectName) {
-    if (projectId && project && project !== projectId) return context
-    if ((project || projectId) && (!needsDataset || dataset)) return context
+  if (project && projectScopeId && project !== projectScopeId && mode !== 'blueprints') {
+    return context
   }
+  if (project && project === projectScopeId && (!needsDataset || dataset)) return context
 
-  const retry = retryInputs(options, resolveProjectName ? undefined : project || projectId)
+  const resolveProjectName = mode === 'blueprints' && project && project !== projectScopeId
+  const retry = retryInputs(options, resolveProjectName ? undefined : project)
   try {
     return {...context, stack: await readStackTargets(checkout)}
   } catch (cause) {
@@ -118,45 +120,39 @@ async function loadStackContext(
 
 function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   if (options.mode === 'classic') return
+  const cwd = process.cwd()
   const retry = retryInputs(options, options.mode === 'blueprints' ? undefined : options.project)
   let discovered: ReturnType<typeof getCheckoutBlueprint>
   try {
     discovered = getCheckoutBlueprint()
   } catch (cause) {
-    throw targetError(
-      'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
-      retry,
-      cause,
-    )
+    if (!(cause instanceof StackLinkReadError)) throw cause
+    throw targetError(cause.message, retry, cause)
   }
-  if (discovered && 'scopeId' in discovered) return discovered
-  if (options.mode !== 'blueprints') return
-  const reason = discovered
-    ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
-    : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
-  throw targetError(reason, retry)
+  if (!discovered) return
+  if ('scopeId' in discovered) return discovered
+  if (options.mode === 'blueprints') {
+    throw targetError(describeStackLinkProblem(discovered, cwd), retry)
+  }
 }
 
 async function resolveProject(
   options: TargetOptions,
-  {organizationId, projectId, stack}: TargetContext,
+  {organizationId, projectId, projectScopeId, stack}: TargetContext,
 ): Promise<string> {
   const {dataset, mode, project, requiredProjectPermissions, unattended} = options
   if (project) {
-    if (mode !== 'blueprints' || !stack || project === projectId) return project
+    if (mode !== 'blueprints' || !stack || project === projectScopeId) return project
     return resolveStackProject(project, stack, retryInputs(options))
   }
   if (projectId) return projectId
 
-  const projects = [...(stack?.projects ?? [])]
+  const projects = [...(stack?.projects ?? [])].filter(
+    (id) => !projectScopeId || id === projectScopeId,
+  )
   const matching = dataset
     ? projects.filter((id) => stack?.datasets.get(id)?.has(dataset))
     : projects
-  const defaultProject = stack?.defaultProjectId
-  if (defaultProject && (!dataset || matching.length === 0 || matching.includes(defaultProject))) {
-    return defaultProject
-  }
-
   const selected = await selectStackTarget(
     matching.length > 0 ? matching : projects,
     'project',
@@ -184,7 +180,7 @@ async function resolveDataset(
   if (!needsDataset) return
 
   const stack =
-    context.organizationId || projectId === context.projectId ? context.stack : undefined
+    context.projectScopeId && projectId !== context.projectScopeId ? undefined : context.stack
   const selected = await selectStackTarget(
     [...(stack?.datasets.get(projectId) ?? [])],
     'dataset',

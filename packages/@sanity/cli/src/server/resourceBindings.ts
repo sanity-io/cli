@@ -15,6 +15,7 @@ import {parseAst, type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
 import {inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
+import {describeStackLinkProblem} from '../util/stackLinkError.js'
 
 const debug = subdebug('resourceBindings')
 
@@ -211,18 +212,10 @@ export async function readResourceBindings(workDir: string): Promise<ResourceBin
         'Run `sanity blueprints deploy` to create and deploy one, or `sanity blueprints config --edit` to link an existing Stack.',
     )
   }
-  if ('error' in link) {
-    const reason = link.error instanceof Error ? link.error.message : String(link.error)
-    throw new Error(
-      `${ERROR_PREFIX}\nThe Stack link in ${link.directory}/.sanity/blueprint.config.json can't be read: ${reason}\n` +
-        'Fix the file, or run `sanity blueprints config --edit` to link the Stack again.',
-    )
-  }
-  if ('incompleteLink' in link) {
-    throw new Error(
-      `${ERROR_PREFIX}\nThe Stack link in .sanity/blueprint.config.json has no Stack, project or organization ID.\n` +
-        'Run `sanity blueprints config --edit` to fix it.',
-    )
+  if ('error' in link || 'incompleteLink' in link) {
+    throw new Error(`${ERROR_PREFIX}\n${describeStackLinkProblem(link)}`, {
+      cause: 'error' in link ? link.error : undefined,
+    })
   }
 
   const {scopeId, scopeType, stackId} = link

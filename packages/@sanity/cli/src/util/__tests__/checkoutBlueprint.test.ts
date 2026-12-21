@@ -18,7 +18,7 @@ function checkoutFixture() {
   return root
 }
 
-function writeStackLink(dir: string, link: Record<string, string>) {
+function writeStackLink(dir: string, link: Record<string, unknown>) {
   mkdirSync(join(dir, '.sanity'), {recursive: true})
   writeFileSync(join(dir, '.sanity', 'blueprint.config.json'), JSON.stringify(link))
 }
@@ -66,38 +66,58 @@ test.each(['.git', 'sanity.blueprint.ts'])(
   },
 )
 
-test.each<Record<string, string>>([{}, {projectId: 'inner-project'}, {stackId: 'ST-inner'}])(
-  'reports an incomplete local link instead of inheriting a parent Stack (%j)',
-  (link) => {
-    const root = checkoutFixture()
-    try {
-      const sub = join(root, 'sub')
-      writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
-      writeStackLink(sub, link)
+test.each([
+  {link: {}, missing: ['stackId', 'scope']},
+  {link: {projectId: 'inner-project'}, missing: ['stackId']},
+  {link: {stackId: 'ST-inner'}, missing: ['scope']},
+  {link: {projectId: 42, stackId: 'ST-inner'}, missing: ['scope']},
+])('reports missing fields $missing instead of inheriting a parent Stack', ({link, missing}) => {
+  const root = checkoutFixture()
+  try {
+    const sub = join(root, 'sub')
+    writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+    writeStackLink(sub, link)
 
-      expect(hasBlueprintConfig(sub)).toBe(true)
-      expect(getCheckoutBlueprint(sub)).toEqual({incompleteLink: true})
-      expect(inspectCheckoutBlueprint(sub)).toEqual({directory: sub, incompleteLink: true})
-    } finally {
-      rmSync(root, {force: true, recursive: true})
-    }
-  },
-)
+    expect(hasBlueprintConfig(sub)).toBe(true)
+    expect(getCheckoutBlueprint(sub)).toEqual({directory: sub, incompleteLink: true, missing})
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
 
 test('reports a malformed nested link without inheriting the parent Stack', () => {
   const root = checkoutFixture()
   try {
     const directory = join(root, 'sub')
+    const nested = join(directory, 'src')
     const path = join(directory, '.sanity', 'blueprint.config.json')
     writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
     mkdirSync(join(directory, '.sanity'), {recursive: true})
+    mkdirSync(nested)
     writeFileSync(path, '{invalid')
 
     expect(inspectCheckoutBlueprint(directory)).toEqual({
       directory,
       error: expect.objectContaining({cause: expect.any(SyntaxError)}),
     })
-    expect(() => getCheckoutBlueprint(directory)).toThrow(`Unable to parse ${path}`)
+    const linkPath = join('..', '.sanity', 'blueprint.config.json')
+    expect(() => getCheckoutBlueprint(nested)).toThrow(
+      `The Stack link in \`${linkPath}\` contains invalid JSON.`,
+    )
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
+
+test('explains how to repair a Stack link path occupied by a directory', () => {
+  const root = checkoutFixture()
+  try {
+    const linkPath = join('.sanity', 'blueprint.config.json')
+    mkdirSync(join(root, linkPath), {recursive: true})
+
+    expect(() => getCheckoutBlueprint(root)).toThrow(
+      `The Stack link path \`${linkPath}\` is a directory. Move the directory to another path. Run \`sanity blueprints config --edit\` to repair it.`,
+    )
   } finally {
     rmSync(root, {force: true, recursive: true})
   }
