@@ -137,7 +137,10 @@ describe('#buildApp', () => {
 
     await buildApp(buildOptions({output, unattendedMode: true}))
 
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('SANITY_APP_TEST_VAR'))
+    expect(output.log).toHaveBeenCalledWith('  - SANITY_APP_TEST_VAR')
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('public, even when the app requires signing in'),
+    )
   })
 
   test('should error when @sanity/sdk-react is not installed', async () => {
