@@ -91,9 +91,11 @@ test('reads an explicit schema from the supplied project and dataset', async () 
   expect(error).toBeUndefined()
   expect(JSON.parse(stdout)).toMatchObject({_id: schemaId})
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith({
+    retryTransient: true,
     scopeId: projectId,
     scopeType: 'project',
     stackId: 'ST-checkout',
+    timeout: 30_000,
   })
 })
 
@@ -177,9 +179,11 @@ test('deletes a schema from the supplied project and dataset after checking the 
   expect(error).toBeUndefined()
   expect(stdout).toContain('Successfully deleted 1/1 schemas')
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith({
+    retryTransient: true,
     scopeId: projectId,
     scopeType: 'project',
     stackId: 'ST-checkout',
+    timeout: 30_000,
   })
 })
 
