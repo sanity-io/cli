@@ -188,7 +188,7 @@ export interface CliConfig {
    */
   reactCompiler?: boolean | ReactCompilerConfig
 
-  /** Wraps the Studio in \<React.StrictMode\> root to aid in flagging potential problems related to concurrent features (startTransition, useTransition, useDeferredValue, Suspense). Can also be enabled by setting SANITY_STUDIO_REACT_STRICT_MODE="true"|"false". It only applies to sanity dev in development mode and is ignored in sanity build and in production. Defaults to true. */
+  /** Wraps the Studio in \<React.StrictMode\> root to aid in flagging potential problems related to concurrent features (startTransition, useTransition, useDeferredValue, Suspense). Can also be enabled by setting SANITY_PUBLIC_REACT_STRICT_MODE="true"|"false". It only applies to sanity dev in development mode and is ignored in sanity build and in production. Defaults to true. */
   reactStrictMode?: boolean
 
   /**
@@ -235,7 +235,7 @@ export interface CliConfig {
    */
   secretScan?: {
     /**
-     * Public environment variables (such as `SANITY_STUDIO_*`) that are allowed to hold
+     * Public environment variables (such as `SANITY_PUBLIC_*`) that are allowed to hold
      * secrets, for example when the studio is only reachable on a private network, behind a
      * VPN or an authenticating proxy. The build doesn't warn about these variables, or about
      * their values in the build output.

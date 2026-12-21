@@ -1,8 +1,9 @@
-import {type CliConfig} from '@sanity/cli-core'
+import {type CliConfig, getSanityEnvVar} from '@sanity/cli-core'
 
 export function resolveReactStrictMode(cliConfig?: CliConfig): boolean | undefined {
-  if (process.env.SANITY_STUDIO_REACT_STRICT_MODE) {
-    return process.env.SANITY_STUDIO_REACT_STRICT_MODE === 'true'
+  const envValue = getSanityEnvVar('REACT_STRICT_MODE', false)
+  if (envValue) {
+    return envValue === 'true'
   }
   // Pass `undefined` through when unset so the studio runtime falls back to its
   // own default. `Boolean()` here would force strict mode off, diverging from

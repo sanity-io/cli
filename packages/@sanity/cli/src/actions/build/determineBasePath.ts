@@ -1,4 +1,4 @@
-import {type CliConfig, type Output} from '@sanity/cli-core'
+import {type CliConfig, getSanityEnvVar, type Output} from '@sanity/cli-core'
 
 /**
  * Finds the basepath given conditions
@@ -12,12 +12,11 @@ export function determineBasePath(
 ): string {
   // Determine base path for built studio
   let basePath = '/'
-  const envBasePath =
-    type === 'app' ? process.env.SANITY_APP_BASEPATH : process.env.SANITY_STUDIO_BASEPATH
+  const envBasePath = getSanityEnvVar('BASEPATH', type === 'app')
   const configBasePath = cliConfig?.project?.basePath
 
   if (envBasePath) {
-    // Environment variable (SANITY_APP_BASEPATH or SANITY_STUDIO_BASEPATH)
+    // Environment variable (SANITY_PUBLIC_BASEPATH, or the deprecated SANITY_APP_BASEPATH or SANITY_STUDIO_BASEPATH)
     basePath = envBasePath
   } else if (configBasePath) {
     // `sanity.cli.ts`

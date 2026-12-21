@@ -1,3 +1,4 @@
+import {loadEnv} from 'vite'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -156,5 +157,68 @@ describe('#getAppEnvironmentVariables', () => {
 
     const appKeys = Object.keys(result).filter((k) => k.startsWith('SANITY_APP_'))
     expect(appKeys).toHaveLength(0)
+  })
+})
+
+describe('SANITY_PUBLIC_ variables', () => {
+  beforeEach(() => {
+    vi.stubEnv('SANITY_PUBLIC_DATASET', 'production')
+    vi.stubEnv('SANITY_PUBLIC_API_URL', 'https://new.example.com')
+    vi.stubEnv('SANITY_STUDIO_API_URL', 'https://old.example.com')
+    vi.stubEnv('SANITY_STUDIO_TITLE', 'Studio')
+    vi.stubEnv('SANITY_APP_TITLE', 'App')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.mocked(loadEnv).mockReset()
+  })
+
+  test('are returned alongside the legacy prefix for the target', () => {
+    expect(getStudioEnvironmentVariables()).toEqual({
+      SANITY_PUBLIC_API_URL: 'https://new.example.com',
+      SANITY_PUBLIC_DATASET: 'production',
+      SANITY_STUDIO_API_URL: 'https://old.example.com',
+      SANITY_STUDIO_TITLE: 'Studio',
+    })
+    expect(getAppEnvironmentVariables()).toEqual({
+      SANITY_APP_TITLE: 'App',
+      SANITY_PUBLIC_API_URL: 'https://new.example.com',
+      SANITY_PUBLIC_DATASET: 'production',
+    })
+  })
+
+  test('are also returned under the legacy prefix with legacyAliases, and win over legacy values', () => {
+    expect(
+      getStudioEnvironmentVariables({
+        jsonEncode: true,
+        legacyAliases: true,
+        prefix: 'process.env.',
+      }),
+    ).toEqual({
+      'process.env.SANITY_PUBLIC_API_URL': '"https://new.example.com"',
+      'process.env.SANITY_PUBLIC_DATASET': '"production"',
+      'process.env.SANITY_STUDIO_API_URL': '"https://new.example.com"',
+      'process.env.SANITY_STUDIO_DATASET': '"production"',
+      'process.env.SANITY_STUDIO_TITLE': '"Studio"',
+    })
+    expect(getAppEnvironmentVariables({legacyAliases: true})).toMatchObject({
+      SANITY_APP_API_URL: 'https://new.example.com',
+      SANITY_APP_DATASET: 'production',
+    })
+  })
+
+  test('are loaded from dotenv files together with the legacy prefix', () => {
+    vi.mocked(loadEnv).mockReturnValue({SANITY_PUBLIC_FROM_FILE: 'file'})
+
+    const result = getStudioEnvironmentVariables({
+      envFile: {envDir: '/project', mode: 'production'},
+    })
+
+    expect(loadEnv).toHaveBeenCalledWith('production', '/project', [
+      'SANITY_PUBLIC_',
+      'SANITY_STUDIO_',
+    ])
+    expect(result).toHaveProperty('SANITY_PUBLIC_FROM_FILE', 'file')
   })
 })

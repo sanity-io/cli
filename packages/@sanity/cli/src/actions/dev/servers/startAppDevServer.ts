@@ -1,5 +1,9 @@
 import {styleText} from 'node:util'
 
+import {
+  getAppEnvironmentVariables,
+  warnAboutLegacyEnvironmentVariables,
+} from '@sanity/cli-build/_internal/env'
 import {exitCodes} from '@sanity/cli-core'
 import {
   isWorkbenchApp as determineIsWorkbenchApp,
@@ -43,6 +47,8 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
   }
 
   const config = getDevServerConfig({cliConfig, flags, httpPort, output, workDir})
+
+  warnAboutLegacyEnvironmentVariables(output, getAppEnvironmentVariables(), 'app')
 
   try {
     if (!quiet) output.log('Starting dev server')

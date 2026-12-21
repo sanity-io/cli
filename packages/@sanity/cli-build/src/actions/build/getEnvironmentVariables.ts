@@ -1,7 +1,21 @@
 import {loadEnv} from 'vite'
 
-const appEnvPrefix = 'SANITY_APP_'
-const studioEnvPrefix = 'SANITY_STUDIO_'
+/**
+ * Prefix for environment variables that are exposed to studio and app bundles.
+ *
+ * @internal
+ */
+export const publicEnvPrefix = 'SANITY_PUBLIC_'
+
+/**
+ * Deprecated prefixes that still expose environment variables to the bundle,
+ * until the next major version.
+ *
+ * @internal
+ */
+export const legacyEnvPrefixes = {app: 'SANITY_APP_', studio: 'SANITY_STUDIO_'} as const
+
+type BuildTarget = keyof typeof legacyEnvPrefixes
 
 /**
  * The params for the `getStudioEnvironmentVariables` and `getAppEnvironmentVariables` function
@@ -23,6 +37,13 @@ export interface StudioEnvVariablesOptions {
    */
   jsonEncode?: boolean
   /**
+   * When specified, also returns each `SANITY_PUBLIC_` variable under the deprecated
+   * prefix (`SANITY_STUDIO_` for studios, `SANITY_APP_` for apps), so code that reads
+   * the old name keeps working. If both names are set, the `SANITY_PUBLIC_` value wins.
+   * Use this for bundler defines.
+   */
+  legacyAliases?: boolean
+  /**
    * When specified adds a prefix to the environment variable keys,
    * eg: `getStudioEnvironmentVariables({prefix: 'process.env.'})`
    */
@@ -30,7 +51,8 @@ export interface StudioEnvVariablesOptions {
 }
 
 /**
- * Get environment variables prefixed with SANITY_STUDIO_, as an object.
+ * Get environment variables prefixed with SANITY_PUBLIC_ or the deprecated
+ * SANITY_STUDIO_, as an object.
  *
  * @param options - Options for the environment variable loading
  *  {@link StudioEnvVariablesOptions}
@@ -46,11 +68,12 @@ export interface StudioEnvVariablesOptions {
 export function getStudioEnvironmentVariables(
   options: StudioEnvVariablesOptions = {},
 ): Record<string, string> {
-  return getEnvironmentVariables({...options, varTypePrefix: studioEnvPrefix})
+  return getEnvironmentVariables(options, 'studio')
 }
 
 /**
- * Get environment variables prefixed with SANITY_APP_, as an object.
+ * Get environment variables prefixed with SANITY_PUBLIC_ or the deprecated
+ * SANITY_APP_, as an object.
  *
  * @param options - Options for the environment variable loading
  *  {@link StudioEnvVariablesOptions}
@@ -61,24 +84,41 @@ export function getStudioEnvironmentVariables(
 export function getAppEnvironmentVariables(
   options: StudioEnvVariablesOptions = {},
 ): Record<string, string> {
-  return getEnvironmentVariables({...options, varTypePrefix: appEnvPrefix})
+  return getEnvironmentVariables(options, 'app')
 }
 
 function getEnvironmentVariables(
-  options: StudioEnvVariablesOptions & {varTypePrefix: string},
+  options: StudioEnvVariablesOptions,
+  target: BuildTarget,
 ): Record<string, string> {
-  const {envFile = false, jsonEncode = false, prefix = '', varTypePrefix} = options
+  const {envFile = false, jsonEncode = false, legacyAliases = false, prefix = ''} = options
+  const legacyPrefix = legacyEnvPrefixes[target]
   const fullEnv = envFile
-    ? {...process.env, ...loadEnv(envFile.mode, envFile.envDir || process.cwd(), [varTypePrefix])}
+    ? {
+        ...process.env,
+        ...loadEnv(envFile.mode, envFile.envDir || process.cwd(), [publicEnvPrefix, legacyPrefix]),
+      }
     : process.env
 
-  const appEnv: Record<string, string> = {}
+  const env: Record<string, string> = {}
   for (const key in fullEnv) {
-    if (key.startsWith(varTypePrefix)) {
-      appEnv[`${prefix}${key}`] = jsonEncode
-        ? JSON.stringify(fullEnv[key] || '')
-        : fullEnv[key] || ''
+    if (key.startsWith(publicEnvPrefix) || key.startsWith(legacyPrefix)) {
+      env[key] = fullEnv[key] || ''
     }
   }
-  return appEnv
+
+  if (legacyAliases) {
+    for (const key of Object.keys(env)) {
+      if (key.startsWith(publicEnvPrefix)) {
+        env[`${legacyPrefix}${key.slice(publicEnvPrefix.length)}`] = env[key]
+      }
+    }
+  }
+
+  return Object.fromEntries(
+    Object.entries(env).map(([key, value]) => [
+      `${prefix}${key}`,
+      jsonEncode ? JSON.stringify(value) : value,
+    ]),
+  )
 }
