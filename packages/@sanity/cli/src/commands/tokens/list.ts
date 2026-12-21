@@ -5,6 +5,10 @@ import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {formatTokenAccess} from '../../actions/tokens/formatTokenAccess.js'
+import {
+  formatTokenCreator,
+  formatTokenDescription,
+} from '../../actions/tokens/formatTokenMetadata.js'
 import {type Robot} from '../../actions/tokens/types.js'
 import {getTokens} from '../../services/tokens.js'
 import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
@@ -118,6 +122,8 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
           title: scope.resourceType === 'organization' ? 'Access' : 'Roles',
         },
         {alignment: 'left', name: 'expires', title: 'Expires'},
+        {alignment: 'left', name: 'description', title: 'Description'},
+        {alignment: 'left', name: 'createdBy', title: 'Created by'},
       ],
       title: `Found ${tokens.length} API tokens`,
     })
@@ -126,6 +132,8 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
       const roles = formatTokenAccess(token, scope)
 
       table.addRow({
+        createdBy: formatTokenCreator(token.createdBy),
+        description: formatTokenDescription(token.description),
         expires: token.expiresAt ? token.expiresAt.slice(0, 10) : 'Never',
         id: token.id,
         label: token.label,
