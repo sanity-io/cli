@@ -13,6 +13,7 @@ import {validateDocuments} from '../../actions/documents/validate.js'
 import {reporters} from '../../actions/documents/validation/reporters/index.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
@@ -196,7 +197,7 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
             project: projectId,
             unattended: unattendedMode,
           })
-        : {dataset, projectId}
+        : {dataset: readDatasetTarget(dataset), projectId: readProjectTarget(projectId)}
 
     try {
       const overallLevel = await validateDocuments({

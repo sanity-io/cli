@@ -8,6 +8,7 @@ import {
 } from '@sanity/cli-core'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
@@ -74,7 +75,11 @@ export class GetDocumentCommand extends SanityCommand<typeof GetDocumentCommand>
             project: flags.project,
             unattended: this.isUnattended(),
           })
-        : await this.resolveClassicTarget(dataset)
+        : await resolveClassicDocumentTarget(
+            flags,
+            () => this.tryGetCliConfig(),
+            () => this.getProjectId({fallback: () => promptForProject({})}),
+          )
 
     try {
       const projectClient = await getProjectCliClient({
@@ -104,20 +109,5 @@ export class GetDocumentCommand extends SanityCommand<typeof GetDocumentCommand>
       getDocumentDebug(`Error fetching document ${documentId}`, err)
       this.error(`Failed to fetch document: ${err.message}`, {exit: exitCodes.RUNTIME_ERROR})
     }
-  }
-
-  private async resolveClassicTarget(datasetFlag?: string) {
-    const cliConfig = await this.tryGetCliConfig()
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-    const dataset = datasetFlag || cliConfig.api?.dataset
-
-    if (!dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    return {dataset, projectId}
   }
 }

@@ -7,6 +7,7 @@ import {getGraphQLAPIs} from '../../actions/graphql/getGraphQLAPIs.js'
 import {getSourceDeprecationWarning} from '../../actions/graphql/getSourceDeprecationWarning.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {deleteGraphQLAPI} from '../../services/graphql.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -125,6 +126,7 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
       projectId = target.projectId
       dataset = target.dataset
     } else {
+      projectId ??= readProjectTarget(project)
       projectId ||= await this.getProjectId({
         fallback: () =>
           promptForProject({
@@ -133,7 +135,7 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
       })
 
       if (!dataset) {
-        dataset = (await this.tryGetCliConfig()).api?.dataset
+        dataset = readDatasetTarget() ?? (await this.tryGetCliConfig()).api?.dataset
       }
     }
 

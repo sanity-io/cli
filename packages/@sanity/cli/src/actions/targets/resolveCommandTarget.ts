@@ -14,6 +14,7 @@ import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {isTransientStackReadError} from '../../util/isTransientStackReadError.js'
 import {describeStackLinkProblem, StackLinkReadError} from '../../util/stackLinkError.js'
+import {readDatasetTarget, readProjectTarget} from './targetEnvironment.js'
 
 const projectRetryInput = '--project <project-id>'
 const stackReadTimeout = 30_000
@@ -56,20 +57,35 @@ export function resolveCommandTarget(
 ): Promise<CommandTarget & {dataset: string}>
 export function resolveCommandTarget(options: TargetOptions): Promise<CommandTarget>
 export async function resolveCommandTarget(options: TargetOptions): Promise<CommandTarget> {
-  const context = await resolveTargetContext(options)
-  const projectId = await resolveProject(options, context)
-  const dataset = await resolveDataset(options, context, projectId)
+  const environmentProjectId = options.project === undefined ? readProjectTarget() : undefined
+  const directDataset = options.needsDataset ? readDatasetTarget(options.dataset) : options.dataset
+
+  if (environmentProjectId && (!options.needsDataset || directDataset)) {
+    return {dataset: directDataset, projectId: environmentProjectId}
+  }
+
+  const inputs = {
+    ...options,
+    dataset: directDataset,
+    project: options.project ?? environmentProjectId,
+  }
+  const context = await resolveTargetContext(inputs, Boolean(environmentProjectId))
+  const projectId = environmentProjectId ?? (await resolveProject(inputs, context))
+  const dataset = await resolveDataset(inputs, context, projectId)
   return {dataset, projectId}
 }
 
-async function resolveTargetContext(options: TargetOptions): Promise<TargetContext> {
+async function resolveTargetContext(
+  options: TargetOptions,
+  projectIsId: boolean,
+): Promise<TargetContext> {
   const {dataset, loadCliConfig, mode, needsDataset, project} = options
   const complete = project && (!needsDataset || dataset)
   if (mode !== 'blueprints' && complete) return {}
 
   try {
     const checkout = discoverCheckout(options)
-    if (checkout) return await loadStackContext(options, checkout)
+    if (checkout) return await loadStackContext(options, checkout, projectIsId)
   } catch (cause) {
     if (mode !== 'blueprints' || !complete) throw cause
     const verified = await projectExists(project).catch(() => false)
@@ -84,18 +100,25 @@ async function resolveTargetContext(options: TargetOptions): Promise<TargetConte
 async function loadStackContext(
   options: TargetOptions,
   checkout: CheckoutStack,
+  projectIsId: boolean,
 ): Promise<TargetContext> {
   const {dataset, mode, needsDataset, project} = options
   const projectScopeId = checkout.scopeType === 'project' ? checkout.scopeId : undefined
   const organizationId = checkout.scopeType === 'organization' ? checkout.scopeId : undefined
   const context = {organizationId, projectScopeId}
 
-  if (project && projectScopeId && project !== projectScopeId && mode !== 'blueprints') {
+  if (
+    project &&
+    projectScopeId &&
+    project !== projectScopeId &&
+    (projectIsId || mode !== 'blueprints')
+  ) {
     return context
   }
   if (project && project === projectScopeId && (!needsDataset || dataset)) return context
 
-  const resolveProjectName = mode === 'blueprints' && project && project !== projectScopeId
+  const resolveProjectName =
+    !projectIsId && mode === 'blueprints' && project && project !== projectScopeId
   const retry = retryInputs(options, resolveProjectName ? undefined : project)
   try {
     return {...context, stack: await readStackTargets(checkout)}

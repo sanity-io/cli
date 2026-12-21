@@ -65,6 +65,7 @@ describe('context mcp update', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
   })
 
   test.each([
@@ -164,6 +165,25 @@ describe('context mcp update', () => {
     expect(error?.message).toBe('Pass `--project` with `--dataset` in Blueprints mode.')
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockEdit).not.toHaveBeenCalled()
+  })
+
+  test('uses the environment project for an explicitly requested dataset source', async () => {
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+    hasBlueprintConfig.mockReturnValue(true)
+
+    const {error} = await testCommand(
+      UpdateMcpEndpointCommand,
+      [...base, '--blueprints', '--dataset', 'staging'],
+      {mocks: {isInteractive: false}},
+    )
+
+    expect(error).toBeUndefined()
+    expect(mockEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sources: expect.arrayContaining([{id: 'environment-project.staging', type: 'dataset'}]),
+      }),
+    )
+    expect(getCheckoutBlueprint).not.toHaveBeenCalled()
   })
 
   test.each(['explicit-project', 'marketing'])(

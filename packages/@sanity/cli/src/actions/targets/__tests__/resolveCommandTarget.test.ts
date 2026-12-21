@@ -3,7 +3,8 @@ import {getSystemErrorMap} from 'node:util'
 
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
-import {beforeEach, expect, test, vi} from 'vitest'
+import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
+import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 
 import {httpError} from '../../../../test/helpers/httpError.js'
 import {StackLinkReadError} from '../../../util/stackLinkError.js'
@@ -48,8 +49,104 @@ const orgStackLookup = {...orgStack, retryTransient: true, timeout: 30_000}
 
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', undefined)
+  vi.stubEnv('SANITY_CLI_DATASET', undefined)
   loadCliConfig.mockResolvedValue({})
   projectExists.mockResolvedValue(false)
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+test('uses a complete environment target without discovering a Stack', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', ' environment-project ')
+  vi.stubEnv('SANITY_CLI_DATASET', ' preview ')
+
+  await expect(resolveCommandTarget(blueprintQuery)).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'environment-project',
+  })
+  expect(checkout).not.toHaveBeenCalled()
+  expect(getDeployedStack).not.toHaveBeenCalled()
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test('keeps the environment dataset when a project flag names a Blueprint resource', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'ignored-project')
+  vi.stubEnv('SANITY_CLI_DATASET', 'preview')
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [{externalId: 'marketing-id', name: 'marketing', type: 'sanity.project'}],
+  })
+
+  await expect(resolveCommandTarget({...blueprintQuery, project: 'marketing'})).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'marketing-id',
+  })
+})
+
+test('selects a missing dataset within the project ID supplied by the environment', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  checkout.mockReturnValue(projectStack)
+  listDatasets.mockResolvedValue([{name: 'preview'}])
+  promptForDataset.mockResolvedValue('preview')
+
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'environment-project',
+  })
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('environment-project')
+  expect(getDeployedStack).not.toHaveBeenCalled()
+})
+
+test('uses the environment project when Stack access is denied', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockRejectedValue(new StackReadError(orgStack.stackId, 403, 'Forbidden'))
+  const datasets = [{name: 'preview'}]
+  listDatasets.mockResolvedValue(datasets)
+  promptForDataset.mockResolvedValue('preview')
+
+  await expect(resolveCommandTarget(blueprintQuery)).rejects.toMatchObject({
+    message:
+      'You do not have access to Stack ST-organization. Ask your project or organization admin for access. Try again with `--dataset <name>`.',
+    oclif: {exit: exitCodes.RUNTIME_ERROR},
+  })
+
+  await expect(resolveCommandTarget({...blueprintQuery, unattended: false})).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'environment-project',
+  })
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('environment-project')
+  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
+  expect(promptForProject).not.toHaveBeenCalled()
+  expect(projectExists).not.toHaveBeenCalled()
+})
+
+test('rejects a blank environment dataset unless its flag overrides it', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+  vi.stubEnv('SANITY_CLI_DATASET', ' ')
+
+  await expect(resolveCommandTarget(blueprintQuery)).rejects.toThrow(
+    'SANITY_CLI_DATASET cannot be empty',
+  )
+  await expect(resolveCommandTarget({...blueprintQuery, dataset: 'preview'})).resolves.toEqual({
+    dataset: 'preview',
+    projectId: 'environment-project',
+  })
+  await expect(resolveCommandTarget({...blueprintQuery, needsDataset: false})).resolves.toEqual({
+    dataset: undefined,
+    projectId: 'environment-project',
+  })
+  expect(checkout).not.toHaveBeenCalled()
+})
+
+test('ignores host target variables during an embedded invocation', async () => {
+  vi.stubEnv('SANITY_CLI_PROJECT_ID', 'host-project')
+  vi.stubEnv('SANITY_CLI_DATASET', 'host-dataset')
+
+  await expect(
+    runWithCliExecutionContext({}, () => resolveCommandTarget({...query, mode: 'classic'})),
+  ).rejects.toThrow('Project is required')
 })
 
 test('resolves the real deployed dataset name from a project Stack', async () => {

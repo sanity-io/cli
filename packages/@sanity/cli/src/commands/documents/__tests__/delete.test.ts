@@ -44,6 +44,7 @@ vi.mock('@sanity/cli-core', async () => {
 describe('#documents:delete', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
   })
 
   test('deletes a single document successfully', async () => {
@@ -64,6 +65,22 @@ describe('#documents:delete', () => {
     expect(stdout).toContain('Deleted 1 document')
     expect(mockDelete).toHaveBeenCalledWith('test-doc')
     expect(mockCommit).toHaveBeenCalled()
+  })
+
+  test('deletes from the Classic environment target instead of the configured target', async () => {
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', 'environment-project')
+    vi.stubEnv('SANITY_CLI_DATASET', 'preview')
+    const deleteDocument = vi.fn()
+    const commit = vi.fn().mockResolvedValue({results: [{id: 'test-doc', operation: 'delete'}]})
+    mockTransaction.mockReturnValue({commit, delete: deleteDocument})
+
+    const {error} = await testCommand(DeleteDocumentCommand, ['test-doc'], {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(mockGetProjectCliClient).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({dataset: 'preview', projectId: 'environment-project'}),
+    )
+    expect(deleteDocument).toHaveBeenCalledExactlyOnceWith('test-doc')
   })
 
   test('deletes a document in the linked Stack dataset', async () => {

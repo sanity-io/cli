@@ -24,6 +24,7 @@ import {newProgress} from '../../actions/backup/progressSpinner.js'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {type BackupItem, listBackups} from '../../services/backup.js'
@@ -124,7 +125,7 @@ export class DownloadBackupCommand extends SanityCommand<typeof DownloadBackupCo
             unattended: this.isUnattended(),
           })
         : undefined
-    let dataset = blueprintTarget?.dataset ?? args.dataset
+    let dataset = blueprintTarget?.dataset ?? readDatasetTarget(args.dataset)
 
     if (this.isUnattended() && !dataset) {
       this.error('Dataset is required in unattended mode. Pass it as the `<dataset>` argument.', {
@@ -134,6 +135,7 @@ export class DownloadBackupCommand extends SanityCommand<typeof DownloadBackupCo
 
     const projectId =
       blueprintTarget?.projectId ??
+      readProjectTarget(flags.project) ??
       (await this.getProjectId({fallback: () => promptForProject({requiredPermissions})}))
 
     let datasets: DatasetsResponse

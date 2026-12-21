@@ -274,6 +274,32 @@ require('node:module').syncBuiltinESMExports()
     const brokenLinkMessage = brokenLink.stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')
     expect(brokenLinkMessage).toContain('contains invalid JSON')
     expect(requests).toEqual([])
+
+    await writeFile(
+      join(root, '.env'),
+      'SANITY_CLI_PROJECT_ID=studio-project\nSANITY_CLI_DATASET=file-preview\n',
+    )
+    const fromFile = await runCli({args: blueprintArgs, cwd: nested, env})
+    expect(fromFile.exitCode, fromFile.stderr).toBe(0)
+    expect(requests.splice(0)).toEqual([
+      expect.objectContaining({
+        host: 'studio-project.blueprints.test',
+        path: expect.stringContaining('/data/query/file-preview'),
+      }),
+    ])
+
+    const fromShellAndFlag = await runCli({
+      args: [...args, '--project', 'test-project'],
+      cwd: nested,
+      env: {...env, SANITY_CLI_DATASET: 'shell-preview'},
+    })
+    expect(fromShellAndFlag.exitCode, fromShellAndFlag.stderr).toBe(0)
+    expect(requests).toEqual([
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/data/query/shell-preview'),
+      }),
+    ])
   } finally {
     if (server.listening) {
       const closed = once(server, 'close')

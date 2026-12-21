@@ -7,6 +7,7 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {deleteHookForProject, listHooksForProject} from '../../services/hooks.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
@@ -58,12 +59,14 @@ export class Delete extends SanityCommand<typeof Delete> {
       })
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'delete', permission: 'sanity.project.webhooks'}],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [{grant: 'delete', permission: 'sanity.project.webhooks'}],
+          }),
+      }))
 
     // Get the hook ID to delete
     const hookId = await this.promptForHook(args.name, projectId)

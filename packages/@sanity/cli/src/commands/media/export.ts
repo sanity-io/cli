@@ -11,6 +11,7 @@ import prettyMs from 'pretty-ms'
 
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForMediaLibrary} from '../../prompts/promptForMediaLibrary.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getMediaLibraries} from '../../services/mediaLibraries.js'
@@ -83,7 +84,8 @@ export class MediaExportCommand extends SanityCommand<typeof MediaExportCommand>
               unattended: this.isUnattended(),
             })
           ).projectId
-        : await this.getProjectId({fallback: () => promptForProject()})
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({fallback: () => promptForProject()})))
 
     const projectClient = await getProjectCliClient({
       apiVersion: 'v2025-02-19',

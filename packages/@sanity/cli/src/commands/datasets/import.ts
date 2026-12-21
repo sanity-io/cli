@@ -10,6 +10,7 @@ import prettyMs from 'pretty-ms'
 
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {NEW_DATASET_VALUE, promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
@@ -201,6 +202,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
         : undefined
     const projectId =
       blueprintTarget?.projectId ??
+      readProjectTarget(flags.project) ??
       (await this.getProjectId({fallback: () => promptForProject({})}))
 
     if (targetDatasetArg && !datasetFlag) {
@@ -209,7 +211,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       )
     }
 
-    let dataset = blueprintTarget?.dataset ?? suppliedDataset
+    let dataset = blueprintTarget?.dataset ?? readDatasetTarget(suppliedDataset)
     if (!dataset) {
       if (this.isUnattended()) {
         return this.output.error('Dataset is required. Pass it with `--dataset <name>`.', {

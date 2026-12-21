@@ -139,6 +139,7 @@ describe('#migration:run', () => {
   })
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
     getCheckoutBlueprint.mockReset()
     getDeployedStack.mockReset()
     hasBlueprintConfig.mockReset()
@@ -244,32 +245,42 @@ describe('#migration:run', () => {
       dataset: 'flag-dataset',
       projectId: 'flag-project',
     },
+    {
+      args: ['--blueprints', '--project', 'flag-project'],
+      dataset: 'environment-dataset',
+      environmentDataset: 'environment-dataset',
+      projectId: 'flag-project',
+    },
     {args: ['--no-blueprints'], dataset: 'classic-dataset', projectId: 'classic-project'},
-  ])('dry runs against $projectId/$dataset with $args', async ({args, dataset, projectId}) => {
-    hasBlueprintConfig.mockReturnValue(true)
-    getCheckoutBlueprint.mockReturnValue({
-      scopeId: 'linked-project',
-      scopeType: 'project',
-      stackId: 'ST-checkout',
-    })
-    getDeployedStack.mockResolvedValue({
-      resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
-    })
+  ])(
+    'dry runs against $projectId/$dataset with $args',
+    async ({args, dataset, environmentDataset, projectId}) => {
+      vi.stubEnv('SANITY_CLI_DATASET', environmentDataset)
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
+      })
 
-    const {error} = await testCommand(RunMigrationCommand, ['my-migration', ...args], {
-      mocks: {
-        ...defaultMocks,
-        cliConfig: {api: {dataset: 'classic-dataset', projectId: 'classic-project'}},
-      },
-    })
+      const {error} = await testCommand(RunMigrationCommand, ['my-migration', ...args], {
+        mocks: {
+          ...defaultMocks,
+          cliConfig: {api: {dataset: 'classic-dataset', projectId: 'classic-project'}},
+        },
+      })
 
-    expect(error).toBeUndefined()
-    expect(getProjectCliClient).toHaveBeenCalledWith(expect.objectContaining({projectId}))
-    expect(mockDryRun).toHaveBeenCalledWith(
-      expect.objectContaining({api: expect.objectContaining({dataset, projectId})}),
-      expect.objectContaining({title: 'My Migration'}),
-    )
-  })
+      expect(error).toBeUndefined()
+      expect(getProjectCliClient).toHaveBeenCalledWith(expect.objectContaining({projectId}))
+      expect(mockDryRun).toHaveBeenCalledWith(
+        expect.objectContaining({api: expect.objectContaining({dataset, projectId})}),
+        expect.objectContaining({title: 'My Migration'}),
+      )
+    },
+  )
 
   test('confirms and runs a live migration against the Stack target', async () => {
     hasBlueprintConfig.mockReturnValue(true)

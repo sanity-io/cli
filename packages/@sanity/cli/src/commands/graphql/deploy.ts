@@ -18,6 +18,7 @@ import {
 } from '../../actions/graphql/types.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {
   deployGraphQLAPI,
   getClientUrl,
@@ -154,10 +155,12 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
     }
 
     const hasMultipleApis = flags.api ? flags.api.length > 1 : apiDefs.length > 1
+    const classicProject = mode === 'classic' ? readProjectTarget(flags.project) : undefined
+    const classicDataset = mode === 'classic' ? readDatasetTarget(datasetFlag) : undefined
 
     const usedFlags = [
-      flags.project && '--project',
-      datasetFlag && '--dataset',
+      flags.project ? '--project' : classicProject && 'SANITY_CLI_PROJECT_ID',
+      datasetFlag ? '--dataset' : classicDataset && 'SANITY_CLI_DATASET',
       tagFlag && '--tag',
       playgroundFlag !== undefined && '--playground',
       generationFlag !== undefined && '--generation',
@@ -203,8 +206,8 @@ export class GraphQLDeployCommand extends SanityCommand<typeof GraphQLDeployComm
             unattended: this.isUnattended(),
           })
         : undefined
-    const datasetOverride = blueprintTarget?.dataset ?? datasetFlag
-    const projectOverride = blueprintTarget?.projectId ?? flags.project
+    const datasetOverride = blueprintTarget?.dataset ?? classicDataset
+    const projectOverride = blueprintTarget?.projectId ?? classicProject
 
     const apiNames = new Set<string>()
     const apiIds = new Set<string>()
