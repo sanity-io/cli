@@ -3,6 +3,7 @@ import {ux} from '@oclif/core/ux'
 import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {select} from '@sanity/cli-core/ux'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
@@ -83,6 +84,14 @@ async function resolveTargetContext(
   const complete = project && (!needsDataset || dataset)
   if (mode !== 'blueprints' && complete) return {}
 
+  if (mode === 'blueprints' && getCliExecutionContext()) {
+    if (complete) return {}
+    throw targetError(
+      'Blueprints mode requires explicit targets in this environment.',
+      retryInputs(options, project),
+    )
+  }
+
   try {
     const checkout = discoverCheckout(options)
     if (checkout) return await loadStackContext(options, checkout, projectIsId)
@@ -143,7 +152,6 @@ async function loadStackContext(
 
 function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   if (options.mode === 'classic') return
-  const cwd = process.cwd()
   const retry = retryInputs(options, options.mode === 'blueprints' ? undefined : options.project)
   let discovered: ReturnType<typeof getCheckoutBlueprint>
   try {
@@ -155,7 +163,7 @@ function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   if (!discovered) return
   if ('scopeId' in discovered) return discovered
   if (options.mode === 'blueprints') {
-    throw targetError(describeStackLinkProblem(discovered, cwd), retry)
+    throw targetError(describeStackLinkProblem(discovered, process.cwd()), retry)
   }
 }
 

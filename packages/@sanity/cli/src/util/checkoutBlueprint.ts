@@ -26,11 +26,11 @@ export interface IncompleteStackLink {
 }
 
 export function getCheckoutBlueprint(
-  cwd = process.cwd(),
+  cwd?: string,
 ): CheckoutStack | IncompleteStackLink | undefined {
   const checkout = inspectCheckoutBlueprint(cwd)
   if (!checkout || 'unlinked' in checkout) return
-  if ('error' in checkout) throw new StackLinkReadError(checkout, cwd)
+  if ('error' in checkout) throw new StackLinkReadError(checkout, cwd ?? process.cwd())
   return checkout
 }
 
@@ -40,12 +40,10 @@ type CheckoutBlueprintDiagnostic =
   | {directory: string; error: unknown}
   | {directory: string; unlinked: true}
 
-export function inspectCheckoutBlueprint(
-  cwd = process.cwd(),
-): CheckoutBlueprintDiagnostic | undefined {
+export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnostic | undefined {
   if (getCliExecutionContext()) return
 
-  for (const directory of checkoutDirectories(cwd)) {
+  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
     let link: ReturnType<typeof readStackConfigFile>
     try {
       link = readStackConfigFile(directory)
@@ -76,10 +74,10 @@ export function inspectCheckoutBlueprint(
   }
 }
 
-export function hasBlueprintConfig(cwd = process.cwd()): boolean {
+export function hasBlueprintConfig(cwd?: string): boolean {
   if (getCliExecutionContext()) return false
 
-  for (const directory of checkoutDirectories(cwd)) {
+  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
     if (
       hasBlueprintManifest(directory) ||
       existsSync(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE))

@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
-import {expect, test} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
 import {
   findCheckoutBlueprintFile,
@@ -139,6 +139,21 @@ test('ignores the host filesystem in an embedded invocation', () => {
   } finally {
     rmSync(root, {force: true, recursive: true})
   }
+})
+
+test('skips hosted Stack discovery even when the working directory is unavailable', () => {
+  const checkout = runWithCliExecutionContext({}, () => {
+    const cwd = vi.spyOn(process, 'cwd').mockImplementation(() => {
+      throw new Error('Working directory unavailable')
+    })
+    try {
+      return getCheckoutBlueprint()
+    } finally {
+      cwd.mockRestore()
+    }
+  })
+
+  expect(checkout).toBeUndefined()
 })
 
 test('finds the nearest blueprint file, but never one above the git root', () => {

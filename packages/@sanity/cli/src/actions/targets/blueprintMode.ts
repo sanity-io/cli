@@ -3,6 +3,7 @@ import {dirname, relative} from 'node:path'
 import {CLIError} from '@oclif/core/errors'
 import {type BlueprintStudioResource} from '@sanity/blueprints'
 import {type CliConfig, exitCodes, isNotFoundError, tryFindStudioConfigPath} from '@sanity/cli-core'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
 import {getBlueprintStudioCliConfig} from '../../util/blueprintCliConfig.js'
@@ -11,8 +12,13 @@ import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
 
 export type BlueprintMode = 'blueprints' | 'classic'
 
-export function resolveBlueprintMode(blueprints: boolean | undefined): BlueprintMode {
-  return blueprints === true && hasBlueprintConfig() ? 'blueprints' : 'classic'
+const defaultBlueprintMode: BlueprintMode = 'classic'
+
+export function resolveBlueprintMode(blueprints?: boolean): BlueprintMode {
+  if (blueprints === false) return 'classic'
+  if (blueprints === undefined) return defaultBlueprintMode
+
+  return getCliExecutionContext() || hasBlueprintConfig() ? 'blueprints' : 'classic'
 }
 
 /**
