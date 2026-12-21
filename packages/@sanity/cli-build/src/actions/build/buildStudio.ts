@@ -28,6 +28,10 @@ import {getStudioEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
 import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
+import {
+  warnAboutSecretEnvironmentVariables,
+  warnAboutSecretsInBuildOutput,
+} from './secretScan/scanForSecrets.js'
 
 export interface BuildStudioEventListener extends BuildEventListener {
   onBuildEnd: MessageFunc
@@ -65,6 +69,7 @@ export interface BuildOptions {
   output: Output
   reactCompiler: boolean | CliConfig['reactCompiler'] | undefined
   schemaExtraction: CliConfig['schemaExtraction']
+  secretScan: CliConfig['secretScan']
   sourceMap: boolean
   stats: boolean
   unattendedMode: boolean
@@ -115,6 +120,7 @@ export async function buildStudio(
     output,
     reactCompiler,
     schemaExtraction,
+    secretScan,
     sourceMap,
     stats,
     unattendedMode,
@@ -215,7 +221,12 @@ export async function buildStudio(
     }
   }
 
-  logPublicEnvironmentVariables(output, Object.keys(getStudioEnvironmentVariables()), 'studio')
+  const envVars = getStudioEnvironmentVariables()
+  logPublicEnvironmentVariables(output, Object.keys(envVars), 'studio')
+  const knownSecrets = warnAboutSecretEnvironmentVariables(output, envVars, 'studio', {
+    allowedKeys: secretScan?.allowEnvironmentVariables,
+    onDetect: secretScan?.onDetect,
+  })
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
@@ -292,6 +303,11 @@ export async function buildStudio(
     const buildDuration = timer.end('bundleStudio')
 
     onBuildEnd({message: `Build Sanity Studio (${buildDuration.toFixed(0)}ms)`})
+
+    await warnAboutSecretsInBuildOutput(output, outputDir, 'studio', {
+      ignoredValues: knownSecrets,
+      onDetect: secretScan?.onDetect,
+    })
 
     trace.complete()
     if (stats) {

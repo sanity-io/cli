@@ -1,6 +1,6 @@
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join, resolve} from 'node:path'
 
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {type Output} from '@sanity/cli-core/types'
@@ -35,6 +35,7 @@ function buildOptions(
     outDir: '/tmp/dist',
     reactCompiler: undefined,
     schemaExtraction: undefined,
+    secretScan: undefined,
     sourceMap: true,
     stats: true,
     unattendedMode: false,
@@ -66,6 +67,14 @@ vi.mock('../buildDebug', () => ({
 
 vi.mock(import('../getEnvironmentVariables.js'), () => ({
   getAppEnvironmentVariables: mockGetAppEnvironmentVariables,
+}))
+
+const mockWarnAboutSecretEnvironmentVariables = vi.hoisted(() => vi.fn(() => new Set<string>()))
+const mockWarnAboutSecretsInBuildOutput = vi.hoisted(() => vi.fn())
+
+vi.mock(import('../secretScan/scanForSecrets.js'), () => ({
+  warnAboutSecretEnvironmentVariables: mockWarnAboutSecretEnvironmentVariables,
+  warnAboutSecretsInBuildOutput: mockWarnAboutSecretsInBuildOutput,
 }))
 
 vi.mock(import('../getAutoUpdatesImportMap'), () => ({
@@ -127,6 +136,36 @@ describe('#buildApp', () => {
       expect(resolveVendorBuildConfig).toHaveBeenCalledWith({cwd: expect.any(String), isApp})
     },
   )
+
+  test('checks environment variables and the build output for secrets, with the secretScan config', async () => {
+    const output = createMockOutput()
+    const env = {SANITY_APP_TOKEN: 'value'}
+    const reportedSecrets = new Set(['value'])
+    mockGetAppEnvironmentVariables.mockImplementation(() => env)
+    mockWarnAboutSecretEnvironmentVariables.mockReturnValueOnce(reportedSecrets)
+
+    await buildApp(
+      buildOptions({
+        output,
+        secretScan: {allowEnvironmentVariables: ['SANITY_APP_OK'], onDetect: 'fail'},
+        unattendedMode: true,
+      }),
+    )
+
+    expect(mockWarnAboutSecretEnvironmentVariables).toHaveBeenCalledWith(output, env, 'app', {
+      allowedKeys: ['SANITY_APP_OK'],
+      onDetect: 'fail',
+    })
+    expect(mockWarnAboutSecretsInBuildOutput).toHaveBeenCalledWith(
+      output,
+      resolve('/tmp/dist'),
+      'app',
+      {
+        ignoredValues: reportedSecrets,
+        onDetect: 'fail',
+      },
+    )
+  })
 
   test('outputs included environment variables', async () => {
     const output = createMockOutput()
