@@ -2,15 +2,20 @@ import {mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
 import {getStudioConfig} from '@sanity/cli-core'
-import {testCommand, testFixture} from '@sanity/cli-test'
+import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {List as GraphQLList} from '../../../src/commands/graphql/list.js'
+import {ManageCommand} from '../../../src/commands/manage.js'
 import {ExtractManifestCommand} from '../../../src/commands/manifest/extract.js'
+import {GRAPHQL_API_VERSION} from '../../../src/services/graphql.js'
 import {withBlueprintResourceBindings} from '../../../src/util/withBlueprintResourceBindings.js'
 
-const {getDeployedStack} = vi.hoisted(() => ({
+const {getDeployedStack, promptForProject} = vi.hoisted(() => ({
   getDeployedStack: vi.fn(),
+  promptForProject: vi.fn(),
 }))
+vi.mock('../../../src/prompts/promptForProject.js', () => ({promptForProject}))
 vi.mock('../../../src/services/blueprints.js', () => ({getDeployedStack}))
 
 const projectId = 'abcd1234'
@@ -62,6 +67,7 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
   let cwd: string
 
   beforeEach(async () => {
+    promptForProject.mockReset()
     getDeployedStack.mockReset().mockResolvedValue(deployedStack(projectId, dataset))
     cwd = await createStudio('ST-first')
     process.chdir(cwd)
@@ -75,6 +81,48 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
       await readFile(join(cwd, 'manifest', 'create-manifest.json'), 'utf8'),
     )
     expect(manifest.workspaces).toEqual([expect.objectContaining({dataset, projectId})])
+  })
+
+  test('prints the Dashboard URL from the Studio without a CLI config', async () => {
+    const {error, stdout} = await testCommand(ManageCommand, ['--print-url'])
+
+    if (error) throw error
+    expect(stdout.trim()).toMatch(new RegExp(`/manage/project/${projectId}$`))
+  })
+
+  test('lists GraphQL endpoints for the project from the Studio in classic mode', async () => {
+    const request = mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      projectId,
+      uri: '/apis/graphql',
+    }).reply(200, [])
+
+    const {error, stdout} = await testCommand(GraphQLList, [], {
+      mocks: {token: 'test-token'},
+    })
+
+    if (error) throw error
+    expect(request.isDone()).toBe(true)
+    expect(stdout).toContain("This project doesn't have any GraphQL endpoints deployed.")
+  })
+
+  test('falls back to project selection when GraphQL list cannot resolve Studio bindings', async () => {
+    await rm(join(cwd, linkFile))
+    const selectedProject = 'wxyz6789'
+    promptForProject.mockResolvedValue(selectedProject)
+    const request = mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      projectId: selectedProject,
+      uri: '/apis/graphql',
+    }).reply(200, [])
+
+    const {error} = await testCommand(GraphQLList, [], {
+      mocks: {token: 'test-token'},
+    })
+
+    if (error) throw error
+    expect(promptForProject).toHaveBeenCalledOnce()
+    expect(request.isDone()).toBe(true)
   })
 
   test('resolves each Studio against its own Stack during concurrent reads', async () => {
