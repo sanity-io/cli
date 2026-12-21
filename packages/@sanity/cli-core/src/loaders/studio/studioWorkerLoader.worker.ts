@@ -40,7 +40,6 @@ if (!workerScriptPath) {
 
 await setupBrowserStubs()
 
-const studioEnvVars = await getStudioEnvironmentVariables(rootPath)
 const applicationId = process.env.STUDIO_WORKER_APPLICATION_ID
 
 // Allow the CLI config (`sanity.cli.(js|ts)`) to define a `vite` property which can
@@ -55,6 +54,9 @@ try {
     console.warn('[warn] Failed to load CLI config:', err)
   }
 }
+
+const legacyEnvPrefix = cliConfig && 'app' in cliConfig ? 'SANITY_APP_' : 'SANITY_STUDIO_'
+const studioEnvVars = await getStudioEnvironmentVariables(rootPath, legacyEnvPrefix)
 
 /**
  * Fetches and caches modules from HTTP/HTTPS URLs.
@@ -95,7 +97,7 @@ const defaultViteConfig: InlineConfig = {
       ]),
     ),
   },
-  envPrefix: ['SANITY_PUBLIC_', cliConfig && 'app' in cliConfig ? 'SANITY_APP_' : 'SANITY_STUDIO_'],
+  envPrefix: ['SANITY_PUBLIC_', legacyEnvPrefix],
   esbuild: {
     jsx: 'automatic',
   },
@@ -176,6 +178,11 @@ try {
   const env = loadEnv(server.config.mode, server.config.envDir, '')
   for (const key in env) {
     process.env[key] ??= env[key]
+  }
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('SANITY_PUBLIC_') && process.env[key] !== undefined) {
+      process.env[`${legacyEnvPrefix}${key.slice('SANITY_PUBLIC_'.length)}`] = process.env[key]
+    }
   }
 
   const ssrEnvironment = server.environments.ssr
