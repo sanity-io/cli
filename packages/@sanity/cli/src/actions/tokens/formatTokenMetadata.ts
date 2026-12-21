@@ -1,3 +1,5 @@
+import {stripVTControlCharacters} from 'node:util'
+
 import {type RobotCreator} from './types.js'
 
 export function formatTokenCreator(createdBy?: RobotCreator): string {
@@ -8,8 +10,20 @@ export function formatTokenCreator(createdBy?: RobotCreator): string {
   return createdBy.type === 'service' ? 'service' : `${createdBy.type}:${createdBy.id}`
 }
 
+export function sanitizeTokenDisplayText(value?: string): string {
+  if (!value) {
+    return ''
+  }
+
+  return stripVTControlCharacters(value)
+    .replaceAll(/\s+/g, ' ')
+    .replaceAll(/\p{Cc}+/gu, '')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+}
+
 export function formatTokenDescription(description?: string, maxLength = 60): string {
-  const text = description?.replaceAll(/\s+/g, ' ').trim()
+  const text = sanitizeTokenDisplayText(description)
   if (!text) {
     return '-'
   }

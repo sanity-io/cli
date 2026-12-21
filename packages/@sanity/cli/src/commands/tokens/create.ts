@@ -16,6 +16,7 @@ import {
 } from '../../actions/targets/blueprintMode.js'
 import {MAX_TOKEN_DESCRIPTION_LENGTH} from '../../actions/tokens/constants.js'
 import {expiryInDays, parseExpiryDate} from '../../actions/tokens/expiry.js'
+import {sanitizeTokenDisplayText} from '../../actions/tokens/formatTokenMetadata.js'
 import {
   DEFAULT_ROLE,
   findGrantConflict,
@@ -190,8 +191,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
     this.log('API token created')
     this.log(`Label: ${token.label}`)
-    if (token.description) {
-      this.log(`Description: ${token.description}`)
+    const displayDescription = sanitizeTokenDisplayText(token.description)
+    if (displayDescription) {
+      this.log(`Description: ${displayDescription}`)
     }
     this.log(`ID: ${token.id}`)
     if (roleTitle) {
