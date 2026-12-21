@@ -9,8 +9,10 @@ import {beforeEach, describe, expect, test, vi} from 'vitest'
 import {ValidateDocumentsCommand} from '../../../src/commands/documents/validate.js'
 import {ExecCommand} from '../../../src/commands/exec.js'
 import {List as GraphQLList} from '../../../src/commands/graphql/list.js'
+import {Undeploy as GraphQLUndeploy} from '../../../src/commands/graphql/undeploy.js'
 import {ManageCommand} from '../../../src/commands/manage.js'
 import {ExtractManifestCommand} from '../../../src/commands/manifest/extract.js'
+import {DeploySchemaCommand} from '../../../src/commands/schemas/deploy.js'
 import {ExtractSchemaCommand} from '../../../src/commands/schemas/extract.js'
 import {SchemaValidate} from '../../../src/commands/schemas/validate.js'
 import {GRAPHQL_API_VERSION} from '../../../src/services/graphql.js'
@@ -166,6 +168,32 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     expect(request.isDone()).toBe(true)
   })
 
+  test('undeploys a configured GraphQL API from the declared Studio target', async () => {
+    await writeFile(
+      join(cwd, cliConfigFile),
+      "export default {graphql: [{id: 'public', tag: 'public'}]}",
+    )
+    const request = mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      method: 'delete',
+      projectId,
+      uri: '/apis/graphql/published/public',
+    }).reply(204)
+
+    const {error, stderr} = await testCommand(
+      GraphQLUndeploy,
+      ['--blueprints', '--api', 'public', '--force'],
+      {mocks: {token: 'test-token'}},
+    )
+
+    if (error) throw error
+    expect(stderr).toContain(
+      'Deleting the GraphQL API for dataset "published" in project "abcd1234"',
+    )
+    expect(request.isDone()).toBe(true)
+    expect(getDeployedStack).toHaveBeenCalledOnce()
+  })
+
   test('validates a document through the streaming Studio worker', async () => {
     await writeFile(
       join(cwd, 'articles.ndjson'),
@@ -205,6 +233,22 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     expect(getDeployedStack).not.toHaveBeenCalled()
   })
 
+  test('does not load bindings when the Blueprint declares a different Studio', async () => {
+    await writeFile(
+      join(cwd, blueprintFile),
+      JSON.stringify({resources: [{...studioDeclaration, root: './other-studio'}]}),
+    )
+    await writeFile(
+      join(cwd, 'sanity.config.ts'),
+      configSource.replace("import {dataset, projectId} from './bindings'", bindingsSource),
+    )
+
+    const {error} = await testCommand(SchemaValidate, ['--format', 'json'])
+
+    expect(error?.message).toContain('Declare this studio')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
   test('uses the Stack linked beside the Blueprint that declares the Studio', async () => {
     const studioDir = join(cwd, 'studio')
     await mkdir(studioDir)
@@ -227,6 +271,38 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({stackId: 'ST-first'}),
     )
+  })
+
+  test('uses the default discovery error outside a Blueprint', async () => {
+    await Promise.all([rm(join(cwd, blueprintFile)), rm(join(cwd, linkFile))])
+
+    const {error} = await testCommand(SchemaValidate, ['--format', 'json'])
+
+    expect(error?.message, error?.message).toContain("Can't look up")
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    {args: ['--no-blueprints'], env: undefined, label: '--no-blueprints'},
+    {args: [], env: 'false', label: 'the environment variable'},
+  ])('honors the manifest opt-out through $label', async ({args, env}) => {
+    vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', env)
+
+    try {
+      const {error} = await testCommand(ExtractManifestCommand, args)
+
+      expect(error?.message, error?.message).toContain("Can't look up")
+      expect(getDeployedStack).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not add Stack bindings to direct schema deployment', async () => {
+    const {error} = await testCommand(DeploySchemaCommand, [])
+
+    expect(error?.message, error?.message).toContain("Can't look up")
+    expect(getDeployedStack).not.toHaveBeenCalled()
   })
 
   test.each([

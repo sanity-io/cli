@@ -70,6 +70,13 @@ export default defineConfig({
     expect(getDeployedStack).toHaveBeenCalledOnce()
   })
 
+  test('reports how to enable discovery when explicitly opted out', async () => {
+    const {error} = await testCommand(SchemaValidate, ['--no-blueprints', '--format', 'json'])
+
+    expect(error?.message).toContain('Rerun without `--no-blueprints`.')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
   test('uses the supplied config path to detect discovery', async () => {
     const config = await readFile(join(cwd, 'sanity.config.ts'), 'utf8')
     await writeFile(join(cwd, 'custom.config.ts'), config)
