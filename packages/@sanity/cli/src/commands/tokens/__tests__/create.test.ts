@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {listProjects} from '../../../services/projects.js'
+import {parseArguments} from '../../../util/parseArguments.js'
 import {CreateTokenCommand} from '../create.js'
 
 vi.mock('@sanity/cli-core/ux', async () => {
@@ -96,7 +97,7 @@ function mockRobotWithToken(options: {
   }
 }
 
-function mockRobotCreation(uri: string) {
+function mockRobotCreation(uri: string, metadata: Record<string, unknown> = {}) {
   const request: {body?: unknown} = {}
   const [, resourceType, resourceId] = uri.split('/').slice(1)
   mockApi({apiVersion: TOKENS_API_VERSION, method: 'post', uri}).reply(201, (_uri, body) => {
@@ -109,6 +110,7 @@ function mockRobotCreation(uri: string) {
         token: 'sk_new',
       }),
       managedBy: {resourceId, resourceType},
+      ...metadata,
     }
   })
   return request
@@ -126,6 +128,95 @@ describe('#tokens:create', () => {
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
   })
+
+  test.each([
+    {description: '  Deploy the website  ', expected: 'Deploy the website'},
+    {description: '  ', expected: undefined},
+    {description: ` ${'a'.repeat(500)} `, expected: 'a'.repeat(500)},
+  ])(
+    'normalizes the description before creating a project token',
+    async ({description, expected}) => {
+      const request = mockRobotCreation(`/access/project/${testProjectId}/robots`)
+      const {error} = await testCommand(
+        CreateTokenCommand,
+        ['CI', '--yes', '--description', description, '--grant', `project:${testProjectId}=editor`],
+        {mocks: defaultMocks},
+      )
+
+      expect(error).toBeUndefined()
+      if (expected === undefined) {
+        expect(request.body).not.toHaveProperty('description')
+      } else {
+        expect(request.body).toHaveProperty('description', expected)
+      }
+    },
+  )
+
+  test('rejects descriptions over 500 characters before prompting or resolving access', async () => {
+    const {error} = await testCommand(CreateTokenCommand, ['--description', 'a'.repeat(501)], {
+      mocks: defaultMocks,
+    })
+
+    expect(error?.message).toContain('Shorten --description to 500 characters or fewer')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockedInput).not.toHaveBeenCalled()
+    expect(mockedSelect).not.toHaveBeenCalled()
+    expect(mockedListProjects).not.toHaveBeenCalled()
+  })
+
+  test('prints the API description and quotes the description in the replay command', async () => {
+    const description = "Deploy the team's site"
+    const request = mockRobotCreation('/access/organization/org-1/robots', {description})
+    const {error, stdout} = await testCommand(
+      CreateTokenCommand,
+      [
+        'CI',
+        '--organization',
+        'org-1',
+        '--grant',
+        'blueprints',
+        '--expires-at',
+        '2030-01-01',
+        '--description',
+        description,
+      ],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(request.body).toHaveProperty('description', description)
+    expect(stdout).toContain(`Description: ${description}`)
+    expect(stdout).toContain(String.raw`--description 'Deploy the team'\''s site'`)
+    expect(mockedInput).not.toHaveBeenCalled()
+    expect(mockedSelect).not.toHaveBeenCalled()
+  })
+
+  test('includes the returned description and creator in JSON', async () => {
+    const metadata = {createdBy: {id: 'user-123', type: 'user'}, description: 'Deploy the site'}
+    mockRobotCreation(`/access/project/${testProjectId}/robots`, metadata)
+
+    const {error, stdout} = await testCommand(
+      CreateTokenCommand,
+      ['CI', '--yes', '--json', '--grant', `project:${testProjectId}=editor`],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(JSON.parse(stdout)).toMatchObject(metadata)
+  })
+
+  test.each([['--description=Private text'], ['--description', 'Private text']])(
+    'redacts description values from telemetry',
+    (...args) => {
+      const result = parseArguments(['node', 'sanity', 'tokens', 'create', ...args], {
+        flags: CreateTokenCommand.flags,
+        id: 'tokens:create',
+        telemetry: CreateTokenCommand.telemetry,
+      })
+      expect(result.extraArguments).toEqual(['--description'])
+      expect(JSON.stringify(result)).not.toContain('Private text')
+    },
+  )
 
   test.each([
     ['--project', 'test-project'],

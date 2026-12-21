@@ -61,18 +61,23 @@ interface RobotBody {
   label: string
   memberships: Membership[]
 
+  description?: string
   expiresAt?: string
 }
 
 async function postRobot(
   url: string,
-  {expiresAt, ...body}: RobotBody,
+  {description, expiresAt, ...body}: RobotBody,
   query: Record<string, string> = {},
 ): Promise<RobotWithToken> {
   const client = await getClient()
 
   return client.request<RobotWithToken>({
-    body: {...body, ...(expiresAt === undefined ? {} : {expiresAt})},
+    body: {
+      ...body,
+      ...(description === undefined ? {} : {description}),
+      ...(expiresAt === undefined ? {} : {expiresAt}),
+    },
     method: 'POST',
     query,
     url,
@@ -84,6 +89,7 @@ interface CreateTokenOptions {
   projectId: string
   roleNames: string[]
 
+  description?: string
   expiresAt?: string
   sendNotification?: boolean
 }
@@ -96,11 +102,12 @@ interface CreateTokenOptions {
  * @internal
  */
 export async function createToken(options: CreateTokenOptions): Promise<RobotWithToken> {
-  const {expiresAt, label, projectId, roleNames, sendNotification} = options
+  const {description, expiresAt, label, projectId, roleNames, sendNotification} = options
 
   return postRobot(
     `/access/project/${projectId}/robots`,
     {
+      description,
       expiresAt,
       label,
       memberships: [{resourceId: projectId, resourceType: 'project', roleNames}],

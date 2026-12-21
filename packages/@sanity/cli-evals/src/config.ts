@@ -105,8 +105,29 @@ export function readStackId(variable: string) {
 }
 
 export type EvalSandboxOptions =
-  | {loopbackPort: number; loopbackProjectIds?: readonly string[]; offline?: never}
-  | {loopbackPort?: never; loopbackProjectIds?: never; offline: true}
+  | {
+      allowSanityAssetDownloads: true
+      loopbackPort?: never
+      loopbackProjectIds?: never
+      offline?: never
+    }
+  | {
+      allowSanityAssetDownloads?: never
+      loopbackPort: number
+      loopbackProjectIds?: readonly string[]
+      offline?: never
+    }
+  | {
+      allowSanityAssetDownloads?: never
+      loopbackPort?: never
+      loopbackProjectIds?: never
+      offline: true
+    }
+
+const assetDownloadHosts = new Map([
+  ['https://api.sanity.io', 'cdn.sanity.io'],
+  [stagingApiHost, 'cdn.sanity.work'],
+])
 
 export function getEvalSandboxTarget(
   project: EvalProjectConfig,
@@ -143,8 +164,13 @@ export function getEvalSandboxTarget(
       token: undefined,
     }
   }
+  const allowedDomains = options?.offline ? [] : [apiUrl.host, `${projectId}.${apiUrl.host}`]
+  const assetDownloadHost = assetDownloadHosts.get(apiUrl.origin)
+  if (options?.allowSanityAssetDownloads && assetDownloadHost) {
+    allowedDomains.push(assetDownloadHost)
+  }
   return {
-    allowedDomains: options?.offline ? [] : [apiUrl.host, `${projectId}.${apiUrl.host}`],
+    allowedDomains,
     apiOrigin: apiUrl.origin,
     sanityEnv,
     token: options?.offline ? 'local-eval-token' : token,

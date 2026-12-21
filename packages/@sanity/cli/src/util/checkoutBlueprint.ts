@@ -10,6 +10,8 @@ import {
 } from '@sanity/blueprints/resolve'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
+import {StackLinkReadError} from './stackLinkError.js'
+
 export interface CheckoutStack {
   directory: string
   scopeId: string
@@ -17,20 +19,25 @@ export interface CheckoutStack {
   stackId: string
 }
 
+export interface IncompleteStackLink {
+  directory: string
+  incompleteLink: true
+  missing: Array<'scope' | 'stackId'>
+}
+
 export function getCheckoutBlueprint(
   cwd?: string,
-): CheckoutStack | {incompleteLink: true} | undefined {
+): CheckoutStack | IncompleteStackLink | undefined {
   const checkout = inspectCheckoutBlueprint(cwd)
   if (!checkout || 'unlinked' in checkout) return
-  if ('error' in checkout) throw checkout.error
-  if ('incompleteLink' in checkout) return {incompleteLink: true}
+  if ('error' in checkout) throw new StackLinkReadError(checkout, cwd ?? process.cwd())
   return checkout
 }
 
 type CheckoutBlueprintDiagnostic =
   | CheckoutStack
+  | IncompleteStackLink
   | {directory: string; error: unknown}
-  | {directory: string; incompleteLink: true}
   | {directory: string; unlinked: true}
 
 export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnostic | undefined {
@@ -55,7 +62,12 @@ export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnos
       }
     }
 
-    if (link) return {directory, incompleteLink: true}
+    if (link) {
+      const missing: IncompleteStackLink['missing'] = []
+      if (!link.stackId) missing.push('stackId')
+      if (!link.projectId && !link.organizationId) missing.push('scope')
+      return {directory, incompleteLink: true, missing}
+    }
 
     // An unlinked Blueprint must not inherit a parent's Stack.
     if (hasBlueprintManifest(directory)) return {directory, unlinked: true}

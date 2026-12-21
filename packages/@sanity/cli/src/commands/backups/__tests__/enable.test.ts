@@ -127,9 +127,11 @@ describe('#backup:enable', () => {
       uri: '/projects/linked-project/datasets/existing/settings/backups',
     }).reply(200, {enabled: true})
 
-    const {error, stdout} = await testCommand(EnableBackupCommand, ['--blueprints'], {
-      mocks: defaultMocks,
-    })
+    const {error, stdout} = await testCommand(
+      EnableBackupCommand,
+      ['--blueprints', '--project', 'linked-project'],
+      {mocks: defaultMocks},
+    )
 
     expect(error).toBeUndefined()
     expect(stdout).toContain('Enabled backups for dataset existing')
@@ -164,9 +166,13 @@ describe('#backup:enable', () => {
       })),
     })
 
-    const {error} = await testCommand(EnableBackupCommand, ['--blueprints'], {
-      mocks: {...defaultMocks, isInteractive: false},
-    })
+    const {error} = await testCommand(
+      EnableBackupCommand,
+      ['--blueprints', '--project', 'linked-project'],
+      {
+        mocks: {...defaultMocks, isInteractive: false},
+      },
+    )
 
     expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
@@ -188,7 +194,7 @@ describe('#backup:enable', () => {
     expect(error?.message).toBe(
       'Could not read Stack ST-checkout. Check your Stack access. Try again with `--project <project-id> <dataset>`.',
     )
-    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
 
     const explicitProjectId = 'explicit-project'
     mockListDatasets.mockResolvedValue([{name: 'production'}])

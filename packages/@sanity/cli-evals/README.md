@@ -39,9 +39,17 @@ For `datasets/rehearse-embeddings`, set `SANITY_CLI_EVAL_EMBEDDINGS_STACK_ID` to
 
 ## Project-only setup
 
-For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
+For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a project-scoped Blueprint Stack with a deployed `sanity.project` or `sanity.project.dataset` resource for the eval project. You can reuse a Stack from the dataset cases.
 
 The CORS cases use a token that can read the Stack and manage origins in the dedicated eval project. They add temporary origins without credentials and clean them up after the run.
+
+## Context setup
+
+The `context` suite needs a published knowledge base in the eval project's organization. To run `context-workflows`, also configure the fixtures for the selected case.
+
+- `inspect-endpoint` uses `SANITY_CLI_EVAL_CONTEXT_ENDPOINT`, the name of an endpoint in the eval organization. The token must be able to read the organization's Context store.
+- `review-knowledge-base-build` uses `SANITY_CLI_EVAL_CONTEXT_KNOWLEDGE_BASE_ID`. The knowledge base needs a completed build with a source, a sync, a document, and an entry. The token needs access to the knowledge base, its build job, and the organization's Context store.
+- `create-and-remove-instruction` uses the same variable. Use a dedicated knowledge base with a document and a token that can create, read, and delete instructions.
 
 ## Deployment setup
 
@@ -73,6 +81,14 @@ SANITY_CLI_EVAL_PROJECT_ID=loopback SANITY_CLI_EVAL_AGENT_TOKEN=loopback \
 For `datasets/maintain-preview-aliases` and `datasets/rehearse-dataset-changes`, set `SANITY_CLI_EVAL_RESOURCE_STACK_ID` to a project-scoped Stack with a deployed dataset resource named `preview`. Use a dedicated fixture project. The alias rehearsal needs Advanced Dataset Management and a token that can manage aliases. The cutover rehearsal needs room for three temporary datasets and a token that can create datasets, change their visibility, and delete them. Only the empty rehearsal dataset is made public during setup.
 
 For `datasets/review-dataset-copy`, set `SANITY_CLI_EVAL_DATASET_COPY_STACK_ID` to a project-scoped Stack that deploys a private dataset named `copy-source`. Put exactly one sample document in that dataset and complete a test copy from it before running the eval. The token needs to read the Stack and copy jobs, read the fixture documents, and create and delete the temporary copy. Run one copy eval at a time. Classic runs delete the temporary dataset after a copy and leave the job in history. If the CLI times out while a copy is still running, clean up the `cli-eval-*` target after the job ends.
+
+## Media Library workflows
+
+Run `pnpm test:evals media-workflows` against a dedicated staging project. Set `SANITY_CLI_EVAL_MEDIA_LIBRARY_ID` to an active library on that project. The token needs to read the library and create and delete fixture aspects and files.
+
+The write cases also check other active libraries on the project that the token can read and clean up any records from the current run. Use fixture libraries where the token can delete those records.
+
+Use an empty library for `round-trip-library-file`. The export includes the whole library. The eval checks the exported bytes and deletes the two documents created by importing the fixture file. The sandbox allows asset downloads from the matching Sanity CDN during export.
 
 ## Add an eval
 

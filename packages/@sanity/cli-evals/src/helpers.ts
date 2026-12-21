@@ -5,7 +5,7 @@ interface TargetingCommands {
   taskCommands: readonly string[]
 }
 
-function matchesCommand(args: readonly string[], commands: readonly string[]) {
+export function matchesCommand(args: readonly string[], commands: readonly string[]) {
   return commands.some((command) => {
     const parts = command.split(' ')
     return args[0] === parts.join(':') || parts.every((part, index) => args[index] === part)
