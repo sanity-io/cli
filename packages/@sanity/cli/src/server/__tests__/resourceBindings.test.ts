@@ -143,9 +143,10 @@ describe('prepareResourceBindings', () => {
   })
 
   test('explains an unreadable Stack link where discovery is imported', async () => {
+    const error = new SyntaxError('Unexpected token } in JSON')
     vi.mocked(inspectCheckoutBlueprint).mockReturnValue({
-      directory: '/repo',
-      error: new SyntaxError('Unexpected token } in JSON'),
+      directory: path.resolve('blueprint'),
+      error,
     })
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
 
@@ -154,8 +155,9 @@ describe('prepareResourceBindings', () => {
 
     expect(spinnerTexts).toStrictEqual(['Reading Blueprint Stack'])
     await expect(load('\0sanity-resource-bindings:@sanity/blueprints/discovery')).rejects.toThrow(
-      /Couldn't load the Blueprint resources[\s\S]*The Stack link in \/repo\/\.sanity\/blueprint\.config\.json can't be read: Unexpected token \} in JSON/,
+      `The Stack link in \`${path.resolve('blueprint', '.sanity', 'blueprint.config.json')}\` contains invalid JSON. Run \`sanity blueprints config --edit\` to repair it.`,
     )
+    await expect(readResourceBindings(studioDir)).rejects.toHaveProperty('cause', error)
     expect(getDeployedStack).not.toHaveBeenCalled()
   })
 
@@ -365,10 +367,14 @@ describe('readResourceBindings', () => {
   })
 
   test('says how to fix an incomplete Stack link', async () => {
-    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({directory: '/repo', incompleteLink: true})
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValue({
+      directory: path.resolve('blueprint'),
+      incompleteLink: true,
+      missing: ['stackId'],
+    })
 
     await expect(readResourceBindings('/repo/studio')).rejects.toThrow(
-      /sanity blueprints config --edit/,
+      `The Stack link in \`${path.resolve('blueprint', '.sanity', 'blueprint.config.json')}\` needs a valid \`stackId\`. Run \`sanity blueprints config --edit\` to repair it.`,
     )
   })
 

@@ -11,6 +11,7 @@ import {listDatasets} from '../../services/datasets.js'
 import {projectExists} from '../../services/projects.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {type CheckoutStack, getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {describeStackLinkProblem, StackLinkReadError} from '../../util/stackLinkError.js'
 
 const projectRetryInput = '--project <project-id>'
 
@@ -98,23 +99,20 @@ async function loadStackContext(
 
 function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
   if (options.mode === 'classic') return
+  const cwd = process.cwd()
   const retry = retryInputs(options, options.mode === 'blueprints' ? undefined : options.project)
   let discovered: ReturnType<typeof getCheckoutBlueprint>
   try {
     discovered = getCheckoutBlueprint()
   } catch (cause) {
-    throw targetError(
-      'Could not read the local Blueprint Stack link. Check .sanity/blueprint.config.json.',
-      retry,
-      cause,
-    )
+    if (!(cause instanceof StackLinkReadError)) throw cause
+    throw targetError(cause.message, retry, cause)
   }
-  if (discovered && 'scopeId' in discovered) return discovered
-  if (options.mode !== 'blueprints') return
-  const reason = discovered
-    ? 'The Stack link in .sanity/blueprint.config.json is incomplete. Run `sanity blueprints config --edit` to update it.'
-    : 'Blueprint mode is active. Link a Stack with `sanity blueprints config --edit` to use its targets.'
-  throw targetError(reason, retry)
+  if (!discovered) return
+  if ('scopeId' in discovered) return discovered
+  if (options.mode === 'blueprints') {
+    throw targetError(describeStackLinkProblem(discovered, cwd), retry)
+  }
 }
 
 async function resolveProject(
