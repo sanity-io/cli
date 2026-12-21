@@ -51,7 +51,9 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({
-  getDeployedStack: async () => ({resources: []}),
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
 }))
 
 const defaultMocks = {

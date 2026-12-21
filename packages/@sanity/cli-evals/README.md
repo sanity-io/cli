@@ -39,7 +39,7 @@ For `datasets/rehearse-embeddings`, set `SANITY_CLI_EVAL_EMBEDDINGS_STACK_ID` to
 
 ## Project-only setup
 
-For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a deployed project-scoped Blueprint Stack. The Stack can be the same one you use for dataset cases.
+For a case that operates on a project, set `SANITY_CLI_EVAL_PROJECT_STACK_ID` to a project-scoped Blueprint Stack with a deployed `sanity.project` or `sanity.project.dataset` resource for the eval project. You can reuse a Stack from the dataset cases.
 
 The CORS cases use a token that can read the Stack and manage origins in the dedicated eval project. They add temporary origins without credentials and clean them up after the run.
 

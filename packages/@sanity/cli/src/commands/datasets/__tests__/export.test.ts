@@ -291,9 +291,11 @@ describe('#dataset:export', () => {
         })
         const {mocks} = createTestContext()
 
-        const {error} = await testCommand(DatasetExportCommand, ['--blueprints'], {
-          mocks: {...mocks, isInteractive: false},
-        })
+        const {error} = await testCommand(
+          DatasetExportCommand,
+          ['--blueprints', '--project', 'linked-project'],
+          {mocks: {...mocks, isInteractive: false}},
+        )
 
         expect(error?.message).toBe(reason + ' Try again with `<name>`.')
         expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)

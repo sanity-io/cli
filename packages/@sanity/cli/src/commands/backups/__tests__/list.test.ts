@@ -168,9 +168,13 @@ describe('#backup:list', () => {
       })),
     })
 
-    const {error} = await testCommand(ListBackupCommand, ['--blueprints'], {
-      mocks: {...defaultMocks, isInteractive: false},
-    })
+    const {error} = await testCommand(
+      ListBackupCommand,
+      ['--blueprints', '--project', 'linked-project'],
+      {
+        mocks: {...defaultMocks, isInteractive: false},
+      },
+    )
 
     expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
