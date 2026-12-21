@@ -1,5 +1,6 @@
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
+import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage, isProjectRootNotFoundError} from '@sanity/cli-core/errors'
 import {input, select} from '@sanity/cli-core/ux'
@@ -13,6 +14,7 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../actions/targets/blueprintMode.js'
+import {MAX_TOKEN_DESCRIPTION_LENGTH} from '../../actions/tokens/constants.js'
 import {expiryInDays, parseExpiryDate} from '../../actions/tokens/expiry.js'
 import {
   DEFAULT_ROLE,
@@ -33,6 +35,7 @@ import {promptForProject} from '../../prompts/promptForProject.js'
 import {listProjects} from '../../services/projects.js'
 import {createOrganizationToken, createToken} from '../../services/tokens.js'
 import {getBlueprintsFlag, getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const tokensCreateDebug = subdebug('tokens:create')
 
@@ -106,6 +109,10 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       description: 'Organization to create an organization token in',
       semantics: 'override',
     }),
+    description: Flags.string({
+      description: 'Description of what the token is for (max 500 characters)',
+      helpValue: '<text>',
+    }),
     'expires-at': Flags.string({
       description: 'Date or timestamp the token expires (ISO 8601; tokens never expire by default)',
       helpValue: '2027-01-01',
@@ -126,13 +133,16 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       default: false,
       description: 'Skip prompts and use defaults (unattended mode)',
     }),
-  }
+  } satisfies FlagInput
 
   static override hiddenAliases: string[] = ['tokens:add', 'token:add', 'token:create']
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['description']})
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateTokenCommand)
     assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    const description = this.parseDescriptionFlag(flags.description)
     const {label: givenLabel} = args
 
     const label = givenLabel === undefined ? await this.promptForLabel() : givenLabel.trim()
@@ -159,6 +169,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
     let token: RobotWithToken
     try {
       token = await this.createTokenForGrants({
+        description,
         expiresAt,
         grants,
         label,
@@ -179,6 +190,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
     this.log('API token created')
     this.log(`Label: ${token.label}`)
+    if (token.description) {
+      this.log(`Description: ${token.description}`)
+    }
     this.log(`ID: ${token.id}`)
     if (roleTitle) {
       this.log(`Role: ${roleTitle}`)
@@ -193,26 +207,30 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
     if (!this.isUnattended()) {
       this.log('')
       this.log('To create the same token without prompts:')
-      this.log(`  ${formatCreateCommand(this.config.bin, {expiresAt, grants, label, token})}`)
+      this.log(
+        `  ${formatCreateCommand(this.config.bin, {description, expiresAt, grants, label, token})}`,
+      )
     }
   }
 
   private async createTokenForGrants(options: {
+    description: string | undefined
     expiresAt: string | undefined
     grants: Grant[]
     label: string
     organizationId: string | undefined
   }): Promise<RobotWithToken> {
-    const {expiresAt, grants, label} = options
+    const {description, expiresAt, grants, label} = options
     const projectMembership = getProjectTokenMembership(grants)
     if (projectMembership) {
       const {resourceId: projectId, roleNames} = projectMembership
-      return createToken({expiresAt, label, projectId, roleNames})
+      return createToken({description, expiresAt, label, projectId, roleNames})
     }
 
     const organizationId = options.organizationId ?? (await this.resolveOrganization())
     try {
       return await createOrganizationToken({
+        description,
         expiresAt,
         label,
         memberships: toMemberships(grants, organizationId),
@@ -253,6 +271,19 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       grants: [...grants, {key: projectKey, roles: [projectRole.name]}],
       roleTitle: grants.length === 0 ? projectRole.title : undefined,
     }
+  }
+
+  private parseDescriptionFlag(value: string | undefined): string | undefined {
+    const trimmed = value?.trim()
+    if (!trimmed) {
+      return undefined
+    }
+    if (trimmed.length > MAX_TOKEN_DESCRIPTION_LENGTH) {
+      this.error(`Shorten --description to ${MAX_TOKEN_DESCRIPTION_LENGTH} characters or fewer.`, {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+    return trimmed
   }
 
   private parseExpiryFlag(value: string | undefined): string | undefined {
@@ -427,11 +458,13 @@ function quoteShellArg(value: string): string {
 function formatCreateCommand(
   bin: string,
   {
+    description,
     expiresAt,
     grants,
     label,
     token,
   }: {
+    description: string | undefined
     expiresAt: string | undefined
     grants: Grant[]
     label: string
@@ -444,6 +477,7 @@ function formatCreateCommand(
     `${bin} tokens create`,
     quoteShellArg(label),
     ...(organizationId ? [`--organization ${organizationId}`] : []),
+    ...(description ? [`--description ${quoteShellArg(description)}`] : []),
     ...(expiresAt ? [`--expires-at ${expiresAt}`] : []),
     ...grants.map((grant) => `--grant ${formatGrant(grant)}`),
     '--yes',
