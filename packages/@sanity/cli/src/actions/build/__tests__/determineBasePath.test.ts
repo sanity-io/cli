@@ -83,6 +83,16 @@ describe('#determineBasePath', () => {
     expect(output.warn).not.toHaveBeenCalled()
   })
 
+  test.each(['studio', 'app'] as const)(
+    'prefers SANITY_PUBLIC_BASEPATH over the deprecated name for %s',
+    (type) => {
+      vi.stubEnv(type === 'app' ? 'SANITY_APP_BASEPATH' : 'SANITY_STUDIO_BASEPATH', '/old')
+      vi.stubEnv('SANITY_PUBLIC_BASEPATH', '/new')
+
+      expect(determineBasePath({}, type)).toBe('/new')
+    },
+  )
+
   test('should not warn when output is not provided', () => {
     vi.stubEnv('SANITY_STUDIO_BASEPATH', '/env-base')
 
