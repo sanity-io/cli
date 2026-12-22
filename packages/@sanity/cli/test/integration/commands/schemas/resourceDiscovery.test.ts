@@ -1,11 +1,13 @@
 import {mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {testCommand, testFixture} from '@sanity/cli-test'
+import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {DeleteSchemaCommand} from '../../../../src/commands/schemas/delete.js'
 import {ExtractSchemaCommand} from '../../../../src/commands/schemas/extract.js'
 import {SchemaValidate} from '../../../../src/commands/schemas/validate.js'
+import {SCHEMA_API_VERSION} from '../../../../src/services/schemas.js'
 
 const getDeployedStack = vi.hoisted(() => vi.fn())
 vi.mock('../../../../src/services/blueprints.js', () => ({getDeployedStack}))
@@ -69,6 +71,57 @@ export default defineConfig({
     expect(JSON.parse(stdout)).toEqual([])
     expect(getDeployedStack).toHaveBeenCalledOnce()
   })
+
+  test.each([
+    {expectedProjects: ['abcd1234', 'wxyz6789'], flags: [], target: 'each workspace project'},
+    {
+      expectedProjects: ['test3456'],
+      flags: ['--project', 'test3456'],
+      target: 'the project override',
+    },
+  ])(
+    'deletes from $target when workspaces share a dataset name',
+    async ({expectedProjects, flags}) => {
+      await writeFile(join(cwd, 'sanity.cli.ts'), "export default {api: {projectId: 'oldp1234'}}")
+      await writeFile(
+        join(cwd, 'sanity.config.ts'),
+        `import {resources} from '@sanity/blueprints/discovery'
+import {defineConfig} from 'sanity'
+const dataset = resources.dataset('dataset')
+export default defineConfig([
+  {name: 'first', basePath: '/first', dataset, projectId: resources.project('project')},
+  {name: 'second', basePath: '/second', dataset, projectId: 'wxyz6789'},
+  {name: 'staging', basePath: '/staging', dataset: 'staging', projectId: 'wxyz6789'},
+])`,
+      )
+
+      const schemaId = '_.schemas.first'
+      const deletes = expectedProjects.map((projectId) => {
+        const options = {
+          apiVersion: SCHEMA_API_VERSION,
+          uri: `/projects/${projectId}/datasets/production/schemas/${schemaId}`,
+        }
+        mockApi(options).reply(200, [{}])
+        return mockApi({...options, method: 'delete'}).reply(200, {deleted: true})
+      })
+
+      const {error, stderr, stdout} = await testCommand(
+        DeleteSchemaCommand,
+        ['--yes', '--ids', schemaId, '--dataset', 'production', ...flags],
+        {mocks: {token: 'test-token'}},
+      )
+
+      if (error) throw error
+      for (const [index, projectId] of expectedProjects.entries()) {
+        expect(deletes[index].isDone()).toBe(true)
+        expect(stderr).toContain(`dataset "production" in project "${projectId}"`)
+      }
+      expect(stderr).not.toContain('oldp1234')
+      expect(stderr).not.toContain('staging')
+      expect(stderr).not.toContain('Failed to delete')
+      expect(stdout).toContain('Successfully deleted 1/1 schemas')
+    },
+  )
 
   test('reports how to enable discovery when explicitly opted out', async () => {
     const {error} = await testCommand(SchemaValidate, ['--no-blueprints', '--format', 'json'])
