@@ -181,8 +181,11 @@ describe('#dataset:list', () => {
     expect(mockListDatasets).not.toHaveBeenCalled()
   })
 
-  test('lists datasets and aliases successfully', async () => {
-    mockListDatasets.mockResolvedValue([{name: 'production'} as never, {name: 'test'} as never])
+  test('lists dataset names and aliases without write access details by default', async () => {
+    mockListDatasets.mockResolvedValue([
+      {name: 'production', writeAccess: 'readOnly', writeAccessReason: 'plan'},
+      {name: 'test', writeAccess: 'readWrite', writeAccessReason: null},
+    ])
     mockApi({
       apiVersion: DATASET_API_VERSION,
       method: 'get',
@@ -197,6 +200,29 @@ describe('#dataset:list', () => {
       mocks: defaultMocks,
     })
     expect(stdout).toBe('production\ntest\n~prod -> production\n~staging -> test\n')
+  })
+
+  test('lists datasets with write access details and aliases as JSON', async () => {
+    const datasets = [
+      {name: 'production', writeAccess: 'readWrite', writeAccessReason: null},
+      {name: 'staging', writeAccess: 'readOnly', writeAccessReason: 'plan'},
+      {name: 'development', writeAccess: 'readOnly', writeAccessReason: 'incident'},
+    ]
+    const aliases = [{datasetName: 'production', name: 'live'}]
+    mockListDatasets.mockResolvedValue(datasets)
+    mockApi({
+      apiVersion: DATASET_API_VERSION,
+      method: 'get',
+      projectId: testProjectId,
+      uri: '/aliases',
+    }).reply(200, aliases)
+
+    const {error, stdout} = await testCommand(ListDatasetCommand, ['--json'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error).toBeUndefined()
+    expect(JSON.parse(stdout)).toEqual({aliases, datasets})
   })
 
   test('handles unlinked aliases', async () => {
@@ -232,7 +258,10 @@ describe('#dataset:list', () => {
     expect(stdout).toBe('No datasets found for this project.\n')
   })
 
-  test('handles alias fetch failure gracefully', async () => {
+  test.each([
+    {args: [], expected: 'production\n'},
+    {args: ['--json'], expected: {aliases: [], datasets: [{name: 'production'}]}},
+  ])('handles alias fetch failure with $args', async ({args, expected}) => {
     mockListDatasets.mockResolvedValue([{name: 'production'} as never])
     mockApi({
       apiVersion: DATASET_API_VERSION,
@@ -244,10 +273,11 @@ describe('#dataset:list', () => {
       message: 'Alias service unavailable',
     })
 
-    const {stdout} = await testCommand(ListDatasetCommand, [], {
+    const {error, stdout} = await testCommand(ListDatasetCommand, args, {
       mocks: defaultMocks,
     })
-    expect(stdout).toBe('production\n')
+    expect(error).toBeUndefined()
+    expect(args.length === 0 ? stdout : JSON.parse(stdout)).toEqual(expected)
   })
 
   test('handles API errors when listing datasets ', async () => {

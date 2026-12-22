@@ -10,10 +10,16 @@ const listDatasetDebug = subdebug('dataset:list')
 export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand> {
   static override description = 'List datasets for the project'
 
+  static override enableJsonFlag = true
+
   static override examples = [
     {
       command: '<%= config.bin %> <%= command.id %>',
       description: 'List datasets for the project',
+    },
+    {
+      command: '<%= config.bin %> <%= command.id %> --json',
+      description: 'List datasets and aliases in JSON format',
     },
     {
       command: '<%= config.bin %> <%= command.id %> --project abc123',
@@ -51,6 +57,18 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
     }
 
     const datasetList = datasets.value
+    if (aliases.status === 'rejected') {
+      listDatasetDebug(`Warning: Could not fetch aliases for project ${projectId}`, aliases.reason)
+    }
+
+    if (this.flags.json) {
+      this.logJson({
+        aliases: aliases.status === 'fulfilled' ? aliases.value : [],
+        datasets: datasetList,
+      })
+      return
+    }
+
     if (datasetList.length === 0) {
       this.log('No datasets found for this project.')
     } else {
@@ -64,8 +82,6 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
         const targetDataset = alias.datasetName || '<unlinked>'
         this.log(`~${alias.name} -> ${targetDataset}`)
       }
-    } else if (aliases.status === 'rejected') {
-      listDatasetDebug(`Warning: Could not fetch aliases for project ${projectId}`, aliases.reason)
     }
   }
 }
