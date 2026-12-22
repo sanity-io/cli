@@ -4,7 +4,7 @@ import {resolve} from 'node:path'
 import {setTimeout} from 'node:timers/promises'
 import {
   MessageChannel,
-  type MessagePort,
+  MessagePort,
   parentPort,
   receiveMessageOnPort,
   type Worker,
@@ -75,7 +75,10 @@ export async function getStudioWorkerBindingResolver() {
     await setTimeout(BINDING_CHANNEL_POLL_INTERVAL_MS)
     startup = receiveMessageOnPort(parentPort)
   }
-  const port = startup.message as MessagePort
+  const port: unknown = startup.message
+  if (!(port instanceof MessagePort)) {
+    throw new TypeError('Expected a Studio worker binding port from the parent')
+  }
   port.unref()
   let result: Promise<ResourceBinding[]> | undefined
   return () => {

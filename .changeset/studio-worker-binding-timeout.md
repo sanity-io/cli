@@ -2,4 +2,4 @@
 "@sanity/cli-core": patch
 ---
 
-Show an error when a Studio worker fails to receive its binding channel during startup.
+Show a timeout error when a Studio worker gets stuck waiting to connect to its resource bindings.

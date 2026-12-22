@@ -78,6 +78,23 @@ test('times out when the parent does not send the binding port', async () => {
   }
 })
 
+test('reports a startup message without a binding port', async () => {
+  vi.stubEnv(channelEnv, '1')
+  const {port1: parent, port2: child} = new MessageChannel()
+  workerState.parentPort = child
+
+  try {
+    parent.postMessage('early task input')
+
+    await expect(getStudioWorkerBindingResolver()).rejects.toThrow(
+      'Expected a Studio worker binding port from the parent',
+    )
+  } finally {
+    parent.close()
+    child.close()
+  }
+})
+
 test('requests bindings lazily and reuses the response for the same worker', async () => {
   const bindings = [{id: 'abcd1234', name: 'content', type: 'sanity.project'}]
   const resolveBindings = vi.fn().mockResolvedValue(bindings)
