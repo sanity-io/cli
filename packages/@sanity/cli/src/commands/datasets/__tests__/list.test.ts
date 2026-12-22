@@ -290,17 +290,27 @@ describe('#dataset:list', () => {
   })
 
   test('does not open interactive project picker when --json is passed without a project', async () => {
-    const {error} = await testCommand(ListDatasetCommand, ['--json'], {
-      mocks: {
-        ...defaultMocks,
-        cliConfig: {},
-        isInteractive: true,
-      },
-    })
+    const previousExitCode = process.exitCode
+    try {
+      const {stdout} = await testCommand(ListDatasetCommand, ['--json'], {
+        mocks: {
+          ...defaultMocks,
+          cliConfig: {},
+          isInteractive: true,
+        },
+      })
 
-    expect(error?.message).toContain('Unable to determine project ID')
-    expect(promptForProject).not.toHaveBeenCalled()
-    expect(mockListDatasets).not.toHaveBeenCalled()
+      expect(JSON.parse(stdout)).toMatchObject({
+        error: {
+          message: expect.stringContaining('Unable to determine project ID'),
+        },
+      })
+      expect(process.exitCode).toBe(1)
+      expect(promptForProject).not.toHaveBeenCalled()
+      expect(mockListDatasets).not.toHaveBeenCalled()
+    } finally {
+      process.exitCode = previousExitCode
+    }
   })
 
   test('handles API errors when listing datasets ', async () => {
