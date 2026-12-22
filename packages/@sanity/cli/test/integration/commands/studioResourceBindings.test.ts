@@ -167,9 +167,10 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
       `const deadline = setTimeout(() => {
   throw new Error('Timed out loading Blueprint bindings')
 }, 10_000).unref()
-process.send?.('script-message')
+if (process.connected) process.send('script-message-before-discovery')
 const {dataset, projectId} = await import('./bindings')
 process.send?.('script-message-after-discovery')
+process.disconnect?.()
 clearTimeout(deadline)
 console.log(projectId + '/' + dataset)
 `,
