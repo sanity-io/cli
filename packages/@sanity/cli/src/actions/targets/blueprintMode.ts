@@ -28,7 +28,7 @@ export function resolveBlueprintMode(blueprints?: boolean): BlueprintMode {
  */
 export type StudioBlueprintMode =
   | StudioClassicModeInBlueprint
-  | {mode: 'blueprints'; reason: 'declared'; studio: BlueprintStudioResource}
+  | {blueprintPath: string; mode: 'blueprints'; reason: 'declared'; studio: BlueprintStudioResource}
   | {mode: 'classic'; reason: 'no-blueprint' | 'not-a-studio'}
 
 /**
@@ -64,7 +64,7 @@ export async function resolveStudioBlueprintMode(
     case 'loaded': {
       const {blueprintPath, studio} = lookup
       return studio
-        ? {mode: 'blueprints', reason: 'declared', studio}
+        ? {blueprintPath, mode: 'blueprints', reason: 'declared', studio}
         : {blueprintPath, mode: 'classic', reason: 'not-declared'}
     }
     case 'missing': {
@@ -97,7 +97,7 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
       return `Declare this studio in ${mode.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
     }
     case 'opted-out': {
-      return 'Rerun without `--no-blueprints`.'
+      return 'Rerun without `--no-blueprints`. If `SANITY_CLI_BLUEPRINTS_ENABLED` is false, unset it.'
     }
     default: {
       const unhandled: never = mode
@@ -189,8 +189,9 @@ async function loadClassicCliConfig(
 export async function assertNoResourceDiscoveryInClassicMode(
   workDir: string,
   fix: string,
+  configPath?: string,
 ): Promise<void> {
-  if (!hasBlueprintConfig(workDir) || !(await usesResourceDiscovery(workDir))) return
+  if (!hasBlueprintConfig(workDir) || !(await usesResourceDiscovery(workDir, configPath))) return
   throw new CLIError(
     `This project uses \`@sanity/blueprints/discovery\`, which only works with its Blueprint. ${fix}`,
     {exit: exitCodes.USAGE_ERROR},

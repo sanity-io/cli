@@ -168,9 +168,9 @@ describe('getClassicModeFix', () => {
     )
   })
 
-  test('tells an opted-out studio to drop --no-blueprints', () => {
+  test('tells an opted-out studio how to turn Blueprints back on', () => {
     expect(getClassicModeFix({mode: 'classic', reason: 'opted-out'}, '/repo/studio')).toBe(
-      'Rerun without `--no-blueprints`.',
+      'Rerun without `--no-blueprints`. If `SANITY_CLI_BLUEPRINTS_ENABLED` is false, unset it.',
     )
   })
 
@@ -197,21 +197,28 @@ describe('getClassicModeFix', () => {
   })
 })
 
-test('classic mode stops a project inside a Blueprint that uses discovery', async () => {
-  hasBlueprintConfig.mockReset().mockReturnValue(true)
-  usesResourceDiscovery.mockReset().mockResolvedValue(true)
+test.each([undefined, '/repo/studio/custom.config.ts'])(
+  'classic mode stops a project inside a Blueprint that uses discovery (config path: %s)',
+  async (configPath) => {
+    hasBlueprintConfig.mockReset().mockReturnValue(true)
+    usesResourceDiscovery.mockReset().mockResolvedValue(true)
 
-  await expect(
-    assertNoResourceDiscoveryInClassicMode('/repo/studio', 'Rerun without `--no-blueprints`.'),
-  ).rejects.toThrow(
-    expect.objectContaining({
-      message:
-        'This project uses `@sanity/blueprints/discovery`, which only works with its Blueprint. Rerun without `--no-blueprints`.',
-      oclif: expect.objectContaining({exit: exitCodes.USAGE_ERROR}),
-    }),
-  )
-  expect(usesResourceDiscovery).toHaveBeenCalledWith('/repo/studio')
-})
+    await expect(
+      assertNoResourceDiscoveryInClassicMode(
+        '/repo/studio',
+        'Rerun without `--no-blueprints`.',
+        configPath,
+      ),
+    ).rejects.toThrow(
+      expect.objectContaining({
+        message:
+          'This project uses `@sanity/blueprints/discovery`, which only works with its Blueprint. Rerun without `--no-blueprints`.',
+        oclif: expect.objectContaining({exit: exitCodes.USAGE_ERROR}),
+      }),
+    )
+    expect(usesResourceDiscovery).toHaveBeenCalledExactlyOnceWith('/repo/studio', configPath)
+  },
+)
 
 test('classic mode never scans a project outside a Blueprint', async () => {
   hasBlueprintConfig.mockReset().mockReturnValue(false)
