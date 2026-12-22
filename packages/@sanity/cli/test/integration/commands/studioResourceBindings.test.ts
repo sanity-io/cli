@@ -1,3 +1,4 @@
+import {type SpawnOptions, type StdioOptions} from 'node:child_process'
 import {mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
@@ -5,6 +6,7 @@ import {getStudioConfig} from '@sanity/cli-core'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {ExecCommand} from '../../../src/commands/exec.js'
 import {List as GraphQLList} from '../../../src/commands/graphql/list.js'
 import {ManageCommand} from '../../../src/commands/manage.js'
 import {ExtractManifestCommand} from '../../../src/commands/manifest/extract.js'
@@ -17,6 +19,23 @@ const {getDeployedStack, promptForProject} = vi.hoisted(() => ({
 }))
 vi.mock('../../../src/prompts/promptForProject.js', () => ({promptForProject}))
 vi.mock('../../../src/services/blueprints.js', () => ({getDeployedStack}))
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>()
+  return {
+    ...actual,
+    spawn: (command: string, args: string[], options: SpawnOptions) => {
+      const stdio: StdioOptions =
+        Array.isArray(options.stdio) && options.stdio.includes('ipc')
+          ? ['inherit', 'pipe', 'pipe', 'ipc']
+          : ['inherit', 'pipe', 'pipe']
+      const proc = actual.spawn(command, args, {...options, stdio})
+      proc.stdout?.pipe(process.stdout)
+      proc.stderr?.pipe(process.stderr)
+      return proc
+    },
+  }
+})
 
 const projectId = 'abcd1234'
 const dataset = 'published'
@@ -123,6 +142,47 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     if (error) throw error
     expect(promptForProject).toHaveBeenCalledOnce()
     expect(request.isDone()).toBe(true)
+  })
+
+  test.each([
+    {args: [], declared: true, resolves: true},
+    {args: ['--no-blueprints'], declared: true, resolves: false},
+    {args: [], declared: false, resolves: false},
+  ])('runs exec with declaration=$declared and flags $args', async ({args, declared, resolves}) => {
+    if (!declared) await writeFile(join(cwd, blueprintFile), '{"resources":[]}')
+    await writeFile(
+      join(cwd, 'report.ts'),
+      `const deadline = setTimeout(() => {
+  throw new Error('Timed out loading Blueprint bindings')
+}, 10_000).unref()
+process.send?.('script-message')
+const {dataset, projectId} = await import('./bindings')
+clearTimeout(deadline)
+console.log(projectId + '/' + dataset)
+`,
+    )
+
+    const {error, stderr, stdout} = await testCommand(ExecCommand, [...args, 'report.ts'])
+
+    if (resolves) {
+      expect(error, stderr).toBeUndefined()
+      expect(stdout.trim()).toBe(`${projectId}/${dataset}`)
+      expect(getDeployedStack).toHaveBeenCalledOnce()
+    } else {
+      expect(error).toBeDefined()
+      expect(stderr, stderr).toContain("Can't look up")
+      expect(getDeployedStack).not.toHaveBeenCalled()
+    }
+  })
+
+  test('runs a script that does not use discovery without reading the Stack', async () => {
+    await writeFile(join(cwd, 'report.ts'), "console.log('ready')")
+
+    const {error, stdout} = await testCommand(ExecCommand, ['report.ts'])
+
+    if (error) throw error
+    expect(stdout.trim()).toBe('ready')
+    expect(getDeployedStack).not.toHaveBeenCalled()
   })
 
   test('resolves each Studio against its own Stack during concurrent reads', async () => {
