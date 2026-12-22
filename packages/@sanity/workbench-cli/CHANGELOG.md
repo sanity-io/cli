@@ -1,5 +1,21 @@
 # @sanity/workbench-cli
 
+## 2.25.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.24.1...workbench-cli-v2.25.0)
+
+_2026-12-22_
+
+### Features
+
+- **workbench-cli:** set dock groups on panel views ([#2571](https://github.com/sanity-io/cli/pull/2571)) ([126d931](https://github.com/sanity-io/cli/commit/126d931fd4b791de65a0ab682151ec2de8d3713f))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.20.0
+
 ## 2.24.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.24.0...workbench-cli-v2.24.1)
