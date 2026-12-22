@@ -59,6 +59,42 @@ test('skips binding setup outside a worker even when the channel is enabled', as
   await expect(getStudioWorkerBindingResolver()).resolves.toBeUndefined()
 })
 
+test('times out when the parent does not send the binding port', async () => {
+  vi.stubEnv(channelEnv, '1')
+  vi.useFakeTimers({toFake: ['performance']})
+  const {port1, port2} = new MessageChannel()
+  workerState.parentPort = port2
+
+  try {
+    const resolver = getStudioWorkerBindingResolver()
+    vi.advanceTimersByTime(1000)
+    await expect(resolver).rejects.toThrow(
+      'Timed out waiting for the Studio worker binding channel',
+    )
+  } finally {
+    port1.close()
+    port2.close()
+    vi.useRealTimers()
+  }
+})
+
+test('reports a startup message without a binding port', async () => {
+  vi.stubEnv(channelEnv, '1')
+  const {port1: parent, port2: child} = new MessageChannel()
+  workerState.parentPort = child
+
+  try {
+    parent.postMessage('early task input')
+
+    await expect(getStudioWorkerBindingResolver()).rejects.toThrow(
+      'Expected a Studio worker binding port from the parent',
+    )
+  } finally {
+    parent.close()
+    child.close()
+  }
+})
+
 test('requests bindings lazily and reuses the response for the same worker', async () => {
   const bindings = [{id: 'abcd1234', name: 'content', type: 'sanity.project'}]
   const resolveBindings = vi.fn().mockResolvedValue(bindings)
