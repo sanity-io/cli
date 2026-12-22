@@ -259,9 +259,13 @@ describe('#dataset:list', () => {
   })
 
   test.each([
-    {args: [], expected: 'production\n'},
-    {args: ['--json'], expected: {aliases: [], datasets: [{name: 'production'}]}},
-  ])('handles alias fetch failure with $args', async ({args, expected}) => {
+    {args: [], expected: 'production\n', expectDiagnostic: false},
+    {
+      args: ['--json'],
+      expected: {aliases: [], datasets: [{name: 'production'}]},
+      expectDiagnostic: true,
+    },
+  ])('handles alias fetch failure with $args', async ({args, expected, expectDiagnostic}) => {
     mockListDatasets.mockResolvedValue([{name: 'production'} as never])
     mockApi({
       apiVersion: DATASET_API_VERSION,
@@ -273,11 +277,30 @@ describe('#dataset:list', () => {
       message: 'Alias service unavailable',
     })
 
-    const {error, stdout} = await testCommand(ListDatasetCommand, args, {
+    const {error, stderr, stdout} = await testCommand(ListDatasetCommand, args, {
       mocks: defaultMocks,
     })
     expect(error).toBeUndefined()
     expect(args.length === 0 ? stdout : JSON.parse(stdout)).toEqual(expected)
+    if (expectDiagnostic) {
+      expect(stderr).toContain('Warning: Could not fetch dataset aliases:')
+    } else {
+      expect(stderr).toBe('')
+    }
+  })
+
+  test('does not open interactive project picker when --json is passed without a project', async () => {
+    const {error} = await testCommand(ListDatasetCommand, ['--json'], {
+      mocks: {
+        ...defaultMocks,
+        cliConfig: {},
+        isInteractive: true,
+      },
+    })
+
+    expect(error?.message).toContain('Unable to determine project ID')
+    expect(promptForProject).not.toHaveBeenCalled()
+    expect(mockListDatasets).not.toHaveBeenCalled()
   })
 
   test('handles API errors when listing datasets ', async () => {

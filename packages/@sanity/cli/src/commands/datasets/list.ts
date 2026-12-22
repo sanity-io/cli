@@ -59,6 +59,11 @@ export class ListDatasetCommand extends SanityCommand<typeof ListDatasetCommand>
     const datasetList = datasets.value
     if (aliases.status === 'rejected') {
       listDatasetDebug(`Warning: Could not fetch aliases for project ${projectId}`, aliases.reason)
+      if (this.flags.json) {
+        const message =
+          aliases.reason instanceof Error ? aliases.reason.message : String(aliases.reason)
+        this.logDiagnostic(`Warning: Could not fetch dataset aliases: ${message}`)
+      }
     }
 
     if (this.flags.json) {
