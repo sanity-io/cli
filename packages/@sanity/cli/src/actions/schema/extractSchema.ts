@@ -14,8 +14,6 @@ import {schemasExtractDebug} from './utils/debug.js'
 interface ExtractSchemaActionOptions {
   extractOptions: ExtractOptions
   output: Output
-
-  getWorkerEnv?: () => Promise<NodeJS.ProcessEnv | undefined>
 }
 
 export async function extractSchema(options: ExtractSchemaActionOptions): Promise<void> {
@@ -32,8 +30,7 @@ export async function extractSchema(options: ExtractSchemaActionOptions): Promis
   try {
     spin.text = `Writing schema to ${outputPath}`
 
-    const env = await options.getWorkerEnv?.()
-    const schema = await runSchemaExtraction(env ? {...extractOptions, env} : extractOptions)
+    const schema = await runSchemaExtraction(extractOptions)
 
     trace.log({
       enforceRequiredFields,

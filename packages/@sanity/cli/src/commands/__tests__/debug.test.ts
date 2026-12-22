@@ -161,7 +161,7 @@ describe('#debug', () => {
 
     test('reports when the checkout has no Blueprint', async () => {
       inspectCheckoutBlueprint.mockReturnValueOnce(undefined)
-      hasBlueprintConfig.mockReturnValueOnce(false)
+      hasBlueprintConfig.mockReturnValue(false)
 
       const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
         mocks: {...defaultMocks, token: undefined},

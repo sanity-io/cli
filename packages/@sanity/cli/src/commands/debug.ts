@@ -18,6 +18,7 @@ import {type StudioWorkspace, type UserInfo} from '../actions/debug/types.js'
 import {type BlueprintMode, resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
 import {inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 import {getBlueprintsFlag} from '../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../util/withBlueprintResourceBindings.js'
 
 type ConfigLoadResult<T> = {error: Error; value?: never} | {error?: never; value: T}
 
@@ -42,63 +43,18 @@ export class Debug extends SanityCommand<typeof Debug> {
   }
 
   public async run(): Promise<void> {
-    const {flags} = this
-
     let projectDirectory: string | undefined
     try {
-      const projectRoot = await this.getProjectRoot()
-      projectDirectory = projectRoot.directory
-    } catch (err) {
-      if (!(err instanceof ProjectRootNotFoundError)) throw err
+      projectDirectory = (await this.getProjectRoot()).directory
+    } catch (error) {
+      if (!(error instanceof ProjectRootNotFoundError)) throw error
     }
+    if (!projectDirectory) return this.printDebugInfo()
 
-    // Try loading CLI config, capturing errors
-    let cliConfigLoad: ConfigLoadResult<Awaited<ReturnType<typeof this.getCliConfig>>> | undefined
-    if (projectDirectory) {
-      try {
-        cliConfigLoad = {value: await this.getCliConfig()}
-      } catch (err) {
-        cliConfigLoad = {error: err instanceof Error ? err : new Error(String(err))}
-      }
-    }
-
-    const projectId = cliConfigLoad?.value?.api?.projectId
-
-    // Gather project info once, shared between Project and Studio sections
-    const project = projectDirectory ? await gatherProjectInfo(projectDirectory) : undefined
-
-    // Pre-load studio workspaces so we know if the config is valid
-    let studioLoad: ConfigLoadResult<StudioWorkspace[]> | undefined
-    if (project?.studioConfigPath && projectDirectory) {
-      try {
-        studioLoad = {value: await gatherStudioWorkspaces(projectDirectory)}
-      } catch (err) {
-        studioLoad = {error: err instanceof Error ? err : new Error(String(err))}
-      }
-    }
-
-    // Section 1: User
-    const user = await this.printUserSection(projectId)
-    const userId = user instanceof Error ? undefined : user.id
-
-    // Section 2: Authentication (only when logged in)
-    await this.printAuthSection(flags.secrets)
-
-    // Section 3: CLI
-    const mode = flags.blueprints === undefined ? undefined : resolveBlueprintMode(flags.blueprints)
-    await this.printCliSection(mode)
-
-    if (flags.blueprints) {
-      this.printBlueprintSection()
-    }
-
-    // Section 4: Project
-    this.printProjectSection(project, cliConfigLoad, studioLoad)
-
-    // Section 5: Studio (when studio config file exists)
-    if (projectDirectory && project?.studioConfigPath && studioLoad) {
-      await this.printStudioSection(projectDirectory, studioLoad, flags.verbose, projectId, userId)
-    }
+    await withBlueprintResourceBindings(
+      {blueprints: this.flags.blueprints, checkClassicDiscovery: false, workDir: projectDirectory},
+      () => this.printDebugInfo(projectDirectory),
+    )
   }
 
   private async printAuthSection(includeSecrets: boolean): Promise<void> {
@@ -194,6 +150,58 @@ export class Debug extends SanityCommand<typeof Debug> {
           padTo,
         }),
       )
+    }
+  }
+
+  private async printDebugInfo(projectDirectory?: string): Promise<void> {
+    const {flags} = this
+
+    // Try loading CLI config, capturing errors
+    let cliConfigLoad: ConfigLoadResult<Awaited<ReturnType<typeof this.getCliConfig>>> | undefined
+    if (projectDirectory) {
+      try {
+        cliConfigLoad = {value: await this.getCliConfig()}
+      } catch (err) {
+        cliConfigLoad = {error: err instanceof Error ? err : new Error(String(err))}
+      }
+    }
+
+    const projectId = cliConfigLoad?.value?.api?.projectId
+
+    // Gather project info once, shared between Project and Studio sections
+    const project = projectDirectory ? await gatherProjectInfo(projectDirectory) : undefined
+
+    // Pre-load studio workspaces so we know if the config is valid
+    let studioLoad: ConfigLoadResult<StudioWorkspace[]> | undefined
+    if (project?.studioConfigPath && projectDirectory) {
+      try {
+        studioLoad = {value: await gatherStudioWorkspaces(projectDirectory)}
+      } catch (err) {
+        studioLoad = {error: err instanceof Error ? err : new Error(String(err))}
+      }
+    }
+
+    // Section 1: User
+    const user = await this.printUserSection(projectId)
+    const userId = user instanceof Error ? undefined : user.id
+
+    // Section 2: Authentication (only when logged in)
+    await this.printAuthSection(flags.secrets)
+
+    // Section 3: CLI
+    const mode = flags.blueprints === undefined ? undefined : resolveBlueprintMode(flags.blueprints)
+    await this.printCliSection(mode)
+
+    if (flags.blueprints) {
+      this.printBlueprintSection()
+    }
+
+    // Section 4: Project
+    this.printProjectSection(project, cliConfigLoad, studioLoad)
+
+    // Section 5: Studio (when studio config file exists)
+    if (projectDirectory && project?.studioConfigPath && studioLoad) {
+      await this.printStudioSection(projectDirectory, studioLoad, flags.verbose, projectId, userId)
     }
   }
 

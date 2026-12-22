@@ -1,3 +1,4 @@
+import {AsyncResource} from 'node:async_hooks'
 import {basename, dirname, isAbsolute, relative, resolve} from 'node:path'
 
 import {
@@ -71,8 +72,6 @@ interface ExtractSchemaWatcherOptions {
   extractOptions: ExtractOptions
   output: Output
   watchPatterns: string[]
-
-  getWorkerEnv?: () => Promise<NodeJS.ProcessEnv | undefined>
 
   onExtraction?: (result: {duration: number; success: boolean}) => void
 }
@@ -152,8 +151,7 @@ export async function startExtractSchemaWatcher(
     const extractionStartTime = Date.now()
 
     try {
-      const env = await options.getWorkerEnv?.()
-      await runSchemaExtraction(env ? {...extractOptions, env} : extractOptions)
+      await runSchemaExtraction(extractOptions)
 
       spin.succeed(
         enforceRequiredFields
@@ -188,9 +186,11 @@ export async function startExtractSchemaWatcher(
   await runExtraction()
 
   // Create extraction runner with concurrency control
-  const {runExtraction: runConcurrentExtraction} = createExtractionRunner(async () => {
-    await runExtraction()
-  })
+  const {runExtraction: runConcurrentExtraction} = createExtractionRunner(
+    AsyncResource.bind(async () => {
+      await runExtraction()
+    }),
+  )
 
   // Debounced extraction trigger (1 second delay)
   const debouncedExtract = debounce(() => {
