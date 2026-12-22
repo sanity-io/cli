@@ -26,6 +26,7 @@ import {getApiPreconnectOrigin} from './getApiPreconnectOrigin.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getStudioEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
+import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
 
 export interface BuildStudioEventListener extends BuildEventListener {
@@ -214,14 +215,7 @@ export async function buildStudio(
     }
   }
 
-  const envVarKeys = Object.keys(getStudioEnvironmentVariables())
-  if (envVarKeys.length > 0) {
-    output.log('\nIncluding the following environment variables as part of the JavaScript bundle:')
-    for (const key of envVarKeys) {
-      output.log(`- ${key}`)
-    }
-    output.log('')
-  }
+  logPublicEnvironmentVariables(output, Object.keys(getStudioEnvironmentVariables()), 'studio')
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
