@@ -69,13 +69,12 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
   })
 
   if (useResourceBindings) {
-    const blueprintDir = path.dirname(studioMode.blueprintPath)
     async function respondToBindingRequest(message: unknown) {
       if (message !== SCRIPT_BINDINGS_REQUEST) return
       proc.off('message', respondToBindingRequest)
       let response: ScriptBindingsResponse
       try {
-        response = {bindings: await readResourceBindings(blueprintDir)}
+        response = {bindings: await readResourceBindings(workDir)}
       } catch (error) {
         response = {error: error instanceof Error ? error.message : String(error)}
       }
