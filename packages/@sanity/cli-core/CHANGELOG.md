@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.20.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.20.0...cli-core-v3.20.1)
+
+_2026-12-22_
+
+### Bug Fixes
+
+- **cli-core:** time out waiting for the studio worker binding channel ([#2661](https://github.com/sanity-io/cli/pull/2661)) ([7aa9a5a](https://github.com/sanity-io/cli/commit/7aa9a5a48167df7d8113a85f59f14723895f260a))
+
 ## 3.20.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.1...cli-core-v3.20.0)

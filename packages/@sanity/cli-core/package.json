@@ -1,6 +1,6 @@
 {
   "name": "@sanity/cli-core",
-  "version": "3.20.0",
+  "version": "3.20.1",
   "description": "Sanity CLI core package",
   "keywords": [
     "cli",
