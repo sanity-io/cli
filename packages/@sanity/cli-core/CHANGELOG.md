@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.20.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.1...cli-core-v3.20.0)
+
+_2026-12-22_
+
+### Features
+
+- `sanity dev`, `sanity build` and `sanity preview` now resolve `@sanity/blueprints/discovery` lookups from the deployed Stack for a studio that its blueprint declares with `defineStudio`. Such a studio no longer needs a `sanity.cli.ts`. ([#2575](https://github.com/sanity-io/cli/pull/2575)) ([cb5cd71](https://github.com/sanity-io/cli/commit/cb5cd7165136d974481ee1acf38d38c9e789c01e))
+
+### Bug Fixes
+
+- **cli:** resolve bindings for manifests in declared studios ([#2651](https://github.com/sanity-io/cli/pull/2651)) ([2e1755e](https://github.com/sanity-io/cli/commit/2e1755e08d466d3a4995948cd646e29cc6c2181b))
+- **cli-core:** resolve the nearest project root so nested apps aren't built as an ancestor Studio ([#2568](https://github.com/sanity-io/cli/pull/2568)) ([ee64c6b](https://github.com/sanity-io/cli/commit/ee64c6b884e7c679e4ffe3bd5229d340848f29e0))
+- **cli:** resolve nested projects consistently across commands ([#2570](https://github.com/sanity-io/cli/pull/2570)) ([8c8f853](https://github.com/sanity-io/cli/commit/8c8f853098d4180dc6931f099a094882f496c8b9))
+- **cli:** harden studio blueprint binding commands ([#2658](https://github.com/sanity-io/cli/pull/2658)) ([a358321](https://github.com/sanity-io/cli/commit/a358321f52ead3055b4eb69460cf80f4c507d80e))
+- **cli:** use studio project defaults when cli config is missing ([#2652](https://github.com/sanity-io/cli/pull/2652)) ([1684b91](https://github.com/sanity-io/cli/commit/1684b914234af854fa4b13bdd183451c219e2805))
+
 ## 3.19.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.0...cli-core-v3.19.1)
