@@ -185,6 +185,46 @@ console.log(projectId + '/' + dataset)
     expect(getDeployedStack).not.toHaveBeenCalled()
   })
 
+  test.each([
+    {linkStudio: true, stackId: 'ST-nested', targetDataset: 'staging', targetProject: 'wxyz6789'},
+    {linkStudio: false, stackId: 'ST-first', targetDataset: dataset, targetProject: projectId},
+  ])(
+    'runs exec in a nested Studio using $stackId',
+    async ({linkStudio, stackId, targetDataset, targetProject}) => {
+      const studio = join(cwd, 'nested-studio')
+      await mkdir(join(studio, '.sanity'), {recursive: true})
+      await Promise.all([
+        writeFile(
+          join(cwd, blueprintFile),
+          JSON.stringify({resources: [{...studioDeclaration, root: 'nested-studio'}]}),
+        ),
+        writeFile(join(studio, 'sanity.config.ts'), configSource),
+        writeFile(join(studio, 'bindings.ts'), bindingsSource),
+        writeFile(
+          join(studio, 'report.ts'),
+          "import {dataset, projectId} from './bindings'\nconsole.log(projectId + '/' + dataset)",
+        ),
+      ])
+      if (linkStudio) {
+        await writeFile(join(studio, linkFile), JSON.stringify({projectId: targetProject, stackId}))
+      }
+      getDeployedStack.mockImplementation(async ({stackId: requestedStackId}) =>
+        requestedStackId === 'ST-nested'
+          ? deployedStack('wxyz6789', 'staging')
+          : deployedStack(projectId, dataset),
+      )
+      process.chdir(studio)
+
+      const {error, stderr, stdout} = await testCommand(ExecCommand, ['report.ts'])
+
+      expect(error, stderr).toBeUndefined()
+      expect(stdout.trim()).toBe(`${targetProject}/${targetDataset}`)
+      expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({scopeId: targetProject, stackId}),
+      )
+    },
+  )
+
   test('resolves each Studio against its own Stack during concurrent reads', async () => {
     const otherCwd = await createStudio('ST-second')
     getDeployedStack.mockImplementation(async ({stackId}) =>
