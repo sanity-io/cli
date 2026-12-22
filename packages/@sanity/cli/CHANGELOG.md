@@ -1,5 +1,21 @@
 # Change Log
 
+## 8.43.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.43.0...cli-v8.43.1)
+
+_2026-12-22_
+
+### Bug Fixes
+
+- **cli:** resolve blueprint bindings when reading studio configs ([#2654](https://github.com/sanity-io/cli/pull/2654)) ([c4252f7](https://github.com/sanity-io/cli/commit/c4252f711a33333391f945701ab05d1f8b6fff12))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.20.1
+
 ## 8.43.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.42.0...cli-v8.43.0)
