@@ -18,6 +18,7 @@ import {promptForProject} from '../../prompts/promptForProject.js'
 import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {absolutify} from '../../util/absolutify.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const noop = () => null
@@ -160,7 +161,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
       let defaultDataset: string | undefined
       try {
         // Get default dataset from config (only available when running from a project directory)
-        const cliConfig = await this.tryGetCliConfig()
+        const cliConfig = await loadOptionalCliConfig(() => this.tryGetCliConfig())
         defaultDataset = cliConfig.api?.dataset
       } catch (error) {
         exportDebug('Error selecting dataset', error)

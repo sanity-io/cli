@@ -2,7 +2,7 @@ import {type SpawnOptions, type StdioOptions} from 'node:child_process'
 import {mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 
-import {getStudioConfig} from '@sanity/cli-core'
+import {exitCodes, getStudioConfig} from '@sanity/cli-core'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -102,6 +102,18 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     expect(manifest.workspaces).toEqual([expect.objectContaining({dataset, projectId})])
   })
 
+  test('reports a usage error when a Studio opts out and still imports discovery', async () => {
+    await writeFile(
+      join(cwd, 'sanity.config.ts'),
+      `import '@sanity/blueprints/discovery'\n${configSource}`,
+    )
+    const {error} = await testCommand(ExtractManifestCommand, ['--no-blueprints'])
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('Rerun without `--no-blueprints`.')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
   test('prints the Dashboard URL from the Studio without a CLI config', async () => {
     const {error, stdout} = await testCommand(ManageCommand, ['--print-url'])
 
@@ -157,6 +169,7 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
 }, 10_000).unref()
 process.send?.('script-message')
 const {dataset, projectId} = await import('./bindings')
+process.send?.('script-message-after-discovery')
 clearTimeout(deadline)
 console.log(projectId + '/' + dataset)
 `,

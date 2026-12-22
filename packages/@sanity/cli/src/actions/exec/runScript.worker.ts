@@ -17,9 +17,13 @@ if (!scriptPath) {
 // Make process.argv match direct Node script execution rather than exposing this worker.
 process.argv = [process.argv[0], scriptPath, ...scriptArguments]
 
+// Reserve the child process channel for the runner. User scripts normally run without it.
+const sendBindingRequest = process.send?.bind(process)
+if (sendBindingRequest) delete process.send
+
 async function requestBindings() {
   const response = once(process, 'message') as Promise<[ScriptBindingsResponse]>
-  process.send?.(SCRIPT_BINDINGS_REQUEST)
+  sendBindingRequest?.(SCRIPT_BINDINGS_REQUEST)
   const [message] = await response
   process.disconnect?.()
   if ('error' in message) throw new Error(message.error)
@@ -34,7 +38,7 @@ await (extname(scriptPath) === '.cjs'
   ? doImport(scriptPath)
   : runnerImport(scriptPath, {
       logLevel: 'error',
-      ...(process.send
+      ...(sendBindingRequest
         ? {
             plugins: [
               sanityResourceBindingsPlugin({
@@ -44,7 +48,9 @@ await (extname(scriptPath) === '.cjs'
           }
         : {}),
       resolve: {
-        ...(process.send ? {noExternal: ['@sanity/blueprints', '@sanity/resource-bindings']} : {}),
+        ...(sendBindingRequest
+          ? {noExternal: ['@sanity/blueprints', '@sanity/resource-bindings']}
+          : {}),
         tsconfigPaths: true,
       },
       root: process.env.SANITY_BASE_PATH || process.cwd(),

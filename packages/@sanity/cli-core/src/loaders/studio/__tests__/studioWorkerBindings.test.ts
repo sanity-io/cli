@@ -1,4 +1,9 @@
-import {MessageChannel, type MessagePort, type Worker} from 'node:worker_threads'
+import {
+  MessageChannel,
+  type MessagePort,
+  receiveMessageOnPort,
+  type Worker,
+} from 'node:worker_threads'
 
 import {afterEach, expect, test, vi} from 'vitest'
 
@@ -64,6 +69,39 @@ test('requests bindings lazily and reuses the response for the same worker', asy
   expect(resolveInWorker()).toBe(pending)
   await expect(pending).resolves.toEqual(bindings)
   expect(resolveBindings).toHaveBeenCalledExactlyOnceWith()
+})
+
+test('retries a failed lookup and shares the successful response', async () => {
+  const bindings = [{id: 'abcd1234', name: 'content', type: 'sanity.project'}]
+  const resolveBindings = vi.fn().mockRejectedValueOnce(new Error('Temporary error'))
+  resolveBindings.mockResolvedValue(bindings)
+  const resolveInWorker = await startBindingChannel(resolveBindings)
+
+  await expect(resolveInWorker()).rejects.toThrow('Temporary error')
+  const retry = resolveInWorker()
+  expect(resolveInWorker()).toBe(retry)
+  await expect(retry).resolves.toEqual(bindings)
+  await expect(resolveInWorker()).resolves.toEqual(bindings)
+  expect(resolveBindings).toHaveBeenCalledTimes(2)
+})
+
+test('leaves early caller messages queued for the Studio task', async () => {
+  vi.stubEnv(channelEnv, '1')
+  const {port1: parent, port2: child} = new MessageChannel()
+  const {port1: resolver, port2: workerResolver} = new MessageChannel()
+  workerState.parentPort = child
+
+  try {
+    parent.postMessage(workerResolver, [workerResolver])
+    parent.postMessage('early task input')
+
+    expect(await getStudioWorkerBindingResolver()).toBeTypeOf('function')
+    expect(receiveMessageOnPort(child)).toEqual({message: 'early task input'})
+  } finally {
+    parent.close()
+    child.close()
+    resolver.close()
+  }
 })
 
 test.each([new Error('No Stack is linked'), 'No Stack is linked'])(
