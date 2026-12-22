@@ -1,4 +1,5 @@
 import {Flags} from '@oclif/core'
+import {CLIError} from '@oclif/core/errors'
 import {formatSchemaValidation, SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
 import {exitCodes, findProjectRoot, SanityCommand} from '@sanity/cli-core'
 
@@ -54,6 +55,8 @@ export class ExtractManifestCommand extends SanityCommand<typeof ExtractManifest
       )
     } catch (error) {
       manifestDebug('Error extracting manifest in command', error)
+      if (error instanceof CLIError && error.oclif.exit === exitCodes.USAGE_ERROR) throw error
+
       if (
         error instanceof SchemaExtractionError &&
         error.validation &&

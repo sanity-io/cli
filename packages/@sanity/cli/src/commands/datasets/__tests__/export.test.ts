@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises'
 
-import {type CliConfig, getProjectCliClient, ProjectRootNotFoundError} from '@sanity/cli-core'
+import {
+  type CliConfig,
+  getProjectCliClient,
+  NotFoundError,
+  ProjectRootNotFoundError,
+} from '@sanity/cli-core'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {input, select} from '@sanity/cli-core/ux'
 import {testCommand} from '@sanity/cli-test'
@@ -239,6 +244,19 @@ describe('#dataset:export', () => {
   })
 
   describe('dataset selection', () => {
+    test('prompts for the dataset after project selection when CLI config is absent', async () => {
+      const {mocks} = createTestContext({inputValue: 'export.tar.gz', selectValue: 'staging'})
+      mockPromptForProject.mockResolvedValueOnce(TEST_CONFIG.PROJECT_ID)
+
+      const {error} = await testCommand(DatasetExportCommand, [], {
+        mocks: {...mocks, cliConfigError: new NotFoundError('No CLI config found')},
+      })
+
+      expect(error).toBeUndefined()
+      expect(mockPromptForProject).toHaveBeenCalledOnce()
+      expect(mockExportDataset).toHaveBeenCalledWith(expect.objectContaining({dataset: 'staging'}))
+    })
+
     test('uses the linked Stack dataset and project in Blueprints mode', async () => {
       hasBlueprintConfig.mockReturnValue(true)
       getCheckoutBlueprint.mockReturnValue({

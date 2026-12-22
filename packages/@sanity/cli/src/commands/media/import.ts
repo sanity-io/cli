@@ -20,6 +20,7 @@ import {getMediaLibraries} from '../../services/mediaLibraries.js'
 import {getAssetFilenameError, getIngestUrlError} from '../../util/assetSourceValidation.js'
 import {getAssetUploadErrorMessage} from '../../util/assetUploadErrors.js'
 import {isRemoteAssetSource} from '../../util/isRemoteAssetSource.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {parseAspectFlags} from '../../util/parseAspectFlags.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
@@ -138,10 +139,12 @@ export class MediaImportCommand extends SanityCommand<typeof MediaImportCommand>
           ).projectId
         : (readProjectTarget(flags.project) ??
           (await this.getProjectId({fallback: () => promptForProject()})))
-    const dataset =
-      mode === 'classic'
-        ? (readDatasetTarget() ?? (await this.tryGetCliConfig()).api?.dataset)
-        : undefined
+    let dataset: string | undefined
+    if (mode === 'classic') {
+      dataset =
+        readDatasetTarget() ??
+        (await loadOptionalCliConfig(() => this.tryGetCliConfig())).api?.dataset
+    }
 
     let mediaLibraries
     try {

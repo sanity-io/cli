@@ -22,6 +22,9 @@ async function requestBindings() {
   process.send?.(SCRIPT_BINDINGS_REQUEST)
   const [message] = await response
   process.disconnect?.()
+  // Node leaves these methods defined after disconnecting the binding channel.
+  Reflect.deleteProperty(process, 'send')
+  Reflect.deleteProperty(process, 'disconnect')
   if ('error' in message) throw new Error(message.error)
   return message.bindings
 }
