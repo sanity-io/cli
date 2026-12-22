@@ -30,7 +30,8 @@ const defaultMocks = {
 
 describe('#list', () => {
   afterEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    vi.unstubAllEnvs()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
@@ -129,6 +130,22 @@ describe('#list', () => {
     const {error, stdout} = await testCommand(List, flags, {mocks: defaultMocks})
 
     expect(error).toBeUndefined()
+    expect(stdout).toBe("This project doesn't have any GraphQL endpoints deployed.\n")
+  })
+
+  test('lists GraphQL endpoints for the environment project before using Studio defaults', async () => {
+    const projectId = 'environment-project'
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', projectId)
+    const request = mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      projectId,
+      uri: '/apis/graphql',
+    }).reply(200, [])
+
+    const {error, stdout} = await testCommand(List, [], {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(request.isDone()).toBe(true)
     expect(stdout).toBe("This project doesn't have any GraphQL endpoints deployed.\n")
   })
 
