@@ -1,7 +1,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks'
 import {once} from 'node:events'
 import {resolve} from 'node:path'
-import {setImmediate} from 'node:timers/promises'
+import {setTimeout} from 'node:timers/promises'
 import {
   MessageChannel,
   type MessagePort,
@@ -13,6 +13,8 @@ import {
 import {type ResourceBinding} from './resourceBindingsPlugin.js'
 
 const BINDING_CHANNEL_ENV = 'STUDIO_WORKER_BINDING_CHANNEL'
+const BINDING_CHANNEL_TIMEOUT_MS = 1000
+const BINDING_CHANNEL_POLL_INTERVAL_MS = 10
 const bindingResolver = new AsyncLocalStorage<{
   resolveBindings: () => Promise<ResourceBinding[]>
   studioRoot: string
@@ -64,9 +66,13 @@ export async function getStudioWorkerBindingResolver() {
 
   // Read only the first message. Starting parentPort here would drop caller messages
   // that arrive before the task registers its own listener.
+  const deadline = performance.now() + BINDING_CHANNEL_TIMEOUT_MS
   let startup = receiveMessageOnPort(parentPort)
   while (!startup) {
-    await setImmediate()
+    if (performance.now() >= deadline) {
+      throw new Error('Timed out waiting for the Studio worker binding channel')
+    }
+    await setTimeout(BINDING_CHANNEL_POLL_INTERVAL_MS)
     startup = receiveMessageOnPort(parentPort)
   }
   const port = startup.message as MessagePort
