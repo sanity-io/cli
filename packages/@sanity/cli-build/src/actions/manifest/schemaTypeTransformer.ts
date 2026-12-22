@@ -119,7 +119,7 @@ function transformCommonTypeFields(
 
   return {
     ...retainCustomTypeProps(type),
-    ...transformValidation(type.validation, retainSerializableProps),
+    ...transformValidation(type, retainSerializableProps),
     ...ensureString('description', type.description),
     ...objectFields,
     ...arrayProps,

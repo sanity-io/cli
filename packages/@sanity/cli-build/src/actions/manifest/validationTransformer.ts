@@ -1,5 +1,6 @@
-import {type Rule, type RuleSpec, type SchemaValidationValue} from '@sanity/types'
+import {type Rule, type RuleSpec, type SchemaType} from '@sanity/types'
 
+import {isType} from './schemaTypeHelpers.js'
 import {type SerializableProp} from './transformerUtils.js'
 import {type ManifestValidationGroup, type ManifestValidationRule} from './types.js'
 
@@ -25,12 +26,20 @@ const validationRuleTransformers: Partial<
 }
 
 /**
- * Transforms schema validation rules to their manifest representation
+ * Every `email` and `reference` type gets these rules when a schema is compiled.
+ */
+function isImpliedByType(flag: ManifestValidationFlag, type: SchemaType): boolean {
+  return (flag === 'email' || flag === 'reference') && isType(type, flag)
+}
+
+/**
+ * Transforms the validation rules of a schema type to their manifest representation
  */
 export function transformValidation(
-  validation: SchemaValidationValue,
+  type: SchemaType,
   retainSerializableProps: (value: unknown, depth?: number) => SerializableProp,
 ): Validation {
+  const {validation} = type
   const validationArray = (Array.isArray(validation) ? validation : [validation]).filter(
     (value): value is Rule => typeof value === 'object' && '_type' in value,
   )
@@ -42,11 +51,13 @@ export function transformValidation(
     .map(({_level, _message, _rules}) => {
       const message: Partial<Pick<ManifestValidationGroup, 'message'>> =
         typeof _message === 'string' ? {message: _message} : {}
+      const hasCustomLevelOrMessage = _level !== 'error' || 'message' in message
 
       const serializedRules = _rules
         .filter((rule) => {
+          // Rules such as `integer` and `unique` are fully described by their flag.
           if (!('constraint' in rule)) {
-            return false
+            return true
           }
 
           const {constraint, flag} = rule
@@ -66,6 +77,13 @@ export function transformValidation(
 
           return !isFieldReference
         })
+        // Rebuilding the type adds its implied rules again, so they are only written when nothing
+        // else in the group carries the level or message the author set.
+        .filter(
+          (rule, _index, rules) =>
+            !isImpliedByType(rule.flag, type) ||
+            (hasCustomLevelOrMessage && rules.every(({flag}) => isImpliedByType(flag, type))),
+        )
         .map((rule) => {
           const transformer: ValidationRuleTransformer =
             validationRuleTransformers[rule.flag] ??

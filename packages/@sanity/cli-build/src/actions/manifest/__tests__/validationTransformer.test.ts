@@ -1,8 +1,8 @@
-import {type SchemaValidationValue} from '@sanity/types'
+import {type SchemaType, type SchemaValidationValue} from '@sanity/types'
 import {describe, expect, test} from 'vitest'
 
 import {retainSerializableProps} from '../schemaTypeTransformer.js'
-import {transformValidation} from '../validationTransformer.js'
+import {transformValidation as transformTypeValidation} from '../validationTransformer.js'
 
 // Simplified rule spec type for testing. The actual RuleSpec from \@sanity/types
 // is a discriminated union which makes it difficult to construct test data.
@@ -27,6 +27,14 @@ function createRule(
     _rules: rules,
     _type: 'Rule',
   } as unknown as SchemaValidationValue
+}
+
+function transformValidation(
+  validation: SchemaValidationValue,
+  retain: typeof retainSerializableProps,
+) {
+  const type = {jsonType: 'string', name: 'string', validation} as SchemaType
+  return transformTypeValidation(type, retain)
 }
 
 function getFlags(result: ReturnType<typeof transformValidation>): string[] {
@@ -304,22 +312,5 @@ describe('validationTransformer', () => {
 
     const result2 = transformValidation(undefined, retainSerializableProps)
     expect('validation' in result2).toBe(false)
-  })
-
-  test('should filter out rules without constraint property', () => {
-    const result = transformValidation(
-      [
-        createRule([
-          // Rule without 'constraint' property should be filtered
-          {flag: 'custom'},
-          {constraint: 'required', flag: 'presence'},
-        ]),
-      ],
-      retainSerializableProps,
-    )
-
-    const flags = getFlags(result)
-    expect(flags).not.toContain('custom')
-    expect(flags).toContain('presence')
   })
 })

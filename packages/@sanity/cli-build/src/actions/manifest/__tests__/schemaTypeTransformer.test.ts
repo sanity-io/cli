@@ -1,3 +1,4 @@
+import {Rule} from '@sanity/schema'
 import {describe, expect, test} from 'vitest'
 
 import {type ManifestSchemaType} from '../types.js'
@@ -7,6 +8,16 @@ function findType(types: ManifestSchemaType[], name: string): ManifestSchemaType
   const found = types.find((t) => t.name === name)
   if (!found) throw new Error(`Type '${name}' not found in extracted types`)
   return found
+}
+
+// `Schema.compile` does not run validation functions, so fields are given the rules that
+// Studio builds from them, including the ones it adds for `email` and `reference` types.
+function extractFieldValidation(field: Record<string, unknown>) {
+  const types = extractTypes([
+    {name: 'emailAlias', type: 'email'},
+    {fields: [{name: 'value', ...field}], name: 'article', type: 'document'},
+  ])
+  return findType(types, 'article').fields![0].validation
 }
 
 describe('schemaTypeTransformer', () => {
@@ -1037,5 +1048,62 @@ describe('schemaTypeTransformer', () => {
 
       expect(findType(types, 'article')).not.toHaveProperty('preview')
     })
+  })
+
+  describe('validation rules without a constraint', () => {
+    const to = [{type: 'article'}]
+
+    test.each([
+      {flag: 'integer', type: 'number', validation: [Rule.number().integer()]},
+      {flag: 'email', type: 'string', validation: [Rule.string().email()]},
+      {flag: 'unique', of: [{type: 'string'}], type: 'array', validation: [Rule.array().unique()]},
+    ])('should keep $flag on a $type field', ({flag, ...field}) => {
+      expect(extractFieldValidation(field)).toEqual([{level: 'error', rules: [{flag}]}])
+    })
+
+    test('should keep the authored level, message and neighboring rules', () => {
+      const validation = [Rule.number().integer().min(1).warning('Use whole numbers')]
+      expect(extractFieldValidation({type: 'number', validation})).toEqual([
+        {
+          level: 'warning',
+          message: 'Use whole numbers',
+          rules: [{flag: 'integer'}, {constraint: 1, flag: 'min'}],
+        },
+      ])
+    })
+
+    test.each([
+      {type: 'email', validation: [Rule.string().email()]},
+      {type: 'emailAlias', validation: [Rule.string().email()]},
+      {to, type: 'reference', validation: [Rule.object().reference()]},
+    ])('should leave out the rule implied by the $type type', (field) => {
+      expect(extractFieldValidation(field)).toBeUndefined()
+    })
+
+    test('should leave out the implied rule when another rule carries the message', () => {
+      const validation = [Rule.object().reference().required().error('Pick one')]
+      expect(extractFieldValidation({to, type: 'reference', validation})).toEqual([
+        {level: 'error', message: 'Pick one', rules: [{constraint: 'required', flag: 'presence'}]},
+      ])
+    })
+
+    test.each([
+      {
+        expected: {level: 'warning', rules: [{flag: 'email'}]},
+        type: 'email',
+        validation: [Rule.string().email().warning()],
+      },
+      {
+        expected: {level: 'error', message: 'Pick one', rules: [{flag: 'reference'}]},
+        to,
+        type: 'reference',
+        validation: [Rule.object().reference().error('Pick one')],
+      },
+    ])(
+      'should keep the implied $type rule when only it carries the authored level or message',
+      ({expected, ...field}) => {
+        expect(extractFieldValidation(field)).toEqual([expected])
+      },
+    )
   })
 })
