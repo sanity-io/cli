@@ -1,4 +1,7 @@
+import {Console} from 'node:console'
+
 import {type CliConfig} from '@sanity/cli-core'
+import {defineDashboard} from '@sanity/workbench-cli'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {createMockOutput, DEV_FLAGS as FLAGS, workbenchApp} from '../../__tests__/testHelpers.js'
@@ -36,6 +39,25 @@ describe('getDevServerConfig', () => {
     expect(plain.workbenchAppId).toBeUndefined()
   })
 
+  test('resolves resource bindings only in Blueprints mode', () => {
+    const options = {flags: FLAGS, output: createMockOutput(), workDir: '/tmp/studio'}
+
+    expect(getDevServerConfig({...options, blueprintMode: 'blueprints'}).resourceBindings).toBe(
+      true,
+    )
+    expect(getDevServerConfig({...options, blueprintMode: 'classic'}).resourceBindings).toBe(false)
+    expect(getDevServerConfig(options).resourceBindings).toBe(false)
+  })
+
+  test('logs to stderr with --json', () => {
+    const options = {cliConfig: {}, output: createMockOutput(), workDir: '/tmp'}
+
+    expect(getDevServerConfig({...options, flags: {...FLAGS, json: true}}).logger).toBeInstanceOf(
+      Console,
+    )
+    expect(getDevServerConfig({...options, flags: FLAGS}).logger).toBeUndefined()
+  })
+
   test("serves a window view's src as the app entry when `entry` is omitted", () => {
     const config = getDevServerConfig({
       cliConfig: {
@@ -48,6 +70,25 @@ describe('getDevServerConfig', () => {
       workDir: '/tmp',
     })
     expect(config.entry).toBe('./src/window.tsx')
+  })
+
+  test('serves a dashboard config as a workbench remote exposing its src', () => {
+    const config = getDevServerConfig({
+      cliConfig: {
+        app: defineDashboard({organizationId: 'org-1', src: './src/dashboard.ts'}),
+      } as CliConfig,
+      flags: FLAGS,
+      output: createMockOutput(),
+      workDir: '/tmp',
+    })
+
+    expect(config).toMatchObject({
+      entry: undefined,
+      exposes: {
+        config: {appType: 'dashboard', organizationId: 'org-1', src: './src/dashboard.ts'},
+      },
+      isWorkbenchApp: true,
+    })
   })
 
   test('should warn when both SANITY_STUDIO_BASEPATH env var and config basePath are set', () => {
@@ -278,4 +319,18 @@ describe('getDevServerConfig', () => {
       expect(output.log).not.toHaveBeenCalled()
     })
   })
+
+  test.each([undefined, true, false])(
+    'forwards unstable_documentComponent=%s as documentComponent',
+    (unstable_documentComponent) => {
+      const config = getDevServerConfig({
+        cliConfig: {unstable_documentComponent},
+        flags: FLAGS,
+        output: createMockOutput(),
+        workDir: '/tmp',
+      })
+
+      expect(config.documentComponent).toBe(unstable_documentComponent)
+    },
+  )
 })

@@ -50,6 +50,9 @@ export interface GraphQLAPIConfig {
    * Name of source containing the schema to deploy, within the configured workspace
    *
    * Optional, defaults to `default` (eg the one used if no `name` is defined)
+   *
+   * @deprecated Studio v7 removes workspace sources. Configure the source as its own workspace
+   * and select it with `workspace` instead.
    */
   source?: string
 

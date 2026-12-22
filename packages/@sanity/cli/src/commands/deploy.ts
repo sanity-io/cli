@@ -6,11 +6,18 @@ import {confirm} from '@sanity/cli-core/ux'
 import {getWorkbench, resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 
 import {deployApp} from '../actions/deploy/deployApp.js'
+import {deployDashboardConfig} from '../actions/deploy/deployDashboardConfig.js'
 import {deployDebug} from '../actions/deploy/deployDebug.js'
 import {deployStudio} from '../actions/deploy/deployStudio.js'
+import {
+  assertNoResourceDiscoveryInClassicMode,
+  resolveBlueprintMode,
+} from '../actions/targets/blueprintMode.js'
 import {getAppId} from '../util/appId.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {dirIsEmptyOrNonExistent} from '../util/dirIsEmptyOrNonExistent.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
 export class DeployCommand extends SanityCommand<typeof DeployCommand> {
   static override args = {
@@ -61,6 +68,7 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'auto-updates': Flags.boolean({
       allowNo: true,
       deprecated: true,
@@ -130,19 +138,36 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
     }),
   }
 
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['title', 'url']})
+
   public async run(): Promise<void> {
     const {flags} = await this.parse(DeployCommand)
 
-    const cliConfig = await this.getCliConfig()
+    if (resolveBlueprintMode(flags.blueprints) === 'blueprints') {
+      const command = flags['dry-run'] ? 'plan' : 'deploy'
+      this.error(
+        `Blueprints mode is active. Define the resource in your Blueprint, then run \`sanity blueprints ${command}\`. For a direct deployment, rerun with \`--no-blueprints\`.`,
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
     const projectRoot = await this.getProjectRoot()
+    // Classic deploys have no resource bindings, so a studio or app that looks resources up
+    // would only fail later, at schema extraction or in the browser.
+    await assertNoResourceDiscoveryInClassicMode(
+      projectRoot.directory,
+      'Deploy it with `sanity blueprints deploy` instead.',
+    )
+    const cliConfig = await this.getCliConfig()
 
     const isApp = determineIsApp(cliConfig)
+    const config = resolveWorkbenchConfig(cliConfig)
 
     // `--media-library-id` only steers the aspect-document sync of a Media
     // Library config deploy (see deployApp); studio and app deploys never read
     // it. Warned rather than silently dropped (same courtesy init gives
     // --dashboard on the media template).
-    if (flags['media-library-id'] && !resolveWorkbenchConfig(cliConfig)) {
+    if (flags['media-library-id'] && config?.appType !== 'media-library') {
       this.output.warn(
         '--media-library-id is ignored — it only applies when deploying a Media Library config',
       )
@@ -159,7 +184,7 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
           '--create cannot be used with a configured app ID. Omit --create to deploy to that app, or remove deployment.appId and app.id to create a new one.',
         )
       }
-      if (getWorkbench(cliConfig) || resolveWorkbenchConfig(cliConfig)) {
+      if (getWorkbench(cliConfig) || config) {
         return this.output.error(
           '--create is not supported for this app configuration. Omit --create and run sanity deploy.',
         )
@@ -197,7 +222,17 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
     // Force yes downstream: build/app resolution otherwise prompts for prerelease/version choices
     const deployFlags = this.isUnattended() || flags['dry-run'] ? {...flags, yes: true} : flags
 
-    if (isApp) {
+    if (config?.appType === 'dashboard') {
+      deployDebug('Deploying dashboard configuration')
+      await deployDashboardConfig({
+        cliConfig,
+        config,
+        flags: deployFlags,
+        output: this.output,
+        projectRoot,
+        sourceDir,
+      })
+    } else if (isApp) {
       deployDebug('Deploying app')
       await deployApp({
         cliConfig,

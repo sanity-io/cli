@@ -5,6 +5,8 @@ import {
   isWorkbenchApp as determineIsWorkbenchApp,
   isWorkbenchConfig as determineIsWorkbenchConfig,
 } from '@sanity/workbench-cli'
+import {type DevSummary} from '@sanity/workbench-cli/dev'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 
 import {startDevServer} from '../../../server/devServer.js'
 import {gracefulServerDeath} from '../../../server/gracefulServerDeath.js'
@@ -13,17 +15,8 @@ import {type DevActionOptions, type StartDevServerResult} from '../types.js'
 import {getDashboardAppURL} from './getDashboardAppUrl.js'
 import {getDevServerConfig} from './getDevServerConfig.js'
 
-// Bind-only addresses ('0.0.0.0', '::') aren't routable in every browser; the
-// displayed URL falls back to localhost. The bind address itself is untouched.
-function toDisplayHost(host: string | undefined): string {
-  if (!host || host === '0.0.0.0' || host === '::' || host === '[::]') {
-    return 'localhost'
-  }
-  return host
-}
-
 export async function startAppDevServer(options: DevActionOptions): Promise<StartDevServerResult> {
-  const {announceUrl = true, cliConfig, flags, httpPort, output, workDir} = options
+  const {cliConfig, flags, httpPort, output, quiet, workDir} = options
 
   // A config (the Media Library) surfaces through the workbench, not the
   // dashboard, so it takes the same path as an app here.
@@ -52,36 +45,46 @@ export async function startAppDevServer(options: DevActionOptions): Promise<Star
   const config = getDevServerConfig({cliConfig, flags, httpPort, output, workDir})
 
   try {
-    output.log('Starting dev server')
+    if (!quiet) output.log('Starting dev server')
 
+    const startTime = Date.now()
+    const upgradeNotice = getUpgradeNotice(cliConfig)
     const appTitle = cliConfig && 'app' in cliConfig ? cliConfig.app?.title : undefined
-    const {close, server} = await startDevServer({
+    const {close, server, url} = await startDevServer({
       ...config,
       appTitle,
       isApp: true,
     })
 
-    const {port} = server.config.server
+    const serverUrl = new URL(url).origin
+    const summary: DevSummary = {
+      durationMs: Date.now() - startTime,
+      notices: [],
+      organizationId,
+      serverUrl,
+      title: appTitle ?? null,
+      type: 'coreApp',
+      url: isWorkbenchApp ? serverUrl : await getDashboardAppURL({organizationId, serverUrl}),
+    }
 
     // Federated apps surface through the workbench, which announces the URL;
     // only the package-unavailable fallback announces from here.
-    if (isWorkbenchApp && announceUrl) {
-      const url = `http://${toDisplayHost(config.httpHost)}:${port}`
-      output.log(`App dev server started at ${styleText(['blue', 'underline'], url)}`)
+    if (isWorkbenchApp && !quiet) {
+      output.log(`App dev server started at ${styleText(['blue', 'underline'], summary.url)}`)
     } else if (!isWorkbenchApp) {
-      const httpHost = config.httpHost || 'localhost'
-
-      const dashboardAppUrl = await getDashboardAppURL({
-        httpHost,
-        httpPort: port,
-        organizationId,
-      })
-      output.log(`Dev server started on port ${port}`)
+      output.log(`Dev server started on port ${server.config.server.port}`)
       output.log(`View your app in the Sanity dashboard here:`)
-      output.log(styleText(['blue', 'underline'], dashboardAppUrl))
+      output.log(styleText(['blue', 'underline'], summary.url))
     }
 
-    return {close, server, started: true}
+    const upgrade = await upgradeNotice
+
+    if (upgrade) {
+      output.log(upgrade.text)
+      summary.notices.push(upgrade.notice)
+    }
+
+    return {close, server, started: true, summary}
   } catch (err) {
     devDebug('Error starting app dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)

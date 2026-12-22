@@ -1,5 +1,149 @@
 # Changelog
 
+## 3.19.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.0...cli-core-v3.19.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency @inquirer/core to ^12.1.2 ([#2562](https://github.com/sanity-io/cli/pull/2562)) ([2f2dea4](https://github.com/sanity-io/cli/commit/2f2dea40c3400c5dddcc1a16e39965c386391347))
+- **deps:** update dependency @inquirer/prompts to ^8.8.2 ([#2563](https://github.com/sanity-io/cli/pull/2563)) ([2cd2df9](https://github.com/sanity-io/cli/commit/2cd2df97df010040adefa364f236415773c08bad))
+
+## 3.19.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.18.0...cli-core-v3.19.0)
+
+_2026-12-04_
+
+### Features
+
+- Keep the project access token out of `sanity new` output. ([#2380](https://github.com/sanity-io/cli/pull/2380)) ([68474cd](https://github.com/sanity-io/cli/commit/68474cd75ec461018a6d0ff6901f917b28abb0db))
+
+### Bug Fixes
+
+- **graphql:** deprecate the source option for GraphQL APIs ([#2391](https://github.com/sanity-io/cli/pull/2391)) ([7b3e2f3](https://github.com/sanity-io/cli/commit/7b3e2f35be08351b5c54c1c2ec36375fcec99b66))
+- read studio workspaces directly instead of their sources ([#2390](https://github.com/sanity-io/cli/pull/2390)) ([2fc7b2b](https://github.com/sanity-io/cli/commit/2fc7b2b34ea7eeb5f323f50e64a64e705a7b584b))
+
+## 3.18.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.17.0...cli-core-v3.18.0)
+
+_2026-11-30_
+
+### Features
+
+- **workbench-cli:** show app details on undeploy ([#2316](https://github.com/sanity-io/cli/pull/2316)) ([60bf9ee](https://github.com/sanity-io/cli/commit/60bf9ee90a5c693b8a30a968ef4985a6e709438c))
+
+## 3.17.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.16.0...cli-core-v3.17.0)
+
+_2026-11-27_
+
+### Features
+
+- **cli:** deploy and undeploy dashboard configurations ([#2263](https://github.com/sanity-io/cli/pull/2263)) ([23207ff](https://github.com/sanity-io/cli/commit/23207ff32fd6277ebad5f13706439dc64d245c4b))
+- **cli:** summarize media library config deploys like apps ([#2284](https://github.com/sanity-io/cli/pull/2284)) ([563974b](https://github.com/sanity-io/cli/commit/563974bc42a7ed19c7751c99812a501b2e2ed6b6))
+- **cli-core:** load studio schema and manifest helpers through sanity/cli getStudioCliTooling ([#2313](https://github.com/sanity-io/cli/pull/2313)) ([613ec7b](https://github.com/sanity-io/cli/commit/613ec7b3b8e705ab2ab01b6f4b7166248bb205f3))
+
+### Bug Fixes
+
+- **deps:** update dependency @inquirer/core to ^12.1.1 ([#2308](https://github.com/sanity-io/cli/pull/2308)) ([35ccc7c](https://github.com/sanity-io/cli/commit/35ccc7cb486dacf601a0c87de68e7c064580d5f2))
+
+## 3.16.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.15.1...cli-core-v3.16.0)
+
+_2026-11-20_
+
+### Features
+
+- **cli-core:** add readImageFile for image uploads ([#2251](https://github.com/sanity-io/cli/pull/2251)) ([4cd18e4](https://github.com/sanity-io/cli/commit/4cd18e4e10c050379f110ad5d779744a3ccc05cb))
+
+## 3.15.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.15.0...cli-core-v3.15.1)
+
+_2026-11-17_
+
+### Bug Fixes
+
+- **cli-core:** make the CLI config file readable by its owner only ([#2183](https://github.com/sanity-io/cli/pull/2183)) ([687c6e4](https://github.com/sanity-io/cli/commit/687c6e4d3c66df1224926cc5bd7ec8d8f20eb6ef))
+
+  Since 6.0.0, the file that stores your CLI login (`~/.config/sanity/config.json`) could be created readable by other users on the same computer. The CLI now creates it readable only by you, and fixes an existing file the next time you run a command. If you use the CLI on a computer shared with other people, you can replace your login token by running `sanity logout` and then `sanity login`.
+
+## 3.15.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.14.2...cli-core-v3.15.0)
+
+_2026-11-13_
+
+### Features
+
+- **build:** add `unstable_documentComponent` option to opt out of `_document` components ([#2180](https://github.com/sanity-io/cli/pull/2180)) ([721f9e3](https://github.com/sanity-io/cli/commit/721f9e34e5794a4029087515bdeb53a33407af5b))
+
+### Bug Fixes
+
+- **deps:** update vite and oxc dependencies ([#2160](https://github.com/sanity-io/cli/pull/2160)) ([b624cab](https://github.com/sanity-io/cli/commit/b624cab924f7e17d34eea2fbff6d50553a1f4521))
+- **deps:** update dependency @inquirer/core to ^12.0.6 ([#2163](https://github.com/sanity-io/cli/pull/2163)) ([d8e7e11](https://github.com/sanity-io/cli/commit/d8e7e11b36be836a202455d8ff286b53e1686ed1))
+- **deps:** update dependency @inquirer/prompts to ^8.7.5 ([#2164](https://github.com/sanity-io/cli/pull/2164)) ([97e01cd](https://github.com/sanity-io/cli/commit/97e01cdb4b318131fa2a3bf417aa1c1eeb58a297))
+
+## 3.14.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.14.1...cli-core-v3.14.2)
+
+_2026-11-10_
+
+### Bug Fixes
+
+- **deps:** require `@sanity/client` 8.15 or later, which the generated `sanity context` commands need ([#2144](https://github.com/sanity-io/cli/pull/2144)) ([35ea6e0](https://github.com/sanity-io/cli/commit/35ea6e0fae0e66a2bf6c7c1bc10875c56989bab4))
+
+## 3.14.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.14.0...cli-core-v3.14.1)
+
+_2026-10-30_
+
+### Bug Fixes
+
+- **cli-core:** support package resolution with yarn pnp ([#2083](https://github.com/sanity-io/cli/pull/2083)) ([315b70e](https://github.com/sanity-io/cli/commit/315b70ee9fe5ef8bfe47cbdef091734c931b3c40))
+
+## 3.14.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.13.0...cli-core-v3.14.0)
+
+_2026-10-27_
+
+### Features
+
+- allow sanity internal env to be used for a local override ([#2071](https://github.com/sanity-io/cli/pull/2071)) ([ba0ff29](https://github.com/sanity-io/cli/commit/ba0ff292d273a659db06eb0906da1db8d1ba1afb))
+
+### Bug Fixes
+
+- standardize on --project over --project-id ([#2073](https://github.com/sanity-io/cli/pull/2073)) ([f2bdd54](https://github.com/sanity-io/cli/commit/f2bdd549a01ba954ad4fabd5323924017a756362))
+
+## 3.13.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.12.0...cli-core-v3.13.0)
+
+_2026-10-26_
+
+### Features
+
+- **init:** search organizations, projects and datasets ([#1984](https://github.com/sanity-io/cli/pull/1984)) ([1debe1d](https://github.com/sanity-io/cli/commit/1debe1de70ae57fe4e482d0c7888e8618a9d2eb4))
+
+## 3.12.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.11.1...cli-core-v3.12.0)
+
+_2026-10-23_
+
+### Features
+
+- **deploy:** sync media-library aspect documents on config deploy (DAM-1821) ([#2018](https://github.com/sanity-io/cli/pull/2018)) ([fda50ee](https://github.com/sanity-io/cli/commit/fda50eebce218ccfccac0bbd9871a1d71327f367))
+
 ## 3.11.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.11.0...cli-core-v3.11.1)

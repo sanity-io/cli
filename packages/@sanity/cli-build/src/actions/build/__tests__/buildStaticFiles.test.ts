@@ -125,6 +125,40 @@ describe('buildStaticFiles', () => {
       })
     })
 
+    test('builds an auto-updating workbench app without reusing its standalone build', async () => {
+      const autoUpdates = {
+        imports: {sanity: 'https://sanity-cdn.example/sanity'},
+        vendor: {entries: {}, namesByChunkName: {}, specifiersByChunkName: {}},
+      }
+
+      await buildStaticFiles({autoUpdates, basePath: '/', cwd, isWorkbenchApp: true, outputDir})
+
+      expect(mockGetViteConfig).toHaveBeenCalledWith(expect.objectContaining({autoUpdates}))
+      expect(mockBuildApp).toHaveBeenCalledWith(defaultViteConfig, {reuseStandaloneBuild: false})
+    })
+
+    test('passes caller plugins to the federation and standalone Vite configs', async () => {
+      const plugin = {name: 'caller-plugin'}
+
+      await buildStaticFiles({
+        additionalPlugins: [plugin],
+        basePath: '/',
+        cwd,
+        isWorkbenchApp: true,
+        outputDir,
+      })
+      await buildStaticFiles({additionalPlugins: [plugin], basePath: '/', cwd, outputDir})
+
+      expect(mockGetViteConfig).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({additionalPlugins: [plugin], isWorkbenchApp: true}),
+      )
+      expect(mockGetViteConfig).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({additionalPlugins: [plugin]}),
+      )
+    })
+
     test('threads schemaExtraction through so a federated studio still extracts its schema', async () => {
       const schemaExtraction = {enabled: true}
 
@@ -196,6 +230,25 @@ describe('buildStaticFiles', () => {
         reuseStandaloneBuild: false,
       })
     })
+  })
+
+  describe('API preconnect origin', () => {
+    test.each([false, true])(
+      'forwards it to the vite config (isWorkbenchApp: %s)',
+      async (isWorkbenchApp) => {
+        await buildStaticFiles({
+          apiPreconnectOrigin: 'https://abc123.api.sanity.io',
+          basePath: '/',
+          cwd,
+          isWorkbenchApp,
+          outputDir,
+        })
+
+        expect(mockGetViteConfig).toHaveBeenCalledWith(
+          expect.objectContaining({apiPreconnectOrigin: 'https://abc123.api.sanity.io'}),
+        )
+      },
+    )
   })
 
   describe('isWorkbenchapp=false', () => {

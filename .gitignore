@@ -9,6 +9,7 @@ node_modules
 .pnp.js
 
 # testing
+/.evals/
 coverage
 tmp/*
 
@@ -47,7 +48,7 @@ yarn-error.log*
 
 .eslintcache
 coverage/
-.vitest-reports/
+.vitest/
 
 # Claude
 .claude/*

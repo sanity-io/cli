@@ -5,12 +5,28 @@ import {styleText} from 'node:util'
 import {type CliConfig, findProjectRoot, type Output} from '@sanity/cli-core'
 
 import {buildAppId, SANITY_APP_ID_FILE} from '../../appId.js'
+import {isWorkbenchApp, resolveAppTitle} from '../../defineApp.js'
 import {deriveInterfaces} from '../../deriveInterfaces.js'
-import {resolveWorkbenchApp} from '../../resolveWorkbenchApp.js'
+import {readAppIcon, toUrlPath} from '../../readAppIcon.js'
+import {type ResolvedWorkbenchApp, resolveWorkbenchApp} from '../../resolveWorkbenchApp.js'
+import {resolveWorkbenchConfig} from '../../resolveWorkbenchConfig.js'
 import {createServerLifecycle, toDisplayHost} from '../../util/serverOrchestration.js'
+import {bindDevShortcuts} from '../dev/bindDevShortcuts.js'
 import {deriveConfigs} from '../dev/deriveConfigs.js'
-import {dashboardPath, type DevServerManifest, registerDevServer} from '../dev/registry.js'
+import {
+  fetchDevSummaryDetails,
+  formatLocalVersion,
+  waitForDevSummaryDetails,
+} from '../dev/devSummary.js'
+import {
+  dashboardPath,
+  type DevServerManifest,
+  findServerConflict,
+  localAppIdentity,
+  registerDevServer,
+} from '../dev/registry.js'
 import {startWorkbenchDevServer} from '../dev/startWorkbenchDevServer.js'
+import {formatSummary} from '../summary.js'
 import {serveBuiltApplication} from './serveBuiltApplication.js'
 
 export interface StartWorkbenchPreviewOptions {
@@ -23,6 +39,8 @@ export interface StartWorkbenchPreviewOptions {
   extractManifest: (params: {
     applicationId?: string
     configPath: string
+    /** Where the preview serves the app's icon. */
+    iconUrl?: string
     workDir: string
   }) => Promise<DevServerManifest['manifest']>
   httpHost: string
@@ -63,6 +81,40 @@ export async function startWorkbenchPreview(
     workDir,
   } = options
 
+  // Resolved before any server starts, so a bad icon path, a project that isn't set
+  // up for the Dashboard, or one it already serves fails with nothing to tear down.
+  const {id, workbenchApp} = await resolvePreviewTarget(cliConfig, outDir)
+  const applicationId = workbenchApp ? cliConfig.deployment?.appId : undefined
+  const organizationId = cliConfig.app?.organizationId
+  const conflict = findServerConflict({
+    applicationId,
+    id,
+    organizationId,
+    slug: workbenchApp?.slug,
+  })
+
+  if (conflict) {
+    throw new Error(`${conflict}. Stop that server first.`)
+  }
+
+  const startedAt = Date.now()
+  const details = fetchDevSummaryDetails({
+    idOrSlug: workbenchApp && (applicationId ?? workbenchApp.slug),
+    organizationId,
+  })
+  const app = isWorkbenchApp(cliConfig.app) ? cliConfig.app : undefined
+  const appIcon = isApp ? app?.icon : undefined
+  const iconUrlPath = (iconPath: string) =>
+    `/${toUrlPath(workDir, path.resolve(workDir, iconPath))}`
+  const icons = await Promise.all(
+    [appIcon, ...(app?.views ?? []).map((view) => ('icon' in view ? view.icon : undefined))]
+      .filter((iconPath) => iconPath !== undefined)
+      .map(async (iconPath) => ({
+        ...(await readAppIcon(workDir, iconPath)),
+        path: iconUrlPath(iconPath),
+      })),
+  )
+
   const {close, closers, installSignalHandlers} = createServerLifecycle()
 
   const workbench = await startWorkbenchDevServer({
@@ -82,6 +134,7 @@ export async function startWorkbenchPreview(
     cacheDir,
     httpHost,
     httpPort: remotePort,
+    icons,
     outDir,
     workDir,
   }).catch(async (err) => {
@@ -96,50 +149,97 @@ export async function startWorkbenchPreview(
     // out of workbench-cli.
     checkForDeprecatedAppId()
     const configPath = (await findProjectRoot(workDir)).path
-    const workbench = resolveWorkbenchApp(cliConfig)
-
-    if (!workbench) {
-      throw new Error(
-        '`sanity start` was invoked in an application that is not set up for the Dashboard',
-      )
-    }
-    const inlinedId = await readInlinedAppId(outDir)
     const configs = await deriveConfigs(cliConfig)
-    const id = inlinedId ?? (await buildAppId(workbench))
-    const interfaces = deriveInterfaces(cliConfig.app, {isApp})
+    const interfaces = deriveInterfaces(cliConfig.app, {
+      iconUrl: (iconPath) => `http://${remote.host}:${remote.port}${iconUrlPath(iconPath)}`,
+      isApp,
+    })
     const registration = registerDevServer({
+      applicationId,
       configs,
       host: remote.host,
       id,
       interfaces,
-      manifest: await extractManifest({applicationId: id, configPath, workDir}),
+      manifest: await extractManifest({
+        applicationId: id,
+        configPath,
+        iconUrl: appIcon && `http://${remote.host}:${remote.port}${iconUrlPath(appIcon)}`,
+        workDir,
+      }),
       manifestUpdatedAt: new Date().toISOString(),
-      organizationId: workbench.organizationId,
+      organizationId,
       port: remote.port,
       projectId: cliConfig?.api?.projectId,
-      slug: workbench.slug,
+      ...(workbenchApp && localAppIdentity(workbenchApp)),
       type: isApp ? 'coreApp' : 'studio',
-      visibility: workbench.visibility ?? 'default',
       workDir,
     })
     closers.push(async () => registration.release())
-    dashboardAppPath = dashboardPath({id, interfaces})
+    dashboardAppPath = dashboardPath({
+      id,
+      interfaces,
+      slug: workbenchApp?.slug,
+      type: isApp ? 'coreApp' : 'studio',
+    })
   } catch (err) {
     await close()
     throw err
   }
 
+  const durationMs = Date.now() - startedAt
+  const {deployment, organizationName} = workbench.workbenchAvailable
+    ? await waitForDevSummaryDetails(details)
+    : {}
+
+  installSignalHandlers()
+
   if (workbench.workbenchAvailable) {
-    const appUrl = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
-    output.log(`Dashboard preview server started at ${styleText(['blue', 'underline'], appUrl)}`)
+    const url = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
+    output.log(
+      formatSummary({
+        durationMs,
+        heading: 'Sanity Dashboard ready',
+        isApp,
+        organization: organizationName ?? organizationId,
+        title: app && resolveAppTitle(app),
+        url,
+        version: formatLocalVersion('local build', deployment),
+      }),
+    )
+
+    const quit = () => void close().then(() => process.exit(0))
+    closers.push(bindDevShortcuts({output, quit, url}))
   } else {
     const remoteUrl = `http://${toDisplayHost(remote.host)}:${remote.port}`
     output.log(`Serving build at ${styleText(['blue', 'underline'], remoteUrl)}`)
   }
 
-  installSignalHandlers()
-
   return {close}
+}
+
+/**
+ * What the preview registers: a config under its own id namespace (as in dev),
+ * or the workbench app under the id its build inlined.
+ */
+async function resolvePreviewTarget(
+  cliConfig: CliConfig,
+  outDir: string,
+): Promise<{id: string; workbenchApp?: ResolvedWorkbenchApp}> {
+  const config = resolveWorkbenchConfig(cliConfig)
+
+  if (config) {
+    return {id: `config:${config.appType}`}
+  }
+
+  const workbenchApp = resolveWorkbenchApp(cliConfig)
+
+  if (!workbenchApp) {
+    throw new Error(
+      '`sanity start` was invoked in an application that is not set up for the Dashboard',
+    )
+  }
+
+  return {id: (await readInlinedAppId(outDir)) ?? (await buildAppId(workbenchApp)), workbenchApp}
 }
 
 /** The id the build inlined into its bundle, or undefined when absent. */

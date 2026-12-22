@@ -16,7 +16,11 @@ interface Source {
 }
 
 export interface Workspace extends Source {
-  unstable_sources: Source[]
+  /**
+   * Only Studio v6 resolves sources, the first being the workspace itself. Studio v7 workspaces
+   * have none, or list just the workspace for older CLIs.
+   */
+  unstable_sources?: Source[]
 }
 
 /**
@@ -54,7 +58,7 @@ export function resolveGraphQLApis({
   workspaces,
 }: ResolveGraphQLApisOptions): TypeResolvedGraphQLAPI[] {
   const numSources = workspaces.reduce(
-    (count, workspace) => count + workspace.unstable_sources.length,
+    (count, workspace) => count + getWorkspaceSources(workspace).length,
     0,
   )
   const multiSource = numSources > 1
@@ -63,10 +67,6 @@ export function resolveGraphQLApis({
 
   if (workspaces.length === 0) {
     throw new Error('No studio configuration found')
-  }
-
-  if (numSources === 0) {
-    throw new Error('No sources (project ID / dataset) configured')
   }
 
   // We can only automatically configure if there is a single workspace + source in play
@@ -80,7 +80,7 @@ export function resolveGraphQLApis({
 
   // No config is defined, but we have a single workspace + source, so use that
   if (!hasGraphQLConfig) {
-    const {dataset, projectId, schema} = workspaces[0].unstable_sources[0]
+    const {dataset, projectId, schema} = workspaces[0]
     return [{dataset, projectId, schemaTypes: getStrippedSchemaTypes(schema)}]
   }
 
@@ -231,7 +231,7 @@ function resolveGraphQLAPIsFromConfig(
   workspaces: Workspace[],
 ): TypeResolvedGraphQLAPI[] {
   return apiDefs.map((apiDef) => {
-    const {source} = resolveWorkspaceAndSource(apiDef, workspaces, (ws) => ws.unstable_sources)
+    const {source} = resolveWorkspaceAndSource(apiDef, workspaces, getWorkspaceSources)
 
     return {
       ...apiDef,
@@ -240,6 +240,15 @@ function resolveGraphQLAPIsFromConfig(
       schemaTypes: getStrippedSchemaTypes(source.schema),
     }
   })
+}
+
+/**
+ * A workspace is its own single source, unless it comes from a Studio v6 config with more than
+ * one source in `unstable_sources`.
+ */
+function getWorkspaceSources(workspace: Workspace): Source[] {
+  const sources = workspace.unstable_sources ?? []
+  return sources.length > 1 ? sources : [workspace]
 }
 
 function validateCliConfig(

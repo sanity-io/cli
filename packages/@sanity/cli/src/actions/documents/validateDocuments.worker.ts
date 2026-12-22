@@ -5,9 +5,11 @@ import readline from 'node:readline'
 import {Readable} from 'node:stream'
 import {workerData as _workerData, isMainThread, parentPort} from 'node:worker_threads'
 
-import {getStudioWorkspaces, getWorkspace, resolveLocalPackage} from '@sanity/cli-core'
-import {type ClientConfig, createClient, type SanityDocument} from '@sanity/client'
-import {type ValidationContext, type ValidationMarker} from '@sanity/types'
+import {getStudioWorkspaces, getWorkspace} from '@sanity/cli-core'
+import {createClient, type SanityDocument} from '@sanity/client'
+import {type ValidationMarker} from '@sanity/types'
+import {createClientConcurrencyLimiter} from '@sanity/util/client'
+import {validateDocument, withReleaseReferences} from '@sanity/validation'
 import {WorkerChannelReporter} from '@sanity/worker-channels'
 import pMap from 'p-map'
 
@@ -48,7 +50,7 @@ if (isMainThread || !parentPort) {
 
 const report = WorkerChannelReporter.from<ValidationWorkerChannel>(parentPort)
 
-// eslint-disable-next-line n/no-unsupported-features/node-builtins
+// eslint-disable-next-line n-js/no-unsupported-features/node-builtins
 async function* readerToGenerator(reader: ReadableStreamDefaultReader<Uint8Array>) {
   while (true) {
     const {done, value} = await reader.read()
@@ -103,7 +105,7 @@ async function downloadFromExport({
 
   let downloadedCount = 0
   const referencedIds = new Set<string>()
-  const documentIds = new Set<string>()
+  const documentIds = new Map<string, boolean>()
   const lines = readline.createInterface({input: Readable.from(readerToGenerator(reader))})
 
   // Note: we stream the export to a file and then re-read from that file to
@@ -120,7 +122,7 @@ async function downloadFromExport({
     const document = JSON.parse(line) as SanityDocument
 
     if (shouldIncludeDocument(document)) {
-      documentIds.add(document._id)
+      documentIds.set(document._id, document._system?.delete !== true)
       for (const referenceId of getReferenceIds(document)) {
         referencedIds.add(referenceId)
       }
@@ -147,12 +149,12 @@ async function downloadFromExport({
 
 async function downloadFromFile(filePath: string) {
   const referencedIds = new Set<string>()
-  const documentIds = new Set<string>()
+  const documentIds = new Map<string, boolean>()
   const getDocuments = () => extractDocumentsFromNdjsonOrTarball(fs.createReadStream(filePath))
 
   for await (const document of getDocuments()) {
     if (shouldIncludeDocument(document)) {
-      documentIds.add(document._id)
+      documentIds.set(document._id, document._system?.delete !== true)
       for (const referenceId of getReferenceIds(document)) {
         referencedIds.add(referenceId)
       }
@@ -166,28 +168,23 @@ async function downloadFromFile(filePath: string) {
 
 interface CheckReferenceExistenceOptions {
   dataset: string
-  documentIds: Set<string>
+  documentIds: Map<string, boolean>
   projectId: string
   referencedIds: Set<string>
 }
 
 async function checkReferenceExistence({
   dataset: datasetName,
-  documentIds,
+  documentIds: existingIds,
   projectId: projId,
   referencedIds: _referencedIds,
 }: CheckReferenceExistenceOptions) {
-  const existingIds = new Set(documentIds)
   const idsToCheck = [..._referencedIds]
     .filter((id) => !existingIds.has(id) && isValidId(id))
     .toSorted()
 
-  const batches: string[][] = []
   for (let i = 0; i < idsToCheck.length; i += REFERENCE_INTEGRITY_BATCH_SIZE) {
-    batches.push(idsToCheck.slice(i, i + REFERENCE_INTEGRITY_BATCH_SIZE))
-  }
-
-  for (const batch of batches) {
+    const batch = idsToCheck.slice(i, i + REFERENCE_INTEGRITY_BATCH_SIZE)
     const {omitted} = await checkDocumentAvailability({
       dataset: datasetName,
       documentIds: batch,
@@ -203,7 +200,7 @@ async function checkReferenceExistence({
       // unless the document ID is in the `omitted` object explictly due to
       // the reason `'existence'`, then it should exist
       if (omittedIds[id] !== 'existence') {
-        existingIds.add(id)
+        existingIds.set(id, true)
       }
     }
   }
@@ -228,12 +225,6 @@ async function main() {
       referencedIds,
     })
 
-    const getClient = <TOptions extends Partial<ClientConfig>>(options: TOptions) =>
-      client.withConfig(options)
-
-    const getDocumentExists: ValidationContext['getDocumentExists'] = ({id}) =>
-      Promise.resolve(existingIds.has(id))
-
     const getLevel = (markers: ValidationMarker[]) => {
       let foundWarning = false
       for (const marker of markers) {
@@ -245,41 +236,34 @@ async function main() {
       return 'info'
     }
 
+    // Share the fetch limit across documents, including clients reconfigured by validators.
+    const validationClient = createClientConcurrencyLimiter(maxFetchConcurrency ?? 25)(client)
     let validatedCount = 0
 
     const validate = async (document: SanityDocument) => {
+      if (!shouldIncludeDocument(document)) return
+
       let markers: ValidationMarker[]
 
       try {
-        const timeout = Symbol('timeout')
-
-        const {validateDocument} = await resolveLocalPackage<typeof import('sanity')>(
-          'sanity',
-          workDir,
-        )
-
-        const result = await Promise.race([
-          validateDocument({
+        const result = await validateDocument({
+          client: validationClient,
+          document,
+          getDocumentExists: withReleaseReferences({
             document,
-            environment: 'cli',
-            getClient,
-            getDocumentExists,
-            maxCustomValidationConcurrency,
-            maxFetchConcurrency,
-            workspace,
+            getDocumentExists: ({id}) => Promise.resolve(existingIds.has(id)),
+            isUnpublished: ({id}) => Promise.resolve(existingIds.get(id) === false),
           }),
-          new Promise<typeof timeout>((resolve) =>
-            setTimeout(() => resolve(timeout), DOCUMENT_VALIDATION_TIMEOUT),
-          ),
-        ])
+          i18n: workspace.i18n,
+          maxCustomValidationConcurrency,
+          maxFetchConcurrency,
+          schema: workspace.schema,
+          signal: AbortSignal.timeout(DOCUMENT_VALIDATION_TIMEOUT),
+          // Referenced documents can exist only in the input, without a live API counterpart
+          validateReferenceTypes: false,
+        })
 
-        if (result === timeout) {
-          throw new Error(
-            `Document '${document._id}' failed to validate within ${DOCUMENT_VALIDATION_TIMEOUT}ms.`,
-          )
-        }
-
-        markers = result
+        markers = result.markers
           // filter out unwanted levels
           .filter((marker) => {
             const markerValue = levelValues[marker.level]
@@ -287,6 +271,15 @@ async function main() {
               levelValues[level as keyof typeof levelValues] ?? levelValues.info
             return markerValue <= flagLevelValue
           })
+
+        if (!result.complete && !markers.some((marker) => marker.level === 'error')) {
+          markers.push({
+            level: 'error',
+            message:
+              'Document validation is incomplete. Check the schema and any reported validation errors, then rerun this command.',
+            path: [],
+          })
+        }
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : 'Unknown error'
 

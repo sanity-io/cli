@@ -1,3 +1,4 @@
+import {constants as fsConstants} from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {styleText} from 'node:util'
@@ -5,6 +6,7 @@ import {styleText} from 'node:util'
 import {Output, subdebug} from '@sanity/cli-core'
 import {spinner} from '@sanity/cli-core/ux'
 import {toAppSlug} from '@sanity/workbench-cli/init'
+import {dir as findDir} from 'empathic/find'
 import deburr from 'lodash-es/deburr.js'
 
 import {copy} from '../../util/copy.js'
@@ -40,11 +42,13 @@ export async function bootstrapLocalTemplate(
   opts: BootstrapLocalOptions,
 ): Promise<ProjectTemplate> {
   const {output, outputPath, packageName, templateName, useTypeScript, variables} = opts
-  // packages/@sanity/cli/src/actions/init/ -> packages/@sanity/cli/src/action -> packages/@sanity/cli/src/
-  const cliRoot = path.resolve(import.meta.dirname, '../../..')
-  const templatesDir = path.join(cliRoot, 'templates')
+  // Templates live in @sanity/cli's root, or next to create-sanity's bundled
+  // copy of this code. `shared` tells them apart from the compiled template
+  // modules in dist/actions/init/templates.
+  const sharedDir = findDir(path.join('templates', 'shared'), {cwd: import.meta.dirname})
+  if (!sharedDir) throw new Error('Could not find the Sanity CLI templates')
+  const templatesDir = path.dirname(sharedDir)
   const sourceDir = path.join(templatesDir, templateName)
-  const sharedDir = path.join(templatesDir, 'shared')
   const isAppTemplate = determineAppTemplate(templateName)
   const isMediaLibraryTemplate = determineMediaLibraryTemplate(templateName)
   // Media Library config apps bring their own dependency set: neither the
@@ -81,6 +85,12 @@ export async function bootstrapLocalTemplate(
   }
   debug(`Copying shared template code from : ${sharedDir}`)
   await copy(path.join(sharedDir, 'gitignore.txt'), outputPath, {rename: () => '.gitignore'})
+  // Studio templates ship no AGENTS.md of their own, so copy the shared
+  // agent guide into every non-app scaffold. The normal template copier
+  // overwrites, so request exclusive copy to never clobber an AGENTS.md.
+  if (!isAppTemplate && !isMediaLibraryTemplate) {
+    await copyFileIfNotExists(path.join(sharedDir, 'AGENTS.md'), path.join(outputPath, 'AGENTS.md'))
+  }
   // Dashboard apps dev and deploy differently, so their docs replace the
   // template's. Studio templates have no overlay.
   if (isAppTemplate && variables.workbench) {
@@ -228,6 +238,18 @@ export async function bootstrapLocalTemplate(
   // Finish up by providing init process with template-specific info
   spin.succeed()
   return template
+
+  async function copyFileIfNotExists(sourcePath: string, targetPath: string): Promise<void> {
+    try {
+      await fs.copyFile(sourcePath, targetPath, fsConstants.COPYFILE_EXCL)
+    } catch (err) {
+      if (err.code === 'EEXIST') {
+        output.warn(`\n${styleText('yellow', '⚠')} File "${targetPath}" already exists, skipping`)
+      } else {
+        throw err
+      }
+    }
+  }
 
   async function writeFileIfNotExists(fileName: string, content: string): Promise<void> {
     const filePath = path.join(outputPath, fileName)

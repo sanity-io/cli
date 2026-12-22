@@ -1,9 +1,10 @@
-import {Command, Config, Flags} from '@oclif/core'
+import {Args, Command, Config, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
 import {afterEach, beforeEach, describe, expect, Mock, test, vi} from 'vitest'
 
 import {requiredWhenUnattended} from '../_exports/flags.js'
 import {JsonOutputError} from '../errors/JsonOutputError.js'
+import {NotFoundError} from '../errors/NotFoundError.js'
 import {runWithCliExecutionContext} from '../executionContext.js'
 import {SanityCommand} from '../SanityCommand.js'
 
@@ -13,18 +14,20 @@ function createMockedRunCommand<T extends typeof Command>(mocks: {
 }) {
   return class TestCommand extends SanityCommand<typeof TestCommand> {
     static override flags = {
-      project: Flags.string({
-        deprecated: {to: 'project-id'},
+      'legacy-project': Flags.string({
+        deprecated: {to: 'project'},
         description: 'Project ID to import to',
         hidden: true,
       }),
-      'project-id': Flags.string({
+      project: Flags.string({
+        aliases: ['project-id'],
         char: 'p',
+        deprecateAliases: true,
         helpValue: '<id>',
         parse: async (input: string) => {
           const trimmed = input.trim()
           if (trimmed === '') {
-            throw new Error('`--project-id` cannot be empty if provided')
+            throw new Error('`--project` cannot be empty if provided')
           }
           return trimmed
         },
@@ -61,6 +64,49 @@ function createUnattendedRequiredCommand(isInteractive: boolean) {
 describe('SanityCommand', () => {
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('deprecated flag aliases', () => {
+    class AliasCommand extends SanityCommand<typeof AliasCommand> {
+      static override args = {value: Args.string()}
+      static override flags = {
+        name: Flags.string({aliases: ['old-name'], deprecateAliases: true}),
+      }
+
+      public async run(): Promise<void> {
+        this.log(this.flags.name)
+      }
+    }
+
+    test.each([['--old-name', 'example'], ['--old-name=example']])(
+      'warns and uses the canonical value for %j',
+      async (...argv) => {
+        const stdout: string[] = []
+        const stderr: string[] = []
+        await runWithCliExecutionContext(
+          {stderr: (line) => stderr.push(line), stdout: (line) => stdout.push(line)},
+          () => AliasCommand.run(argv),
+        )
+
+        expect(stdout).toEqual(['example'])
+        expect(stderr.join('\n')).toContain('deprecated')
+        expect(stderr.join('\n')).toContain('--name')
+      },
+      10_000,
+    )
+
+    test.each([['--name=example'], ['--name=example', '--', '--old-name=positional']])(
+      'does not warn for canonical flags or positional values: %j',
+      async (...argv) => {
+        const stderr: string[] = []
+        await runWithCliExecutionContext(
+          {stderr: (line) => stderr.push(line), stdout: () => {}},
+          () => AliasCommand.run(argv),
+        )
+
+        expect(stderr).toEqual([])
+      },
+    )
   })
 
   describe('unattended flag requirements', () => {
@@ -107,43 +153,43 @@ describe('SanityCommand', () => {
     beforeEach(() => {
       id = ''
     })
-    test('returns --project-id value if provided', async () => {
+    test('returns --project value if provided', async () => {
       const cmdClass = createMockedRunCommand({
         run: async function () {
           id = await this.getProjectId()
         },
       })
-      await cmdClass.run(['--project-id', 'torment nexus'])
+      await cmdClass.run(['--project', 'torment nexus'])
       expect(id).toEqual('torment nexus')
     })
 
-    test('supports deprecated flag (e.g. --project) value if specified and provided', async () => {
+    test('supports deprecated flag (e.g. --legacy-project) value if specified and provided', async () => {
       const cmdClass = createMockedRunCommand({
         run: async function () {
-          id = await this.getProjectId({deprecatedFlagName: 'project'})
+          id = await this.getProjectId({deprecatedFlagName: 'legacy-project'})
         },
       })
-      await cmdClass.run(['--project', 'oopsy daisy'])
+      await cmdClass.run(['--legacy-project', 'oopsy daisy'])
       expect(id).toEqual('oopsy daisy')
     })
 
-    test('supports deprecated short char flag (e.g. --project) value if specified and provided', async () => {
+    test('supports the -p short flag', async () => {
       const cmdClass = createMockedRunCommand({
         run: async function () {
-          id = await this.getProjectId({deprecatedFlagName: 'project'})
+          id = await this.getProjectId()
         },
       })
       await cmdClass.run(['-p', 'torment nexus'])
       expect(id).toEqual('torment nexus')
     })
 
-    test('--project-id takes precedence over deprecated --project', async () => {
+    test('--project takes precedence over deprecated --legacy-project', async () => {
       const cmdClass = createMockedRunCommand({
         run: async function () {
-          id = await this.getProjectId({deprecatedFlagName: 'project'})
+          id = await this.getProjectId({deprecatedFlagName: 'legacy-project'})
         },
       })
-      await cmdClass.run(['--project', 'bad', '--project-id', 'good'])
+      await cmdClass.run(['--legacy-project', 'bad', '--project', 'good'])
       expect(id).toEqual('good')
     })
 
@@ -170,6 +216,32 @@ describe('SanityCommand', () => {
       })
       await cmdClass.run([])
       expect(id).toEqual('manhattan')
+    })
+
+    test('uses the project fallback when the CLI config is missing', async () => {
+      const cmdClass = createMockedRunCommand({
+        cliConfig: vi.fn().mockRejectedValue(new NotFoundError('Missing CLI config')),
+        run: async function () {
+          id = await this.getProjectId({fallback: async () => 'selected-project'})
+        },
+      })
+      await cmdClass.run([])
+      expect(id).toBe('selected-project')
+    })
+
+    test('preserves missing config errors without a fallback and invalid config errors with one', async () => {
+      const missing = new NotFoundError('Missing CLI config')
+      const invalid = new SyntaxError('Invalid CLI config')
+      const fallback = vi.fn()
+      const cmdClass = createMockedRunCommand({
+        cliConfig: vi.fn().mockRejectedValueOnce(missing).mockRejectedValueOnce(invalid),
+        run: async function () {
+          await expect(this.getProjectId()).rejects.toBe(missing)
+          await expect(this.getProjectId({fallback})).rejects.toBe(invalid)
+        },
+      })
+      await cmdClass.run([])
+      expect(fallback).not.toHaveBeenCalled()
     })
 
     test('propagates non-NonInteractiveError from fallback', async () => {
@@ -206,7 +278,7 @@ describe('SanityCommand', () => {
       expect(fallback).not.toHaveBeenCalled()
     })
 
-    test('does not call fallback when --project-id flag is provided', async () => {
+    test('does not call fallback when --project flag is provided', async () => {
       const fallback = vi.fn(() => {
         throw new Error('fallback should not have been called!')
       })
@@ -215,7 +287,7 @@ describe('SanityCommand', () => {
           id = await this.getProjectId({fallback})
         },
       })
-      await cmdClass.run(['--project-id', 'torment nexus'])
+      await cmdClass.run(['--project', 'torment nexus'])
       expect(id).toEqual('torment nexus')
       expect(fallback).not.toHaveBeenCalled()
     })

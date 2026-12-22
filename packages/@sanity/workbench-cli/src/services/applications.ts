@@ -1,8 +1,9 @@
-import {PassThrough} from 'node:stream'
-import {type Gzip} from 'node:zlib'
+import {PassThrough, type Readable} from 'node:stream'
 
 import {type AppVisibility, getGlobalCliClient} from '@sanity/cli-core'
+import {type ImageFile} from '@sanity/cli-core/images'
 import {isStaging} from '@sanity/cli-core/util'
+import {type ApplicationBase} from '@sanity/sdk'
 import FormData from 'form-data'
 
 import {type TileInterfaceMetadata, type ViewPlacementMetadata} from '../contract.js'
@@ -10,16 +11,7 @@ import {APP_WORKBENCH_API_VERSION} from './apiVersion.js'
 
 export type ApplicationType = 'coreApp' | 'studio'
 
-export interface Application {
-  id: string
-  organizationId: string
-  slug: string | null
-  title: string
-  type: ApplicationType
-
-  /** Set when the customer serves the build; such an application never receives a tarball. */
-  externalUrl?: string
-}
+export type Application = ApplicationBase
 
 interface BrettInterfaceBase {
   moduleId: string
@@ -63,26 +55,59 @@ export interface BrettWorkspace {
   title?: string
 }
 
-export function getWorkbenchUrl(organizationId: string): string {
-  return `https://${organizationId}.${isStaging() ? 'run.sanity.work' : 'sanity.run'}`
+/**
+ * The organization's Dashboard, on its host slug when it has one. Sessions are
+ * per origin and the org ID host redirects to the slug host, so a link to the
+ * org ID host would make the user sign in again.
+ */
+export function getWorkbenchUrl(organizationId: string, hostSlug?: string | null): string {
+  const host = (hostSlug ?? organizationId).toLowerCase()
+  return `https://${host}.${isStaging() ? 'run.sanity.work' : 'sanity.run'}`
 }
 
 /** Where a deployed application is served on its organization's workbench. */
 export function getApplicationUrl(
   application: Pick<Application, 'id' | 'organizationId' | 'slug' | 'type'>,
+  hostSlug?: string | null,
 ): string {
   const segment = application.type === 'studio' ? 'studios' : 'applications'
-  return `${getWorkbenchUrl(application.organizationId)}/${segment}/${application.slug ?? application.id}`
+  return `${getWorkbenchUrl(application.organizationId, hostSlug)}/${segment}/${application.slug ?? application.id}`
 }
 
 async function getClient() {
   return getGlobalCliClient({apiVersion: APP_WORKBENCH_API_VERSION, requireUser: true})
 }
 
-export async function getApplication(applicationId: string): Promise<Application | null> {
+export async function getApplication(
+  applicationId: string,
+): Promise<(Application & {isLegacy?: boolean}) | null> {
   const client = await getClient()
   try {
     return await client.request({url: `/applications/${applicationId}`})
+  } catch (err) {
+    if ((err as {statusCode?: number})?.statusCode === 404) return null
+    throw err
+  }
+}
+
+export async function getOrganizationApplication(
+  organizationId: string,
+  idOrSlug: string,
+  signal?: AbortSignal,
+): Promise<
+  (Application & {activeDeployment: {createdAt: string; deployedBy: string} | null}) | null
+> {
+  const client = await getGlobalCliClient({
+    apiVersion: APP_WORKBENCH_API_VERSION,
+    ignoreWarnings: ['This is an experimental API version', 'which will change without warning'],
+    requireUser: true,
+  })
+  try {
+    return await client.request({
+      query: {include: 'activeDeployment'},
+      signal,
+      url: `/organizations/${organizationId}/applications/${idOrSlug}`,
+    })
   } catch (err) {
     if ((err as {statusCode?: number})?.statusCode === 404) return null
     throw err
@@ -141,7 +166,6 @@ export async function createApplication(options: {
 
 /** Mutable application fields the deploy flow patches after create. */
 export interface ApplicationUpdate {
-  icon?: string | null
   /** The address the application is served at; renaming moves it. */
   slug?: string
   title?: string
@@ -157,6 +181,38 @@ export async function updateApplication(
   await client.request({body: update, method: 'PATCH', url: `/applications/${applicationId}`})
 }
 
+/** Upload the application's icon, replacing any it has. */
+export async function setApplicationIcon(applicationId: string, icon: ImageFile): Promise<void> {
+  const client = await getClient()
+  await client.request({
+    body: icon.image,
+    headers: {'Content-Type': icon.contentType},
+    method: 'PUT',
+    url: `/applications/${applicationId}/icon`,
+  })
+}
+
+/** Remove the application's icon; removing one that isn't set changes nothing. */
+export async function removeApplicationIcon(applicationId: string): Promise<void> {
+  const client = await getClient()
+  await client.request({method: 'DELETE', url: `/applications/${applicationId}/icon`})
+}
+
+/** Upload an app or panel interface's icon, replacing any it has. */
+export async function setInterfaceIcon(
+  applicationId: string,
+  interfaceId: string,
+  icon: ImageFile,
+): Promise<void> {
+  const client = await getClient()
+  await client.request({
+    body: icon.image,
+    headers: {'Content-Type': icon.contentType},
+    method: 'PUT',
+    url: `/applications/${applicationId}/interfaces/${interfaceId}/icon`,
+  })
+}
+
 /**
  * Deploy a new active version to an existing application. `mfManifest` is the
  * build's federation manifest; `tarball` is omitted for an external application,
@@ -168,10 +224,10 @@ export async function createDeployment(options: {
   interfaces: readonly BrettInterface[]
   isAutoUpdating: boolean
   mfManifest: Record<string, unknown>
-  tarball?: Gzip
+  tarball?: Readable
   version: string
   workspaces?: readonly BrettWorkspace[]
-}): Promise<{id: string}> {
+}): Promise<{id: string; interfaces: {id: string; name: string; type: BrettInterface['type']}[]}> {
   const {
     access,
     applicationId,
@@ -211,7 +267,7 @@ function appendDeploymentParts(
     access?: readonly BrettAccess[]
     interfaces: readonly BrettInterface[]
     mfManifest: Record<string, unknown>
-    tarball?: Gzip
+    tarball?: Readable
     version: string
     workspaces?: readonly BrettWorkspace[]
   },

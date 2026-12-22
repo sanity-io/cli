@@ -3,10 +3,11 @@ import {styleText} from 'node:util'
 import {Flags} from '@oclif/core'
 import {SanityCommand} from '@sanity/cli-core'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {getMembersForProject} from '../../actions/users/getMembersForProject.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
 import {Table} from '../../util/responsiveTable.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {sortRowsByColumn} from '../../util/sortRowsByColumn.js'
 
 const sortFields = ['id', 'name', 'role', 'date']
@@ -31,11 +32,12 @@ export class List extends SanityCommand<typeof List> {
       description: 'List all users, sorted by role',
     },
     {
-      command: '<%= config.bin %> <%= command.id %> --project-id abc123',
+      command: '<%= config.bin %> <%= command.id %> --project abc123',
       description: 'List users for a specific project',
     },
   ]
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list users for',
       semantics: 'override',
@@ -65,17 +67,17 @@ export class List extends SanityCommand<typeof List> {
   static override hiddenAliases: string[] = ['user:list']
 
   public async run(): Promise<void> {
-    const {invitations, order, robots, sort} = this.flags
-
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project'},
-            {grant: 'read', permission: 'sanity.project.members'},
-          ],
-        }),
-    })
+    const flags = this.flags
+    const {invitations, order, robots, sort} = flags
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [
+        {grant: 'read', permission: 'sanity.project'},
+        {grant: 'read', permission: 'sanity.project.members'},
+      ],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     const members = await getMembersForProject({
       includeInvitations: invitations,

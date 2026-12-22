@@ -2,6 +2,7 @@ import {Args, Flags} from '@oclif/core'
 import {SanityCommand} from '@sanity/cli-core'
 
 import {execScript} from '../actions/exec/execScript.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
 export class ExecCommand extends SanityCommand<typeof ExecCommand> {
   static override args = {
@@ -37,6 +38,7 @@ export class ExecCommand extends SanityCommand<typeof ExecCommand> {
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'mock-browser-env': Flags.boolean({
       default: false,
       description: 'Mock a browser environment with jsdom',
@@ -50,11 +52,16 @@ export class ExecCommand extends SanityCommand<typeof ExecCommand> {
   static override strict = false
 
   public async run(): Promise<void> {
-    const {args, argv, flags} = await this.parse(ExecCommand)
+    const {args, flags, raw} = await this.parse(ExecCommand)
     const {directory: workDir} = await this.getProjectRoot()
+    // oclif may reorder duplicate unparsed argv, while raw tokens preserve their original order.
+    const extraArguments = raw
+      .filter((token) => token.type === 'arg')
+      .slice(1)
+      .map((token) => token.input)
 
     await execScript({
-      extraArguments: (argv as string[]).slice(1), // Remove the script path from argv
+      extraArguments,
       flags,
       scriptPath: args.script,
       workDir,

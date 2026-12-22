@@ -1,4 +1,5 @@
 import {testFixture} from '@sanity/cli-test'
+import stripAnsi from 'strip-ansi'
 import {describe, expect, test} from 'vitest'
 
 import {runCli} from '../../helpers/runCli.js'
@@ -20,6 +21,8 @@ describe.skipIf(isRegistryMode)('sanity dev (workbench/federation)', {timeout: 1
       // starting (and this test never answers it).
       args: ['dev', '--port', String(port), '--no-auto-updates'],
       cwd,
+      // Without DEBUG, Vite only prints its optimizer line when bundling takes over 1s, so a fast run shows none.
+      env: {DEBUG: 'vite:deps'},
       interactive: true,
     })
 
@@ -27,18 +30,15 @@ describe.skipIf(isRegistryMode)('sanity dev (workbench/federation)', {timeout: 1
     // studio it serves. This line only prints when the workbench runtime resolves
     // and the host vite server actually starts (lock acquired, runtime written),
     // so it proves the real workbench dev orchestration ran — not just a build.
-    await session.waitForText(
-      new RegExp(
-        String.raw`Dashboard dev server started at http://localhost:${port}/local/federated-studio`,
-        'i',
-      ),
-      {timeout: 90_000},
-    )
+    await session.waitForText(/Sanity Dashboard ready in/i, {timeout: 90_000})
 
     // `getOutput()` keeps ANSI codes; the URL isn't split by color escapes, so
     // assert it on the raw buffer too.
     const output = session.getOutput()
-    expect(output).toContain(`http://localhost:${port}/local/federated-studio`)
+    expect(output).toContain(`http://localhost:${port}/studios/federated-studio`)
+    // The federation environment is build-only; in dev its optimizer would pre-bundle the deps a second time.
+    expect(stripAnsi(output)).toMatch(/vite:deps \(client\)/)
+    expect(stripAnsi(output)).not.toMatch(/vite:deps \(federation\)/)
 
     // The app server carries the app's bus identity (`__SANITY_APP_ID__`) for
     // `@sanity/runtime` — its slug, so a running app never collides with its
@@ -51,7 +51,8 @@ describe.skipIf(isRegistryMode)('sanity dev (workbench/federation)', {timeout: 1
     expect(envSource).toContain('__SANITY_APP_ID__')
     expect(envSource).toContain('"federated-studio"')
 
-    session.sendControl('c')
-    await session.waitForExit('any', 15_000).catch(() => session.kill())
+    await session.waitForText(/press o to open · q to quit/)
+    session.write('q')
+    await session.waitForExit(0, 15_000)
   })
 })

@@ -4,6 +4,7 @@
 // deploy-time guards, so it takes the bare `resolveWorkbenchApp` — the guarded
 // view (`getWorkbench`) is the deploy entry's export.
 
+export {startBuildSummary} from '../actions/build/buildSummary.js'
 export {readBuiltManifest} from '../actions/build/readBuiltManifest.js'
 export {
   RESOURCE_BINDINGS_CHUNK_NAME,
@@ -19,8 +20,12 @@ export {workbenchOptimizeDeps} from '../actions/build/vite/optimize-deps.js'
 export {workbenchVitePlugins} from '../actions/build/vite/workbench-vite-plugins.js'
 export {buildAppId} from '../appId.js'
 export {
+  DASHBOARD_CONFIG_CONTRACT_VERSION,
+  MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION,
+} from '../contract.js'
+export {
   resolveAppEntry,
   resolveWorkbenchApp,
   type WorkbenchExposes,
 } from '../resolveWorkbenchApp.js'
-export {type ResolvedMediaLibraryConfig, resolveWorkbenchConfig} from '../resolveWorkbenchConfig.js'
+export {resolveWorkbenchConfig} from '../resolveWorkbenchConfig.js'

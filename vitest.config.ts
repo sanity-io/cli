@@ -20,8 +20,7 @@ export default defineConfig({
       exclude: [
         '**/*.{test,spec,stories,d}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
         'fixtures/**',
-        'packages/@sanity/cli/test/**',
-        'packages/@sanity/cli/templates/**',
+        'templates/**',
         // Vitest 4.0 no longer auto-excludes these directories
         '**/dist/**',
         '**/tmp/**',
@@ -30,13 +29,7 @@ export default defineConfig({
         '**/coverage/**',
         '**/.git/**',
       ],
-      include: [
-        'packages/@sanity/cli/**/*.{ts,tsx}',
-        'packages/@sanity/cli-build/**/*.{ts,tsx}',
-        'packages/@sanity/cli-core/**/*.{ts,tsx}',
-        'packages/@sanity/workbench-cli/**/*.{ts,tsx}',
-        'packages/create-sanity/**/*.{ts,tsx}',
-      ],
+      include: ['**/*.{ts,tsx}'],
       provider: 'istanbul',
       reporter: ['html', 'json', 'json-summary'],
     },
@@ -68,6 +61,22 @@ export default defineConfig({
       'packages/@sanity/cli/vitest.config.integration.ts',
       'packages/@sanity/cli-build/vitest.config.ts',
       'packages/@sanity/cli-core',
+      {
+        root: './packages/@sanity/cli-evals',
+        test: {
+          include: ['src/**/__tests__/**/*.test.ts'],
+          name: '@sanity/cli-evals/unit',
+        },
+      },
+      {
+        root: './packages/@sanity/cli-e2e',
+        test: {
+          include: ['helpers/**/__tests__/**/*.test.ts'],
+          name: '@sanity/cli-e2e/unit',
+        },
+      },
+      'packages/@sanity/cli-setup/vitest.config.ts',
+      'packages/@sanity/cli-test/vitest.config.ts',
       'packages/@sanity/workbench-cli/vitest.config.ts',
       'packages/@sanity/workbench-cli/vitest.config.integration.ts',
       'packages/create-sanity',

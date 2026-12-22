@@ -35,6 +35,14 @@ vi.mock('@sanity/cli-core', async () => {
   }
 })
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockFs = vi.mocked(fs)
 const mockOs = vi.mocked(os)
 const mockChokidarWatch = vi.mocked(chokidarWatch)
@@ -157,6 +165,39 @@ describe('#documents:create', () => {
       'utf8',
     )
     expect(mockTransaction).toHaveBeenCalledWith([{create: mockDoc}])
+  })
+
+  test('creates a document in the linked Stack dataset', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+    })
+    const doc = {_id: 'test-doc', _type: 'post'}
+    const transaction = vi.fn().mockReturnValue({
+      commit: vi.fn().mockResolvedValue({results: [{id: doc._id, operation: 'create'}]}),
+    })
+    mockGetProjectCliClient.mockResolvedValue({transaction} as never)
+    mockFs.readFile.mockResolvedValue(JSON.stringify(doc))
+    mockJson5.parse.mockReturnValue(doc)
+
+    const {error, stdout} = await testCommand(
+      CreateDocumentCommand,
+      ['test-doc.json', '--blueprints'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Created:')
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({dataset: 'deployed', projectId: 'linked-project'}),
+    )
+    expect(transaction).toHaveBeenCalledWith([{create: doc}])
   })
 
   test('requires a file in unattended mode without launching an editor', async () => {
@@ -925,7 +966,7 @@ describe('#documents:create', () => {
       token: 'test-token',
     }
 
-    test('works with --project-id and --dataset flags when no project root', async () => {
+    test('works with --project and --dataset flags when no project root', async () => {
       const mockDoc = {_id: 'test-doc', _type: 'post', title: 'Test Post'}
       const mockTransaction = vi.fn().mockReturnValue({
         commit: vi.fn().mockResolvedValue({results: [{id: 'test-doc', operation: 'create'}]}),
@@ -936,7 +977,7 @@ describe('#documents:create', () => {
 
       const {error, stdout} = await testCommand(
         CreateDocumentCommand,
-        ['test-doc.json', '--project-id', 'my-project', '--dataset', 'production'],
+        ['test-doc.json', '--project', 'my-project', '--dataset', 'production'],
         {mocks: noProjectRootMocks},
       )
 
@@ -951,10 +992,10 @@ describe('#documents:create', () => {
       )
     })
 
-    test('errors when no project root with --project-id but no --dataset', async () => {
+    test('errors when no project root with --project but no --dataset', async () => {
       const {error} = await testCommand(
         CreateDocumentCommand,
-        ['test-doc.json', '--project-id', 'my-project'],
+        ['test-doc.json', '--project', 'my-project'],
         {mocks: noProjectRootMocks},
       )
 

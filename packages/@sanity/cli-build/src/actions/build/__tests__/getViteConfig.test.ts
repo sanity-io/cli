@@ -3,7 +3,7 @@ import {join} from 'node:path'
 import * as configMocks from '@sanity/cli-test/mocks/cli-core/config'
 import {convertToSystemPath} from '@sanity/cli-test/paths'
 import {Features} from 'lightningcss'
-import {type ConfigEnv, type InlineConfig} from 'vite'
+import {type ConfigEnv, type InlineConfig, type Plugin} from 'vite'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {SANITY_CACHE_DIR} from '../../../constants.js'
@@ -12,6 +12,7 @@ import {
   finalizeViteConfig,
   getViteConfig,
 } from '../getViteConfig.js'
+import {sanityVendorChunks} from '../vite/plugin-sanity-vendor-chunks.js'
 
 const mockExtractSchemaPlugin = vi.hoisted(() => vi.fn())
 const mockWorkbenchVitePlugins = vi.hoisted(() => vi.fn())
@@ -19,6 +20,7 @@ const mockWorkbenchOptimizeDeps = vi.hoisted(() => vi.fn())
 const mockFaviconsPlugin = vi.hoisted(() => vi.fn())
 const mockFaviconsPath = vi.hoisted(() => vi.fn())
 const mockNormalizeBasePaths = vi.hoisted(() => vi.fn())
+const mockGetStudioBrowserTarget = vi.hoisted(() => vi.fn())
 
 // Mock all dependencies
 vi.mock('@rolldown/plugin-babel', () => ({
@@ -47,13 +49,13 @@ vi.mock('@vitejs/plugin-react', () => ({
   reactCompilerPreset: vi.fn(() => ({name: 'react-compiler-preset'})),
 }))
 
-vi.mock('vite', () => ({
-  esmExternalRequirePlugin: vi.fn(() => ({name: 'esm-external-require'})),
+vi.mock('vite', async (importOriginal) => ({
+  createLogger: (await importOriginal<typeof import('vite')>()).createLogger,
   mergeConfig: vi.fn((base: InlineConfig, override: InlineConfig) => ({...base, ...override})),
 }))
 
-vi.mock('../createExternalFromImportMap.js', () => ({
-  createExternalFromImportMap: vi.fn(() => ['external1', 'external2']),
+vi.mock('../browserTargets.js', () => ({
+  getStudioBrowserTarget: mockGetStudioBrowserTarget,
 }))
 
 vi.mock('../normalizeBasePath.js', () => ({
@@ -76,8 +78,8 @@ vi.mock('../vite/plugin-sanity-runtime-rewrite.js', () => ({
   sanityRuntimeRewritePlugin: vi.fn(() => ({name: 'sanity-runtime-rewrite'})),
 }))
 
-vi.mock('../vite/plugin-sanity-vendor-named-exports.js', () => ({
-  createVendorNamedExportsPlugin: vi.fn(() => ({name: 'sanity-vendor-named-exporters'})),
+vi.mock('../vite/plugin-sanity-vendor-chunks.js', () => ({
+  sanityVendorChunks: vi.fn(() => ({name: 'sanity-vendor-chunks'})),
 }))
 
 vi.mock('../../schema/vite/plugin-schema-extraction.js', () => ({
@@ -114,6 +116,7 @@ describe('#getViteConfig', () => {
       `/${path}/`.replace(/^\/+/, '/').replace(/\/+$/, '/'),
     )
     configMocks.findProjectRoot.mockResolvedValue({path: '/some/path'})
+    mockGetStudioBrowserTarget.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -256,6 +259,44 @@ describe('#getViteConfig', () => {
       })
     },
   )
+
+  test('targets the browsers of sanity for a Studio v7 build', async () => {
+    const target = ['chrome158', 'firefox161', 'ios27.0', 'safari27']
+    mockGetStudioBrowserTarget.mockResolvedValue(target)
+
+    const config = await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      mode: 'production' as const,
+      reactCompiler: undefined,
+    })
+
+    expect(mockGetStudioBrowserTarget).toHaveBeenCalledWith(mockTestCwd)
+    const plugin = config.plugins?.find(
+      (p): p is Plugin =>
+        !!p && typeof p === 'object' && 'name' in p && p.name === 'sanity/browser-targets',
+    )
+    const {handler} = plugin!.config as {handler: (config: InlineConfig) => InlineConfig | null}
+    expect(handler({})).toEqual({build: {target}})
+    expect(handler({build: {target: 'baseline-widely-available'}})).toBeNull()
+  })
+
+  test('leaves the config of a Studio v6 build unchanged', async () => {
+    const config = await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      mode: 'production' as const,
+      reactCompiler: undefined,
+    })
+
+    expect(config.build).not.toHaveProperty('target')
+    expect(config.build).not.toHaveProperty('cssTarget')
+    expect(config.plugins).not.toContainEqual(
+      expect.objectContaining({name: 'sanity/browser-targets'}),
+    )
+  })
 
   test('omits the resource-bindings chunk when not a Blueprints build', async () => {
     const config = await getViteConfig({
@@ -488,60 +529,7 @@ describe('#getViteConfig', () => {
     expect(config.define?.__SANITY_STAGING__).toBe(true)
   })
 
-  test('should configure auto-updates builds with vendor chunks and import map', async () => {
-    const autoUpdates = {
-      imports: {sanity: 'https://sanity-cdn.example/sanity'},
-      vendor: {
-        entries: {'react/index': convertToSystemPath('/pkg/react/index.js')},
-        namesByChunkName: {'react/index': ['useState']},
-        specifiersByChunkName: {'react/index': 'react'},
-      },
-    }
-
-    const options = {
-      autoUpdates,
-      cwd: mockTestCwd,
-      entries: mockEntries,
-      getEnvironmentVariables,
-      mode: 'production' as const,
-      reactCompiler: undefined,
-    }
-
-    const {sanityBuildEntries} = await import('../vite/plugin-sanity-build-entries.js')
-    const {createExternalFromImportMap} = await import('../createExternalFromImportMap.js')
-    const {esmExternalRequirePlugin} = await import('vite')
-
-    const config = await getViteConfig(options)
-
-    expect(sanityBuildEntries).toHaveBeenCalledWith({
-      autoUpdates,
-      basePath: '/',
-      cwd: mockTestCwd,
-      isApp: undefined,
-    })
-
-    // Vendor entries become additional Rolldown inputs of the single build.
-    expect(config.build?.rolldownOptions?.input).toMatchObject({
-      'react/index': convertToSystemPath('/pkg/react/index.js'),
-      sanity: join(mockTestCwd, '.sanity/runtime/app.js'),
-    })
-    // Vendor entry exports must survive the app-style build.
-    expect(config.build?.rolldownOptions?.preserveEntrySignatures).toBe('exports-only')
-
-    // Both the CDN import map specifiers and the vendor specifiers are handed to
-    // esmExternalRequirePlugin (so external require() is rewritten to ESM imports),
-    // not to rolldownOptions.external.
-    expect(createExternalFromImportMap).toHaveBeenCalledWith({
-      imports: {react: '', sanity: 'https://sanity-cdn.example/sanity'},
-    })
-    expect(esmExternalRequirePlugin).toHaveBeenCalledWith({external: ['external1', 'external2']})
-    expect(config.plugins).toContainEqual({name: 'esm-external-require'})
-    expect(config.build?.rolldownOptions).not.toHaveProperty('external')
-  })
-
-  test('should not install esmExternalRequirePlugin when auto-updates are disabled', async () => {
-    const {esmExternalRequirePlugin} = await import('vite')
-
+  test('should not add vendor chunks when auto-updates are disabled', async () => {
     const config = await getViteConfig({
       cwd: mockTestCwd,
       entries: mockEntries,
@@ -550,7 +538,7 @@ describe('#getViteConfig', () => {
       reactCompiler: undefined,
     })
 
-    expect(esmExternalRequirePlugin).not.toHaveBeenCalled()
+    expect(sanityVendorChunks).not.toHaveBeenCalled()
     expect(config.build?.rolldownOptions?.input).toEqual({
       sanity: join(mockTestCwd, '.sanity/runtime/app.js'),
     })
@@ -600,6 +588,7 @@ describe('#getViteConfig', () => {
     expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         additionalPatterns: ['custom/**/*.ts'],
+        configPath: '/some/path',
         enforceRequiredFields: true,
         outputPath: 'custom-schema.json',
         workDir: mockTestCwd,
@@ -607,6 +596,22 @@ describe('#getViteConfig', () => {
       }),
     )
     expect(schemaPlugin).toBeDefined()
+  })
+
+  test('sends schema extraction logs to the given logger', async () => {
+    const logger = {} as Console
+
+    await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      logger,
+      mode: 'development',
+      reactCompiler: undefined,
+      schemaExtraction: {enabled: true, path: 'schema.json'},
+    })
+
+    expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(expect.objectContaining({output: logger}))
   })
 
   test('should not include schema extraction plugin when disabled', async () => {
@@ -630,6 +635,20 @@ describe('#getViteConfig', () => {
 
     expect(mockExtractSchemaPlugin).not.toHaveBeenCalled()
     expect(schemaPlugin).toBeUndefined()
+  })
+
+  test('returns a config outside a project root when schema extraction is disabled', async () => {
+    configMocks.findProjectRoot.mockRejectedValue(new Error('No project root found'))
+
+    const config = await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      mode: 'production',
+      reactCompiler: undefined,
+    })
+
+    expect(config.root).toBe(mockTestCwd)
   })
 
   test('should include additional plugins when provided', async () => {

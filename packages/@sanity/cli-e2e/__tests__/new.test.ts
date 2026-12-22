@@ -1,11 +1,16 @@
+import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
 import {describe, onTestFinished, test} from 'vitest'
 
 import {readEnv} from '../helpers/readEnv.js'
-import {getE2EOrganizationId, runCli} from '../helpers/runCli.js'
+import {runCli} from '../helpers/runCli.js'
 
 const isRegistryMode = process.env.E2E_REGISTRY_MODE === 'true'
 const smokeTestTag = 'sanity.cli.smoketest'
 const projectsApiBase = 'https://api.sanity.io/v2025-09-22/projects'
+const organizationsApiBase = 'https://api.sanity.io/v2025-09-22/organizations'
 const claimRequestTimeout = 30_000
 const requestAttempts = 3
 const requestTimeout = 5000
@@ -15,6 +20,7 @@ type ClaimState = 'claimable' | 'claimed' | 'expired'
 interface ClaimableProject {
   claimApiUrl: string
   claimToken: string
+  claimUrl: string
   projectId: string
 }
 
@@ -23,6 +29,7 @@ interface ApiOutcome {
   status: number
 
   diagnostic?: string
+  organizationId?: string
 }
 
 function requireString(record: Record<string, unknown>, key: string): string {
@@ -60,19 +67,32 @@ function parseMintResponse(stdout: string): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
-function parseClaimableProject(record: Record<string, unknown>): ClaimableProject {
+async function parseClaimableProject(
+  record: Record<string, unknown>,
+  configPath: string,
+): Promise<ClaimableProject> {
+  const projectId = requireString(record, 'projectId')
+  const claim = JSON.parse(await readFile(configPath, 'utf8')).unclaimedProjects[projectId]
   return {
     claimApiUrl: requireHttpsUrl(record, 'claimApiUrl'),
-    claimToken: requireString(record, 'claimToken'),
-    projectId: requireString(record, 'projectId'),
+    claimToken: requireString(claim, 'claimToken'),
+    claimUrl: requireHttpsUrl(claim, 'claimUrl'),
+    projectId,
   }
 }
 
-function validateMintResponse(record: Record<string, unknown>): void {
-  requireHttpsUrl(record, 'claimUrl')
+function validateMintResponse(record: Record<string, unknown>, project: ClaimableProject): void {
   requireString(record, 'dataset')
   requireString(record, 'expiresAt')
-  requireString(record, 'token')
+  if (requireHttpsUrl(record, 'claimUrl') !== project.claimUrl) {
+    throw new Error('sanity new returned a claimUrl that differs from the recovery file')
+  }
+  if (requireString(record, 'claimToken') !== project.claimToken) {
+    throw new Error('sanity new returned a claimToken that differs from the recovery file')
+  }
+  if ('token' in record) {
+    throw new Error('sanity new returned the project access token')
+  }
 }
 
 function taggedUrl(url: string): string {
@@ -96,8 +116,14 @@ function claimLookupUrl(project: ClaimableProject): string {
   return taggedUrl(url.toString())
 }
 
+function rateLimitBypassHeaders(): Record<string, string> {
+  const bypass = process.env.SANITY_INTERNAL_RATELIMIT_BYPASS
+
+  return bypass ? {'x-sanity-ratelimit-bypass': bypass} : {}
+}
+
 function authHeaders(token: string): Record<string, string> {
-  return {Authorization: `Bearer ${token}`}
+  return {Authorization: `Bearer ${token}`, ...rateLimitBypassHeaders()}
 }
 
 async function responseDiagnostic(
@@ -171,15 +197,13 @@ async function fetchWithRetry(
   throw new Error(`${operation} exhausted its retry attempts`)
 }
 
-async function claimProject(
-  project: ClaimableProject,
-  organizationId: string,
-  token: string,
-): Promise<ApiOutcome> {
+async function claimProject(project: ClaimableProject, token: string): Promise<ApiOutcome> {
   let response: Response
   try {
     response = await fetch(taggedUrl(project.claimApiUrl), {
-      body: JSON.stringify({claimToken: project.claimToken, organizationId}),
+      // The mint created its own organization and claim hands it to the claimer, so there is no
+      // target organization to send.
+      body: JSON.stringify({claimToken: project.claimToken}),
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
       method: 'POST',
       signal: AbortSignal.timeout(claimRequestTimeout),
@@ -188,17 +212,34 @@ async function claimProject(
     throw new Error('Project claim did not receive a response before its deadline')
   }
 
-  if (response.ok) return {ok: true, status: response.status}
+  if (response.ok) {
+    const body = (await response.json().catch(() => undefined)) as unknown
+    const organizationId =
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>).organizationId
+        : undefined
+    // Not thrown here: the claim has completed, and callers must mark it so before failing, or
+    // cleanup treats it as in flight and keeps the project.
+    return {
+      ok: true,
+      organizationId:
+        typeof organizationId === 'string' && organizationId.length > 0
+          ? organizationId
+          : undefined,
+      status: response.status,
+    }
+  }
 
-  // Do not infer success from the project moving organizations. Populus moves the project and
-  // consumes the claim before its plan reconciliation finishes, so only this request's 2xx
-  // response proves the full claim workflow completed.
+  // Only this request's 2xx response proves the full claim workflow completed: the API consumes
+  // the claim token before its plan reconciliation finishes, so the claim state alone isn't proof.
   const diagnostic = await responseDiagnostic(response, [project.claimToken, token])
   return {diagnostic, ok: false, status: response.status}
 }
 
 async function getClaimState(project: ClaimableProject): Promise<ClaimState> {
-  const response = await fetchWithRetry('Claim status lookup', claimLookupUrl(project))
+  const response = await fetchWithRetry('Claim status lookup', claimLookupUrl(project), {
+    headers: rateLimitBypassHeaders(),
+  })
   if (!response.ok) {
     throw new Error(
       failureMessage(
@@ -254,6 +295,24 @@ async function getClaimedProject(projectId: string, token: string): Promise<Resp
   throw new Error('Claimed project lookup exhausted its retry attempts')
 }
 
+// Runs after deleteProject: an organization that still holds a project can't be deleted.
+async function deleteOrganization(organizationId: string, token: string): Promise<void> {
+  const response = await fetchWithRetry(
+    'Organization deletion',
+    taggedUrl(`${organizationsApiBase}/${encodeURIComponent(organizationId)}`),
+    {headers: authHeaders(token), method: 'DELETE'},
+  )
+  if (!response.ok && response.status !== 404) {
+    throw new Error(
+      failureMessage(
+        'Organization cleanup',
+        response.status,
+        await responseDiagnostic(response, [token]),
+      ),
+    )
+  }
+}
+
 async function deleteProject(projectId: string, token: string): Promise<void> {
   const response = await fetchWithRetry('Project deletion', projectUrl(projectId), {
     headers: authHeaders(token),
@@ -294,19 +353,31 @@ function getProjectName(): string {
 
 describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () => {
   test('mints, claims, and deletes a project', async () => {
-    const organizationId = getE2EOrganizationId()
     const e2eToken = readEnv('SANITY_E2E_TOKEN')
     const displayName = getProjectName()
+    const configDir = await mkdtemp(join(tmpdir(), 'sanity-new-lifecycle-'))
+    const configPath = join(configDir, 'config.json')
+    onTestFinished(() => rm(configDir, {force: true, recursive: true}))
 
     const result = await runCli({
       args: ['new', displayName, '--json'],
-      env: {SANITY_AUTH_TOKEN: '', SANITY_CLI_MINT_TAG: smokeTestTag},
+      env: {
+        SANITY_AUTH_TOKEN: '',
+        SANITY_CLI_CONFIG_PATH: configPath,
+        SANITY_CLI_MINT_TAG: smokeTestTag,
+      },
     })
     if (result.error) throw result.error
     const mintResponse = parseMintResponse(result.stdout)
-    const project = parseClaimableProject(mintResponse)
+    const project = await parseClaimableProject(mintResponse, configPath)
     let claimAttempted = false
     let claimCompleted = false
+    let organizationId: string | undefined
+
+    const deleteClaimedResources = async (): Promise<void> => {
+      await deleteProject(project.projectId, e2eToken)
+      if (organizationId) await deleteOrganization(organizationId, e2eToken)
+    }
 
     onTestFinished(async () => {
       if (!claimCompleted) {
@@ -320,7 +391,7 @@ describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () =
         }
 
         claimAttempted = true
-        const claimResponse = await claimProject(project, organizationId, e2eToken)
+        const claimResponse = await claimProject(project, e2eToken)
         if (!claimResponse.ok) {
           throw new Error(
             failureMessage('Project cleanup claim', claimResponse.status, claimResponse.diagnostic),
@@ -328,27 +399,30 @@ describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () =
         }
 
         claimCompleted = true
+        organizationId = claimResponse.organizationId
         try {
           await waitForClaimed(project)
         } finally {
-          await deleteProject(project.projectId, e2eToken)
+          await deleteClaimedResources()
         }
         return
       }
 
-      await deleteProject(project.projectId, e2eToken)
+      await deleteClaimedResources()
     })
 
-    validateMintResponse(mintResponse)
+    validateMintResponse(mintResponse, project)
 
     claimAttempted = true
-    const claimResponse = await claimProject(project, organizationId, e2eToken)
+    const claimResponse = await claimProject(project, e2eToken)
     if (!claimResponse.ok) {
       throw new Error(
         failureMessage('Project claim', claimResponse.status, claimResponse.diagnostic),
       )
     }
     claimCompleted = true
+    organizationId = claimResponse.organizationId
+    if (!organizationId) throw new Error('Project claim did not return an organizationId')
     await waitForClaimed(project)
 
     const projectResponse = await getClaimedProject(project.projectId, e2eToken)
@@ -369,7 +443,7 @@ describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () =
 
     const record = claimedProject as Record<string, unknown>
     if (record.organizationId !== organizationId) {
-      throw new Error('Claimed project was not attached to the e2e organization')
+      throw new Error('Claimed project did not stay in the organization it was minted into')
     }
     if (record.displayName !== displayName) {
       throw new Error('Claimed project did not retain its deterministic display name')

@@ -11,5 +11,11 @@ export {
   compareDependencyVersions,
   type CompareDependencyVersions,
   type CompareDependencyVersionsResult,
+  getUnavailableVersionsWarning,
+  type UnavailableDependencyVersion,
   type UnresolvedPrerelease,
 } from '../../util/compareDependencyVersions.js'
+export {
+  DASHBOARD_CONFIG_CONTRACT_VERSION,
+  MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION,
+} from '@sanity/workbench-cli/build'

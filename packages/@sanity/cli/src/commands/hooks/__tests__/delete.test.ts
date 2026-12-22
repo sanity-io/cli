@@ -14,6 +14,9 @@ vi.mock('@sanity/cli-core/ux', async () => {
   }
 })
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -37,7 +40,22 @@ describe('#delete', () => {
     expect(pending, 'pending mocks').toEqual([])
   })
 
-  test('deletes a hook by name', async () => {
+  test('blocks a direct delete in Blueprints mode even with an explicit project', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      Delete,
+      ['test-hook', '--blueprints', '--project', testProjectId],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+  })
+
+  test('deletes a hook by name with --no-blueprints', async () => {
     const mockHook = {
       dataset: 'production',
       id: 'hook1',
@@ -59,7 +77,9 @@ describe('#delete', () => {
       uri: '/hooks/projects/test-project/hook1',
     }).reply(200)
 
-    const {stdout} = await testCommand(Delete, ['test-hook'], {mocks: defaultMocks})
+    const {stdout} = await testCommand(Delete, ['test-hook', '--no-blueprints'], {
+      mocks: defaultMocks,
+    })
 
     expect(stdout).toContain('Hook deleted')
   })

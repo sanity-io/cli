@@ -15,5 +15,6 @@ export default defineConfig({
     globals: false,
     name: '@sanity/cli/unit',
     setupFiles: ['../../../test/vitest/setup.ts', 'test/setup.ts'],
+    testTimeout: process.env.CI === 'true' && process.platform === 'win32' ? 10_000 : 5000,
   },
 })

@@ -17,7 +17,13 @@ import {
 } from '@sanity/cli-core'
 import {z} from 'zod/mini'
 
-import {TileInterfaceMetadataSchema, ViewPlacementMetadataSchema} from '../../contract.js'
+import {applicationReference} from '../../applicationReference.js'
+import {
+  ConfigSchema,
+  TileInterfaceMetadataSchema,
+  ViewPlacementMetadataSchema,
+} from '../../contract.js'
+import {type WorkbenchApp} from '../../defineApp.js'
 import {canonicalizeWatchDir} from './canonicalizeWatchDir.js'
 import {getProcessStartTime, isOurProcess} from './processLiveness.js'
 
@@ -93,40 +99,37 @@ const devServerInterfaceSchema = z.union([
   z.object({...interfaceBaseFields, metadata: z.null(), type: z.literal('worker')}),
 ])
 
+const devServerConfigSchema = z.intersection(
+  ConfigSchema,
+  z.object({
+    // Content hash of the config — the workbench's change-detection key
+    // (see deriveConfigs).
+    id: z.string(),
+    // The app's `defineApplication` slug — the module-federation alias the
+    // workbench loads this config's live values from.
+    moduleName: z.optional(z.string()),
+    // The version the workbench federates this config's module under —
+    // a string, like the one Brett returns on a deployed `activeConfig`.
+    version: z.string(),
+  }),
+)
+
 // Exported so test fixtures can validate against the same schema the registry
 // parses with — see `aDevServerManifest`. Used internally by `getRegisteredServers`.
 export const devServerManifestSchema = z.object({
+  applicationId: z.optional(z.string()),
   /**
    * Field schema *values* load from the federation module; each field's `src`
    * rides along so a repoint bumps the exposes-set id and forces a rebuild.
    * Lenient — the workbench is the authority.
    */
-  configs: z.optional(
-    z.array(
-      z.object({
-        // Identifies the owning app when it has no app id (singletons).
-        appType: z.optional(z.string()),
-        fields: z.array(
-          z.object({
-            name: z.string(),
-            public: z.optional(z.boolean()),
-            src: z.string(),
-            title: z.string(),
-          }),
-        ),
-        // Content hash of the config — the workbench's change-detection key
-        // (see deriveConfigs).
-        id: z.string(),
-        // The app's `defineApplication` slug — the module-federation alias the
-        // workbench loads this config's live values from.
-        moduleName: z.optional(z.string()),
-        // The version the workbench federates this config's module under —
-        // a string, like the one Brett returns on a deployed `activeConfig`.
-        version: z.string(),
-      }),
-    ),
-  ),
+  configs: z.optional(z.array(devServerConfigSchema)),
   host: z.string(),
+  https: z.optional(z.boolean()),
+  /**
+   * The id the app runs under on the bus. It stays apart from `applicationId`,
+   * because Dashboards that predate `applicationId` key local apps on it.
+   */
   id: z.optional(z.string()),
   interfaces: z.optional(z.array(devServerInterfaceSchema)),
   /**
@@ -178,19 +181,46 @@ export function isConfigOnlyServer(
   return Boolean(server.configs?.length) && !server.interfaces?.length
 }
 
+export function localAppIdentity(
+  app: Pick<WorkbenchApp, 'isSingleton' | 'name' | 'organizationId' | 'slug' | 'visibility'>,
+): Pick<DevServerManifest, 'name' | 'organizationId' | 'reference' | 'slug' | 'visibility'> {
+  const name = app.name ?? app.slug
+
+  return {
+    name,
+    organizationId: app.organizationId,
+    reference: applicationReference({
+      isSingleton: app.isSingleton ?? false,
+      name,
+      organizationId: app.organizationId,
+    }),
+    slug: app.slug,
+    visibility: app.visibility ?? 'default',
+  }
+}
+
 /**
- * Where the Dashboard shell opens a registered server: `/local/<id>`, only when
- * it has an id and a `surface: 'window'` interface. That interface is the app
- * view the shell's `/local/:applicationId` route renders (see toWireInterface);
- * studios always get one, configs and panel-only apps don't, so they'd 404.
+ * Where the Dashboard shell opens a registered server, matching the Workbench's
+ * `StudioApplication.href` and `CoreApplication.href`. Only servers with a
+ * `surface: 'window'` interface get one (see toWireInterface): studios always do,
+ * configs and panel-only apps don't, so they'd 404.
  */
 export function dashboardPath(
-  server: Pick<DevServerManifest, 'id' | 'interfaces'>,
+  server: Pick<DevServerManifest, 'id' | 'interfaces' | 'slug' | 'type'>,
 ): string | undefined {
   const hasAppView = (server.interfaces ?? []).some(
     (iface) => 'surface' in iface && iface.surface === 'window',
   )
-  return server.id && hasAppView ? `/local/${encodeURIComponent(server.id)}` : undefined
+
+  const segment = server.slug ?? server.id
+
+  if (!segment || !hasAppView) {
+    return undefined
+  }
+
+  const root = server.type === 'studio' ? 'studios' : 'applications'
+
+  return `/${root}/${encodeURIComponent(segment)}`
 }
 
 /**
@@ -263,7 +293,7 @@ export function registerDevServer(
   manifest: Omit<DevServerManifest, 'pid' | 'startedAt' | 'version'>,
 ): DevServerRegistration {
   const registryDir = getRegistryDir()
-  mkdirSync(registryDir, {recursive: true})
+  mkdirSync(registryDir, {mode: 0o700, recursive: true})
 
   let current: DevServerManifest = {
     ...manifest,
@@ -273,7 +303,7 @@ export function registerDevServer(
   }
 
   const filePath = join(registryDir, `${process.pid}.json`)
-  writeFileSync(filePath, JSON.stringify(current, null, 2))
+  writeFileSync(filePath, JSON.stringify(current, null, 2), {mode: 0o600})
 
   // Guard against late updates from background tasks (e.g. the initial
   // manifest extraction) landing after `release()` has deleted the file —
@@ -296,9 +326,51 @@ export function registerDevServer(
     update(patch) {
       if (released) return
       current = {...current, ...patch}
-      writeFileSync(filePath, JSON.stringify(current, null, 2))
+      writeFileSync(filePath, JSON.stringify(current, null, 2), {mode: 0o600})
     },
   }
+}
+
+/**
+ * Why a server can't join its organization's Dashboard: a registered server
+ * already uses its bus id, or stands in for the same application.
+ */
+export function findServerConflict({
+  applicationId,
+  id,
+  organizationId,
+  slug,
+}: Pick<DevServerManifest, 'applicationId' | 'id' | 'organizationId' | 'slug'>):
+  | string
+  | undefined {
+  const server = getRegisteredServers().find(
+    (server) =>
+      server.organizationId === organizationId &&
+      (server.id === id || (applicationId && server.applicationId === applicationId)),
+  )
+
+  if (!id || !server) {
+    return undefined
+  }
+
+  // A preview registers under its build id, so name both sides by slug.
+  const name = serverDisplayName(slug, id)
+  const serverName = serverDisplayName(server.slug, server.id)
+  const served =
+    serverName === name
+      ? `${name} is already served`
+      : `${name} is the same application as ${serverName}, served`
+
+  return `${served} by the dev server in ${server.workDir} on port ${server.port}, so the Dashboard can't tell them apart`
+}
+
+function serverDisplayName(slug: string | undefined, id: string | undefined): string {
+  // Configs register as `config:<appType>` and have no slug.
+  if (!slug && id?.startsWith('config:')) {
+    return `The ${id.slice('config:'.length)} configuration`
+  }
+
+  return `"${slug ?? id}"`
 }
 
 /**
@@ -354,7 +426,7 @@ interface RegistryWatcher {
  */
 export function watchRegistry(callback: (servers: DevServerManifest[]) => void): RegistryWatcher {
   const registryDir = getRegistryDir()
-  mkdirSync(registryDir, {recursive: true})
+  mkdirSync(registryDir, {mode: 0o700, recursive: true})
 
   // Canonicalize to the real long path so `fs.watch` doesn't abort on Windows
   // short-path dirs. See `canonicalizeWatchDir`.
@@ -508,7 +580,7 @@ export function acquireWorkbenchLock(
   retries = 1,
 ): WorkbenchLock | undefined {
   const registryDir = getRegistryDir()
-  mkdirSync(registryDir, {recursive: true})
+  mkdirSync(registryDir, {mode: 0o700, recursive: true})
 
   const lockPath = getLockPath(info.organizationId)
   const startedAt = ownStartedAt()
@@ -524,7 +596,7 @@ export function acquireWorkbenchLock(
   devDebug('Acquiring workbench lock at %s', lockPath)
 
   try {
-    writeFileSync(lockPath, JSON.stringify(lockData), {flag: 'wx'})
+    writeFileSync(lockPath, JSON.stringify(lockData), {flag: 'wx', mode: 0o600})
     devDebug('Workbench lock acquired')
 
     let released = false
@@ -547,7 +619,7 @@ export function acquireWorkbenchLock(
         }
       },
       updatePort(port: number) {
-        writeFileSync(lockPath, JSON.stringify({...lockData, port, ready: true}))
+        writeFileSync(lockPath, JSON.stringify({...lockData, port, ready: true}), {mode: 0o600})
       },
     }
   } catch (err: unknown) {

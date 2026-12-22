@@ -3,7 +3,10 @@ import {subdebug} from '@sanity/cli-core/debug'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
 
+import {getSchemaWorkerEnv} from '../../actions/schema/getSchemaWorkerEnv.js'
 import {validateAction} from '../../actions/schema/validateAction.js'
+import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const debug = subdebug('schema:validate')
 export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
@@ -30,6 +33,7 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'debug-metafile-path': Flags.string({
       description:
         'Optional path where a metafile will be written for build analysis. Only written on successful validation. Can be analyzed at https://esbuild.github.io/analyze/',
@@ -52,6 +56,8 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
 
   static override hiddenAliases: string[] = ['schema:validate']
 
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['debug-metafile-path']})
+
   public async run(): Promise<void> {
     const {flags} = await this.parse(SchemaValidate)
 
@@ -67,7 +73,8 @@ export class SchemaValidate extends SanityCommand<typeof SchemaValidate> {
     }
 
     try {
-      await validateAction(options)
+      const workerEnv = await getSchemaWorkerEnv(workDir, flags.blueprints)
+      await validateAction(workerEnv ? {...options, workerEnv} : options)
     } catch (error) {
       debug('Error validating schema', error)
       return this.output.error(

@@ -1,7 +1,8 @@
 import {CLIError} from '@oclif/core/errors'
 import {exitCodes, type Output} from '@sanity/cli-core'
-import {getErrorMessage, JsonOutputError} from '@sanity/cli-core/errors'
+import {JsonOutputError} from '@sanity/cli-core/errors'
 import {type WorkbenchDeployPayload} from '@sanity/workbench-cli/deploy'
+import {type CliNotice} from '@sanity/workbench-cli/notices'
 
 import {createCollectingReporter, createFailFastReporter} from '../../util/checks.js'
 import {toStderrOutput} from '../../util/toStderrOutput.js'
@@ -14,6 +15,7 @@ import {
   isDeployable,
   renderDeploymentPlan,
 } from './deploymentPlan.js'
+import {getDeployErrorMessage} from './serviceUnavailable.js'
 import {type DeployAppOptions} from './types.js'
 
 export interface DeployResult {
@@ -21,8 +23,11 @@ export interface DeployResult {
   payload: DeployPayload
 
   action?: DeployTarget['action']
+  deployedBy?: string | null
   /** Resolved server-side, so it stays out of the local payload. */
   installationId?: string
+  notices?: CliNotice[]
+  organizationName?: string | null
   url?: string | null
 }
 
@@ -89,8 +94,16 @@ export async function runDeploy(options: DeployAppOptions, spec: DeploySpec): Pr
       return
     }
 
-    const result = await spec.run(runOptions, createFailFastReporter(runOptions.output))
-    if (json && result) emitJson({deployed: true, reason: null, ...result})
+    const failFast = createFailFastReporter(runOptions.output)
+    const warnings: string[] = []
+    const result = await spec.run(runOptions, {
+      report(check) {
+        if (check.status === 'warn') warnings.push(check.message)
+        failFast.report(check)
+      },
+    })
+
+    if (json && result) emitJson({deployed: true, notices: [], reason: null, warnings, ...result})
   } catch (error) {
     const failure = normalizeFailure(error, spec.type)
     // Preserve the blocked plan or the existing deployment failure envelope.
@@ -150,6 +163,6 @@ function normalizeFailure(
   deployDebug(`Error deploying ${type === 'coreApp' ? 'application' : 'studio'}`, error)
   return {
     exit: exitCodes.RUNTIME_ERROR,
-    message: `Error deploying ${type === 'coreApp' ? 'application' : 'studio'}: ${getErrorMessage(error)}`,
+    message: `Error deploying ${type === 'coreApp' ? 'application' : 'studio'}: ${getDeployErrorMessage(error)}`,
   }
 }

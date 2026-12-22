@@ -2,12 +2,16 @@ import {createHash} from 'node:crypto'
 
 import {getCliToken, getGlobalCliClient, getUserConfig} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
+import {
+  TELEMETRY_API_VERSION,
+  TELEMETRY_BATCH_PATH,
+  TELEMETRY_STATUS_PATH,
+} from '@sanity/cli-setup/telemetry'
 import {type TelemetryEvent} from '@sanity/telemetry'
 
 import {telemetryDebug} from '../actions/telemetry/telemetryDebug.js'
 import {createExpiringConfig} from '../util/createExpiringConfig.js'
-
-export const TELEMETRY_API_VERSION = 'v2026-01-22'
+import {sanitizeTelemetryEvent} from '../util/telemetry/sanitizeTelemetryEvent.js'
 
 export const VALID_API_STATUSES = ['granted', 'denied', 'unset'] as const
 export type ValidApiConsentStatus = (typeof VALID_API_STATUSES)[number]
@@ -18,13 +22,17 @@ export async function sendEvents(batch: TelemetryEvent[]) {
     requireUser: true,
   })
 
-  const projectId = process.env.SANITY_TELEMETRY_PROJECT_ID
+  const configuredProjectId = process.env.SANITY_TELEMETRY_PROJECT_ID
+  const projectId =
+    configuredProjectId && /^[a-z0-9]{8}$/.test(configuredProjectId)
+      ? configuredProjectId
+      : undefined
 
   return client.request({
-    body: {batch, projectId},
+    body: {batch: batch.map((event) => sanitizeTelemetryEvent(event)), projectId},
     json: true,
     method: 'POST',
-    url: '/intake/batch',
+    url: TELEMETRY_BATCH_PATH,
   })
 }
 
@@ -36,7 +44,7 @@ async function getTelemetryConsent(): Promise<{
     requireUser: false,
   })
 
-  return client.request({tag: 'telemetry-consent', url: '/intake/telemetry-status'})
+  return client.request({tag: 'telemetry-consent', url: TELEMETRY_STATUS_PATH})
 }
 
 /**

@@ -12,7 +12,10 @@ import {readBuiltManifest, type WorkbenchExposes} from '@sanity/workbench-cli/bu
 import {parse as semverParse} from 'semver'
 
 import {AppBuildTrace} from '../../telemetry/build.telemetry.js'
-import {CompareDependencyVersionsResult} from '../../util/compareDependencyVersions.js'
+import {
+  CompareDependencyVersionsResult,
+  getUnavailableVersionsWarning,
+} from '../../util/compareDependencyVersions.js'
 import {formatModuleSizes, sortModulesBySize} from '../../util/moduleFormatUtils.js'
 import {buildDebug} from './buildDebug.js'
 import {buildStaticFiles} from './buildStaticFiles.js'
@@ -20,6 +23,7 @@ import {BuildEventListener} from './eventListener.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getAppEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
+import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
 
 export type BuildAppEventListener = BuildEventListener
@@ -46,6 +50,8 @@ export interface BuildOptions {
   vite: UserViteConfig | undefined
   workDir: string
 
+  /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
+  documentComponent?: boolean
   exposes?: WorkbenchExposes
   /**
    * The build is running under Sanity Blueprints (invoked programmatically by
@@ -80,21 +86,18 @@ export async function buildApp(
   const installedSdkVersion = await getLocalPackageVersion('@sanity/sdk-react', workDir)
   const installedSanityVersion = await getLocalPackageVersion('sanity', workDir)
 
-  // A Media Library config ships no SDK app — its inputs are island-rendered
-  // by `sanity`, so verify that instead and skip the SDK auto-update
-  // machinery. Checked via the `appType` discriminator, not the mere presence
-  // of a config: a future `ConfigSchema` member must not inherit these
-  // media-library build semantics by default.
-  const isMediaLibraryConfigBuild = options.exposes?.config?.appType === 'media-library'
+  // A config ships no SDK app, so verify `sanity` instead and skip the SDK
+  // auto-update machinery.
+  const isConfig = Boolean(options.exposes?.config)
 
-  if (!installedSdkVersion && !isMediaLibraryConfigBuild) {
+  if (!installedSdkVersion && !isConfig) {
     output.error(`Failed to find installed @sanity/sdk-react version`, {
       exit: exitCodes.RUNTIME_ERROR,
     })
     return {mfManifest: undefined}
   }
 
-  if (isMediaLibraryConfigBuild && !installedSanityVersion) {
+  if (isConfig && !installedSanityVersion) {
     output.error(`Failed to find installed sanity version`, {
       exit: exitCodes.RUNTIME_ERROR,
     })
@@ -104,7 +107,7 @@ export async function buildApp(
   let autoUpdatesImports = {}
   let autoUpdatesCssUrls: string[] = []
 
-  if (autoUpdatesEnabled && !isMediaLibraryConfigBuild) {
+  if (autoUpdatesEnabled && !isConfig) {
     // Get the clean version without build metadata: https://semver.org/#spec-item-10
     const cleanSDKVersion = semverParse(installedSdkVersion)?.version
     if (!cleanSDKVersion) {
@@ -133,8 +136,15 @@ export async function buildApp(
     options.checkAppId()
 
     // Check the versions
-    const {mismatched, unresolvedPrerelease} =
-      await options.compareDependencyVersions(autoUpdatedPackages)
+    const {
+      mismatched,
+      unavailable = [],
+      unresolvedPrerelease,
+    } = await options.compareDependencyVersions(autoUpdatedPackages)
+
+    if (unavailable.length > 0) {
+      output.warn(getUnavailableVersionsWarning(unavailable))
+    }
 
     if (unresolvedPrerelease.length > 0) {
       await handlePrereleaseVersions({
@@ -173,12 +183,7 @@ export async function buildApp(
     }
   }
 
-  const envVarKeys = Object.keys(getAppEnvironmentVariables())
-  if (envVarKeys.length > 0) {
-    output.log('\nIncluding the following environment variables as part of the JavaScript bundle:')
-    for (const key of envVarKeys) output.log(`- ${key}`)
-    output.log('')
-  }
+  logPublicEnvironmentVariables(output, Object.keys(getAppEnvironmentVariables()), 'app')
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
@@ -206,11 +211,15 @@ export async function buildApp(
   trace.start()
 
   let autoUpdates
-  if (autoUpdatesEnabled && !options.isWorkbenchApp) {
+  if (autoUpdatesEnabled && !isConfig) {
     autoUpdates = {
       cssUrls: autoUpdatesCssUrls,
       imports: autoUpdatesImports,
-      vendor: await resolveVendorBuildConfig({cwd: workDir, isApp: true}),
+      // Module server `sanity` imports `styled-components` by name, so the app provides it when it has it.
+      vendor: await resolveVendorBuildConfig({
+        cwd: workDir,
+        isApp: !(await getLocalPackageVersion('styled-components', workDir)),
+      }),
     }
   }
 
@@ -222,6 +231,7 @@ export async function buildApp(
       autoUpdates,
       basePath,
       cwd: workDir,
+      documentComponent: options.documentComponent,
       entry: options.entry,
       exposes: options.exposes,
       isApp: true,

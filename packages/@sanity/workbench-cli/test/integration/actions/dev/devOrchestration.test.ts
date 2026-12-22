@@ -30,7 +30,7 @@ import {
   startWorkbenchDevServer,
   startWorkbenchRemoteCoordinator,
 } from '../../../../src/actions/dev/startWorkbenchDevServer.js'
-import {unstable_defineMediaLibrary} from '../../../../src/defineApp.js'
+import {defineDashboard, unstable_defineMediaLibrary} from '../../../../src/defineApp.js'
 
 // A fresh in-memory `node:fs` for this file (see fsMock.ts): the real
 // `registerDevServer`/`getRegisteredServers` read/write path runs with no disk
@@ -144,6 +144,7 @@ describe('dev orchestration chain', () => {
       applications: [
         {
           host: 'localhost',
+          https: false,
           id: 'test-app',
           interfaces: [
             // `surface: 'panel'` → `type: 'panel'`, `surface` never crosses the wire.
@@ -155,7 +156,7 @@ describe('dev orchestration chain', () => {
               src: './src/Feed.tsx',
               title: 'Feed',
               type: 'panel',
-              version: '1',
+              version: '2',
             },
             // `surface: 'window'` → `type: 'app'`, the mapping that regressed before.
             {
@@ -166,6 +167,7 @@ describe('dev orchestration chain', () => {
               src: './src/App.tsx',
               title: 'Test App',
               type: 'app',
+              version: '1',
             },
           ],
           manifest: undefined,
@@ -209,6 +211,33 @@ describe('dev orchestration chain', () => {
           config: {fields: [{name: 'notes', src: './src/notes.ts', title: 'Notes'}]},
           id: expect.any(String),
           moduleName: 'media-library',
+          remoteURL: 'http://localhost:3334',
+          version: '1',
+        },
+      ],
+    })
+
+    await registration.close()
+    await coordinator.close()
+  })
+
+  test('given a dashboard configuration, the workbench receives it in the configs channel', async () => {
+    const registration = await register({
+      cliConfig: {
+        app: defineDashboard({organizationId: 'org-1', src: './src/dashboard.ts'}),
+      } as never,
+    })
+
+    const {coordinator, payload} = workbenchReceives()
+
+    expect(payload).toStrictEqual({
+      applications: [],
+      configs: [
+        {
+          appType: 'dashboard',
+          config: {src: './src/dashboard.ts'},
+          id: expect.any(String),
+          moduleName: 'dashboard',
           remoteURL: 'http://localhost:3334',
           version: '1',
         },

@@ -19,11 +19,20 @@ const defaultMocks = {
 }
 
 const mockGetDocument = vi.hoisted(() => vi.fn())
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
 const mockGetProjectCliClient = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
     getDocument: mockGetDocument,
   }),
 )
+
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => false}))
 
 vi.mock('@sanity/cli-core', async () => {
   const actual = await vi.importActual('@sanity/cli-core')
@@ -38,6 +47,52 @@ describe('#documents:get', () => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
   })
+
+  test.each([
+    {dataset: testDataset, flags: [], projectId: testProjectId, readsStack: false},
+    {dataset: testDataset, flags: ['--no-blueprints'], projectId: testProjectId, readsStack: false},
+    {
+      dataset: 'deployed',
+      flags: ['--blueprints'],
+      projectId: 'blueprint-project',
+      readsStack: true,
+    },
+    {
+      dataset: 'explicit-dataset',
+      flags: ['--blueprints', '--project', 'marketing', '--dataset', 'explicit-dataset'],
+      projectId: 'explicit-project',
+      readsStack: true,
+    },
+  ])(
+    'gets a document from $projectId/$dataset with $flags',
+    async ({dataset, flags, projectId, readsStack}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        scopeId: 'blueprint-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [
+          {externalId: 'blueprint-project:deployed', type: 'sanity.project.dataset'},
+          {externalId: 'explicit-project', name: 'marketing', type: 'sanity.project'},
+        ],
+      })
+      mockGetDocument.mockResolvedValue({_id: 'test-doc'})
+
+      const {error, stdout} = await testCommand(GetDocumentCommand, ['test-doc', ...flags], {
+        mocks: defaultMocks,
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('"_id": "test-doc"')
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({dataset, projectId}),
+      )
+      expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsStack))
+      expect(getDeployedStack).toHaveBeenCalledTimes(Number(readsStack))
+    },
+  )
 
   test('retrieves and displays a document successfully', async () => {
     const mockDoc = {
@@ -175,7 +230,7 @@ describe('#documents:get', () => {
       token: 'test-token',
     }
 
-    test('works with --project-id and --dataset flags when there is no project root', async () => {
+    test('works with --project and --dataset flags when there is no project root', async () => {
       const mockDoc = {
         _id: 'test-doc',
         _type: 'post',
@@ -186,7 +241,7 @@ describe('#documents:get', () => {
 
       const {error, stdout} = await testCommand(
         GetDocumentCommand,
-        ['test-doc', '--project-id', 'flag-project', '--dataset', 'flag-dataset'],
+        ['test-doc', '--project', 'flag-project', '--dataset', 'flag-dataset'],
         {mocks: noProjectRootMocks},
       )
 
@@ -196,7 +251,7 @@ describe('#documents:get', () => {
       expect(mockGetDocument).toHaveBeenCalledWith('test-doc')
     })
 
-    test('errors when outside project context and no --project-id provided', async () => {
+    test('errors when outside project context and no --project provided', async () => {
       const {error} = await testCommand(GetDocumentCommand, ['test-doc'], {
         mocks: noProjectRootMocks,
       })
@@ -206,10 +261,10 @@ describe('#documents:get', () => {
       expect(error?.oclif?.exit).toBe(1)
     })
 
-    test('errors when outside project context with --project-id but no --dataset', async () => {
+    test('errors when outside project context with --project but no --dataset', async () => {
       const {error} = await testCommand(
         GetDocumentCommand,
-        ['test-doc', '--project-id', 'flag-project'],
+        ['test-doc', '--project', 'flag-project'],
         {mocks: noProjectRootMocks},
       )
 
@@ -218,7 +273,7 @@ describe('#documents:get', () => {
       expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
     })
 
-    test('--project-id flag overrides CLI config projectId', async () => {
+    test('--project flag overrides CLI config projectId', async () => {
       const mockDoc = {
         _id: 'test-doc',
         _type: 'post',
@@ -229,7 +284,7 @@ describe('#documents:get', () => {
 
       const {error, stdout} = await testCommand(
         GetDocumentCommand,
-        ['test-doc', '--project-id', 'override-project'],
+        ['test-doc', '--project', 'override-project'],
         {mocks: defaultMocks},
       )
 

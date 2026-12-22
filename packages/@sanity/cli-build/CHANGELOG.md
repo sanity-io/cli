@@ -1,5 +1,341 @@
 # Changelog
 
+## 7.7.5
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.4...cli-build-v7.7.5)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency chokidar to v6 ([#2544](https://github.com/sanity-io/cli/pull/2544)) ([fbab658](https://github.com/sanity-io/cli/commit/fbab65822af2c70f9e7c8da0fadb92617111de63))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.1
+    - @sanity/cli-core bumped to 3.19.1
+
+## 7.7.4
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.3...cli-build-v7.7.4)
+
+_2026-12-11_
+
+### Bug Fixes
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.0
+
+## 7.7.3
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.2...cli-build-v7.7.3)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.23.1
+
+## 7.7.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.1...cli-build-v7.7.2)
+
+_2026-12-07_
+
+### Bug Fixes
+
+- **cli-build:** add missing changeset for #2402 ([#2428](https://github.com/sanity-io/cli/pull/2428)) ([7bac805](https://github.com/sanity-io/cli/commit/7bac805f0406493b931d4a1ed71b22618aab63d2))
+
+## 7.7.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.0...cli-build-v7.7.1)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- add changeset for the CDN stylesheet version fix ([#2385](https://github.com/sanity-io/cli/pull/2385)) ([8ec9aaf](https://github.com/sanity-io/cli/commit/8ec9aaf27f5ea650d7eb438a9ac32497094ae997))
+
+## 7.7.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.1...cli-build-v7.7.0)
+
+_2026-12-03_
+
+### Features
+
+- **build:** target the browsers that sanity v7 declares for studio v7 builds ([#2361](https://github.com/sanity-io/cli/pull/2361)) ([ca78733](https://github.com/sanity-io/cli/commit/ca787335dfdbb13f7471fab15510304375fa6c91))
+
+## 7.6.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.6.0...cli-build-v7.6.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **cli-build:** accept sanity v7 prereleases in peer dependency range ([#2370](https://github.com/sanity-io/cli/pull/2370)) ([17b4c71](https://github.com/sanity-io/cli/commit/17b4c71e8bc87daa404659a342413f392727b371))
+- **deps:** update dependency @rolldown/plugin-babel to ^0.3.2 ([#2350](https://github.com/sanity-io/cli/pull/2350)) ([98fbc4b](https://github.com/sanity-io/cli/commit/98fbc4b8c0dd8d0ee595108608071e87454716b3))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.22.1
+
+## 7.6.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.5.1...cli-build-v7.6.0)
+
+_2026-11-27_
+
+### Features
+
+- **cli:** build and preview dashboard configurations ([#2262](https://github.com/sanity-io/cli/pull/2262)) ([60dafb5](https://github.com/sanity-io/cli/commit/60dafb5b385c3f804ef197701a4879514448985b))
+- **cli-build:** let installed sanity raise react and styled-components minimums ([#2297](https://github.com/sanity-io/cli/pull/2297)) ([8ef0d95](https://github.com/sanity-io/cli/commit/8ef0d95de31faf38552a4e0c3fc99dafeaed35f2))
+- **cli-core:** load studio schema and manifest helpers through sanity/cli getStudioCliTooling ([#2313](https://github.com/sanity-io/cli/pull/2313)) ([613ec7b](https://github.com/sanity-io/cli/commit/613ec7b3b8e705ab2ab01b6f4b7166248bb205f3))
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2300](https://github.com/sanity-io/cli/pull/2300)) ([ba0ec2e](https://github.com/sanity-io/cli/commit/ba0ec2ea73ceabf64b43f7e1eb77a1ec92b5f6cd))
+- **deps:** update dependency dompurify to ^3.5.0 ([#2304](https://github.com/sanity-io/cli/pull/2304)) ([93c9e33](https://github.com/sanity-io/cli/commit/93c9e33cc234f49edd9d515af5fe65f6a2f3ae54))
+- **build:** preconnect to the project API host in the studio document ([#2299](https://github.com/sanity-io/cli/pull/2299)) ([c39ea2c](https://github.com/sanity-io/cli/commit/c39ea2cb0904078ee79347d6316843c4d11f707c))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.21.0
+    - @sanity/cli-core bumped to 3.17.0
+
+## 7.5.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.5.0...cli-build-v7.5.1)
+
+_2026-11-24_
+
+### Bug Fixes
+
+- **auto-updates:** round the module URL timestamp to 60 seconds ([#2136](https://github.com/sanity-io/cli/pull/2136)) ([d271d6a](https://github.com/sanity-io/cli/commit/d271d6aaa06dd89592ceb1590877b73f00190030))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.19.1
+
+## 7.5.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.4.0...cli-build-v7.5.0)
+
+_2026-11-20_
+
+### Features
+
+- use any image as app.icon in sanity.cli.ts ([#2252](https://github.com/sanity-io/cli/pull/2252)) ([d888323](https://github.com/sanity-io/cli/commit/d88832341bedb1ad198b57026039d28fdb2037ce))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.16.0
+    - @sanity/workbench-cli bumped to 2.19.0
+
+## 7.4.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.3.0...cli-build-v7.4.0)
+
+_2026-11-19_
+
+### Features
+
+- **cli-build:** add generate schema event listeners ([#2210](https://github.com/sanity-io/cli/pull/2210)) ([ab6d722](https://github.com/sanity-io/cli/commit/ab6d722db87a05991c9102d4e180ddf148e24e8e))
+- **cli-build:** accept resource bindings during studio build ([#2230](https://github.com/sanity-io/cli/pull/2230)) ([7c787d1](https://github.com/sanity-io/cli/commit/7c787d16232b40e517247e0cd515aaefd5cee2a4))
+
+### Bug Fixes
+
+- **deps:** update dependency dompurify to ^3.4.18 ([#2212](https://github.com/sanity-io/cli/pull/2212)) ([0cdbcb5](https://github.com/sanity-io/cli/commit/0cdbcb50efca2dce8f8fe2e7b7ef1db44b5fd79d))
+- **deps:** update sanity-tooling ([#2221](https://github.com/sanity-io/cli/pull/2221)) ([ff30dc4](https://github.com/sanity-io/cli/commit/ff30dc4d75c0ca6661a970feea632cce6254980e))
+
+## 7.3.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.2.2...cli-build-v7.3.0)
+
+_2026-11-17_
+
+### Features
+
+- **workbench-cli:** show app details on dev ([#2149](https://github.com/sanity-io/cli/pull/2149)) ([d96fbe4](https://github.com/sanity-io/cli/commit/d96fbe4d938ec2985b14097adf6661b36ea2ed0b))
+
+### Bug Fixes
+
+- **cli-build:** replace sanity schema upload with @sanity/schema ([#2207](https://github.com/sanity-io/cli/pull/2207)) ([d02ec30](https://github.com/sanity-io/cli/commit/d02ec30685285f52372ca86d8add28a17d11e35b))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.18.0
+
+## 7.2.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.2.1...cli-build-v7.2.2)
+
+_2026-11-17_
+
+### Bug Fixes
+
+- **deps:** update react monorepo to ^19.3.1 ([#2192](https://github.com/sanity-io/cli/pull/2192)) ([2cb7c7a](https://github.com/sanity-io/cli/commit/2cb7c7af9f23d931c6480bfa67ed4432ed1e76f5))
+- **deps:** update dependency cjs-module-lexer to ^2.3.0 ([#2204](https://github.com/sanity-io/cli/pull/2204)) ([54525db](https://github.com/sanity-io/cli/commit/54525db4d770b0200dd70c7e45158d970063d9eb))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.17.0
+
+## 7.2.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.2.0...cli-build-v7.2.1)
+
+_2026-11-17_
+
+### Bug Fixes
+
+- **cli-build:** preserve named array types during serialization ([#2198](https://github.com/sanity-io/cli/pull/2198)) ([04f0fa2](https://github.com/sanity-io/cli/commit/04f0fa2ea878f455be21c0277301076fa5838b71))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.15.1
+    - @sanity/workbench-cli bumped to 2.16.1
+
+## 7.2.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.1.2...cli-build-v7.2.0)
+
+_2026-11-13_
+
+### Features
+
+- **build:** add `unstable_documentComponent` option to opt out of `_document` components ([#2180](https://github.com/sanity-io/cli/pull/2180)) ([721f9e3](https://github.com/sanity-io/cli/commit/721f9e34e5794a4029087515bdeb53a33407af5b))
+
+### Bug Fixes
+
+- **deps:** update vite and oxc dependencies ([#2160](https://github.com/sanity-io/cli/pull/2160)) ([b624cab](https://github.com/sanity-io/cli/commit/b624cab924f7e17d34eea2fbff6d50553a1f4521))
+- **deps:** update dependency picomatch to ^4.0.7 ([#2153](https://github.com/sanity-io/cli/pull/2153)) ([92c3a7f](https://github.com/sanity-io/cli/commit/92c3a7ff49402264b13e707a2a4806d459e12fb6))
+- **manifest:** include preview.select in the deployed schema manifest ([#2181](https://github.com/sanity-io/cli/pull/2181)) ([db5dfa5](https://github.com/sanity-io/cli/commit/db5dfa5aeda016b388440b27a6228291093fb788))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.15.0
+    - @sanity/workbench-cli bumped to 2.16.0
+
+## 7.1.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.1.1...cli-build-v7.1.2)
+
+_2026-11-10_
+
+### Bug Fixes
+
+- **build:** remove auth secrets from the url hash before the studio loads ([#1966](https://github.com/sanity-io/cli/pull/1966)) ([9b13061](https://github.com/sanity-io/cli/commit/9b13061b4e3f582d2c28ed77d006d5473c369a14))
+- **deps:** update dependency dompurify to ^3.4.17 ([#2140](https://github.com/sanity-io/cli/pull/2140)) ([b782511](https://github.com/sanity-io/cli/commit/b7825113ce41aa50f05a3d4f3e15b8ddd59ac918))
+- clean up duplicate code in build logic ([#2148](https://github.com/sanity-io/cli/pull/2148)) ([37f8874](https://github.com/sanity-io/cli/commit/37f88746db79178f1906d3e146e85e885dfa9a6d))
+- **cli-build:** warn instead of failing when module server version check is unavailable ([#2096](https://github.com/sanity-io/cli/pull/2096)) ([adee5fe](https://github.com/sanity-io/cli/commit/adee5feb5f51ed30c5c46926fd26969758ac5e42))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.2
+    - @sanity/workbench-cli bumped to 2.15.2
+
+## 7.1.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.1.0...cli-build-v7.1.1)
+
+_2026-11-06_
+
+### Bug Fixes
+
+- **workbench-cli:** reject non-svg app icons ([#2109](https://github.com/sanity-io/cli/pull/2109)) ([6bdfe02](https://github.com/sanity-io/cli/commit/6bdfe0235b87c30ec89cb21dfdcedc1b59f97680))
+- **deps:** update sanity-tooling ([#2112](https://github.com/sanity-io/cli/pull/2112)) ([662cbb9](https://github.com/sanity-io/cli/commit/662cbb9ed64f9d5bea739c60d911e1522d1c8afb))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.15.1
+
+## 7.1.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.0.3...cli-build-v7.1.0)
+
+_2026-10-30_
+
+### Features
+
+- **cli:** auto-update standalone workbench apps ([#2040](https://github.com/sanity-io/cli/pull/2040)) ([0e8db45](https://github.com/sanity-io/cli/commit/0e8db4512a40c975173404b042d43e226467f356))
+- **cli:** auto-update apps inside Workbench ([#2041](https://github.com/sanity-io/cli/pull/2041)) ([8b0d1e7](https://github.com/sanity-io/cli/commit/8b0d1e7aced1a4edcf5e003f76e69bb2e7c912d1))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.15.0
+    - @sanity/cli-core bumped to 3.14.1
+
+## 7.0.3
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.0.2...cli-build-v7.0.3)
+
+_2026-10-27_
+
+### Bug Fixes
+
+- **schema:** honor absolute `--path` in `schemas extract` ([#2034](https://github.com/sanity-io/cli/pull/2034)) ([5ffe2fc](https://github.com/sanity-io/cli/commit/5ffe2fcf186939cd1dd42748c101cbd47ace4184))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.0
+    - @sanity/workbench-cli bumped to 2.14.1
+
+## 7.0.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.0.1...cli-build-v7.0.2)
+
+_2026-10-23_
+
+### Bug Fixes
+
+- **build:** keep default generateBundle order and skip ?url css links ([#2057](https://github.com/sanity-io/cli/pull/2057)) ([1a0408d](https://github.com/sanity-io/cli/commit/1a0408d06c1f5fb256ccc6a5817a680320e6eda6))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.12.0
+    - @sanity/workbench-cli bumped to 2.14.0
+
 ## 7.0.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.0.0...cli-build-v7.0.1)

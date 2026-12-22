@@ -1,19 +1,20 @@
 export type {
-  AssetSourceView,
+  AssetSourceViewDeclaration,
   DefineAssetSourceViewInput,
   DefinePanelViewInput,
   DefineTileViewInput,
   DefineWebWorkerInput,
   DefineWindowViewInput,
   DockGroup,
-  PanelView,
+  PanelViewDeclaration,
   ServiceType,
   TileSize,
-  TileView,
+  TileViewDeclaration,
   ViewDeclaration,
   ViewSurface,
-  WebWorker,
-  WindowView,
+  WebWorkerDeclaration,
+  WebWorkerType,
+  WindowViewDeclaration,
 } from '../contract.js'
 export {
   defineAssetSourceView,
@@ -22,28 +23,26 @@ export {
   defineWebWorker,
   defineWindowView,
 } from '../contract.js'
+export {defineDashboardConfig} from '../dashboardConfig.js'
 export {
   defineApplication,
+  defineDashboard,
   isWorkbenchApp,
   isWorkbenchConfig,
+  resolveAppTitle,
   unstable_defineMediaLibrary,
 } from '../defineApp.js'
 export type {
+  DashboardConfig,
   DefineAppInput,
   DefineAppResult,
+  DefineDashboardInput,
   DefineMediaLibraryInput,
+  MediaLibraryConfig,
   MediaLibraryField,
   WorkbenchApp,
   WorkbenchConfig,
 } from '../defineApp.js'
-export {unstable_defineService} from '../defineService.js'
-export type {
-  DefinedService,
-  ServiceBus,
-  ServiceCallback,
-  ServiceContext,
-  ServiceInfo,
-} from '../defineService.js'
 export {unstable_defineView} from '../defineView.js'
 export type {
   AssetSourceComponent,
@@ -58,3 +57,14 @@ export type {
   ViewComponentsBySurface,
   WindowViewProps,
 } from '../defineView.js'
+export {unstable_defineService} from '../webWorker.js'
+export type {
+  DefinedService,
+  ServiceBus,
+  ServiceCallback,
+  ServiceContext,
+  ServiceInfo,
+  WebWorkerBus,
+  WebWorkerInfo,
+  WebWorkerProps,
+} from '../webWorker.js'

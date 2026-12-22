@@ -8,11 +8,15 @@ import {spinner} from '@sanity/cli-core/ux'
 import {sanityImport} from '@sanity/import'
 import prettyMs from 'pretty-ms'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {NEW_DATASET_VALUE, promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForDatasetName} from '../../prompts/promptForDatasetName.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {createDataset, listDatasets} from '../../services/datasets.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const importDebug = subdebug('dataset:import')
 
@@ -95,6 +99,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'allow-assets-in-different-dataset': Flags.boolean({
       default: false,
       description: 'Allow asset documents to reference different project/dataset',
@@ -127,11 +132,6 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       description: 'Project ID to import to',
       semantics: 'override',
     }),
-    project: Flags.string({
-      deprecated: {to: 'project-id'},
-      description: 'Project ID to import to',
-      hidden: true,
-    }),
     replace: Flags.boolean({
       default: false,
       description: 'Replace documents with the same IDs',
@@ -154,6 +154,8 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
   }
 
   static override hiddenAliases: string[] = ['dataset:import']
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['token']})
 
   private currentProgress?: ReturnType<typeof spinner>
   private currentStep?: string
@@ -185,12 +187,23 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       token,
     } = flags
 
-    const projectId = await this.getProjectId({
-      deprecatedFlagName: 'project',
-      fallback: () => promptForProject({}),
-    })
-
     const {source, targetDataset: targetDatasetArg} = args
+    const suppliedDataset = datasetFlag ?? targetDatasetArg
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const blueprintTarget =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: suppliedDataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : undefined
+    const projectId =
+      blueprintTarget?.projectId ??
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({fallback: () => promptForProject({})}))
 
     if (targetDatasetArg && !datasetFlag) {
       this.output.warn(
@@ -198,7 +211,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       )
     }
 
-    let dataset = datasetFlag ?? targetDatasetArg
+    let dataset = blueprintTarget?.dataset ?? readDatasetTarget(suppliedDataset)
     if (!dataset) {
       if (this.isUnattended()) {
         return this.output.error('Dataset is required. Pass it with `--dataset <name>`.', {

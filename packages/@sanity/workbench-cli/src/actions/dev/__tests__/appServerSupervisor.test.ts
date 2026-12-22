@@ -22,6 +22,15 @@ function mockAppServer({port = 3334}: {port?: number} = {}): Extract<
     close: vi.fn().mockResolvedValue(undefined),
     server: {config: {server: {port}}} as never,
     started: true,
+    summary: {
+      durationMs: 0,
+      notices: [],
+      organizationId: null,
+      serverUrl: `http://localhost:${port}`,
+      title: null,
+      type: 'coreApp',
+      url: `http://localhost:${port}`,
+    },
   }
 }
 
@@ -56,6 +65,19 @@ describe('startAppServerSupervisor', () => {
     expect(result).toEqual({reason: 'missing-organization-id', started: false})
   })
 
+  test('returns the summary of the initial start', async () => {
+    const initial = mockAppServer()
+
+    const result = await startAppServerSupervisor({
+      cliConfig: workbenchCliConfig(),
+      start: vi.fn().mockResolvedValue(initial),
+      workDir: '/tmp/sanity-project',
+    })
+
+    expect(result).toMatchObject({started: true})
+    expect(result.started && result.summary).toBe(initial.summary)
+  })
+
   test('rebuild closes the current server and starts a fresh one with the reloaded config', async () => {
     const first = mockAppServer({port: 3334})
     const second = mockAppServer({port: 3335})
@@ -67,7 +89,8 @@ describe('startAppServerSupervisor', () => {
 
     await expect(supervisor.rebuild()).resolves.toBe(second.server)
     expect(first.close).toHaveBeenCalledTimes(1)
-    expect(start).toHaveBeenLastCalledWith(freshConfig)
+    expect(start).toHaveBeenNthCalledWith(1, expect.anything())
+    expect(start).toHaveBeenLastCalledWith(freshConfig, {isRestarting: true})
     // The live server re-points at the replacement.
     expect(supervisor.server).toBe(second.server)
   })
@@ -81,7 +104,7 @@ describe('startAppServerSupervisor', () => {
     const supervisor = await startSupervisor(start)
 
     await expect(supervisor.rebuild()).rejects.toThrow(
-      'Dev server did not restart after the view/service change',
+      'Dev server did not restart after the view/web worker change',
     )
   })
 

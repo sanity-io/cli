@@ -5,6 +5,7 @@ import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 import {mockApi, testCommand, testFixture} from '@sanity/cli-test'
 import {defineApplication, definePanelView} from '@sanity/workbench-cli'
+import {confirmDashboard2Replacement} from '@sanity/workbench-cli/deploy'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -13,6 +14,11 @@ import {checkDir} from '../../../src/actions/deploy/checkDir.js'
 import {DeployCommand} from '../../../src/commands/deploy.js'
 import {USER_APPLICATIONS_API_VERSION} from '../../../src/services/userApplications.js'
 import {dirIsEmptyOrNonExistent} from '../../../src/util/dirIsEmptyOrNonExistent.js'
+import {
+  APPLICATIONS_API_VERSION,
+  toApplicationsApiApplication,
+  toApplicationsApiList,
+} from '../../helpers/applicationsApi.js'
 
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
 const mockReadBuiltManifest = vi.hoisted(() => vi.fn())
@@ -48,6 +54,7 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
+  confirmDashboard2Replacement: vi.fn(),
   createCoreApp: mockCreateCoreApp,
   deployWorkbenchApp: mockDeployWorkbenchApp,
   listApplications: mockListApplications,
@@ -65,11 +72,7 @@ vi.mock('../../../src/util/dirIsEmptyOrNonExistent.js', () => ({
 }))
 
 vi.mock('tar', () => ({
-  c: vi.fn(() => {
-    return {
-      pipe: vi.fn(),
-    }
-  }),
+  c: vi.fn(() => new Response('').body),
 }))
 
 const mockSelect = vi.mocked(select)
@@ -98,6 +101,60 @@ const defaultMocks = {
   isInteractive: true,
 }
 
+async function redeployExisting(app: ReturnType<typeof defineApplication>, args: string[]) {
+  const cwd = await testFixture('basic-app')
+  process.cwd = () => cwd
+  mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, {
+    id: 'app_existing',
+    organizationId,
+    slug: 'drop-desk-host',
+    title: 'Workbench App',
+    type: 'coreApp',
+  })
+  return testCommand(DeployCommand, args, {
+    config: {root: cwd},
+    mocks: {cliConfig: {app, deployment: {appId: 'app_existing'}}},
+  })
+}
+
+/** Runs the real check against an existing app deployed for the previous Dashboard. */
+async function replaceLegacyApp(args: string[]) {
+  const cwd = await testFixture('basic-app')
+  process.cwd = () => cwd
+  const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
+    '@sanity/workbench-cli/deploy',
+  )
+  vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
+    actual.confirmDashboard2Replacement,
+  )
+  const legacyApp = {
+    id: 'app_existing',
+    isLegacy: true,
+    organizationId,
+    slug: 'drop-desk-old',
+    title: 'Workbench App',
+    type: 'coreApp',
+  }
+  // Read once by the target check and once by the replacement check.
+  mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).times(2).reply(200, legacyApp)
+
+  return testCommand(DeployCommand, args, {
+    config: {root: cwd},
+    mocks: {
+      cliConfig: {
+        app: defineApplication({
+          entry: './src/App.tsx',
+          organizationId,
+          slug: 'drop-desk-host',
+          title: 'Workbench App',
+        }),
+        deployment: {appId: 'app_existing'},
+      },
+      isInteractive: true,
+    },
+  })
+}
+
 describe('#deploy app', () => {
   beforeEach(async () => {
     // Set up default mocks
@@ -112,6 +169,12 @@ describe('#deploy app', () => {
     mockListApplications.mockResolvedValue([])
     // Default to empty manifest for app deployments
     mockExtractCoreAppManifest.mockResolvedValue(undefined)
+    // Optional: plain apps and deploys that fail early make neither request.
+    mockApi({apiVersion: 'v2026-11-27', uri: `/organizations/${organizationId}`})
+      .optionally()
+      .reply(200, {name: 'Acme'})
+      .persist()
+    mockApi({uri: '/users/me'}).optionally().reply(200, {name: 'Sam'}).persist()
   })
 
   afterEach(() => {
@@ -145,24 +208,26 @@ describe('#deploy app', () => {
         organizationId,
         projectId: null,
         title: 'New App',
-        type: 'coreApp',
+        type: 'coreApp' as const,
         updatedAt: '2026-01-01T00:00:00Z',
-        urlType: 'internal',
+        urlType: 'internal' as const,
       }
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
-        query: {appType: 'coreApp', organizationId},
-        uri: '/user-applications',
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+        uri: '/applications',
       })
         .optionally()
         .reply(
           200,
-          Array.from({length: existingCount}, (_, index) => ({
-            ...application,
-            appHost: `existing-${index}`,
-            id: `existing-${index}`,
-          })),
+          toApplicationsApiList(
+            Array.from({length: existingCount}, (_, index) => ({
+              ...application,
+              appHost: `existing-${index}`,
+              id: `existing-${index}`,
+            })),
+          ),
         )
       const create = mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -210,10 +275,10 @@ describe('#deploy app', () => {
       expect(mockConfirm).not.toHaveBeenCalled()
 
       mockApi({
-        apiVersion: USER_APPLICATIONS_API_VERSION,
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/new-app-id',
-      }).reply(200, application)
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: `/applications/new-app-id`,
+      }).reply(200, toApplicationsApiApplication(application))
       mockApi({
         apiVersion: USER_APPLICATIONS_API_VERSION,
         method: 'post',
@@ -301,10 +366,23 @@ describe('#deploy app', () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp', organizationId},
-      uri: '/user-applications',
-    }).reply(200, [{id: 'existing-app', title: 'Existing App'}])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'existing-host',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: 'existing-app',
+          title: 'Existing App',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     const {stdout} = await testCommand(DeployCommand, ['--title', 'New App', '--json'], {
       config: {root: cwd},
@@ -327,22 +405,23 @@ describe('#deploy app', () => {
     mockDirIsEmptyOrNonExistent.mockResolvedValue(false)
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -400,22 +479,23 @@ describe('#deploy app', () => {
     process.cwd = () => cwd
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -446,20 +526,23 @@ describe('#deploy app', () => {
     process.cwd = () => cwd
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run', '--json'], {
       config: {root: cwd},
@@ -477,6 +560,55 @@ describe('#deploy app', () => {
     ])
   })
 
+  test('--json lists the upgrade notice for an app without defineApplication and prints the human notice on stderr', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+    mockApi({
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
+    mockApi({
+      apiVersion: USER_APPLICATIONS_API_VERSION,
+      method: 'post',
+      query: {appType: 'coreApp'},
+      uri: `/user-applications/${appId}/deployments`,
+    }).reply(201, {id: 'deployment-id'}, {location: 'https://existing-host.sanity.app/'})
+    mockApi({
+      apiVersion: 'v2026-11-07',
+      uri: `/organizations/${organizationId}/preferences/dashboard.dashboard-2-org-opt-in`,
+    }).reply(200, {activeValue: true})
+
+    const {error, stderr, stdout} = await testCommand(DeployCommand, ['--json'], {
+      config: {root: cwd},
+      mocks: defaultMocks,
+    })
+
+    if (error) throw error
+    expect(JSON.parse(stdout).notices).toStrictEqual([
+      {
+        code: 'dashboard-app-upgrade-available',
+        docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+        fix: 'Move your config to defineApplication and run sanity deploy',
+        message:
+          'Upgrade available for Existing App. Upgrade this app for better integration with the new dashboard experience and smoother navigation between apps. Upgraded apps can be added as shortcuts on your homepage. The app keeps its ID and slug.',
+      },
+    ])
+    expect(stderr).toContain('↑ Upgrade available for Existing App')
+  })
+
   test('should report the target and files in a dry run without deploying', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
@@ -487,20 +619,23 @@ describe('#deploy app', () => {
     // Read-only target lookup; no deployment POST is mocked, so a real ship
     // would fail nock — proving the dry run never mutates.
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
       config: {root: cwd},
@@ -714,6 +849,63 @@ describe('#deploy app', () => {
     expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
   })
 
+  test('declining to replace an app deployed without defineApplication cancels the deploy before the build', async () => {
+    mockConfirm.mockResolvedValue(false)
+
+    const {error, stderr} = await replaceLegacyApp([])
+
+    expect(stderr).toContain('Warning: "Workbench App" was deployed for the previous Dashboard')
+    expect(error?.message).toContain('Deploy cancelled. "Workbench App" is unchanged.')
+    expect(error?.oclif?.exit).toBe(3)
+    expect(mockBuildApp).not.toHaveBeenCalled()
+    expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
+  })
+
+  test('--json lists the defineApplication replacement warning and deploys without prompting', async () => {
+    const {error, stdout} = await replaceLegacyApp(['--json'])
+
+    if (error) throw error
+    expect(mockConfirm).not.toHaveBeenCalled()
+    expect(JSON.parse(stdout).warnings).toEqual([
+      expect.stringContaining(
+        `Members of organization ${organizationId} who use the previous Dashboard can no longer open it`,
+      ),
+    ])
+    expect(mockDeployWorkbenchApp).toHaveBeenCalled()
+  })
+
+  test('--dry-run with an unknown deployment.appId reports the missing app', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+    const actual = await vi.importActual<typeof import('@sanity/workbench-cli/deploy')>(
+      '@sanity/workbench-cli/deploy',
+    )
+    vi.mocked(confirmDashboard2Replacement).mockImplementationOnce(
+      actual.confirmDashboard2Replacement,
+    )
+    mockApi({apiVersion: 'vX', uri: '/applications/app_missing'})
+      .times(2)
+      .reply(404, {error: 'Not found'})
+
+    const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
+      config: {root: cwd},
+      mocks: {
+        cliConfig: {
+          app: defineApplication({
+            entry: './src/App.tsx',
+            organizationId,
+            slug: 'drop-desk-host',
+            title: 'Workbench App',
+          }),
+          deployment: {appId: 'app_missing'},
+        },
+      },
+    })
+
+    expect(stdout).toContain('cannot be found in your organization')
+    expect(error?.message).toContain('Deploy blocked by failing checks.')
+  })
+
   test('a redeploy skips creation and deploys to the configured appId', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
@@ -741,12 +933,228 @@ describe('#deploy app', () => {
 
     if (error) throw error
     expect(mockCreateCoreApp).not.toHaveBeenCalled()
+    expect(confirmDashboard2Replacement).toHaveBeenCalledWith({
+      applicationId: 'app_existing',
+      output: expect.anything(),
+      warn: expect.any(Function),
+      yes: true,
+    })
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
       expect.objectContaining({applicationId: 'app_existing'}),
     )
-    expect(stdout).toContain(
-      `Success! Application deployed to https://${organizationId}.sanity.run/applications/drop-desk-host`,
+    expect(stdout).toContain('Workbench App deployed in')
+    expect(stdout).toContain('Updated Workbench App.')
+    expect(stdout).not.toContain('deployment.appId')
+    expect(stdout).toMatch(
+      new RegExp(`URL\\s+https://${organizationId}\\.sanity\\.run/applications/drop-desk-host\n`),
     )
+  })
+
+  test('an untitled app deploys with its slug in start case as the title', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+
+    mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, {
+      id: 'app_existing',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Workbench App',
+      type: 'coreApp',
+    })
+
+    const app = defineApplication({entry: './src/App.tsx', organizationId, slug: 'drop-desk-host'})
+
+    const {error, stdout} = await testCommand(DeployCommand, [], {
+      config: {root: cwd},
+      mocks: {cliConfig: {app, deployment: {appId: 'app_existing'}}},
+    })
+
+    if (error) throw error
+    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Drop Desk Host'}),
+    )
+    expect(stdout).toContain('Updated Drop Desk Host.')
+  })
+
+  test('--title wins over the app title from config', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+
+    mockApi({apiVersion: 'vX', uri: '/applications/app_existing'}).reply(200, {
+      id: 'app_existing',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Workbench App',
+      type: 'coreApp',
+    })
+
+    const app = defineApplication({
+      entry: './src/App.tsx',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Workbench App',
+    })
+
+    const {error} = await testCommand(DeployCommand, ['--title', 'Flag Title'], {
+      config: {root: cwd},
+      mocks: {cliConfig: {app, deployment: {appId: 'app_existing'}}},
+    })
+
+    if (error) throw error
+    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+      expect.objectContaining({title: 'Flag Title'}),
+    )
+  })
+
+  describe('without a configured appId', () => {
+    const app = defineApplication({
+      entry: './src/App.tsx',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Workbench App',
+    })
+    const takenApp = {
+      id: 'app_taken',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Taken App',
+      type: 'coreApp',
+    }
+    const studio = {
+      id: 'studio_1',
+      organizationId,
+      slug: 'a-studio',
+      title: 'A Studio',
+      type: 'studio',
+    }
+
+    let cwd: string
+
+    // The selector lists inside the workbench package, out of `mockListApplications`' reach
+    function mockSelectorList(apps: object[]) {
+      mockApi({
+        apiVersion: 'vX',
+        query: {limit: 'none', organizationId},
+        uri: '/applications',
+      }).reply(200, {data: apps})
+    }
+
+    beforeEach(async () => {
+      cwd = await testFixture('basic-app')
+      process.cwd = () => cwd
+      mockListApplications.mockResolvedValue([takenApp, studio])
+    })
+
+    test('an interactive deploy offers the existing apps and redeploys the pick', async () => {
+      mockSelectorList([takenApp, studio])
+      mockApi({apiVersion: 'vX', uri: '/applications/app_taken'}).reply(200, takenApp)
+      mockSelect.mockResolvedValue('app_taken')
+
+      const {error, stdout} = await testCommand(DeployCommand, [], {
+        config: {root: cwd},
+        mocks: {cliConfig: {app}, isInteractive: true},
+      })
+
+      if (error) throw error
+      expect(mockSelect).toHaveBeenCalledTimes(1)
+      expect(mockCreateCoreApp).not.toHaveBeenCalled()
+      expect(mockBuildApp).toHaveBeenCalledWith(
+        expect.objectContaining({applicationId: 'app_taken'}),
+      )
+      expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+        expect.objectContaining({applicationId: 'app_taken'}),
+      )
+      expect(stdout).toContain('Updated Workbench App.')
+      expect(stdout).toContain('deployment.appId: "app_taken"')
+    })
+
+    test('picking a new deployment creates the app at the configured slug', async () => {
+      const apps = [{...takenApp, slug: 'other-slug'}]
+      mockListApplications.mockResolvedValue(apps)
+      mockSelectorList(apps)
+      mockSelect.mockResolvedValue('NEW_APP')
+      mockCreateCoreApp.mockResolvedValue({
+        application: {...takenApp, id: 'app_new'},
+      })
+
+      const {error, stdout} = await testCommand(DeployCommand, [], {
+        config: {root: cwd},
+        mocks: {cliConfig: {app}, isInteractive: true},
+      })
+
+      if (error) throw error
+      expect(mockCreateCoreApp).toHaveBeenCalledWith(
+        expect.objectContaining({slug: 'drop-desk-host'}),
+      )
+      expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+        expect.objectContaining({applicationId: 'app_new'}),
+      )
+      expect(stdout).toMatch(/Organization {2}Acme\n/)
+      expect(stdout).toMatch(/App {11}Workbench App\n/)
+      expect(stdout).toMatch(/Version {7}just now by Sam\n/)
+      expect(stdout).toContain('Created Workbench App as a new application.')
+      expect(stdout).toContain('deployment.appId: "app_new"')
+    })
+
+    test('an interactive deploy without apps of its type creates without prompting', async () => {
+      mockListApplications.mockResolvedValue([studio])
+      mockSelectorList([studio])
+      mockCreateCoreApp.mockResolvedValue({application: {...takenApp, id: 'app_new'}})
+
+      const {error} = await testCommand(DeployCommand, [], {
+        config: {root: cwd},
+        mocks: {cliConfig: {app}, isInteractive: true},
+      })
+
+      if (error) throw error
+      expect(mockSelect).not.toHaveBeenCalled()
+      expect(mockCreateCoreApp).toHaveBeenCalled()
+    })
+
+    test.each([
+      {args: [], isInteractive: false, label: 'an unattended deploy'},
+      {args: ['--no-build'], isInteractive: true, label: '--no-build'},
+    ])('$label skips the prompt and reports the taken slug', async ({args, isInteractive}) => {
+      const {error} = await testCommand(DeployCommand, args, {
+        config: {root: cwd},
+        mocks: {cliConfig: {app}, isInteractive},
+      })
+
+      expect(error?.message).toContain(
+        'An application already exists at slug "drop-desk-host" in this organization (app ID app_taken)',
+      )
+      expect(mockSelect).not.toHaveBeenCalled()
+      expect(mockCreateCoreApp).not.toHaveBeenCalled()
+    })
+
+    test('--json never prompts and reports the existing app id with its fix', async () => {
+      const {stdout} = await testCommand(DeployCommand, ['--json'], {
+        config: {root: cwd},
+        mocks: {cliConfig: {app}, isInteractive: true},
+      })
+
+      expect(JSON.parse(stdout)).toMatchObject({
+        deployed: false,
+        error: {
+          message: expect.stringContaining(
+            "(app ID app_taken): Add `deployment: {appId: 'app_taken'}` to sanity.cli.ts",
+          ),
+        },
+      })
+      expect(mockSelect).not.toHaveBeenCalled()
+    })
+
+    test('an interactive --dry-run never prompts and reports the existing app id with its fix', async () => {
+      const {error, stdout} = await testCommand(DeployCommand, ['--dry-run'], {
+        config: {root: cwd},
+        mocks: {cliConfig: {app}, isInteractive: true},
+      })
+
+      expect(error?.message).toContain('Deploy blocked')
+      expect(stdout).toContain('(app ID app_taken)')
+      expect(stdout).toContain("Add `deployment: {appId: 'app_taken'}` to sanity.cli.ts")
+      expect(mockSelect).not.toHaveBeenCalled()
+    })
   })
 
   test('a panel-only app links the organization workbench in human and --json output', async () => {
@@ -775,9 +1183,7 @@ describe('#deploy app', () => {
 
     const human = await deploy([])
     if (human.error) throw human.error
-    expect(human.stdout).toContain(
-      `Success! Application deployed to https://${organizationId}.sanity.run —`,
-    )
+    expect(human.stdout).toMatch(new RegExp(`URL\\s+https://${organizationId}\\.sanity\\.run\n`))
 
     const json = await deploy(['--json'])
     if (json.error) throw json.error
@@ -786,6 +1192,69 @@ describe('#deploy app', () => {
     const dryRun = await deploy(['--dry-run', '--json'])
     if (dryRun.error) throw dryRun.error
     expect(JSON.parse(dryRun.stdout).url).toBe(`https://${organizationId}.sanity.run`)
+  })
+
+  test.each([
+    {
+      app: {entry: './src/App.tsx'},
+      label: 'an app view',
+      url: 'https://acme.sanity.run/applications/drop-desk-host',
+    },
+    {
+      app: {views: [definePanelView({name: 'feed', src: './src/App.tsx', title: 'Feed'})]},
+      label: 'only a panel',
+      url: 'https://acme.sanity.run',
+    },
+  ])(
+    "an app with $label links the organization's host slug in human, --json and --dry-run output",
+    async ({app: entry, url}) => {
+      // Replaces the shared lookups, which answer without a host slug.
+      cleanAll()
+      mockApi({apiVersion: 'v2026-11-27', uri: `/organizations/${organizationId}`})
+        .reply(200, {name: 'Acme', slug: 'acme'})
+        .persist()
+      mockApi({uri: '/users/me'}).optionally().reply(200, {name: 'Sam'}).persist()
+      const app = defineApplication({
+        ...entry,
+        organizationId,
+        slug: 'drop-desk-host',
+        title: 'Workbench App',
+      })
+
+      const human = await redeployExisting(app, [])
+      if (human.error) throw human.error
+      expect(human.stdout).toMatch(new RegExp(`URL\\s+${url}\n`))
+
+      const json = await redeployExisting(app, ['--json'])
+      if (json.error) throw json.error
+      expect(JSON.parse(json.stdout).url).toBe(url)
+
+      const dryRun = await redeployExisting(app, ['--dry-run', '--json'])
+      if (dryRun.error) throw dryRun.error
+      expect(JSON.parse(dryRun.stdout).url).toBe(url)
+    },
+  )
+
+  test('a failed organization lookup still deploys, linking the org ID host', async () => {
+    cleanAll()
+    mockApi({apiVersion: 'v2026-11-27', uri: `/organizations/${organizationId}`}).reply(403, {
+      message: 'Forbidden',
+    })
+    mockApi({uri: '/users/me'}).reply(200, {name: 'Sam'})
+    const app = defineApplication({
+      entry: './src/App.tsx',
+      organizationId,
+      slug: 'drop-desk-host',
+      title: 'Workbench App',
+    })
+
+    const {error, stdout} = await redeployExisting(app, [])
+
+    expect(error).toBeUndefined()
+    expect(stdout).toMatch(
+      new RegExp(`URL\\s+https://${organizationId}\\.sanity\\.run/applications/drop-desk-host\n`),
+    )
+    expect(stdout).toContain('Organization  org-id')
   })
 
   test.each([
@@ -822,10 +1291,10 @@ describe('#deploy app', () => {
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(expect.objectContaining({mfManifest}))
   })
 
-  test('ships the sanitized workbench app icon straight to Brett', async () => {
+  test('ships the workbench app icon image to Brett', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
-    await writeFile(join(cwd, 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><rect /></svg>')
+    await writeFile(join(cwd, 'icon.png'), 'png bytes')
 
     mockCreateCoreApp.mockResolvedValue({
       application: {
@@ -839,7 +1308,7 @@ describe('#deploy app', () => {
 
     const app = defineApplication({
       entry: './src/App.tsx',
-      icon: './icon.svg',
+      icon: './icon.png',
       organizationId,
       slug: 'drop-desk-host',
       title: 'Workbench App',
@@ -853,7 +1322,9 @@ describe('#deploy app', () => {
     if (error) throw error
     // The icon syncs with the deployment, whether the app was just created or not.
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({icon: expect.stringContaining('<svg')}),
+      expect.objectContaining({
+        icon: expect.objectContaining({contentType: 'image/png', image: Buffer.from('png bytes')}),
+      }),
     )
   })
 
@@ -875,7 +1346,7 @@ describe('#deploy app', () => {
     })
 
     expect(error).toBeInstanceOf(Error)
-    expect(error?.message).toContain('Could not read icon file')
+    expect(error?.message).toContain('Can\'t use icon "./missing-icon.svg"')
     // The icon is read before the app is created, so a bad path fails fast.
     expect(mockCreateCoreApp).not.toHaveBeenCalled()
     expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
@@ -891,20 +1362,23 @@ describe('#deploy app', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -955,20 +1429,23 @@ describe('#deploy app', () => {
     })
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp'},
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId: 'org-id',
-      projectId: null,
-      title: sameTitle,
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId: 'org-id',
+        projectId: null,
+        title: sameTitle,
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     // No PATCH mock - deploy should go straight to POST deployments
     mockApi({
@@ -1016,13 +1493,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Test App')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1090,10 +1564,10 @@ describe('#deploy app', () => {
 
     // No existing apps and no appId, but app.title in config supplies the name.
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {appType: 'coreApp', organizationId},
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     let createBody: {title?: string} | undefined
     mockApi({
@@ -1141,22 +1615,23 @@ describe('#deploy app', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1193,22 +1668,23 @@ describe('#deploy app', () => {
     mockCheckDir.mockRejectedValue(new Error('Directory check failed'))
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     const {error} = await testCommand(DeployCommand, ['--no-build'], {
       config: {root: cwd},
@@ -1236,11 +1712,9 @@ describe('#deploy app', () => {
 
     // Simulate API returning 403 Forbidden for the given org
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${anotherAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${anotherAppId}`,
     }).reply(403, {
       error: 'Forbidden',
     })
@@ -1272,11 +1746,9 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
     }).reply(500, {
       error: 'Internal server error',
     })
@@ -1297,6 +1769,125 @@ describe('#deploy app', () => {
     expect(error?.oclif?.exit).toBe(1)
   })
 
+  test('explains when the user-applications endpoint is unavailable', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+
+    const existingAppId = 'existing-app-id'
+
+    mockApi({
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    })
+      .times(6)
+      .reply(503, '<html><body><h1>503 Service Temporarily Unavailable</h1></body></html>', {
+        'Content-Type': 'text/html',
+      })
+
+    const {error} = await testCommand(DeployCommand, ['--no-build'], {
+      config: {root: cwd},
+      mocks: {
+        cliConfig: {
+          ...defaultMocks.cliConfig,
+          deployment: {
+            appId: existingAppId,
+          },
+        },
+      },
+    })
+
+    expect(error?.message).toContain(
+      'Failed to resolve deploy target: Sanity’s deployment service is unavailable (HTTP 503)',
+    )
+    expect(error?.message).toContain('https://www.sanity-status.com')
+    expect(error?.message).not.toContain('<html>')
+    expect(error?.oclif?.exit).toBe(1)
+  })
+
+  test('explains when the user-applications endpoint cannot be reached', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+
+    const existingAppId = 'existing-app-id'
+
+    mockApi({
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).replyWithError({code: 'ECONNREFUSED', message: 'connect ECONNREFUSED'})
+
+    const {error} = await testCommand(DeployCommand, ['--no-build'], {
+      config: {root: cwd},
+      mocks: {
+        cliConfig: {
+          ...defaultMocks.cliConfig,
+          deployment: {
+            appId: existingAppId,
+          },
+        },
+      },
+    })
+
+    expect(error?.message).toContain(
+      'Failed to resolve deploy target: Couldn’t reach the Sanity API (ECONNREFUSED)',
+    )
+    expect(error?.message).toContain('Check your internet connection and proxy settings')
+    expect(error?.oclif?.exit).toBe(1)
+  })
+
+  test('explains when the deployments endpoint is unavailable', async () => {
+    const cwd = await testFixture('basic-app')
+    process.cwd = () => cwd
+
+    const existingAppId = 'existing-app-id'
+
+    mockApi({
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
+
+    mockApi({
+      apiVersion: USER_APPLICATIONS_API_VERSION,
+      method: 'post',
+      query: {
+        appType: 'coreApp',
+      },
+      uri: `/user-applications/${existingAppId}/deployments`,
+    }).reply(502, {error: 'Bad Gateway'})
+
+    const {error} = await testCommand(DeployCommand, ['--no-build'], {
+      config: {root: cwd},
+      mocks: {
+        cliConfig: {
+          ...defaultMocks.cliConfig,
+          deployment: {
+            appId: existingAppId,
+          },
+        },
+      },
+    })
+
+    expect(error?.message).toContain(
+      'Error deploying application: Sanity’s deployment service is unavailable (HTTP 502)',
+    )
+    expect(error?.oclif?.exit).toBe(1)
+  })
+
   test('should handle deployment API errors', async () => {
     const cwd = await testFixture('basic-app')
     process.cwd = () => cwd
@@ -1304,22 +1895,23 @@ describe('#deploy app', () => {
     const existingAppId = 'existing-app-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${existingAppId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: existingAppId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${existingAppId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: existingAppId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1356,11 +1948,9 @@ describe('#deploy app', () => {
 
     // Simulate API returning no user application for the given app.id
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${nonExistentAppId}`,
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${nonExistentAppId}`,
     }).reply(404, {
       error: 'Not found',
     })
@@ -1464,13 +2054,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Test App')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1541,13 +2128,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Test App')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1587,36 +2171,36 @@ describe('#deploy app', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [
-      {
-        appHost: 'existing-host-1',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId1,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 1',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-      {
-        appHost: 'existing-host-2',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId2,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 2',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-    ])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'existing-host-1',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId1,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 1',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+        {
+          appHost: 'existing-host-2',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId2,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 2',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1659,36 +2243,36 @@ describe('#deploy app', () => {
     const deploymentId = 'deployment-id'
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [
-      {
-        appHost: 'existing-host-1',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId1,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 1',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-      {
-        appHost: 'existing-host-2',
-        createdAt: '2024-01-01T00:00:00Z',
-        id: existingAppId2,
-        organizationId,
-        projectId: null,
-        title: 'Existing App 2',
-        type: 'coreApp',
-        updatedAt: '2024-01-01T00:00:00Z',
-        urlType: 'internal',
-      },
-    ])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(
+      200,
+      toApplicationsApiList([
+        {
+          appHost: 'existing-host-1',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId1,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 1',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+        {
+          appHost: 'existing-host-2',
+          createdAt: '2024-01-01T00:00:00Z',
+          id: existingAppId2,
+          organizationId,
+          projectId: null,
+          title: 'Existing App 2',
+          type: 'coreApp',
+          updatedAt: '2024-01-01T00:00:00Z',
+          urlType: 'internal',
+        },
+      ]),
+    )
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,
@@ -1775,22 +2359,23 @@ describe('#deploy app', () => {
     mockExtractCoreAppManifest.mockResolvedValue(manifest)
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-      },
-      uri: `/user-applications/${appId}`,
-    }).reply(200, {
-      appHost: 'existing-host',
-      createdAt: '2024-01-01T00:00:00Z',
-      id: appId,
-      organizationId,
-      projectId: null,
-      title: 'Existing App',
-      type: 'coreApp',
-      updatedAt: '2024-01-01T00:00:00Z',
-      urlType: 'internal',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: `/applications/${appId}`,
+    }).reply(
+      200,
+      toApplicationsApiApplication({
+        appHost: 'existing-host',
+        createdAt: '2024-01-01T00:00:00Z',
+        id: appId,
+        organizationId,
+        projectId: null,
+        title: 'Existing App',
+        type: 'coreApp',
+        updatedAt: '2024-01-01T00:00:00Z',
+        urlType: 'internal',
+      }),
+    )
 
     // Manifest title differs from existing app, so deploy PATCHes to update title
     mockApi({
@@ -1839,13 +2424,10 @@ describe('#deploy app', () => {
     mockInput.mockResolvedValue('Valid App Title')
 
     mockApi({
-      apiVersion: USER_APPLICATIONS_API_VERSION,
-      query: {
-        appType: 'coreApp',
-        organizationId,
-      },
-      uri: `/user-applications`,
-    }).reply(200, [])
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {legacy: 'only', limit: 'none', organizationId, type: 'coreApp'},
+      uri: '/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     mockApi({
       apiVersion: USER_APPLICATIONS_API_VERSION,

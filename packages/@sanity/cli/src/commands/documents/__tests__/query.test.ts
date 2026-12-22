@@ -19,26 +19,92 @@ const defaultMocks = {
   token: 'test-token',
 }
 
+const mockGetCliToken = vi.hoisted(() => vi.fn())
 const mockFetch = vi.hoisted(() => vi.fn())
+const mockCheckout = vi.hoisted(() => vi.fn())
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+const mockGetDeployedStack = vi.hoisted(() => vi.fn())
 const mockGetProjectCliClient = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
     fetch: mockFetch,
   }),
 )
 
+vi.mock('../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint: mockCheckout,
+  hasBlueprintConfig,
+}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack: mockGetDeployedStack}))
+
 vi.mock('@sanity/cli-core', async () => {
   const actual = await vi.importActual('@sanity/cli-core')
   return {
     ...actual,
+    getCliToken: mockGetCliToken,
     getProjectCliClient: mockGetProjectCliClient,
   }
 })
 
 describe('#documents:query', () => {
   afterEach(() => {
+    mockCheckout.mockReset()
+    mockGetDeployedStack.mockReset()
     vi.clearAllMocks()
     vi.unstubAllEnvs()
   })
+
+  test.each([
+    {dataset: 'deployed', flags: ['--blueprints'], hasConfig: true, projectId: 'blueprint-project'},
+    {
+      dataset: 'deployed',
+      flags: ['--with-blueprints'],
+      hasConfig: true,
+      projectId: 'blueprint-project',
+    },
+    {dataset: testDataset, flags: [], hasConfig: true, projectId: testProjectId},
+    {dataset: testDataset, flags: ['--no-blueprints'], hasConfig: true, projectId: testProjectId},
+    {dataset: testDataset, flags: ['--blueprints'], hasConfig: false, projectId: testProjectId},
+  ])(
+    'uses project $projectId and dataset $dataset in a linked checkout with $flags',
+    async ({dataset, flags, hasConfig, projectId}) => {
+      hasBlueprintConfig.mockReturnValue(hasConfig)
+      mockCheckout.mockReturnValue({
+        scopeId: 'blueprint-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      mockGetDeployedStack.mockResolvedValue({
+        resources: [
+          {
+            externalId: 'blueprint-project:deployed',
+            name: 'logical-name',
+            type: 'sanity.project.dataset',
+          },
+        ],
+      })
+      mockFetch.mockResolvedValue([{_id: 'test-doc'}])
+
+      const {stderr, stdout} = await testCommand(QueryDocumentCommand, ['*[0...1]', ...flags], {
+        mocks: defaultMocks,
+      })
+
+      const usesDeprecatedFlag = flags.includes('--with-blueprints')
+      const optedIn = flags.includes('--blueprints') || usesDeprecatedFlag
+      const usesBlueprints = optedIn && hasConfig
+      expect(hasBlueprintConfig).toHaveBeenCalledTimes(Number(optedIn))
+      expect(mockCheckout).toHaveBeenCalledTimes(Number(usesBlueprints))
+      expect(mockGetDeployedStack).toHaveBeenCalledTimes(Number(usesBlueprints))
+      expect(
+        /"--with-blueprints" flag has been deprecated\.[\s\S]*"--blueprints" instead\./.test(
+          stderr,
+        ),
+      ).toBe(usesDeprecatedFlag)
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({dataset, projectId}),
+      )
+      expect(stdout).toContain('"_id": "test-doc"')
+    },
+  )
 
   test('executes query successfully with basic options', async () => {
     const mockResults = [
@@ -116,6 +182,34 @@ describe('#documents:query', () => {
     expect(mockGetProjectCliClient).toHaveBeenCalledWith(
       expect.objectContaining({apiVersion: '2025-08-15'}),
     )
+  })
+
+  test('queries an explicit public dataset without a token or Stack access', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    mockGetCliToken.mockResolvedValueOnce(undefined)
+    mockFetch.mockResolvedValue([])
+
+    const {error} = await testCommand(QueryDocumentCommand, [
+      '*',
+      '--anonymous',
+      '--blueprints',
+      '--project',
+      'public-project',
+      '--dataset',
+      'preview',
+    ])
+
+    expect(error).toBeUndefined()
+    expect(mockCheckout).not.toHaveBeenCalled()
+    expect(mockGetDeployedStack).not.toHaveBeenCalled()
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dataset: 'preview',
+        projectId: 'public-project',
+        requireUser: false,
+      }),
+    )
+    expect(mockFetch).toHaveBeenCalledWith('*')
   })
 
   test('uses anonymous flag to skip authentication', async () => {
@@ -237,14 +331,14 @@ describe('#documents:query', () => {
       vi.unstubAllEnvs()
     })
 
-    test('works with --project-id and --dataset flags when no project root', async () => {
+    test('works with --project and --dataset flags when no project root', async () => {
       const mockResults = [{_id: 'doc1', _type: 'post', title: 'Hello'}]
 
       mockFetch.mockResolvedValue(mockResults)
 
       const {error, stdout} = await testCommand(
         QueryDocumentCommand,
-        ['*[_type == "post"]', '--project-id', 'flag-project', '--dataset', 'staging'],
+        ['*[_type == "post"]', '--project', 'flag-project', '--dataset', 'staging'],
         {
           mocks: noProjectRootMocks,
         },
@@ -259,10 +353,10 @@ describe('#documents:query', () => {
       )
     })
 
-    test('errors when no project root with --project-id but no --dataset', async () => {
+    test('errors when no project root with --project but no --dataset', async () => {
       const {error} = await testCommand(
         QueryDocumentCommand,
-        ['*[_type == "post"]', '--project-id', 'flag-project'],
+        ['*[_type == "post"]', '--project', 'flag-project'],
         {
           mocks: noProjectRootMocks,
         },

@@ -7,6 +7,17 @@ export interface FixtureOptions {
 }
 
 /**
+ * Name of the `pnpm-workspace.yaml` template bundled alongside the fixtures.
+ *
+ * The build generates it from the repository's `allowBuilds` and excludes the packages
+ * a Studio release publishes. Fixture setup writes it into each fixture as its
+ * `pnpm-workspace.yaml`.
+ *
+ * @internal
+ */
+export const FIXTURE_WORKSPACE_FILE = 'fixture-workspace.yaml'
+
+/**
  * Default fixtures bundled with the package and their options.
  *
  * @public

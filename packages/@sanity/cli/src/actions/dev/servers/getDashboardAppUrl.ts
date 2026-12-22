@@ -22,16 +22,12 @@ const getDefaultDashboardURL = ({
  * Gets the dashboard URL from API or uses the default dashboard URL
  */
 export const getDashboardAppURL = async ({
-  httpHost = 'localhost',
-  httpPort = 3333,
   organizationId,
+  serverUrl: url,
 }: {
-  httpHost?: string
-  httpPort?: number
   organizationId: string
+  serverUrl: string
 }): Promise<string> => {
-  const url = `http://${httpHost}:${httpPort}`
-
   const abortController = new AbortController()
   // Wait for 5 seconds before aborting the request
   const timer = setTimeout(() => abortController.abort(), DEFAULT_TIMEOUT)

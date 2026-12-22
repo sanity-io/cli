@@ -175,6 +175,26 @@ describe('aspectDocumentToFieldModule', () => {
     expect(outcome.warnings[0]).toContain('no equivalent')
   })
 
+  test('warns when the stored document has validation rules the module drops', () => {
+    const outcome = generated({
+      _id: 'caption',
+      definition: {name: 'caption', title: 'Caption', type: 'string'},
+      validationManifest: {
+        field: {
+          name: 'caption',
+          type: 'string',
+          validation: [{level: 'error', rules: [{constraint: 'required', flag: 'presence'}]}],
+        },
+        version: 1,
+      },
+    })
+
+    expect(outcome.source).not.toContain('validation')
+    expect(outcome.warnings).toEqual([
+      expect.stringContaining('validation rules on caption, which the generated module'),
+    ])
+  })
+
   test('derives a title from the name when the definition has none', () => {
     const outcome = generated({
       _id: 'altText',

@@ -9,6 +9,9 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import {CORS_API_VERSION} from '../../../services/cors.js'
 import {Add} from '../add.js'
 
+const {hasBlueprintConfig} = vi.hoisted(() => ({hasBlueprintConfig: vi.fn()}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
   return {
@@ -63,6 +66,61 @@ describe('#cors:add', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test('refuses a direct add in Blueprints mode before confirmation', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      Add,
+      ['https://*.example.com', '--blueprints', '--project', 'test-project'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockConfirm).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['--project', 'test-project'],
+    ['--project=test-project'],
+    ['-p', 'test-project'],
+    ['--project-id', 'test-project'],
+    ['--project-id=test-project'],
+  ])('uses the project from %j and warns only for the deprecated name', async (...projectFlags) => {
+    setupSuccessfulApiMock()
+
+    const {error, stderr} = await testCommand(
+      Add,
+      ['https://example.com', '--credentials', ...projectFlags],
+      {mocks: {...defaultMocks, cliConfig: {api: {projectId: 'config-project'}}}},
+    )
+
+    if (error) throw error
+    if (projectFlags[0].startsWith('--project-id=') || projectFlags[0] === '--project-id') {
+      expect(stderr).toContain('deprecated')
+      expect(stderr).toMatch(/Use "?--project(?:["\s]|$)/)
+    } else {
+      expect(stderr).not.toContain('deprecated')
+    }
+  })
+
+  test.each([
+    ['--project-id', 'one', '--project', 'two'],
+    ['--project', 'one', '--project-id', 'one'],
+    ['--project-id=one', '--project=two'],
+    ['--project=one', '--project-id=one'],
+    ['-p', 'one', '--project-id', 'two'],
+    ['--project-id=one', '-pone'],
+  ])('rejects conflicting project flags %j before making a request', async (...projectFlags) => {
+    const {error} = await testCommand(
+      Add,
+      ['https://example.com', '--credentials', ...projectFlags],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('Flag --project can only be specified once')
   })
 
   test('adds CORS origin with credentials flag', async () => {

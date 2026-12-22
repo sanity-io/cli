@@ -7,6 +7,9 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {PROJECT_FEATURES_API_VERSION} from '../../../services/getProjectFeatures.js'
 import {CreateDatasetCommand} from '../create.js'
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockCreateDataset = vi.hoisted(() => vi.fn())
 const testProjectId = vi.hoisted(() => 'test-project')
@@ -91,6 +94,20 @@ describe('#dataset:create', () => {
       aclMode: 'public',
     })
     expect(stdout).toContain('Dataset created successfully')
+  })
+
+  test('refuses direct creation in Blueprints mode before requesting a dataset name', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    const {error, stdout} = await testCommand(CreateDatasetCommand, ['--blueprints'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error?.message).toContain('`--no-blueprints`')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(stdout).toBe('')
+    expect(mockInput).not.toHaveBeenCalled()
+    expect(mockListDatasets).not.toHaveBeenCalled()
+    expect(mockCreateDataset).not.toHaveBeenCalled()
   })
 
   test('prompts for dataset name when not provided', async () => {

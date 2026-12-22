@@ -1,6 +1,7 @@
 import {readFile} from 'node:fs/promises'
 
 import {getCliConfigUncached} from '@sanity/cli-core'
+import {spinner} from '@sanity/cli-core/ux'
 import {defineApplication, unstable_defineMediaLibrary} from '@sanity/workbench-cli'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
@@ -57,6 +58,14 @@ describe('extractCoreAppManifest', () => {
 
     expect(result).toBeUndefined()
     expect(mockSpinner.info).not.toHaveBeenCalled()
+  })
+
+  test('extracts without a visible spinner when silent', async () => {
+    mockGetCliConfig.mockResolvedValue({app: {organizationId: 'org-1', title: 'My App'}} as never)
+
+    await extractCoreAppManifest({silent: true, workDir: '/project'})
+
+    expect(spinner).toHaveBeenCalledWith(expect.objectContaining({isSilent: true}))
   })
 
   test('returns manifest with title only when app has no icon', async () => {
@@ -119,6 +128,16 @@ describe('extractCoreAppManifest', () => {
     expect(result).toEqual({slug: 'my-slug', title: 'My App', version: '1'})
   })
 
+  test('titles an untitled workbench app after its slug in start case', async () => {
+    mockGetCliConfig.mockResolvedValue({
+      app: defineApplication({organizationId: 'org-1', slug: 'drop-desk'}),
+    } as never)
+
+    const result = await extractCoreAppManifest({workDir: '/project'})
+
+    expect(result).toEqual({slug: 'drop-desk', title: 'Drop Desk', version: '1'})
+  })
+
   test('drops slug and dock placement for a non-workbench app', async () => {
     mockGetCliConfig.mockResolvedValue({
       app: {
@@ -149,6 +168,26 @@ describe('extractCoreAppManifest', () => {
     expect(result?.title).toBe('My App')
   })
 
+  test('points the icon at iconUrl instead of inlining the file', async () => {
+    mockGetCliConfig.mockResolvedValue({
+      app: defineApplication({
+        entry: './src/App.tsx',
+        icon: './icon.png',
+        organizationId: 'org-1',
+        slug: 'my-app',
+        title: 'My App',
+      }),
+    } as never)
+
+    const result = await extractCoreAppManifest({
+      iconUrl: 'http://localhost:3334/icon.png',
+      workDir: '/project',
+    })
+
+    expect(result?.icon).toBe('http://localhost:3334/icon.png')
+    expect(mockReadFile).not.toHaveBeenCalled()
+  })
+
   test('sanitizes the icon SVG before inlining it', async () => {
     mockGetCliConfig.mockResolvedValue({
       app: {icon: 'public/icon.svg', organizationId: 'org-1', title: 'My App'},
@@ -165,7 +204,7 @@ describe('extractCoreAppManifest', () => {
 
   test('rejects icon path that resolves outside project directory', async () => {
     mockGetCliConfig.mockResolvedValue({
-      app: {icon: '../../../etc/passwd', organizationId: 'org-1'},
+      app: {icon: '../../../etc/icon.svg', organizationId: 'org-1'},
     } as never)
 
     await expect(extractCoreAppManifest({workDir: '/project'})).rejects.toThrow(
@@ -175,9 +214,21 @@ describe('extractCoreAppManifest', () => {
     expect(mockReadFile).not.toHaveBeenCalled()
   })
 
+  test('rejects icon path that is not an .svg file', async () => {
+    mockGetCliConfig.mockResolvedValue({
+      app: {icon: 'src/icon.tsx', organizationId: 'org-1'},
+    } as never)
+
+    await expect(extractCoreAppManifest({workDir: '/project'})).rejects.toThrow(
+      'Icon path "src/icon.tsx" must point to an .svg file.',
+    )
+
+    expect(mockReadFile).not.toHaveBeenCalled()
+  })
+
   test('throws when file content does not look like SVG', async () => {
     mockGetCliConfig.mockResolvedValue({
-      app: {icon: 'public/icon.txt', organizationId: 'org-1'},
+      app: {icon: 'public/icon.svg', organizationId: 'org-1'},
     } as never)
     mockReadFile.mockResolvedValue('hello world')
 

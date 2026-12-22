@@ -1,4 +1,15 @@
+import {dirname, join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
 import {type ApplicationType, type AppVisibility} from '@sanity/cli-core'
+import {
+  createProgram,
+  flattenDiagnosticMessageText,
+  getPreEmitDiagnostics,
+  parseJsonConfigFileContent,
+  readConfigFile,
+  sys,
+} from 'typescript'
 import {describe, expect, expectTypeOf, test} from 'vitest'
 
 import {
@@ -154,12 +165,12 @@ describe('view declaration helpers', () => {
     ).toMatchObject({dock: {group: 'applications', order: 10}, surface: 'window'})
     expect(
       definePanelView({
-        dock: {order: 20},
+        dock: {group: 'system', order: 20},
         name: 'feed',
         src: './src/Feed.tsx',
         title: 'Feed',
       }),
-    ).toMatchObject({dock: {order: 20}, surface: 'panel'})
+    ).toMatchObject({dock: {group: 'system', order: 20}, surface: 'panel'})
   })
 })
 
@@ -217,10 +228,10 @@ describe('DefineAppInputSchema (build-time validation)', () => {
     },
   )
 
-  test('requires a title', () => {
+  test('accepts an app without a title', () => {
     const input = validInput()
     delete input.title
-    expect(DefineAppInputSchema.safeParse(input).success).toBe(false)
+    expect(DefineAppInputSchema.safeParse(input).success).toBe(true)
   })
 
   test('requires an organizationId with a pointed error', () => {
@@ -256,23 +267,16 @@ describe('DefineAppInputSchema (build-time validation)', () => {
     expect(DefineAppInputSchema.safeParse(validInput({dock: {group: 'user'}})).success).toBe(false)
   })
 
-  test("drops a panel view's group, keeping its order", () => {
+  test("keeps a panel view's group, rejecting an unknown one", () => {
+    const feed = {name: 'feed', src: './src/Feed.tsx', surface: 'panel', title: 'Feed'}
     const parsed = DefineAppInputSchema.parse(
-      validInput({
-        views: [
-          {
-            dock: {group: 'user', order: 20},
-            name: 'feed',
-            src: './src/Feed.tsx',
-            surface: 'panel',
-            title: 'Feed',
-          },
-        ],
-      }),
+      validInput({views: [{...feed, dock: {group: 'system', order: 20}}]}),
     )
-    expect(parsed.views).toStrictEqual([
-      {dock: {order: 20}, name: 'feed', src: './src/Feed.tsx', surface: 'panel', title: 'Feed'},
-    ])
+    expect(parsed.views).toStrictEqual([{...feed, dock: {group: 'system', order: 20}}])
+    expect(
+      DefineAppInputSchema.safeParse(validInput({views: [{...feed, dock: {group: 'user'}}]}))
+        .success,
+    ).toBe(false)
   })
 
   test('accepts a valid visibility, rejecting an out-of-set value', () => {
@@ -280,6 +284,11 @@ describe('DefineAppInputSchema (build-time validation)', () => {
       'unlisted',
     )
     expect(DefineAppInputSchema.safeParse(validInput({visibility: 'hidden'})).success).toBe(false)
+  })
+
+  test('accepts an icon path to an image of any type', () => {
+    expect(DefineAppInputSchema.safeParse(validInput({icon: './icon.svg'})).success).toBe(true)
+    expect(DefineAppInputSchema.safeParse(validInput({icon: './icon.png'})).success).toBe(true)
   })
 
   test('accepts a panel view declaration', () => {
@@ -372,7 +381,7 @@ describe('DefineAppInputSchema (build-time validation)', () => {
     expect(
       DefineAppInputSchema.safeParse(
         validInput({
-          webWorkers: [{name: 'unread', src: './src/service.ts', title: 'unread', type: 'worker'}],
+          webWorkers: [{name: 'unread', src: './src/worker.ts', title: 'unread', type: 'worker'}],
         }),
       ).success,
     ).toBe(true)
@@ -585,6 +594,23 @@ describe('type surface', () => {
   test('does not expose the internal applicationType', () => {
     expectTypeOf<DefineAppResult>().not.toHaveProperty('applicationType')
   })
+
+  test('type-checks as `CliConfig` app with exactOptionalPropertyTypes', () => {
+    const packageDir = join(dirname(fileURLToPath(import.meta.url)), '../..')
+    const fixture = join(packageDir, 'test/__fixtures__/exactOptionalPropertyTypes.ts')
+    const {options} = parseJsonConfigFileContent(
+      readConfigFile(join(packageDir, 'tsconfig.json'), sys.readFile).config,
+      sys,
+      packageDir,
+    )
+    const program = createProgram([fixture], {...options, exactOptionalPropertyTypes: true})
+
+    expect(
+      getPreEmitDiagnostics(program, program.getSourceFile(fixture)).map(({messageText}) =>
+        flattenDiagnosticMessageText(messageText, ' '),
+      ),
+    ).toEqual([])
+  }, 30_000)
 })
 
 describe('interface surface', () => {

@@ -7,11 +7,13 @@ export {loadEnv} from '../util/loadEnv.js'
 export type {CliConfig, UserViteConfig} from '@sanity/cli-core'
 
 export {
-  type AssetSourceView,
+  type AssetSourceViewDeclaration,
   type DefineAppInput,
   defineApplication,
   defineAssetSourceView,
   type DefineAssetSourceViewInput,
+  defineDashboard,
+  type DefineDashboardInput,
   type DefineMediaLibraryInput,
   definePanelView,
   type DefinePanelViewInput,
@@ -22,12 +24,12 @@ export {
   defineWindowView,
   type DefineWindowViewInput,
   type MediaLibraryField,
-  type PanelView,
-  type TileView,
+  type PanelViewDeclaration,
+  type TileViewDeclaration,
   // Older `sanity/cli` versions import this compatibility name from `@sanity/cli`.
   defineApplication as unstable_defineApp,
   unstable_defineMediaLibrary,
   type ViewDeclaration,
-  type WebWorker,
-  type WindowView,
+  type WebWorkerDeclaration,
+  type WindowViewDeclaration,
 } from '@sanity/workbench-cli'

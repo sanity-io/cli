@@ -8,11 +8,13 @@ import {isInteractive} from '@sanity/cli-core/util'
 import {getTimer, logSymbols} from '@sanity/cli-core/ux'
 import {readBuiltManifest, type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {parse as semverParse} from 'semver'
+import {type Plugin} from 'vite'
 
 import {StudioBuildTrace} from '../../telemetry/build.telemetry.js'
 import {
   CompareDependencyVersions,
   CompareDependencyVersionsResult,
+  getUnavailableVersionsWarning,
 } from '../../util/compareDependencyVersions.js'
 import {formatModuleSizes, sortModulesBySize} from '../../util/moduleFormatUtils.js'
 import {buildDebug} from './buildDebug.js'
@@ -20,9 +22,11 @@ import {buildStaticFiles} from './buildStaticFiles.js'
 import {checkRequiredDependencies} from './checkRequiredDependencies.js'
 import {checkStudioDependencyVersions} from './checkStudioDependencyVersions.js'
 import {type BuildEventListener, type MessageFunc} from './eventListener.js'
+import {getApiPreconnectOrigin} from './getApiPreconnectOrigin.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getStudioEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
+import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
 
 export interface BuildStudioEventListener extends BuildEventListener {
@@ -67,6 +71,15 @@ export interface BuildOptions {
   vite: UserViteConfig | undefined
   workDir: string
 
+  /** Plugins the caller adds to the build, eg. the resource bindings plugin for `sanity build`. */
+  additionalPlugins?: Plugin[]
+  /**
+   * The `api` section of the CLI config. Its project ID (and `apiHost`, when set)
+   * determine the API origin hinted with `preconnect` in the emitted `index.html`.
+   */
+  api?: {apiHost?: unknown; projectId?: unknown}
+  /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
+  documentComponent?: boolean
   exposes?: WorkbenchExposes
   /**
    * The build is running under Sanity Blueprints (invoked programmatically by
@@ -91,6 +104,7 @@ export async function buildStudio(
 
   const timer = getTimer()
   const {
+    api,
     appId,
     determineBasePath,
     eventListener,
@@ -154,8 +168,15 @@ export async function buildStudio(
     autoUpdatesCssUrls = getAutoUpdatesCssUrls(sanityDependencies, {appId})
 
     // Check the versions
-    const {mismatched, unresolvedPrerelease} =
-      await options.compareDependencyVersions(sanityDependencies)
+    const {
+      mismatched,
+      unavailable = [],
+      unresolvedPrerelease,
+    } = await options.compareDependencyVersions(sanityDependencies)
+
+    if (unavailable.length > 0) {
+      output.warn(getUnavailableVersionsWarning(unavailable))
+    }
 
     if (unresolvedPrerelease.length > 0) {
       await handlePrereleaseVersions({
@@ -194,14 +215,7 @@ export async function buildStudio(
     }
   }
 
-  const envVarKeys = Object.keys(getStudioEnvironmentVariables())
-  if (envVarKeys.length > 0) {
-    output.log('\nIncluding the following environment variables as part of the JavaScript bundle:')
-    for (const key of envVarKeys) {
-      output.log(`- ${key}`)
-    }
-    output.log('')
-  }
+  logPublicEnvironmentVariables(output, Object.keys(getStudioEnvironmentVariables()), 'studio')
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
@@ -239,7 +253,7 @@ export async function buildStudio(
   trace.start()
 
   let autoUpdates
-  if (autoUpdatesEnabled && !options.isWorkbenchApp) {
+  if (autoUpdatesEnabled) {
     autoUpdates = {
       cssUrls: autoUpdatesCssUrls,
       imports: autoUpdatesImports,
@@ -251,9 +265,12 @@ export async function buildStudio(
     timer.start('bundleStudio')
 
     const bundle = await buildStaticFiles({
+      additionalPlugins: options.additionalPlugins,
+      apiPreconnectOrigin: isApp ? undefined : getApiPreconnectOrigin(api),
       autoUpdates,
       basePath,
       cwd: workDir,
+      documentComponent: options.documentComponent,
       exposes,
       isBlueprints: options.isBlueprints,
       isWorkbenchApp: options.isWorkbenchApp,

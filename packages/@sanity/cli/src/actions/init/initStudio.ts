@@ -36,6 +36,7 @@ export async function initStudio({
   outputPath,
   preclaim = false,
   projectId,
+  projectToken,
   remoteTemplateInfo,
   sluggedName,
   trace,
@@ -52,13 +53,16 @@ export async function initStudio({
   output: Output
   outputPath: string
   preclaim?: boolean
+  /** Empty when the Studio is set up without a project. */
   projectId: string
+  /** Token for a temporary project, which the logged-in user (if any) can't access. */
+  projectToken?: string
   remoteTemplateInfo: RepoInfo | undefined
   sluggedName: string
   trace: TelemetryTrace<TelemetryUserProperties, InitStepResult>
   workbench: boolean
   workDir: string
-}): Promise<void> {
+}): Promise<PackageManager> {
   const {importDataset, install, unattended} = options
   const {
     template: resolvedTemplate,
@@ -76,6 +80,7 @@ export async function initStudio({
 
   // If the template has a sample dataset, prompt the user whether or not we should import it
   const shouldImport =
+    projectId &&
     resolvedTemplate?.datasetUrl &&
     (importDataset ??
       (!unattended && (await promptForDatasetImport(resolvedTemplate.importPrompt))))
@@ -85,7 +90,7 @@ export async function initStudio({
     step: 'importTemplateDataset',
   })
 
-  if (!preclaim) {
+  if (!preclaim && !projectToken && projectId) {
     try {
       await updateProjectInitializedAt(projectId)
     } catch (err) {
@@ -114,16 +119,16 @@ export async function initStudio({
 
   // Prompt for dataset import (if a dataset is defined)
   if (shouldImport && resolvedTemplate?.datasetUrl) {
-    const token = await getCliToken()
+    const token = projectToken ?? (await getCliToken())
     if (!token) {
       throw new InitError('Authentication required to import dataset', 1)
     }
-    // eslint-disable-next-line no-restricted-syntax
+    // eslint-disable-next-line eslint-js/no-restricted-syntax
     const {ImportDatasetCommand} = await import('../../commands/datasets/import.js')
     await ImportDatasetCommand.run(
       [
         resolvedTemplate.datasetUrl,
-        '--project-id',
+        '--project',
         projectId,
         '--dataset',
         datasetName,
@@ -144,7 +149,7 @@ export async function initStudio({
   }
 
   // `sanity new` owns the combined Studio/frontend outro.
-  if (preclaim) return
+  if (preclaim) return pkgManager
 
   const devCommandMap: Record<PackageManager, string> = {
     bun: 'bun dev',
@@ -189,4 +194,5 @@ export async function initStudio({
     output.log(`\nJoin the Sanity community: ${styleText('cyan', DISCORD_INVITE_LINK)}`)
     output.log('We look forward to seeing you there!\n')
   }
+  return pkgManager
 }

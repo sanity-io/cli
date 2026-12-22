@@ -2,8 +2,11 @@ import {Args} from '@oclif/core'
 import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deleteDocumentDebug = subdebug('documents:delete')
 
@@ -39,12 +42,13 @@ export class DeleteDocumentCommand extends SanityCommand<typeof DeleteDocumentCo
       description: 'Delete the document with ID "doc1" and "doc2"',
     },
     {
-      command: '<%= config.bin %> <%= command.id %> myDocId --project-id abc123',
+      command: '<%= config.bin %> <%= command.id %> myDocId --project abc123',
       description: 'Delete a document from a specific project',
     },
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({description: 'Project ID to delete from', semantics: 'override'}),
     ...getDatasetFlag({description: 'Dataset to delete from', semantics: 'override'}),
   }
@@ -67,19 +71,21 @@ export class DeleteDocumentCommand extends SanityCommand<typeof DeleteDocumentCo
       this.error('Document ID must be specified', {exit: exitCodes.RUNTIME_ERROR})
     }
 
-    // Get project configuration (may not exist when running outside a project directory)
-    const cliConfig = await this.tryGetCliConfig()
-
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-
-    if (!cliConfig.api?.dataset && !dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    const targetDataset = dataset || cliConfig.api?.dataset
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const {dataset: targetDataset, projectId} =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : await resolveClassicDocumentTarget(
+            flags,
+            () => this.tryGetCliConfig(),
+            () => this.getProjectId({fallback: () => promptForProject({})}),
+          )
 
     try {
       const projectClient = await getProjectCliClient({

@@ -1,9 +1,11 @@
-import {join} from 'node:path'
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {dirname, join} from 'node:path'
 
-import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, onTestFinished, test, vi} from 'vitest'
 
-import {unstable_defineMediaLibrary} from '../../../defineApp.js'
-import {getRegisteredServers} from '../registry.js'
+import {defineDashboard, unstable_defineMediaLibrary} from '../../../defineApp.js'
+import {type DevServerManifest, getRegisteredServers} from '../registry.js'
 import {startDevServerRegistration} from '../startDevServerRegistration.js'
 import {createMockOutput, workbenchApp, workbenchCliConfig} from './devTestHelpers.js'
 
@@ -43,15 +45,52 @@ const manifestPath = () => join(REGISTRY_DIR, `${process.pid}.json`)
 /** The manifest the registry persisted for this process — what the workbench reads. */
 const readManifest = () => JSON.parse(fsMock.files.get(manifestPath())!)
 
+const APP_ID = 'v27rvqtlp3lmdvcln6ey3lro'
+
+function registerForeignServer(overrides: Partial<DevServerManifest>) {
+  fsMock.files.set(
+    join(REGISTRY_DIR, '4242.json'),
+    JSON.stringify({
+      host: 'localhost',
+      organizationId: 'org-123',
+      pid: process.pid,
+      port: 3334,
+      startedAt: new Date().toISOString(),
+      type: 'studio',
+      version: 2,
+      workDir: '/tmp/other',
+      ...overrides,
+    }),
+  )
+}
+
 function mockServer({
   boundPort,
   host,
+  https,
   port = 3334,
-}: {boundPort?: number; host?: boolean | string; port?: number} = {}) {
+}: {boundPort?: number; host?: boolean | string; https?: object; port?: number} = {}) {
   return {
-    config: {server: {host, port}},
+    config: {server: {host, https, port}},
     httpServer: {address: () => ({address: '127.0.0.1', family: 'IPv4', port: boundPort ?? port})},
   }
+}
+
+/** A project holding `icon`, and a dev server for it on any port. */
+async function iconProject(icon: string) {
+  const workDir = await mkdtemp(join(tmpdir(), 'dev-icon-'))
+  onTestFinished(() => rm(workDir, {force: true, recursive: true}))
+  await mkdir(join(workDir, dirname(icon)), {recursive: true})
+  await writeFile(join(workDir, icon), 'png bytes')
+  mockGetCliConfigUncached.mockResolvedValue({app: workbenchApp({icon})})
+  const serverOn = (port: number) => {
+    const server = mockServer({port})
+    return {
+      ...server,
+      config: {...server.config, base: '/', publicDir: join(workDir, 'public'), root: workDir},
+    } as any
+  }
+  return {serverOn, workDir}
 }
 
 type RegistrationOptions = Parameters<typeof startDevServerRegistration>[0]
@@ -68,6 +107,14 @@ function register(overrides: Partial<RegistrationOptions> = {}) {
     ...overrides,
   })
 }
+
+const dashboardConfig = (src: string) => ({
+  appType: 'dashboard' as const,
+  id: src,
+  moduleName: 'dashboard',
+  src,
+  version: '1',
+})
 
 describe('startDevServerRegistration', () => {
   beforeEach(() => {
@@ -88,6 +135,18 @@ describe('startDevServerRegistration', () => {
     expect(readManifest()).toMatchObject({host: 'localhost', port: 3334, type: 'studio'})
   })
 
+  test.each([
+    {expected: false, https: undefined},
+    {expected: true, https: {}},
+  ])(
+    'registers https: $expected when the Vite server.https is $https',
+    async ({expected, https}) => {
+      await register({server: mockServer({https}) as any})
+
+      expect(readManifest()).toMatchObject({https: expected})
+    },
+  )
+
   test('registers an app as a coreApp', async () => {
     await register({
       cliConfig: workbenchCliConfig({app: workbenchApp({entry: './src/App.tsx'})}),
@@ -97,17 +156,43 @@ describe('startDevServerRegistration', () => {
     expect(readManifest().type).toBe('coreApp')
   })
 
-  test('identifies the local app by its slug, not its deployment app id', async () => {
-    await register()
+  test('registers the deployed application it stands in for, still on the bus under its slug', async () => {
+    await register({cliConfig: workbenchCliConfig({deployment: {appId: APP_ID}})})
 
-    expect(readManifest().id).toBe('test-app')
+    expect(readManifest()).toMatchObject({applicationId: APP_ID, id: 'test-app'})
+  })
+
+  test('registers no application for a config, which stands in for none', async () => {
+    await register({
+      cliConfig: workbenchCliConfig({
+        app: unstable_defineMediaLibrary({organizationId: 'org-1'}),
+        deployment: {appId: APP_ID},
+      }),
+      isApp: true,
+    })
+
+    expect(readManifest()).not.toHaveProperty('applicationId')
+  })
+
+  test('registers no application without a deployment app id, ignoring the deprecated app.id', async () => {
+    await register({cliConfig: workbenchCliConfig({app: workbenchApp({id: APP_ID})})})
+
+    expect(readManifest()).not.toHaveProperty('applicationId')
+  })
+
+  test('references a singleton under sanity/, like the deployed app', async () => {
+    await register({cliConfig: workbenchCliConfig({app: workbenchApp({isSingleton: true})})})
+
+    expect(readManifest().reference).toBe('sanity/test-app')
   })
 
   test('forwards local application metadata for the workbench to read', async () => {
     await register()
 
     expect(readManifest()).toMatchObject({
+      name: 'test-app',
       organizationId: 'org-123',
+      reference: 'org-123/test-app',
       slug: 'test-app',
       visibility: 'default',
     })
@@ -132,6 +217,54 @@ describe('startDevServerRegistration', () => {
     expect(manifest.configs).toEqual([expect.objectContaining({appType: 'media-library'})])
   })
 
+  test('rejects a second dashboard configuration for the same organization', async () => {
+    registerForeignServer({id: 'config:dashboard', organizationId: 'org-1'})
+    const output = createMockOutput()
+
+    await register({
+      cliConfig: workbenchCliConfig({
+        app: defineDashboard({organizationId: 'org-1', src: './src/dashboard.ts'}),
+      }),
+      isApp: true,
+      output,
+    })
+
+    expect(output.error).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'The dashboard configuration is already served by the dev server in /tmp/other on port 3334',
+      ),
+      {exit: false},
+    )
+    expect(fsMock.files.has(manifestPath())).toBe(false)
+  })
+
+  test('rebuilds the remote when the dashboard configuration src is repointed', async () => {
+    const onInterfaceSetChange = vi.fn().mockResolvedValue(undefined)
+    await register({
+      cliConfig: workbenchCliConfig({
+        app: defineDashboard({organizationId: 'org-1', src: './src/dashboard.ts'}),
+      }),
+      isApp: true,
+      onInterfaceSetChange,
+    })
+    const watcherUpdate = mockStartDevManifestWatcher.mock.calls[0][0].update
+
+    await watcherUpdate({
+      configs: [dashboardConfig('./src/dashboard.ts')],
+      manifest: undefined,
+      manifestUpdatedAt: 'a',
+    })
+    expect(onInterfaceSetChange).not.toHaveBeenCalled()
+
+    await watcherUpdate({
+      configs: [dashboardConfig('./src/custom.ts')],
+      manifest: undefined,
+      manifestUpdatedAt: 'b',
+    })
+    expect(onInterfaceSetChange).toHaveBeenCalledTimes(1)
+    expect(readManifest().configs).toEqual([dashboardConfig('./src/custom.ts')])
+  })
+
   test('keeps the id when the server binds a port it did not ask for', async () => {
     await register({server: mockServer({boundPort: 3339, port: 3334}) as any})
 
@@ -140,20 +273,7 @@ describe('startDevServerRegistration', () => {
 
   test('logs an error and keeps the dev server up when another server already holds the id', async () => {
     // A live foreign server already advertises `test-app` in the registry.
-    fsMock.files.set(
-      join(REGISTRY_DIR, '4242.json'),
-      JSON.stringify({
-        host: 'localhost',
-        id: 'test-app',
-        organizationId: 'org-123',
-        pid: process.pid,
-        port: 3334,
-        startedAt: new Date().toISOString(),
-        type: 'studio',
-        version: 2,
-        workDir: '/tmp/other',
-      }),
-    )
+    registerForeignServer({id: 'test-app'})
     const output = createMockOutput()
 
     const handle = await register({output})
@@ -174,20 +294,21 @@ describe('startDevServerRegistration', () => {
     await expect(handle.close()).resolves.toBeUndefined()
   })
 
-  test('registers when a live dev server holds a different id', async () => {
-    fsMock.files.set(
-      join(REGISTRY_DIR, '4242.json'),
-      JSON.stringify({
-        host: 'localhost',
-        id: 'other-app',
-        pid: process.pid,
-        port: 3334,
-        startedAt: new Date().toISOString(),
-        type: 'studio',
-        version: 2,
-        workDir: '/tmp/other',
-      }),
+  test('logs an error when another server stands in for the same application', async () => {
+    registerForeignServer({applicationId: APP_ID, id: 'other-app'})
+    const output = createMockOutput()
+
+    await register({cliConfig: workbenchCliConfig({deployment: {appId: APP_ID}}), output})
+
+    expect(output.error).toHaveBeenCalledWith(
+      expect.stringContaining('"test-app" is the same application as "other-app"'),
+      {exit: false},
     )
+    expect(fsMock.files.has(manifestPath())).toBe(false)
+  })
+
+  test('registers when a live dev server holds a different id', async () => {
+    registerForeignServer({id: 'other-app'})
     const output = createMockOutput()
 
     await register({output})
@@ -197,20 +318,7 @@ describe('startDevServerRegistration', () => {
   })
 
   test('registers when another organization serves the same id', async () => {
-    fsMock.files.set(
-      join(REGISTRY_DIR, '4242.json'),
-      JSON.stringify({
-        host: 'localhost',
-        id: 'test-app',
-        organizationId: 'org-other',
-        pid: process.pid,
-        port: 3334,
-        startedAt: new Date().toISOString(),
-        type: 'studio',
-        version: 2,
-        workDir: '/tmp/other',
-      }),
-    )
+    registerForeignServer({id: 'test-app', organizationId: 'org-other'})
     const output = createMockOutput()
 
     await register({output})
@@ -331,12 +439,73 @@ describe('startDevServerRegistration', () => {
           src: './src/FeedPanel.tsx',
           surface: 'panel',
           title: 'feed',
-          version: '1',
+          version: '2',
         },
       ],
       manifest,
     })
     expect(mockExtractManifest).toHaveBeenCalledWith({...params, applicationId: 'test-app'})
+  })
+
+  describe('app icon', () => {
+    test.each([
+      {expected: 'http://localhost:3334/icon.png', icon: './public/icon.png'},
+      {expected: 'http://localhost:3334/assets/my%20icon.png', icon: './assets/my icon.png'},
+    ])('gives the manifest $icon as $expected on the app server', async ({expected, icon}) => {
+      const {serverOn, workDir} = await iconProject(icon)
+
+      await register({isApp: true, server: serverOn(3334), workDir})
+      const {extract} = mockStartDevManifestWatcher.mock.calls[0][0]
+      await extract({configPath: join(workDir, 'sanity.cli.ts'), workDir})
+
+      expect(mockExtractManifest).toHaveBeenCalledWith(expect.objectContaining({iconUrl: expected}))
+    })
+
+    test("gives a view's icon as a metadata.icon URL on the app server", async () => {
+      const {serverOn, workDir} = await iconProject('./public/icon.png')
+      const app = workbenchApp({
+        views: [
+          {
+            icon: './public/icon.png',
+            name: 'feed',
+            src: './src/Feed.tsx',
+            surface: 'panel',
+            title: 'Feed',
+          },
+        ],
+      })
+      mockGetCliConfigUncached.mockResolvedValue({app})
+      const feedWithIcon = expect.objectContaining({
+        metadata: {icon: 'http://localhost:3334/icon.png'},
+        name: 'feed',
+      })
+
+      await register({
+        cliConfig: workbenchCliConfig({app}),
+        isApp: true,
+        server: serverOn(3334),
+        workDir,
+      })
+      expect(readManifest().interfaces).toEqual([feedWithIcon])
+      const {extract} = mockStartDevManifestWatcher.mock.calls[0][0]
+      const {interfaces} = await extract({configPath: join(workDir, 'sanity.cli.ts'), workDir})
+
+      expect(interfaces).toEqual([feedWithIcon])
+    })
+
+    test('gives the icon on the rebuilt server once a rebuild moves it to another port', async () => {
+      const {serverOn, workDir} = await iconProject('./public/icon.png')
+      const onInterfaceSetChange = vi.fn().mockResolvedValue(serverOn(4444))
+
+      await register({isApp: true, onInterfaceSetChange, server: serverOn(3334), workDir})
+      const {extract, update} = mockStartDevManifestWatcher.mock.calls[0][0]
+      await update({interfaces: [feed], manifest: undefined, manifestUpdatedAt: 'a'})
+      await extract({configPath: join(workDir, 'sanity.cli.ts'), workDir})
+
+      expect(mockExtractManifest).toHaveBeenCalledWith(
+        expect.objectContaining({iconUrl: 'http://localhost:4444/icon.png'}),
+      )
+    })
   })
 
   test('removes the registry entry on close', async () => {
@@ -378,6 +547,7 @@ describe('startDevServerRegistration', () => {
           src: './src/App.tsx',
           surface: 'window',
           title: 'Test App',
+          version: '1',
         },
       ]),
     )
@@ -396,7 +566,7 @@ describe('startDevServerRegistration', () => {
     ).rejects.toThrow('App views for studios are not implemented yet')
   })
 
-  // Adding/removing a view or service must rebuild the federation remote so the
+  // Adding/removing a view or web worker must rebuild the federation remote so the
   // new interface gets an expose + artifact. The watcher drives it.
   const feed = {name: 'feed', src: './src/Feed.tsx', surface: 'panel', title: 'feed'}
 
@@ -446,7 +616,9 @@ describe('startDevServerRegistration', () => {
     const onInterfaceSetChange = vi
       .fn()
       // e.g. the recreated server never came up (organizationId removed)
-      .mockRejectedValueOnce(new Error('Dev server did not restart after the view/service change'))
+      .mockRejectedValueOnce(
+        new Error('Dev server did not restart after the view/web worker change'),
+      )
       .mockResolvedValueOnce(mockServer({port: 3334}))
 
     await register({cliConfig: {app: workbenchApp()} as any, isApp: true, onInterfaceSetChange})
@@ -498,7 +670,7 @@ describe('startDevServerRegistration', () => {
     test('opens a studio at its slug', async () => {
       const {path} = await register({isApp: false})
 
-      expect(path).toBe('/local/test-app')
+      expect(path).toBe('/studios/test-app')
     })
 
     test('opens an app with an app view at its slug', async () => {
@@ -507,7 +679,7 @@ describe('startDevServerRegistration', () => {
         isApp: true,
       })
 
-      expect(path).toBe('/local/test-app')
+      expect(path).toBe('/applications/test-app')
     })
 
     test('has no path for an app without an app view, which the Dashboard 404s', async () => {
@@ -534,20 +706,7 @@ describe('startDevServerRegistration', () => {
     })
 
     test('has no path when another dev server already holds the id', async () => {
-      fsMock.files.set(
-        join(REGISTRY_DIR, '4242.json'),
-        JSON.stringify({
-          host: 'localhost',
-          id: 'test-app',
-          organizationId: 'org-123',
-          pid: process.pid,
-          port: 3334,
-          startedAt: new Date().toISOString(),
-          type: 'studio',
-          version: 2,
-          workDir: '/tmp/other',
-        }),
-      )
+      registerForeignServer({id: 'test-app'})
 
       const {path} = await register()
 

@@ -1,5 +1,5 @@
 import {type CliConfig, exitCodes} from '@sanity/cli-core'
-import {type Application, getApplication} from '@sanity/workbench-cli/deploy'
+import {getApplication} from '@sanity/workbench-cli/deploy'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -19,6 +19,7 @@ import {
 } from '../deployChecks.js'
 import {resolveAppDeployTarget, resolveStudioDeployTarget} from '../resolveDeployTarget.js'
 import {type DeployFlags} from '../types.js'
+import {toApplication} from './fixtures/applications.js'
 
 // The user-applications resolvers are stubbed; the workbench resolvers stay real
 // and exercise the mocked getApplication.
@@ -202,6 +203,21 @@ describe('checkStudioTarget', () => {
 
     expect(reporter.results[0]?.message).toContain('Failed to resolve deploy target: network down')
   })
+
+  test('an unreachable service fails with a connection hint', async () => {
+    mockResolveStudio.mockRejectedValue(
+      new TypeError('fetch failed', {
+        cause: Object.assign(new Error('getaddrinfo ENOTFOUND api.sanity.io'), {code: 'ENOTFOUND'}),
+      }),
+    )
+    const reporter = createCollectingReporter<DeployCheck>()
+
+    await checkStudioTarget(reporter, studioArgs)
+
+    expect(reporter.results[0]?.message).toContain(
+      'Failed to resolve deploy target: Couldn’t reach the Sanity API (ENOTFOUND)',
+    )
+  })
 })
 
 describe('checkAppTarget', () => {
@@ -304,22 +320,26 @@ describe('checkAppTarget', () => {
     expect(reporter.results[0]?.status).toBe('fail')
     expect(reporter.results[0]?.message).toContain('don’t have permission')
   })
-})
 
-function workbenchApp(overrides: Partial<Application> = {}): Application {
-  return {
-    id: 'app-1',
-    organizationId: 'org-1',
-    slug: 'app',
-    title: 'My App',
-    type: 'coreApp',
-    ...overrides,
-  }
-}
+  test('an unavailable service fails with a retry hint instead of the raw response', async () => {
+    mockResolveApp.mockRejectedValue(
+      Object.assign(new Error('HTTP 503 Service Unavailable (<html></html>)'), {statusCode: 503}),
+    )
+    const reporter = createCollectingReporter<DeployCheck>()
+
+    await checkAppTarget(reporter, {appId: 'core-1', organizationId: 'org-1'})
+
+    expect(reporter.results[0]?.status).toBe('fail')
+    expect(reporter.results[0]?.message).toContain(
+      'Failed to resolve deploy target: Sanity’s deployment service is unavailable (HTTP 503)',
+    )
+    expect(reporter.results[0]?.message).not.toContain('<html>')
+  })
+})
 
 describe('checkAppTarget (workbench backend)', () => {
   test('existing appId → pass check for the resolved application', async () => {
-    mockGetApplication.mockResolvedValue(workbenchApp({title: 'Drop Desk'}))
+    mockGetApplication.mockResolvedValue(toApplication({title: 'Drop Desk'}))
     const reporter = createCollectingReporter<DeployCheck>()
 
     await checkAppTarget(reporter, {
@@ -336,7 +356,7 @@ describe('checkAppTarget (workbench backend)', () => {
   })
 
   test('existing appId without an app view → links the organization workbench', async () => {
-    mockGetApplication.mockResolvedValue(workbenchApp({title: 'Drop Desk'}))
+    mockGetApplication.mockResolvedValue(toApplication({title: 'Drop Desk'}))
     const reporter = createCollectingReporter<DeployCheck>()
 
     await checkAppTarget(reporter, {appId: 'app-1', hasAppView: false, isWorkbenchApp: true})
@@ -466,7 +486,7 @@ describe('a workbench would-create', () => {
 
 describe('checkStudioTarget (workbench backend)', () => {
   test('existing appId → pass check for the resolved studio, returns its target', async () => {
-    mockGetApplication.mockResolvedValue(workbenchApp({slug: 'my-studio', type: 'studio'}))
+    mockGetApplication.mockResolvedValue(toApplication({slug: 'my-studio', type: 'studio'}))
     const reporter = createCollectingReporter<DeployCheck>()
 
     const check = await checkStudioTarget(reporter, {
@@ -481,6 +501,22 @@ describe('checkStudioTarget (workbench backend)', () => {
     )
     expect(check?.target?.action).toBe('update')
     expect(check?.target?.url).toBe('https://org-1.sanity.run/studios/my-studio')
+  })
+
+  test("an existing studio links the organization's host slug", async () => {
+    mockGetApplication.mockResolvedValue(toApplication({slug: 'my-studio', type: 'studio'}))
+    const reporter = createCollectingReporter<DeployCheck>()
+
+    await checkStudioTarget(reporter, {
+      appId: 'app-1',
+      hostSlug: 'acme',
+      isWorkbenchApp: true,
+      slug: 'my-studio',
+    })
+
+    expect(reporter.results[0]?.message).toBe(
+      'Deploys to existing studio https://acme.sanity.run/studios/my-studio',
+    )
   })
 
   test('no appId → pass check naming the slug the studio would be created at', async () => {

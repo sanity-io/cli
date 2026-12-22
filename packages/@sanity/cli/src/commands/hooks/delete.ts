@@ -3,9 +3,14 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {select} from '@sanity/cli-core/ux'
 
 import {type Hook} from '../../actions/hook/types'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {deleteHookForProject, listHooksForProject} from '../../services/hooks.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deleteHookDebug = subdebug('hook:delete')
 
@@ -29,12 +34,13 @@ export class Delete extends SanityCommand<typeof Delete> {
       description: 'Delete a specific webhook by name',
     },
     {
-      command: '<%= config.bin %> <%= command.id %> --project-id abc123',
+      command: '<%= config.bin %> <%= command.id %> --project abc123',
       description: 'Delete a webhook from a specific project',
     },
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete webhook from',
       semantics: 'override',
@@ -44,7 +50,8 @@ export class Delete extends SanityCommand<typeof Delete> {
   static override hiddenAliases: string[] = ['hook:delete']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(Delete)
+    const {args, flags} = await this.parse(Delete)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
 
     if (!args.name && this.isUnattended()) {
       this.error('Webhook name is required. Pass the name as an argument.', {
@@ -52,12 +59,14 @@ export class Delete extends SanityCommand<typeof Delete> {
       })
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'delete', permission: 'sanity.project.webhooks'}],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [{grant: 'delete', permission: 'sanity.project.webhooks'}],
+          }),
+      }))
 
     // Get the hook ID to delete
     const hookId = await this.promptForHook(args.name, projectId)

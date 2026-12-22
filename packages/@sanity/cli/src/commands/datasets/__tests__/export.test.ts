@@ -46,6 +46,15 @@ vi.mock('../../../prompts/promptForProject.js', async () => {
   }
 })
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
+
 const mockExportDataset = vi.mocked(exportDataset)
 const mockInput = vi.mocked(input)
 const mockSelect = vi.mocked(select)
@@ -142,6 +151,9 @@ const createTestContext = (overrides: TestContextOptions = {}) => {
 describe('#dataset:export', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    getCheckoutBlueprint.mockReset()
+    getDeployedStack.mockReset()
+    hasBlueprintConfig.mockReset()
   })
 
   describe('successful exports', () => {
@@ -227,6 +239,94 @@ describe('#dataset:export', () => {
   })
 
   describe('dataset selection', () => {
+    test('uses the linked Stack dataset and project in Blueprints mode', async () => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+      })
+      const {mocks} = createTestContext({datasets: [{name: 'production'}, {name: 'deployed'}]})
+
+      const {error} = await testCommand(DatasetExportCommand, ['--blueprints'], {
+        mocks: {...mocks, isInteractive: false},
+      })
+
+      expect(error).toBeUndefined()
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'linked-project'}),
+      )
+      expect(mockExportDataset).toHaveBeenCalledWith(expect.objectContaining({dataset: 'deployed'}))
+      expect(mockSelect).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      {
+        datasets: [],
+        reason: 'No deployed dataset found in the linked Stack for this project.',
+      },
+      {
+        datasets: ['production', 'staging'],
+        reason: 'Multiple deployed datasets match the linked Stack.',
+      },
+    ])(
+      'suggests the dataset argument when targeting fails: $reason',
+      async ({datasets, reason}) => {
+        hasBlueprintConfig.mockReturnValue(true)
+        getCheckoutBlueprint.mockReturnValueOnce({
+          directory: '/test/path',
+          scopeId: 'linked-project',
+          scopeType: 'project',
+          stackId: 'ST-checkout',
+        })
+        getDeployedStack.mockResolvedValueOnce({
+          resources: datasets.map((name) => ({
+            externalId: `linked-project:${name}`,
+            type: 'sanity.project.dataset',
+          })),
+        })
+        const {mocks} = createTestContext()
+
+        const {error} = await testCommand(
+          DatasetExportCommand,
+          ['--blueprints', '--project', 'linked-project'],
+          {mocks: {...mocks, isInteractive: false}},
+        )
+
+        expect(error?.message).toBe(reason + ' Try again with `<name>`.')
+        expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+        expect(mockSelect).not.toHaveBeenCalled()
+      },
+    )
+
+    test('can retry an unlinked Blueprints export with the suggested inputs', async () => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValueOnce(undefined)
+      const {mocks} = createTestContext()
+      const options = {mocks: {...mocks, isInteractive: false}}
+
+      const {error} = await testCommand(DatasetExportCommand, ['--blueprints'], options)
+
+      expect(error?.message).toContain('Try again with `--project <project-id> <name>`.')
+      const retry = await testCommand(
+        DatasetExportCommand,
+        ['--blueprints', '--project', 'flag-project', 'production'],
+        options,
+      )
+
+      expect(retry.error).toBeUndefined()
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'flag-project'}),
+      )
+      expect(mockExportDataset).toHaveBeenCalledWith(
+        expect.objectContaining({dataset: 'production'}),
+      )
+    })
+
     test('prompts for dataset selection when none specified', async () => {
       const {mocks} = createTestContext({
         dataset: null, // No default dataset
@@ -326,7 +426,7 @@ describe('#dataset:export', () => {
       expect(mockExportDataset).toHaveBeenCalledWith(expect.objectContaining({dataset: 'staging'}))
     })
 
-    test('exports with --project-id flag and dataset arg when outside project directory', async () => {
+    test('exports with --project flag and dataset arg when outside project directory', async () => {
       mockGetProjectCliClient.mockResolvedValue({
         datasets: {
           list: vi.fn().mockResolvedValue([{name: 'production'}]),
@@ -336,7 +436,7 @@ describe('#dataset:export', () => {
 
       const {error, stdout} = await testCommand(
         DatasetExportCommand,
-        ['production', 'output.tar.gz', '--project-id', 'flag-project'],
+        ['production', 'output.tar.gz', '--project', 'flag-project'],
         {
           mocks: {
             cliConfigError: new ProjectRootNotFoundError('No project root found'),
@@ -353,7 +453,7 @@ describe('#dataset:export', () => {
       )
     })
 
-    test('errors when outside project directory and no --project-id', async () => {
+    test('errors when outside project directory and no --project', async () => {
       const {error} = await testCommand(DatasetExportCommand, ['production', 'output.tar.gz'], {
         mocks: {
           cliConfigError: new ProjectRootNotFoundError('No project root found'),

@@ -6,7 +6,7 @@ async function main(): Promise<void> {
   // Yield to the event loop so that top-level evaluation of this module completes first
   await new Promise((resolve) => setTimeout(resolve, 10))
 
-  // eslint-disable-next-line no-restricted-syntax -- the dynamic import is what this fixture exercises
+  // eslint-disable-next-line eslint-js/no-restricted-syntax -- the dynamic import is what this fixture exercises
   const {getCliClient} = await import('sanity/cli')
 
   // Output JSON that tests can parse

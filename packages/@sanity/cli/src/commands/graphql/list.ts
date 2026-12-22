@@ -1,14 +1,25 @@
 import {styleText} from 'node:util'
 
-import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/cli-core'
+import {
+  exitCodes,
+  getProjectCliClient,
+  ProjectRootNotFoundError,
+  SanityCommand,
+  subdebug,
+} from '@sanity/cli-core'
 
+import {getLinkedStudioProjectId} from '../../actions/projects/getLinkedStudioProjectId.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {
   GRAPHQL_API_VERSION,
   type GraphQLEndpoint,
   listGraphQLEndpoints,
 } from '../../services/graphql.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const listGraphQLDebug = subdebug('graphql:list')
 
@@ -20,12 +31,13 @@ export class List extends SanityCommand<typeof List> {
       description: 'List GraphQL endpoints for the project',
     },
     {
-      command: '<%= config.bin %> <%= command.id %> --project-id abc123',
+      command: '<%= config.bin %> <%= command.id %> --project abc123',
       description: 'List GraphQL endpoints for a specific project',
     },
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list GraphQL endpoints for',
       semantics: 'override',
@@ -33,11 +45,38 @@ export class List extends SanityCommand<typeof List> {
   }
 
   public async run(): Promise<void> {
-    await this.parse(List)
-
-    const projectId = await this.getProjectId({
-      fallback: () => promptForProject({}),
-    })
+    const {flags} = await this.parse(List)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const projectId =
+      mode === 'blueprints'
+        ? (
+            await resolveCommandTarget({
+              mode,
+              project: flags.project,
+              unattended: this.isUnattended(),
+            })
+          ).projectId
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({
+            fallback: async () => {
+              const root = await this.getProjectRoot().catch((error: unknown) => {
+                if (!(error instanceof ProjectRootNotFoundError)) throw error
+              })
+              const studioProject =
+                root?.type === 'studio'
+                  ? await withBlueprintResourceBindings(
+                      {
+                        blueprints: flags.blueprints,
+                        checkClassicDiscovery: false,
+                        workDir: root.directory,
+                      },
+                      (declared) =>
+                        declared ? getLinkedStudioProjectId(root.directory) : undefined,
+                    )
+                  : undefined
+              return studioProject ?? promptForProject({})
+            },
+          })))
 
     let endpoints: GraphQLEndpoint[] | undefined
     try {

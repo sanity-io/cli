@@ -1,9 +1,16 @@
-import {styleText} from 'node:util'
-
 import {type CliConfig, type Output} from '@sanity/cli-core'
 
+import {isWorkbenchApp, resolveAppTitle} from '../../defineApp.js'
 import {createServerLifecycle, toDisplayHost} from '../../util/serverOrchestration.js'
+import {formatSummary} from '../summary.js'
 import {type AppServerResult, startAppServerSupervisor} from './appServerSupervisor.js'
+import {bindDevShortcuts} from './bindDevShortcuts.js'
+import {
+  type DevSummary,
+  fetchDevSummaryDetails,
+  formatLocalVersion,
+  waitForDevSummaryDetails,
+} from './devSummary.js'
 import {type DevServerManifest} from './registry.js'
 import {startDevServerRegistration} from './startDevServerRegistration.js'
 import {
@@ -21,6 +28,8 @@ export interface StartWorkbenchDevOptions {
   extractManifest: (params: {
     applicationId?: string
     configPath: string
+    /** Where the app server serves the app's icon. */
+    iconUrl?: string
     workDir: string
   }) => Promise<DevServerManifest['manifest']>
   httpHost: string | undefined
@@ -30,9 +39,10 @@ export interface StartWorkbenchDevOptions {
   reactStrictMode: boolean
   /** Start the app/studio dev server — the CLI owns the server, this orchestrates it. */
   startAppServer: (params: {
-    announceUrl: boolean
     cliConfig: CliConfig
     httpPort: number
+    isRestarting?: boolean
+    quiet?: boolean
   }) => Promise<AppServerResult>
   workDir: string
 }
@@ -40,7 +50,7 @@ export interface StartWorkbenchDevOptions {
 /**
  * Orchestrate the dev servers a workbench project needs: a singleton workbench
  * Vite server plus the app/studio dev server it renders, wired to the dev-server
- * registry so view/service edits re-sync live.
+ * registry so view/web worker edits re-sync live.
  *
  * A running workbench claims the configured port, so the app server binds the
  * next one. If the workbench can't start (package or port unavailable), the app
@@ -49,7 +59,7 @@ export interface StartWorkbenchDevOptions {
  */
 export async function startWorkbenchDev(
   options: StartWorkbenchDevOptions,
-): Promise<{close: () => Promise<void>}> {
+): Promise<{close: () => Promise<void>; summary?: DevSummary}> {
   const {
     cacheDir,
     checkForDeprecatedAppId,
@@ -67,7 +77,7 @@ export async function startWorkbenchDev(
   // The remote can't render itself, so it runs as a plain app server (not the
   // shell) that still bridges the registry.
   if (process.env.SANITY_INTERNAL_IS_WORKBENCH_REMOTE === 'true') {
-    const remote = await startAppServer({announceUrl: true, cliConfig, httpPort})
+    const remote = await startAppServer({cliConfig, httpPort})
     if (!remote.started) return {close: async () => {}}
 
     const coordinator = startWorkbenchRemoteCoordinator({server: remote.server})
@@ -77,12 +87,20 @@ export async function startWorkbenchDev(
         await coordinator.close()
         await remote.close()
       },
+      summary: remote.summary,
     }
   }
 
   // Unwound in reverse on any failure or on close(): the watcher stops before
   // the app server, and the supervisor waits out an in-flight rebuild.
   const {close, closers, installSignalHandlers} = createServerLifecycle()
+  const startedAt = Date.now()
+  const app = isWorkbenchApp(cliConfig.app) ? cliConfig.app : undefined
+  const organizationId = cliConfig.app?.organizationId
+  const details = fetchDevSummaryDetails({
+    idOrSlug: app && (cliConfig.deployment?.appId ?? app.slug),
+    organizationId,
+  })
 
   const workbench = await startWorkbenchDevServer({
     cacheDir,
@@ -98,11 +116,16 @@ export async function startWorkbenchDev(
   // A running workbench owns the configured port; the app server takes the next.
   // Without one it claims the configured port and announces its own URL.
   const appPort = workbench.workbenchAvailable ? workbench.workbenchPort + 1 : httpPort
-  const announceUrl = !workbench.workbenchAvailable
 
   const supervised = await startAppServerSupervisor({
     cliConfig,
-    start: (config) => startAppServer({announceUrl, cliConfig: config, httpPort: appPort}),
+    start: (config, {isRestarting} = {}) =>
+      startAppServer({
+        cliConfig: config,
+        httpPort: appPort,
+        isRestarting,
+        quiet: workbench.workbenchAvailable,
+      }),
     workDir,
   }).catch(async (err) => {
     await close()
@@ -139,12 +162,41 @@ export async function startWorkbenchDev(
     throw err
   }
 
-  if (workbench.workbenchAvailable) {
-    const appUrl = `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`
-    output.log(`Dashboard dev server started at ${styleText(['blue', 'underline'], appUrl)}`)
-  }
+  const durationMs = Date.now() - startedAt
+  const {deployment, organizationName} = workbench.workbenchAvailable
+    ? await waitForDevSummaryDetails(details)
+    : {}
 
   installSignalHandlers()
 
-  return {close}
+  if (!workbench.workbenchAvailable) return {close, summary: supervised.summary}
+
+  const summary: DevSummary = {
+    deployment,
+    durationMs,
+    notices: supervised.summary.notices,
+    organizationId: organizationId ?? null,
+    organizationName: organizationName ?? null,
+    serverUrl: supervised.summary.serverUrl,
+    title: (app && resolveAppTitle(app)) ?? null,
+    type: isApp ? 'coreApp' : 'studio',
+    url: `http://${toDisplayHost(workbench.httpHost)}:${workbench.workbenchPort}${dashboardAppPath ?? ''}`,
+  }
+
+  output.log(
+    formatSummary({
+      durationMs: summary.durationMs,
+      heading: 'Sanity Dashboard ready',
+      isApp,
+      organization: summary.organizationName ?? summary.organizationId ?? undefined,
+      title: summary.title ?? undefined,
+      url: summary.url,
+      version: formatLocalVersion('local preview', summary.deployment),
+    }),
+  )
+
+  const quit = () => void close().then(() => process.exit(0))
+  closers.push(bindDevShortcuts({output, quit, url: summary.url}))
+
+  return {close, summary}
 }

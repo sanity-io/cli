@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import {type EnvironmentModuleNode, type Plugin} from 'vite'
 
+import {WINDOW_CONTRACT_VERSION} from '../../../../contract.js'
 import {renderRemote} from '../../render-remote.js'
 import {
   RESOURCE_BINDINGS_ENTRY_IMPORT,
@@ -11,6 +12,7 @@ import {
 } from '../../resource-bindings.js'
 import {FEDERATION_FILE_NAME, RUNTIME_DIR} from '../constants.js'
 import {getFederationApi} from './plugin-module-federation.js'
+import {AUTO_UPDATES_ID} from './plugin-sanity-auto-updates.js'
 
 const REMOTE_ENTRY_FILE = `${FEDERATION_FILE_NAME}.jsx`
 
@@ -19,11 +21,13 @@ const REMOTE_ENTRY_FILE = `${FEDERATION_FILE_NAME}.jsx`
 // placeholder is filled in per-build (Blueprints only — see below).
 const studioEntry = (isolateStyles: boolean) =>
   renderRemote({
-    app: `(props) => React.createElement(Studio, { config, ...props })`,
+    app: `(props) => React.createElement(Studio, { config, ...studioProps(), ...props })`,
     hmr: true,
     isolateStyles,
     preamble: `%RESOURCE_BINDINGS_IMPORT%import { Studio } from 'sanity'
+import { studioProps } from '${AUTO_UPDATES_ID}'
 import config from %STUDIO_CONFIG%`,
+    version: String(WINDOW_CONTRACT_VERSION),
   })
 
 // An SDK app's default export is the component; it Fast-Refreshes through its
@@ -32,6 +36,7 @@ const appEntry = (isolateStyles: boolean) =>
   renderRemote({
     isolateStyles,
     preamble: `%RESOURCE_BINDINGS_IMPORT%import App from %APP_ENTRY%`,
+    version: String(WINDOW_CONTRACT_VERSION),
   })
 
 // A branded app that declares no `entry` (e.g. a dock-only panel/worker app)

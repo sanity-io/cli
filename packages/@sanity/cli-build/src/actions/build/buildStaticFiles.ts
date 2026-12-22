@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import {type CliConfig, type UserViteConfig} from '@sanity/cli-core/types'
 import {buildFederatedApp, type WorkbenchExposes} from '@sanity/workbench-cli/build'
-import {build} from 'vite'
+import {build, type Plugin} from 'vite'
 
 import {copyDir} from '../../util/copyDir.js'
 import {type AutoUpdatesBuildConfig} from './autoUpdates.js'
@@ -30,8 +30,15 @@ interface StaticBuildOptions {
   cwd: string
   outputDir: string
 
+  /** Plugins the caller adds to the build, eg. the resource bindings plugin for `sanity build`. */
+  additionalPlugins?: Plugin[]
+
+  /** API origin to add `preconnect` hints for in the emitted `index.html`. */
+  apiPreconnectOrigin?: string
   appTitle?: string
   autoUpdates?: AutoUpdatesBuildConfig
+  /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
+  documentComponent?: boolean
   entry?: string
   exposes?: WorkbenchExposes
   isApp?: boolean
@@ -58,10 +65,13 @@ export async function buildStaticFiles(
   options: StaticBuildOptions,
 ): Promise<{chunks: ChunkStats[]}> {
   const {
+    additionalPlugins,
+    apiPreconnectOrigin,
     appTitle,
     autoUpdates,
     basePath,
     cwd,
+    documentComponent,
     entry,
     exposes,
     isApp,
@@ -97,6 +107,7 @@ export async function buildStaticFiles(
         appTitle,
         basePath,
         cwd,
+        documentComponent,
         entry,
         isApp,
         isBlueprints,
@@ -111,8 +122,12 @@ export async function buildStaticFiles(
 
     buildDebug('Resolving vite config (federation)')
     let viteConfig = await getViteConfig({
+      additionalPlugins,
+      apiPreconnectOrigin,
+      autoUpdates,
       basePath,
       cwd,
+      documentComponent,
       entries,
       exposes,
       getEnvironmentVariables,
@@ -154,8 +169,8 @@ export async function buildStaticFiles(
 
     buildDebug('Bundling federation environment')
     await buildFederatedApp(viteConfig, {
-      // Custom Vite hooks can resolve different dependencies in the two environments.
-      reuseStandaloneBuild: emitSpa && !extendViteConfig,
+      // Custom Vite hooks and auto-update externals resolve different dependencies in the two environments.
+      reuseStandaloneBuild: emitSpa && !extendViteConfig && !autoUpdates,
     })
     buildDebug('Bundling complete')
     // TODO: add stats here
@@ -167,6 +182,7 @@ export async function buildStaticFiles(
     appTitle,
     basePath,
     cwd,
+    documentComponent,
     entry,
     isApp,
     isBlueprints,
@@ -183,9 +199,12 @@ export async function buildStaticFiles(
 
   buildDebug('Resolving vite config')
   let viteConfig = await getViteConfig({
+    additionalPlugins,
+    apiPreconnectOrigin,
     autoUpdates,
     basePath,
     cwd,
+    documentComponent,
     entries,
     getEnvironmentVariables,
     isApp,

@@ -6,15 +6,26 @@ import {devAction} from '../devAction.js'
 import {createBaseDevOptions, workbenchCliConfig} from './testHelpers.js'
 
 const mockStartWorkbenchDev = vi.hoisted(() => vi.fn())
+const mockWatchForWorkbenchOptIn = vi.hoisted(() => vi.fn())
 const mockStartAppDevServer = vi.hoisted(() => vi.fn())
 const mockStartStudioDevServer = vi.hoisted(() => vi.fn())
 const mockGetSharedServerConfig = vi.hoisted(() => vi.fn())
 const mockGetAppId = vi.hoisted(() => vi.fn())
 const mockCheckForDeprecatedAppId = vi.hoisted(() => vi.fn())
+const mockExtractCoreAppManifest = vi.hoisted(() => vi.fn())
+const mockExtractStudioManifest = vi.hoisted(() => vi.fn())
 
-// The workbench orchestration lives in workbench-cli and is imported lazily —
-// mock the single entry the dispatcher delegates to.
-vi.mock('@sanity/workbench-cli/dev', () => ({startWorkbenchDev: mockStartWorkbenchDev}))
+vi.mock('@sanity/cli-build/_internal/manifest', () => ({
+  extractCoreAppManifest: mockExtractCoreAppManifest,
+}))
+vi.mock('../../manifest/extractStudioManifest.js', () => ({
+  extractStudioManifest: mockExtractStudioManifest,
+}))
+
+vi.mock('@sanity/workbench-cli/dev', () => ({
+  startWorkbenchDev: mockStartWorkbenchDev,
+  watchForWorkbenchOptIn: mockWatchForWorkbenchOptIn,
+}))
 vi.mock('../servers/startAppDevServer.js', () => ({startAppDevServer: mockStartAppDevServer}))
 vi.mock('../servers/startStudioDevServer.js', () => ({
   startStudioDevServer: mockStartStudioDevServer,
@@ -33,6 +44,7 @@ function mockServer({port = 3334}: {port?: number} = {}) {
     close: vi.fn().mockResolvedValue(undefined),
     server: {config: {server: {port}}},
     started: true,
+    summary: {serverUrl: `http://localhost:${port}`},
   }
 }
 
@@ -41,6 +53,7 @@ describe('devAction', () => {
     mockGetSharedServerConfig.mockReturnValue({httpHost: 'localhost', httpPort: 3333})
     mockGetAppId.mockReturnValue(undefined)
     mockStartWorkbenchDev.mockResolvedValue({close: vi.fn().mockResolvedValue(undefined)})
+    mockWatchForWorkbenchOptIn.mockReturnValue({close: vi.fn().mockResolvedValue(undefined)})
     mockStartStudioDevServer.mockResolvedValue(mockServer({port: 3333}))
     mockStartAppDevServer.mockResolvedValue(mockServer({port: 3333}))
   })
@@ -51,14 +64,33 @@ describe('devAction', () => {
   })
 
   describe('plain (non-workbench) projects', () => {
-    test('starts the studio dev server directly and never delegates to the workbench', async () => {
-      const result = await devAction(createBaseDevOptions())
+    test('starts the studio dev server, watches for the workbench opt-in, and returns its summary', async () => {
+      const plain = mockServer({port: 3333})
+      mockStartStudioDevServer.mockResolvedValue(plain)
+      const watcherHandle = {close: vi.fn().mockResolvedValue(undefined)}
+      mockWatchForWorkbenchOptIn.mockReturnValue(watcherHandle)
 
-      expect(mockStartStudioDevServer).toHaveBeenCalledWith(
-        expect.objectContaining({announceUrl: true}),
-      )
+      const options = createBaseDevOptions()
+      const result = await devAction(options)
+
+      expect(mockStartStudioDevServer).toHaveBeenCalledWith(options)
       expect(mockStartWorkbenchDev).not.toHaveBeenCalled()
-      expect(result.close).toBeTypeOf('function')
+      expect(mockWatchForWorkbenchOptIn).toHaveBeenCalledWith(
+        expect.objectContaining({closePlainServer: plain.close, workDir: '/tmp/sanity-project'}),
+      )
+      expect(result).toEqual({close: watcherHandle.close, summary: plain.summary})
+    })
+
+    test('starts the workbench with the opted-in config, re-deriving app mode from it', async () => {
+      await devAction(createBaseDevOptions({isApp: false}))
+
+      const {startWorkbench} = mockWatchForWorkbenchOptIn.mock.calls[0][0]
+      const optedIn = workbenchCliConfig()
+      await startWorkbench(optedIn)
+
+      expect(mockStartWorkbenchDev).toHaveBeenCalledWith(
+        expect.objectContaining({cliConfig: optedIn, isApp: true}),
+      )
     })
 
     test('returns a no-op close when the app server reports an expected early exit', async () => {
@@ -68,17 +100,20 @@ describe('devAction', () => {
 
       await expect(result.close()).resolves.toBeUndefined()
       expect(mockStartWorkbenchDev).not.toHaveBeenCalled()
+      expect(mockWatchForWorkbenchOptIn).not.toHaveBeenCalled()
     })
   })
 
   describe('workbench projects', () => {
     test('delegates to startWorkbenchDev with the injected CLI-domain pieces', async () => {
       const orchestratorClose = vi.fn().mockResolvedValue(undefined)
-      mockStartWorkbenchDev.mockResolvedValue({close: orchestratorClose})
+      const summary = {serverUrl: 'http://localhost:3334'}
+      mockStartWorkbenchDev.mockResolvedValue({close: orchestratorClose, summary})
 
       const result = await devAction(createBaseDevOptions({cliConfig: workbenchCliConfig()}))
 
       expect(mockStartStudioDevServer).not.toHaveBeenCalled()
+      expect(mockWatchForWorkbenchOptIn).not.toHaveBeenCalled()
       expect(mockStartWorkbenchDev).toHaveBeenCalledWith(
         expect.objectContaining({
           cacheDir: expect.stringMatching(/\/vite$/),
@@ -92,7 +127,34 @@ describe('devAction', () => {
         }),
       )
       // The orchestrator's close is handed straight back.
-      expect(result.close).toBe(orchestratorClose)
+      expect(result).toEqual({close: orchestratorClose, summary})
+    })
+
+    test.each([
+      {extractor: mockExtractStudioManifest, isApp: false, kind: 'studio'},
+      {extractor: mockExtractCoreAppManifest, isApp: true, kind: 'app'},
+    ])('extracts the $kind manifest without a spinner', async ({extractor, isApp}) => {
+      await devAction(createBaseDevOptions({cliConfig: workbenchCliConfig(), isApp}))
+      const {extractManifest} = mockStartWorkbenchDev.mock.calls[0][0]
+
+      await extractManifest({configPath: '/tmp/sanity.config.ts', workDir: '/tmp'})
+
+      expect(extractor).toHaveBeenCalledWith(expect.objectContaining({silent: true}))
+    })
+
+    test("points the app manifest's icon at the URL the app server serves it from", async () => {
+      await devAction(createBaseDevOptions({cliConfig: workbenchCliConfig(), isApp: true}))
+      const {extractManifest} = mockStartWorkbenchDev.mock.calls[0][0]
+
+      await extractManifest({
+        configPath: '/tmp/sanity.cli.ts',
+        iconUrl: 'http://localhost:3334/icon.png',
+        workDir: '/tmp',
+      })
+
+      expect(mockExtractCoreAppManifest).toHaveBeenCalledWith(
+        expect.objectContaining({iconUrl: 'http://localhost:3334/icon.png'}),
+      )
     })
 
     test('passes isApp: true through for app mode', async () => {
@@ -106,10 +168,20 @@ describe('devAction', () => {
 
       const {startAppServer} = mockStartWorkbenchDev.mock.calls[0][0]
       const config = workbenchCliConfig()
-      await startAppServer({announceUrl: false, cliConfig: config, httpPort: 3334})
+      await startAppServer({
+        cliConfig: config,
+        httpPort: 3334,
+        isRestarting: true,
+        quiet: true,
+      })
 
       expect(mockStartStudioDevServer).toHaveBeenCalledWith(
-        expect.objectContaining({announceUrl: false, cliConfig: config, httpPort: 3334}),
+        expect.objectContaining({
+          cliConfig: config,
+          httpPort: 3334,
+          isRestarting: true,
+          quiet: true,
+        }),
       )
     })
 
@@ -117,10 +189,10 @@ describe('devAction', () => {
       await devAction(createBaseDevOptions({cliConfig: workbenchCliConfig(), isApp: true}))
 
       const {startAppServer} = mockStartWorkbenchDev.mock.calls[0][0]
-      await startAppServer({announceUrl: false, cliConfig: workbenchCliConfig(), httpPort: 3334})
+      await startAppServer({cliConfig: workbenchCliConfig(), httpPort: 3334, quiet: true})
 
       expect(mockStartAppDevServer).toHaveBeenCalledWith(
-        expect.objectContaining({announceUrl: false, httpPort: 3334}),
+        expect.objectContaining({httpPort: 3334, quiet: true}),
       )
     })
   })

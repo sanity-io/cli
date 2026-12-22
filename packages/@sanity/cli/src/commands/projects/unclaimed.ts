@@ -1,13 +1,15 @@
-import {Flags} from '@oclif/core'
 import {exitCodes, SanityCommand} from '@sanity/cli-core'
+import {getCliUserConfigPath} from '@sanity/cli-core/config'
 import {logSymbols} from '@sanity/cli-core/ux'
 
 import {formatKeyValue, sectionHeader} from '../../actions/debug/output.js'
 import {getProjectClaimStatus} from '../../services/projects.js'
 import {Table} from '../../util/responsiveTable.js'
+import {getProjectIdFlag} from '../../util/sharedFlags.js'
 import {
   readUnclaimedProjects,
   removeUnclaimedProject,
+  UNCLAIMED_PROJECTS_CONFIG_KEY,
   type UnclaimedProjectRecord,
 } from '../../util/unclaimedProjects.js'
 
@@ -24,14 +26,15 @@ export class UnclaimedProjectsCommand extends SanityCommand<typeof UnclaimedProj
       description: 'List locally recorded unclaimed projects',
     },
     {
-      command: '<%= config.bin %> <%= command.id %> --project-id abc123',
+      command: '<%= config.bin %> <%= command.id %> --project abc123',
       description: 'Show recovery details for one project',
     },
   ]
 
   static override flags = {
-    'project-id': Flags.string({
+    ...getProjectIdFlag({
       description: 'Project ID to recover',
+      semantics: 'specify',
     }),
   }
 
@@ -51,7 +54,7 @@ export class UnclaimedProjectsCommand extends SanityCommand<typeof UnclaimedProj
       return
     }
 
-    const projectId = this.flags['project-id']
+    const projectId = this.flags.project
     if (projectId) {
       const record = records.find((candidate) => candidate.projectId === projectId)
       if (!record) {
@@ -89,11 +92,14 @@ export class UnclaimedProjectsCommand extends SanityCommand<typeof UnclaimedProj
         ['Created', record.mintedAt],
         ['Claim deadline', record.expiresAt],
         ['Claim URL', record.claimUrl],
-        ['Access token', record.token],
       ]
       for (const [label, value] of details) {
         this.output.log(formatKeyValue(label, value, {padTo: 14}))
       }
+      const recoveryEntry = `${UNCLAIMED_PROJECTS_CONFIG_KEY}[${JSON.stringify(projectId)}]`
+      this.output.log()
+      this.output.log(`Recovery file: ${getCliUserConfigPath()}`)
+      this.output.log(`Studio token field: ${recoveryEntry}.token`)
       this.output.log()
       return
     }

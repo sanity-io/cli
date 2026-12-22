@@ -7,6 +7,7 @@ import {type Output} from '@sanity/cli-core/types'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {buildApp, type BuildAppEventListener, type BuildOptions} from '../buildApp.js'
+import {resolveVendorBuildConfig} from '../resolveVendorBuildConfig.js'
 
 function buildOptions(
   overrides: Partial<BuildOptions> & Pick<BuildOptions, 'output'>,
@@ -111,6 +112,22 @@ describe('#buildApp', () => {
     vi.clearAllMocks()
   })
 
+  test.each([
+    {isApp: false, styledComponents: '6.1.18'},
+    {isApp: true, styledComponents: undefined},
+  ])(
+    'provides styled-components as a vendor package when installed ($styledComponents)',
+    async ({isApp, styledComponents}) => {
+      mockedGetLocalPackageVersion.mockImplementation(async (name) =>
+        name === 'styled-components' ? styledComponents : '1.0.0',
+      )
+
+      await buildApp(buildOptions({autoUpdatesEnabled: true, output: createMockOutput()}))
+
+      expect(resolveVendorBuildConfig).toHaveBeenCalledWith({cwd: expect.any(String), isApp})
+    },
+  )
+
   test('outputs included environment variables', async () => {
     const output = createMockOutput()
 
@@ -120,7 +137,10 @@ describe('#buildApp', () => {
 
     await buildApp(buildOptions({output, unattendedMode: true}))
 
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('SANITY_APP_TEST_VAR'))
+    expect(output.log).toHaveBeenCalledWith('  - SANITY_APP_TEST_VAR')
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('public, even when the app requires signing in'),
+    )
   })
 
   test('should error when @sanity/sdk-react is not installed', async () => {
@@ -145,6 +165,13 @@ describe('#buildApp', () => {
     const configExposes: BuildOptions['exposes'] = {
       config: {appType: 'media-library', fields: []},
     }
+    const configBuilds = [
+      ['media library config', configExposes],
+      [
+        'dashboard config',
+        {config: {appType: 'dashboard', organizationId: 'org-1', src: './src/dashboard.ts'}},
+      ],
+    ] as const
 
     let outDir: string
     beforeEach(async () => {
@@ -160,7 +187,7 @@ describe('#buildApp', () => {
       await rm(outDir, {force: true, recursive: true})
     })
 
-    test('does not require @sanity/sdk-react', async () => {
+    test.each(configBuilds)('a %s does not require @sanity/sdk-react', async (_label, exposes) => {
       const output = createMockOutput()
 
       mockedGetLocalPackageVersion.mockImplementation((moduleName) =>
@@ -169,7 +196,7 @@ describe('#buildApp', () => {
 
       await buildApp(
         buildOptions({
-          exposes: configExposes,
+          exposes,
           isWorkbenchApp: true,
           outDir,
           output,
@@ -181,7 +208,7 @@ describe('#buildApp', () => {
       expect(mockedBuildStaticFiles).toHaveBeenCalled()
     })
 
-    test('requires sanity (its island-runtime provider) instead', async () => {
+    test.each(configBuilds)('a %s requires sanity instead', async (_label, exposes) => {
       const output = createMockOutput()
 
       mockedGetLocalPackageVersion.mockImplementation((moduleName) =>
@@ -190,7 +217,7 @@ describe('#buildApp', () => {
 
       await buildApp(
         buildOptions({
-          exposes: configExposes,
+          exposes,
           isWorkbenchApp: true,
           outDir,
           output,
@@ -204,7 +231,7 @@ describe('#buildApp', () => {
       expect(mockedBuildStaticFiles).not.toHaveBeenCalled()
     })
 
-    test('skips the SDK auto-update machinery', async () => {
+    test('ignores auto-updates, since sanity renders the config', async () => {
       const output = createMockOutput()
       const compareDependencyVersions = vi
         .fn()
@@ -223,8 +250,10 @@ describe('#buildApp', () => {
       )
 
       expect(compareDependencyVersions).not.toHaveBeenCalled()
+      expect(resolveVendorBuildConfig).not.toHaveBeenCalled()
       expect(output.error).not.toHaveBeenCalled()
-      expect(mockedBuildStaticFiles).toHaveBeenCalled()
+      expect(mockedBuildStaticFiles).toHaveBeenCalledOnce()
+      expect(mockedBuildStaticFiles.mock.calls[0][0].autoUpdates).toBeUndefined()
     })
 
     // The scaffolded template's real-world shape: auto-updates on by default,
@@ -362,6 +391,27 @@ describe('#buildApp', () => {
       }),
     )
     expect(mockedSpinner).toHaveBeenCalledWith('Building Sanity application')
+    expect(mockedBuildStaticFiles).toHaveBeenCalled()
+  })
+
+  test('warns and builds when the runtime version check cannot reach Module Server', async () => {
+    const output = createMockOutput()
+
+    await buildApp(
+      buildOptions({
+        autoUpdatesEnabled: true,
+        compareDependencyVersions: async () => ({
+          mismatched: [],
+          unavailable: [{pkg: '@sanity/sdk-react', reason: 'socket hang up'}],
+          unresolvedPrerelease: [],
+        }),
+        output,
+      }),
+    )
+
+    expect(output.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not check the runtime version of @sanity/sdk-react'),
+    )
     expect(mockedBuildStaticFiles).toHaveBeenCalled()
   })
 

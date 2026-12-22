@@ -1,14 +1,18 @@
+import {defineDashboard, unstable_defineMediaLibrary} from '@sanity/workbench-cli'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {createMockSanityCommand} from '../../../test/mockSanityCommand.js'
 
 const {MockedSanityCommand, mocks} = createMockSanityCommand()
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
   return {...actual, SanityCommand: MockedSanityCommand}
 })
 
 const mockDeployApp = vi.hoisted(() => vi.fn())
+const mockDeployDashboardConfig = vi.hoisted(() => vi.fn())
 const mockDeployStudio = vi.hoisted(() => vi.fn())
 const mockDetermineIsApp = vi.hoisted(() => vi.fn())
 const mockDirIsEmptyOrNonExistent = vi.hoisted(() => vi.fn())
@@ -21,6 +25,9 @@ vi.mock('@sanity/workbench-cli/deploy', () => ({
 }))
 
 vi.mock('../../actions/deploy/deployApp.js', () => ({deployApp: mockDeployApp}))
+vi.mock('../../actions/deploy/deployDashboardConfig.js', () => ({
+  deployDashboardConfig: mockDeployDashboardConfig,
+}))
 vi.mock('../../actions/deploy/deployStudio.js', () => ({deployStudio: mockDeployStudio}))
 vi.mock('../../util/determineIsApp.js', () => ({determineIsApp: mockDetermineIsApp}))
 vi.mock('../../util/dirIsEmptyOrNonExistent.js', () => ({
@@ -31,6 +38,7 @@ const {DeployCommand} = await import('../deploy.js')
 
 describe('#deploy', () => {
   beforeEach(() => {
+    hasBlueprintConfig.mockReturnValue(false)
     mocks.SanityCmdGetCliConfig.mockResolvedValue({})
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({
       directory: '/root',
@@ -43,6 +51,30 @@ describe('#deploy', () => {
     mockResolveWorkbenchConfig.mockReturnValue(null)
   })
   afterEach(() => vi.clearAllMocks())
+
+  test.each([
+    {flags: ['--blueprints'], nextCommand: 'deploy'},
+    {flags: ['--blueprints', '--dry-run'], nextCommand: 'plan'},
+  ])(
+    'directs Blueprints users to $nextCommand before loading config',
+    async ({flags, nextCommand}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+
+      await expect(DeployCommand.run(flags)).rejects.toThrow(`sanity blueprints ${nextCommand}`)
+      expect(mocks.SanityCmdGetCliConfig).not.toHaveBeenCalled()
+      expect(mockDeployStudio).not.toHaveBeenCalled()
+      expect(mockDeployApp).not.toHaveBeenCalled()
+      expect(mockDeployDashboardConfig).not.toHaveBeenCalled()
+    },
+  )
+
+  test('deploys a Studio directly with --no-blueprints in a Blueprint checkout', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+
+    await DeployCommand.run(['--no-blueprints'])
+
+    expect(mockDeployStudio).toHaveBeenCalledOnce()
+  })
 
   test('routes apps to deployApp', async () => {
     mockDetermineIsApp.mockReturnValue(true)
@@ -126,9 +158,25 @@ describe('#deploy', () => {
     expect(isApp ? mockDeployApp : mockDeployStudio).toHaveBeenCalledTimes(1)
   })
 
+  test('warns that --media-library-id is ignored for a dashboard configuration deploy', async () => {
+    mockDetermineIsApp.mockReturnValue(true)
+    mockResolveWorkbenchConfig.mockReturnValue(
+      defineDashboard({organizationId: 'org-1', src: './src/dashboard.ts'}),
+    )
+
+    await DeployCommand.run(['--media-library-id', 'mlXYZ'])
+
+    expect(mocks.SanityCmdOutputWarn).toHaveBeenCalledWith(
+      expect.stringContaining('--media-library-id is ignored'),
+    )
+    expect(mockDeployDashboardConfig).toHaveBeenCalledTimes(1)
+  })
+
   test('does not warn about --media-library-id for a media library config deploy', async () => {
     mockDetermineIsApp.mockReturnValue(true)
-    mockResolveWorkbenchConfig.mockReturnValue({})
+    mockResolveWorkbenchConfig.mockReturnValue(
+      unstable_defineMediaLibrary({fields: [], organizationId: 'org-1'}),
+    )
 
     await DeployCommand.run(['--media-library-id', 'mlXYZ'])
 

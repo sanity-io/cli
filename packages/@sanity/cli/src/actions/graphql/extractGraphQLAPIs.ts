@@ -2,6 +2,7 @@ import {isMainThread, type MessagePort} from 'node:worker_threads'
 
 import {findStudioConfigPath, getCliConfig} from '@sanity/cli-core/config'
 import {subdebug} from '@sanity/cli-core/debug'
+import {type StudioCliTooling} from '@sanity/cli-core/package-manager'
 import {studioWorkerTask} from '@sanity/cli-core/tasks'
 import {type CliConfig} from '@sanity/cli-core/types'
 
@@ -9,12 +10,7 @@ import {isSchemaError} from '../../util/isSchemaError.js'
 import {extractFromSanitySchema} from './extractFromSanitySchema.js'
 import {resolveGraphQLApis, type Workspace} from './resolveGraphQLApisFromWorkspaces.js'
 import {SchemaError} from './SchemaError.js'
-import {
-  type ExtractedGraphQLAPI,
-  type GraphQLAPIConfig,
-  type GraphQLWorkerResult,
-  type SchemaDefinitionish,
-} from './types.js'
+import {type ExtractedGraphQLAPI, type GraphQLAPIConfig, type GraphQLWorkerResult} from './types.js'
 
 // ---------------------------------------------------------------------------
 // Main-thread orchestrator
@@ -76,6 +72,7 @@ export interface ExtractWorkerData {
 
 export interface ExtractWorkerDeps {
   getStudioWorkspaces: (configPath: string) => Promise<unknown[]>
+  loadStudioCliTooling: (workDir: string) => Promise<Pick<StudioCliTooling, 'compileSchema'>>
   resolveLocalPackage: <T>(name: string, workDir: string) => Promise<T>
 }
 
@@ -115,13 +112,14 @@ export async function extractGraphQLAPIsWorker(
   // Resolve which GraphQL APIs to deploy from workspace + CLI config
   const resolvedApis = resolveGraphQLApis({cliConfig, workspaces})
 
-  // Get createSchema from sanity (0ms — already cached by ViteNodeRunner)
-  const {createSchema} = await deps.resolveLocalPackage<typeof import('sanity')>('sanity', workDir)
+  const [{compileSchema}, {RELEASE_DOCUMENT_TYPE: releaseDocumentType}] = await Promise.all([
+    deps.loadStudioCliTooling(workDir),
+    deps.resolveLocalPackage<{RELEASE_DOCUMENT_TYPE?: string}>('sanity', workDir),
+  ])
 
   // Build default schema to identify built-in types that should be filtered out
-  const defaultSchema = createSchema({name: 'default', types: []})
+  const defaultSchema = compileSchema({name: 'default', types: []})
   const defaultTypes = defaultSchema.getTypeNames()
-  const isCustomType = (type: SchemaDefinitionish) => !defaultTypes.includes(type.name)
 
   // For each API: create compiled schema, extract GraphQL spec, catch SchemaError
   const results: ExtractedGraphQLAPI[] = []
@@ -139,9 +137,19 @@ export async function extractGraphQLAPIsWorker(
     }
 
     try {
-      const schema = createSchema({
+      const excludedTypes = new Set(defaultTypes)
+      if (
+        releaseDocumentType &&
+        api.schemaTypes.some((type) => type.name === releaseDocumentType)
+      ) {
+        // Studio's release records and their metadata are managed by Content Releases.
+        excludedTypes.add(releaseDocumentType)
+        excludedTypes.add('sanity.releaseMetadata')
+      }
+
+      const schema = compileSchema({
         name: 'default',
-        types: api.schemaTypes.filter((type) => isCustomType(type)),
+        types: api.schemaTypes.filter((type) => !excludedTypes.has(type.name)),
       })
 
       const extracted = extractFromSanitySchema(schema, {

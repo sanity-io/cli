@@ -1,17 +1,23 @@
 import {z} from 'zod/mini'
 
-// Shared module-federation extension contract: interface (view/service) and
+// Shared module-federation extension contract: interface (view/web worker) and
 // config declaration schemas, plus the versions the build stamps.
 // `zod/mini` keeps the bundle small.
 
 /** @internal */
-export const VIEW_CONTRACT_VERSION = 1
+export const VIEW_CONTRACT_VERSION = 2
 
 /** @internal */
-export const SERVICE_CONTRACT_VERSION = 1
+export const WEB_WORKER_CONTRACT_VERSION = 1
 
 /** @internal */
+export const WINDOW_CONTRACT_VERSION = 1
+
 export const MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION = 1
+
+export const DASHBOARD_CONFIG_CONTRACT_VERSION = 1
+
+export const DASHBOARD_CONFIG_TYPE = 'dashboard_config'
 
 /**
  * A view component. The return is opaque so the runtime helpers carry no React
@@ -49,7 +55,13 @@ export const TileSizeSchema = z.enum(['small', 'large', 'banner'])
 export type TileSize = z.infer<typeof TileSizeSchema>
 
 /** @public */
-export type ServiceType = 'worker'
+export type WebWorkerType = 'worker'
+
+/**
+ * @deprecated Use `WebWorkerType`.
+ * @public
+ */
+export type ServiceType = WebWorkerType
 
 const DockGroupSchema = z.enum(['system', 'applications'])
 
@@ -65,10 +77,11 @@ export const DockSchema = z.object({
 /** @internal */
 export type Dock = z.infer<typeof DockSchema>
 
-const PanelDockSchema = z.object({order: z.optional(z.number())})
-
 /** @internal */
-export const ViewPlacementMetadataSchema = z.object({dock: DockSchema})
+export const ViewPlacementMetadataSchema = z.object({
+  dock: z.optional(DockSchema),
+  icon: z.optional(z.string()),
+})
 
 /** @internal */
 export type ViewPlacementMetadata = z.infer<typeof ViewPlacementMetadataSchema>
@@ -96,17 +109,16 @@ const INTERFACE_CONTRACT_VERSIONS = {
   asset_source: VIEW_CONTRACT_VERSION,
   panel: VIEW_CONTRACT_VERSION,
   tile: VIEW_CONTRACT_VERSION,
-  window: undefined,
-  worker: SERVICE_CONTRACT_VERSION,
-} as const
+  window: WINDOW_CONTRACT_VERSION,
+  worker: WEB_WORKER_CONTRACT_VERSION,
+} as const satisfies Record<string, number>
 
-/** Every interface type an app exposes — a window, a view, or a service. */
+/** Every interface type an app exposes — a window, a view, or a web worker. */
 export type InterfaceKind = keyof typeof INTERFACE_CONTRACT_VERSIONS
 
 /** @internal */
-export function interfaceContractVersion(kind: InterfaceKind): string | undefined {
-  const version = INTERFACE_CONTRACT_VERSIONS[kind]
-  return version === undefined ? undefined : String(version)
+export function interfaceContractVersion(kind: InterfaceKind): string {
+  return String(INTERFACE_CONTRACT_VERSIONS[kind])
 }
 
 /**
@@ -154,17 +166,18 @@ function interfaceDeclarationFields(kind: 'View' | 'Web worker') {
 const PanelViewSchema = z.object({
   surface: z.literal('panel'),
   ...interfaceDeclarationFields('View'),
-  dock: z.optional(PanelDockSchema),
+  dock: z.optional(DockSchema),
+  icon: z.optional(z.string()),
 })
 
 /** @public */
-export type PanelView = z.output<typeof PanelViewSchema>
+export type PanelViewDeclaration = z.output<typeof PanelViewSchema>
 
 /** @public */
-export type DefinePanelViewInput = Omit<PanelView, 'surface'>
+export type DefinePanelViewInput = Omit<PanelViewDeclaration, 'surface'>
 
 /** @public */
-export function definePanelView(view: DefinePanelViewInput): PanelView {
+export function definePanelView(view: DefinePanelViewInput): PanelViewDeclaration {
   return {...view, surface: 'panel'}
 }
 
@@ -172,16 +185,17 @@ const WindowViewSchema = z.object({
   surface: z.literal('window'),
   ...interfaceDeclarationFields('View'),
   dock: z.optional(DockSchema),
+  icon: z.optional(z.string()),
 })
 
 /** @public */
-export type WindowView = z.output<typeof WindowViewSchema>
+export type WindowViewDeclaration = z.output<typeof WindowViewSchema>
 
 /** @public */
-export type DefineWindowViewInput = Omit<WindowView, 'surface'>
+export type DefineWindowViewInput = Omit<WindowViewDeclaration, 'surface'>
 
 /** @public */
-export function defineWindowView(view: DefineWindowViewInput): WindowView {
+export function defineWindowView(view: DefineWindowViewInput): WindowViewDeclaration {
   return {...view, surface: 'window'}
 }
 
@@ -191,13 +205,15 @@ const AssetSourceViewSchema = z.object({
 })
 
 /** @public */
-export type AssetSourceView = z.output<typeof AssetSourceViewSchema>
+export type AssetSourceViewDeclaration = z.output<typeof AssetSourceViewSchema>
 
 /** @public */
-export type DefineAssetSourceViewInput = Omit<AssetSourceView, 'surface'>
+export type DefineAssetSourceViewInput = Omit<AssetSourceViewDeclaration, 'surface'>
 
 /** @public */
-export function defineAssetSourceView(view: DefineAssetSourceViewInput): AssetSourceView {
+export function defineAssetSourceView(
+  view: DefineAssetSourceViewInput,
+): AssetSourceViewDeclaration {
   return {...view, surface: 'asset_source'}
 }
 
@@ -211,13 +227,13 @@ const TileViewSchema = z.object({
 })
 
 /** @public */
-export type TileView = z.output<typeof TileViewSchema>
+export type TileViewDeclaration = z.output<typeof TileViewSchema>
 
 /** @public */
-export type DefineTileViewInput = Omit<TileView, 'surface'>
+export type DefineTileViewInput = Omit<TileViewDeclaration, 'surface'>
 
 /** @public */
-export function defineTileView(view: DefineTileViewInput): TileView {
+export function defineTileView(view: DefineTileViewInput): TileViewDeclaration {
   return {...view, surface: 'tile'}
 }
 
@@ -238,18 +254,18 @@ const WebWorkerSchema = z.object({
 })
 
 /** @public */
-export type WebWorker = z.output<typeof WebWorkerSchema>
+export type WebWorkerDeclaration = z.output<typeof WebWorkerSchema>
 
 /** @public */
-export type DefineWebWorkerInput = Omit<WebWorker, 'type'>
+export type DefineWebWorkerInput = Omit<WebWorkerDeclaration, 'type'>
 
 /** @public */
-export function defineWebWorker(webWorker: DefineWebWorkerInput): WebWorker {
+export function defineWebWorker(webWorker: DefineWebWorkerInput): WebWorkerDeclaration {
   return {...webWorker, type: 'worker'}
 }
 
 /** @internal */
-export const ServiceDeclarationSchema = z.discriminatedUnion('type', [WebWorkerSchema])
+export const WebWorkerDeclarationSchema = z.discriminatedUnion('type', [WebWorkerSchema])
 
 const MediaLibraryFieldSchema = z.object({
   ...extensionDeclarationFields('Field'),
@@ -276,16 +292,34 @@ const MediaLibraryConfigSchema = z.object({
     ),
 })
 
+const DashboardConfigSchema = z.object({
+  appType: z.literal('dashboard'),
+  src: z.string('Dashboard configuration `src` must be a path to the configuration file'),
+})
+
 /**
  * A workbench config's built value, keyed by `appType`; deploys as a versioned
  * snapshot, not an interface.
  * @internal
  */
-export const ConfigSchema = z.discriminatedUnion('appType', [MediaLibraryConfigSchema])
+export const ConfigSchema = z.discriminatedUnion('appType', [
+  DashboardConfigSchema,
+  MediaLibraryConfigSchema,
+])
 
 /**
- * The `{appType, fields}` config value the build expands into a federation
+ * The config value, keyed by `appType`, the build expands into a federation
  * remote and the deploy summarizes.
  * @internal
  */
 export type WorkbenchConfigValue = z.output<typeof ConfigSchema>
+
+const CONFIG_CONTRACT_VERSIONS: Record<WorkbenchConfigValue['appType'], number> = {
+  dashboard: DASHBOARD_CONFIG_CONTRACT_VERSION,
+  'media-library': MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION,
+}
+
+/** @internal */
+export function configContractVersion(appType: WorkbenchConfigValue['appType']): string {
+  return String(CONFIG_CONTRACT_VERSIONS[appType])
+}

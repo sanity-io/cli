@@ -1,8 +1,9 @@
-import {Readable} from 'node:stream'
-
-import {type Output} from '@sanity/cli-core'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {
+  MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION,
+  type WorkbenchConfigValue,
+} from '../../../contract.js'
 import {deployConfig, resolveInstallationId, summarizeConfig} from '../deployConfig.js'
 import {anInstallation} from './fixtures/installations.js'
 
@@ -16,9 +17,7 @@ vi.mock('@sanity/cli-core', async (importOriginal) => ({
 
 // The tarball content is irrelevant here — stub a readable so no build output
 // has to exist on disk.
-vi.mock('tar', () => ({c: () => Readable.from(['remote'])}))
-
-const output = {error: vi.fn(), log: vi.fn(), warn: vi.fn()} as unknown as Output
+vi.mock('tar', () => ({c: () => new Response('remote').body}))
 
 /** Answer the installations list with `data`, and the config POST with a record. */
 function stubBrett(data: unknown[]) {
@@ -81,10 +80,7 @@ describe('deployConfig', () => {
     await deployConfig({
       appType: 'media-library',
       installationId: 'inst_ml',
-      organizationId: 'org-1',
-      output,
       sourceDir: '/tmp/build/app',
-      version: '3.99.0',
     })
 
     expect(mockGetGlobalCliClient).toHaveBeenCalledWith(
@@ -95,23 +91,32 @@ describe('deployConfig', () => {
     expect(post.headers['content-type']).toMatch(/multipart\/form-data/)
   })
 
-  test('reports the workbench URL on success', async () => {
+  test('sends the config contract version, not a package version', async () => {
     stubBrett([])
 
     await deployConfig({
       appType: 'media-library',
       installationId: 'inst_ml',
-      organizationId: 'org-1',
-      output,
       sourceDir: '/tmp/build/app',
-      version: '3.99.0',
     })
 
-    expect(vi.mocked(output.log).mock.calls.join('\n')).toContain('https://org-1.sanity.run')
+    const post = mockRequest.mock.calls.find(([arg]) => arg.method === 'POST')?.[0]
+    const chunks: Buffer[] = []
+    for await (const chunk of post.body) chunks.push(Buffer.from(chunk))
+
+    expect(Buffer.concat(chunks).toString()).toMatch(
+      new RegExp(`name="version"\\r\\n\\r\\n${MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION}\\r\\n`),
+    )
   })
 })
 
 describe('summarizeConfig', () => {
+  test('names the dashboard configuration source', () => {
+    expect(summarizeConfig({appType: 'dashboard', src: './src/dashboard.ts'})).toBe(
+      'Dashboard configuration: ./src/dashboard.ts',
+    )
+  })
+
   test('lists a media library config as a heading with one entry-point line per field', () => {
     expect(
       summarizeConfig({
@@ -127,8 +132,8 @@ describe('summarizeConfig', () => {
   })
 
   test('throws for an unhandled app type', () => {
-    expect(() => summarizeConfig({appType: 'canvas', fields: []})).toThrow(
-      /unknown app type: canvas/,
-    )
+    expect(() =>
+      summarizeConfig({appType: 'canvas', fields: []} as unknown as WorkbenchConfigValue),
+    ).toThrow(/unknown app type: canvas/)
   })
 })

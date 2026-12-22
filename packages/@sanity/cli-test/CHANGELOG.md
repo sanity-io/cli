@@ -1,5 +1,177 @@
 # Changelog
 
+## 29.0.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v29.0.0...cli-test-v29.0.1)
+
+_2026-12-15_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.1
+
+## 29.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v28.0.0...cli-test-v29.0.0)
+
+_2026-12-04_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.0
+
+## 28.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v27.0.0...cli-test-v28.0.0)
+
+_2026-11-30_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.18.0
+
+## 27.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v26.0.0...cli-test-v27.0.0)
+
+_2026-11-27_
+
+### Bug Fixes
+
+- **cli-core:** load studio schema and manifest helpers through sanity/cli getStudioCliTooling ([#2313](https://github.com/sanity-io/cli/pull/2313)) ([613ec7b](https://github.com/sanity-io/cli/commit/613ec7b3b8e705ab2ab01b6f4b7166248bb205f3))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.17.0
+
+## 26.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v25.0.2...cli-test-v26.0.0)
+
+_2026-11-20_
+
+### Bug Fixes
+
+- use any image as app.icon in sanity.cli.ts ([#2252](https://github.com/sanity-io/cli/pull/2252)) ([d888323](https://github.com/sanity-io/cli/commit/d88832341bedb1ad198b57026039d28fdb2037ce))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.16.0
+
+## 25.0.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v25.0.1...cli-test-v25.0.2)
+
+_2026-11-19_
+
+### Bug Fixes
+
+- **deps:** update dependency ansis to ^4.5.0 ([#2217](https://github.com/sanity-io/cli/pull/2217)) ([f6613e4](https://github.com/sanity-io/cli/commit/f6613e47d759a439aaabb727db7c500f44b9ff35))
+
+## 25.0.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v25.0.0...cli-test-v25.0.1)
+
+_2026-11-17_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.15.1
+
+## 25.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v24.0.3...cli-test-v25.0.0)
+
+_2026-11-13_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.15.0
+
+## 24.0.3
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v24.0.2...cli-test-v24.0.3)
+
+_2026-11-10_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.2
+
+## 24.0.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v24.0.1...cli-test-v24.0.2)
+
+_2026-11-06_
+
+### Bug Fixes
+
+- **deps:** update vitest-tooling to v5 ([#2117](https://github.com/sanity-io/cli/pull/2117)) ([caa7415](https://github.com/sanity-io/cli/commit/caa74155d51278ffc98f9d9cb41c71d697fbd984))
+
+## 24.0.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v24.0.0...cli-test-v24.0.1)
+
+_2026-10-30_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.1
+
+## 24.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v23.0.0...cli-test-v24.0.0)
+
+_2026-10-27_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.0
+
+## 23.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v22.0.0...cli-test-v23.0.0)
+
+_2026-10-26_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.13.0
+
+## 22.0.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v21.0.1...cli-test-v22.0.0)
+
+_2026-10-23_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.12.0
+
 ## 21.0.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v21.0.0...cli-test-v21.0.1)

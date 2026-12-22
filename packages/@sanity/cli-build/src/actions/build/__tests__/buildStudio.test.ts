@@ -65,6 +65,7 @@ const mockGetStudioEnvironmentVariables = vi.hoisted(() => vi.fn().mockReturnVal
 const mockedIsInteractive = vi.hoisted(() => vi.fn())
 const mockedBuildStaticFiles = vi.hoisted(() => vi.fn())
 const mockGetLocalPackageVersion = vi.hoisted(() => vi.fn())
+const mockGetApiPreconnectOrigin = vi.hoisted(() => vi.fn())
 
 vi.mock(import('../buildStaticFiles.js'), () => ({
   buildStaticFiles: mockedBuildStaticFiles,
@@ -76,6 +77,10 @@ vi.mock(import('../checkRequiredDependencies.js'), () => ({
 
 vi.mock(import('../checkStudioDependencyVersions.js'), () => ({
   checkStudioDependencyVersions: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock(import('../getApiPreconnectOrigin.js'), () => ({
+  getApiPreconnectOrigin: mockGetApiPreconnectOrigin,
 }))
 
 vi.mock(import('../getAutoUpdatesImportMap.js'), () => ({
@@ -123,10 +128,46 @@ describe('#buildStudio', () => {
   beforeEach(() => {
     mockedBuildStaticFiles.mockResolvedValue({chunks: []})
     mockedIsInteractive.mockReturnValue(true)
+    mockGetApiPreconnectOrigin.mockReturnValue(undefined)
   })
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  describe('API preconnect origin', () => {
+    const api = {projectId: 'abc123'}
+
+    test('is derived from the CLI config api section for studios', async () => {
+      mockGetApiPreconnectOrigin.mockReturnValue('https://abc123.api.sanity.io')
+
+      await buildStudio(buildOptions({api, output: createMockOutput(), unattendedMode: true}))
+
+      expect(mockGetApiPreconnectOrigin).toHaveBeenCalledWith(api)
+      expect(mockedBuildStaticFiles).toHaveBeenCalledWith(
+        expect.objectContaining({apiPreconnectOrigin: 'https://abc123.api.sanity.io'}),
+      )
+    })
+
+    test('is left out when the CLI config has no usable project ID', async () => {
+      await buildStudio(buildOptions({output: createMockOutput(), unattendedMode: true}))
+
+      expect(mockedBuildStaticFiles).toHaveBeenCalledWith(
+        expect.objectContaining({apiPreconnectOrigin: undefined}),
+      )
+    })
+
+    test('is never derived for apps', async () => {
+      mockGetApiPreconnectOrigin.mockReturnValue('https://abc123.api.sanity.io')
+
+      await buildStudio(
+        buildOptions({api, isApp: true, output: createMockOutput(), unattendedMode: true}),
+      )
+
+      expect(mockedBuildStaticFiles).toHaveBeenCalledWith(
+        expect.objectContaining({apiPreconnectOrigin: undefined}),
+      )
+    })
   })
 
   test('should handle build errors gracefully', async () => {
@@ -353,7 +394,10 @@ describe('#buildStudio', () => {
     await buildStudio(buildOptions({output}))
 
     expect(mockGetStudioEnvironmentVariables).toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('SANITY_STUDIO_TEST_VAR'))
+    expect(output.log).toHaveBeenCalledWith('  - SANITY_STUDIO_TEST_VAR')
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('public, even when the studio requires signing in'),
+    )
   })
 
   test('should skip version mismatch prompt after disabling auto-updates for prerelease', async () => {
@@ -473,6 +517,37 @@ describe('#buildStudio', () => {
 
     // The same dependency array is passed to getAutoUpdatesCssUrls
     expect(vi.mocked(getAutoUpdatesCssUrls).mock.calls[0][0]).toBe(sanityDependencies)
+  })
+
+  test('warns and builds when the runtime version check cannot reach Module Server', async () => {
+    const output = createMockOutput()
+    const onBuildStart = vi.fn()
+
+    await buildStudio(
+      buildOptions(
+        {
+          autoUpdatesEnabled: true,
+          compareDependencyVersions: async () => ({
+            mismatched: [],
+            unavailable: [
+              {pkg: 'sanity', reason: 'HTTP 503 Service Unavailable'},
+              {pkg: '@sanity/vision', reason: 'HTTP 503 Service Unavailable'},
+            ],
+            unresolvedPrerelease: [],
+          }),
+          output,
+        },
+        {onBuildStart},
+      ),
+    )
+
+    expect(output.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not check the runtime version of sanity, @sanity/vision'),
+    )
+    expect(output.warn).toHaveBeenCalledWith(
+      expect.stringContaining('HTTP 503 Service Unavailable'),
+    )
+    expect(onBuildStart).toHaveBeenCalledWith({message: 'Build Sanity Studio'})
   })
 
   test('should not check appId when auto-updates are disabled', async () => {

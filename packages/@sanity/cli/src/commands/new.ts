@@ -2,13 +2,22 @@ import {styleText} from 'node:util'
 
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes} from '@sanity/cli-core'
+import {exitCodes, isCi, type Output} from '@sanity/cli-core'
+import {getCliUserConfigPath} from '@sanity/cli-core/config'
+import {getErrorMessage, toError} from '@sanity/cli-core/errors'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
-import {createFlow, input} from '@sanity/cli-core/ux'
+import {createFlow, type Flow, input} from '@sanity/cli-core/ux'
 
+import {type NewProjectResult, toNewProjectResult} from '../actions/init/newProjectResult.js'
+import {printNewInstructions} from '../actions/init/printNewInstructions.js'
+import {detectAvailableEditors} from '../actions/mcp/detectAvailableEditors.js'
+import {type EditorName} from '../actions/mcp/editorConfigs.js'
+import {setupMCP} from '../actions/mcp/setupMCP.js'
 import {
   FRONTEND_DIR,
   FRONTEND_ENV_FILE,
+  frontendDevCommand,
+  frontendInstallCommand,
   getUnavailableScaffoldTarget,
   scaffoldProject,
   type ScaffoldResult,
@@ -16,24 +25,17 @@ import {
   STUDIO_ENV_FILE,
 } from '../actions/scaffold/scaffoldProject.js'
 import {type MintedProject, mintUnclaimedProject} from '../services/mintProject.js'
-import {
-  fetchNewInstructions,
-  INSTRUCTIONS_URL,
-  InstructionsUnavailableError,
-} from '../services/newInstructions.js'
+import {CLIInitStepCompleted} from '../telemetry/init.telemetry.js'
 import {formatClaimDeadline} from '../util/formatClaimDeadline.js'
-import {CLAIM_WINDOW_HOURS, SANITY_NEW_URL} from '../util/mintProjectConstants.js'
+import {
+  CLAIM_WINDOW_HOURS,
+  DEFAULT_PROJECT_NAME,
+  SANITY_NEW_URL,
+} from '../util/mintProjectConstants.js'
 import {renderNewCommandSplash} from '../util/newCommandSplash.js'
 import {recordUnclaimedProject} from '../util/unclaimedProjects.js'
 
-const DEFAULT_PROJECT_NAME = 'My Sanity project'
 const HELP_DESCRIPTION_WIDTH = 78
-
-/**
- * Prepended to the fetched instructions so an agent cannot read this command's success as the
- * project already existing. The only addition to an otherwise verbatim document.
- */
-const INSTRUCTIONS_HEADER = '# Nothing has been created yet — follow these steps.'
 
 function formatHelpDescription(...paragraphs: string[]): string {
   return paragraphs
@@ -54,67 +56,6 @@ function formatHelpDescription(...paragraphs: string[]): string {
       return lines.join('\n')
     })
     .join('\n\n')
-}
-
-const FRONTEND_DEV_COMMANDS: Record<
-  NonNullable<ScaffoldResult['frontendPackageManager']>,
-  string
-> = {
-  bun: 'bun dev',
-  manual: 'npm run dev',
-  npm: 'npm run dev',
-  pnpm: 'pnpm dev',
-  yarn: 'yarn dev',
-}
-
-function frontendDevCommand(packageManager: ScaffoldResult['frontendPackageManager']): string {
-  return packageManager ? FRONTEND_DEV_COMMANDS[packageManager] : 'npm run dev'
-}
-
-function frontendInstallCommand(packageManager: ScaffoldResult['frontendPackageManager']): string {
-  switch (packageManager) {
-    case 'bun': {
-      return 'bun add next-sanity'
-    }
-    case 'pnpm': {
-      return 'pnpm add --save-prod next-sanity'
-    }
-    case 'yarn': {
-      return 'yarn add next-sanity'
-    }
-    default: {
-      return 'npm install next-sanity'
-    }
-  }
-}
-
-export interface NewProjectResult {
-  apiHost: string
-  claimApiUrl: string
-  claimToken: string
-  claimUrl: string
-  dataset: string
-  expiresAt: string
-  projectId: string
-  terms: {
-    notice: string
-    url: string
-  }
-  token: string
-}
-
-function toResult(project: MintedProject): NewProjectResult {
-  return {
-    apiHost: project.apiHost,
-    claimApiUrl: project.claimApiUrl,
-    claimToken: project.claimToken,
-    claimUrl: project.claimUrl,
-    dataset: project.datasetName,
-    expiresAt: project.expiresAt,
-    projectId: project.resourceId,
-    terms: {notice: project.termsNotice, url: project.termsUrl},
-    token: project.token,
-  }
 }
 
 export class NewCommand extends SanityCommand<typeof NewCommand> {
@@ -176,6 +117,12 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       default: false,
       description: `Print the full setup guide from ${SANITY_NEW_URL} and exit, creating nothing`,
     }),
+    mcp: Flags.boolean({
+      allowNo: true,
+      default: true,
+      description:
+        'Add the Sanity MCP server to AI editors found on this machine (on by default; skipped in CI and with --no-scaffold or --json)',
+    }),
     scaffold: Flags.boolean({
       allowNo: true,
       default: true,
@@ -211,7 +158,7 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
         })
       }
 
-      await this.printInstructions()
+      await printNewInstructions(output)
       return undefined
     }
 
@@ -269,44 +216,44 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       throw err
     }
 
-    const recorded = recordUnclaimedProject(project)
+    if (!recordUnclaimedProject(project)) {
+      const recoveryFile = getCliUserConfigPath()
+      spin?.fail('The project was created, but its credentials could not be saved.')
+      throw new CLIError(
+        `Could not save credentials for project ${project.resourceId}. Make sure the CLI can write to ${recoveryFile}.`,
+        {code: 'UNCLAIMED_PROJECT_SAVE_FAILED', exit: exitCodes.RUNTIME_ERROR},
+      )
+    }
     spin?.succeed(`Created "${displayName}"`)
 
     if (!json) {
       flow.result(`Project ID: ${styleText('cyan', project.resourceId)}`)
       flow.result(`Dataset: ${styleText('cyan', project.datasetName)} (where your content lives)`)
-      flow.result(`Token: ${styleText('cyan', project.token)}`)
       flow.link(project.claimUrl, {label: 'Claim link:'})
       flow.gap()
       flow.highlight(
         `Claim your project by ${styleText('yellow', formatClaimDeadline(project.expiresAt))} to avoid losing it.`,
       )
       flow.gap()
-      flow.line('To use the Sanity CLI before claiming use your token by setting')
-      flow.command(`SANITY_AUTH_TOKEN="${project.token}" sanity "command"`)
-      flow.gap()
       flow.note(
-        styleText(
-          'dim',
-          'If you are an agent: give this claim URL to the person you are working for. They have ' +
-            'to open it themselves before the deadline.',
-        ),
+        'If you are setting this up for someone else, give them the claim link before the deadline.',
       )
       flow.gap()
     }
 
-    const studioUrl =
-      `http://localhost:3333/#token=${encodeURIComponent(project.token)}` +
-      `&claim=${encodeURIComponent(project.claimUrl)}`
-
+    const printStudioSignIn = (tokenSource: string) => {
+      flow.line('To sign in before claiming, use this URL template:')
+      flow.line(`http://localhost:3333/#token=$token&claim=${encodeURIComponent(project.claimUrl)}`)
+      flow.line(`Get the token from ${tokenSource}.`)
+      flow.line('URL-encode the token and replace $token in the template.')
+    }
     const printStudioInstructions = () => {
       flow.highlight('Start your Studio:')
       flow.gap()
       flow.command(`cd ${STUDIO_DIR} && npx sanity@latest dev`)
       flow.gap()
-      flow.link(studioUrl, {label: 'Then open this link:'})
-      flow.gap()
-      flow.line('The token signs you in: there is no account yet.')
+      printStudioSignIn(`SANITY_AUTH_TOKEN in ./${STUDIO_ENV_FILE}`)
+      flow.line(`Run CLI commands from ./${STUDIO_DIR} to use the saved token.`)
     }
     const printWebsiteInstructions = (packageManager: ScaffoldResult['frontendPackageManager']) => {
       flow.highlight('In a separate terminal, start your website:')
@@ -342,8 +289,13 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
         }
         // Scaffolding is best-effort and may leave files or directories behind when it fails.
         // Partial filesystem state does not prove the scaffold is runnable, so report the failure,
-        // continue only with the project/token/claim handoff below, and do not attempt cleanup.
-        flow.note(`Automatic setup did not finish: ${err instanceof Error ? err.message : err}`)
+        // continue with the project and claim details below, and do not attempt cleanup.
+        flow.note(
+          `Automatic setup did not finish: ${String(err instanceof Error ? err.message : err)
+            .replaceAll(project.claimUrl, '[redacted]')
+            .replaceAll(project.claimToken, '[redacted]')
+            .replaceAll(project.token, '[redacted]')}`,
+        )
         flow.line('The project was created. You do not need to create another one.')
         flow.gap()
       } finally {
@@ -352,6 +304,10 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     }
 
     if (scaffold) {
+      // Editor config is not part of the scaffold, so MCP setup runs after it, once the scaffold's
+      // SIGINT handler is gone. The project already exists, so this step never fails the command.
+      await this.setupMcp(flow)
+
       if (scaffold.frontendPath) {
         flow.result('Created two folders')
         flow.line(`./${STUDIO_DIR}: your Studio, where you write and edit content`)
@@ -390,12 +346,6 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       flow.gap()
     }
 
-    if (recorded === false && !json) {
-      flow.note('The local recovery record was not saved.')
-      flow.line('Keep the claim URL and access token from this output.')
-      flow.gap()
-    }
-
     if (!json) {
       if (!scaffold && !this.flags.scaffold) {
         flow.result('Project created without scaffolding')
@@ -403,21 +353,18 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
           'No folders or env files were created. Use the project ID and dataset above in your own setup.',
         )
         flow.gap()
-        flow.link(studioUrl, {
-          label: 'Once a Studio is running on http://localhost:3333, sign in with:',
-        })
+      }
+
+      if (!scaffold) {
+        flow.line('Find your saved token:')
+        flow.command(`npx sanity@latest projects unclaimed --project ${project.resourceId}`)
         flow.gap()
-        flow.line('The token signs you in: there is no account yet.')
+        printStudioSignIn('the recovery file shown by the command above')
+        flow.gap()
+        flow.line('For CLI commands, set SANITY_AUTH_TOKEN to the saved token.')
         flow.gap()
       }
 
-      flow.line("Treat your token as a password and don't expose it publicly in your app.")
-      flow.gap()
-      flow.line(
-        'The claim link and token are printed above but you can recover them ' +
-          `with ${styleText('cyan', 'sanity projects unclaimed')} before the timer runs out on ${formatClaimDeadline(project.expiresAt)}.`,
-      )
-      flow.gap()
       flow.line(project.termsNotice)
       flow.link(project.termsUrl, {label: 'Terms of Service:'})
       flow.gap()
@@ -425,31 +372,64 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       flow.link(SANITY_NEW_URL, {label: 'visit', outro: true})
     }
 
-    return toResult(project)
+    return toNewProjectResult(project)
+  }
+
+  /** Matches `sanity init`: skip with --no-mcp or in CI, ask only when someone is at the terminal. */
+  private resolveMcpMode(): 'auto' | 'prompt' | 'skip' {
+    if (!this.flags.mcp || isCi()) return 'skip'
+    return this.isUnattended() ? 'auto' : 'prompt'
   }
 
   /**
-   * Dumps the guide from sanity.new verbatim, so an agent gets the whole document rather than a
-   * summary produced by whatever fetched it.
+   * Adds the token-free Sanity MCP server to editors on this machine, as `sanity init` does.
+   * Cancelling the prompt or a failed setup skips the step without failing the command.
    */
-  private async printInstructions(): Promise<void> {
-    let instructions: string
-    try {
-      instructions = await fetchNewInstructions()
-    } catch (err) {
-      if (err instanceof InstructionsUnavailableError) {
-        throw new CLIError(err.message, {
-          code: 'INSTRUCTIONS_UNAVAILABLE',
-          exit: exitCodes.RUNTIME_ERROR,
-          suggestions: [
-            `Fetch them directly: curl -sSL ${INSTRUCTIONS_URL}`,
-            `Or open ${SANITY_NEW_URL} in a browser`,
-          ],
-        })
-      }
-      throw err
-    }
+  private async setupMcp(flow: Flow): Promise<void> {
+    const mode = this.resolveMcpMode()
+    const trace = this.telemetry.trace(CLIInitStepCompleted)
+    trace.start()
 
-    this.output.log(`${INSTRUCTIONS_HEADER}\n\n${instructions}`)
+    // Keep setupMCP's messages on the flow's rail.
+    let printed = false
+    const line = (message = '') => {
+      printed = true
+      flow.line(message)
+    }
+    const output: Output = {...this.output, log: line}
+
+    let detectedEditors: EditorName[] = []
+    try {
+      const editors = mode === 'skip' ? [] : await detectAvailableEditors()
+      detectedEditors = editors.map((editor) => editor.name)
+      const result = await setupMCP({editors, mode, output})
+      trace.log({
+        configuredEditors: result.configuredEditors,
+        detectedEditors: result.detectedEditors,
+        skipped: result.skipped,
+        step: 'mcpSetup',
+      })
+      if (result.error) {
+        trace.error(result.error)
+      } else {
+        trace.complete()
+      }
+      if (result.configuredEditors.length > 0) {
+        // An unclaimed project has no owner account, so the signed-in MCP cannot reach it yet.
+        line('Sanity MCP can reach this project once it is claimed.')
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'ExitPromptError') {
+        trace.log({configuredEditors: [], detectedEditors, skipped: true, step: 'mcpSetup'})
+        trace.complete()
+        line('Skipped MCP setup. Run `npx sanity@latest mcp configure` to add it later.')
+      } else {
+        trace.error(toError(err))
+        this.output.warn(
+          `Could not set up Sanity MCP: ${getErrorMessage(err)}. Run \`npx sanity@latest mcp configure\` to try again.`,
+        )
+      }
+    }
+    if (printed) flow.gap()
   }
 }

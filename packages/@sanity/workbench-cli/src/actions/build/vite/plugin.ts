@@ -14,6 +14,7 @@ import {
 import {FEDERATION_FILE_NAME, RUNTIME_DIR} from './constants.js'
 import {sanityFederationHost} from './plugins/plugin-federation-host.js'
 import {type FederationOptions, sanityModuleFederation} from './plugins/plugin-module-federation.js'
+import {type AutoUpdates, sanityAutoUpdates} from './plugins/plugin-sanity-auto-updates.js'
 import {sanityEnvironmentPlugin} from './plugins/plugin-sanity-environment.js'
 import {sanityExtensionArtifacts} from './plugins/plugin-sanity-extension-artifacts.js'
 import {
@@ -22,6 +23,7 @@ import {
 } from './plugins/plugin-sanity-federation-runtime.js'
 
 interface FederationPluginOptionsBase extends Omit<Partial<FederationOptions>, 'exposes'> {
+  autoUpdates?: AutoUpdates
   exposes?: WorkbenchExposes
   /** Blueprints build (via `@sanity/runtime-cli`) — emit the resource-bindings module. */
   isBlueprints?: boolean
@@ -110,9 +112,9 @@ export const federation = (options: FederationPluginOptions): PluginOption => {
     )
   }
 
-  // Each view component (`./views/<view>/<component>`) and each service loader
+  // Each view component (`./views/<view>/<component>`) and each web worker loader
   // (`./services/<name>`) is exposed straight to the host, pointing at the file
-  // the extension-artifacts plugin generates under RUNTIME_DIR. A service's
+  // the extension-artifacts plugin generates under RUNTIME_DIR. A web worker's
   // worker bundle carries no expose — the host reaches it through its loader.
   const artifacts = workbenchArtifacts(exposes ?? {}, {islandRuntime})
   const artifactModuleExposes = artifactExposes(artifacts, (artifactPath) =>
@@ -144,5 +146,6 @@ export const federation = (options: FederationPluginOptions): PluginOption => {
     sanityExtensionArtifacts({artifacts}),
     sanityModuleFederation({exposes: federationExposes, name}),
     sanityFederationHost(),
+    sanityAutoUpdates(options.autoUpdates),
   ]
 }

@@ -1,5 +1,281 @@
 # Changelog
 
+## 6.1.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.1.0...create-sanity-v6.1.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **init:** start new projects on Sanity Studio v7 on every init path ([#2550](https://github.com/sanity-io/cli/pull/2550)) ([6b640ef](https://github.com/sanity-io/cli/commit/6b640efb905a3bc8feb41e6a6310b63c5caa84bd))
+
+  Running init inside a Next.js app now installs `sanity` and `@sanity/vision` 7 instead of 5, and raises `react` and `react-dom` to 19.3.1, the version Studio v7 needs, when the app is on an older React 19. `next-sanity` now installs in the same step as `sanity`, so an app already on an older `next-sanity` is upgraded instead of failing, and the yarn install no longer fails, or loosens the app's existing ranges, while adding `next-sanity`'s peer dependencies. The `media-library-config` template starts on `sanity` 7. The Shopify and Page Builder templates now use plugin versions that support Studio v7, so installing them with npm no longer fails with a peer dependency conflict.
+
+## 6.1.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.82...create-sanity-v6.1.0)
+
+_2026-12-11_
+
+### Features
+
+- enable blueprints mode via an environment variable ([#2531](https://github.com/sanity-io/cli/pull/2531)) ([74827d4](https://github.com/sanity-io/cli/commit/74827d4dd79dcff6195f6136dbc380204a3932d8))
+
+## 6.0.82
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.81...create-sanity-v6.0.82)
+
+_2026-12-04_
+
+### Bug Fixes
+
+- **cli:** wire the hidden blueprints mode flags ([#2379](https://github.com/sanity-io/cli/pull/2379)) ([952258b](https://github.com/sanity-io/cli/commit/952258b48fbd72e818b040f1045bddac0303e2b2))
+
+## 6.0.81
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.80...create-sanity-v6.0.81)
+
+_2026-12-01_
+
+### Bug Fixes
+
+- **create-sanity:** record blueprint setup outcomes ([#2290](https://github.com/sanity-io/cli/pull/2290)) ([5054677](https://github.com/sanity-io/cli/commit/5054677020f4f711c9c0cbf9c0e5eb7a0afcb694))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-setup bumped to 0.1.2
+
+## 6.0.80
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.79...create-sanity-v6.0.80)
+
+_2026-11-27_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2293](https://github.com/sanity-io/cli/pull/2293)) ([75b6d98](https://github.com/sanity-io/cli/commit/75b6d987da919228a7a0913d60e0daee3f3c8fc0))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-setup bumped to 0.1.1
+
+## 6.0.79
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.78...create-sanity-v6.0.79)
+
+_2026-11-25_
+
+### Bug Fixes
+
+- **create-sanity:** refresh npm metadata before installing the cli ([#2282](https://github.com/sanity-io/cli/pull/2282)) ([2110970](https://github.com/sanity-io/cli/commit/2110970bddfcb49674fefa7b0866dab67d603308))
+
+## 6.0.78
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.77...create-sanity-v6.0.78)
+
+_2026-11-24_
+
+### Bug Fixes
+
+- **create-sanity:** bundle blueprint runtime dependencies ([#2278](https://github.com/sanity-io/cli/pull/2278)) ([722d87a](https://github.com/sanity-io/cli/commit/722d87a31a8dfe56494f3bdc4a27084dadee1124))
+
+## 6.0.77
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.76...create-sanity-v6.0.77)
+
+_2026-11-24_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.35.0
+
+## 6.0.76
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.75...create-sanity-v6.0.76)
+
+_2026-11-24_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.34.0
+
+## 6.0.75
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.74...create-sanity-v6.0.75)
+
+_2026-11-20_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.33.0
+
+## 6.0.74
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.73...create-sanity-v6.0.74)
+
+_2026-11-20_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.32.1
+
+## 6.0.73
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.72...create-sanity-v6.0.73)
+
+_2026-11-19_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.32.0
+
+## 6.0.72
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.71...create-sanity-v6.0.72)
+
+_2026-11-17_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.31.0
+
+## 6.0.71
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.70...create-sanity-v6.0.71)
+
+_2026-11-17_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.30.0
+
+## 6.0.70
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.69...create-sanity-v6.0.70)
+
+_2026-11-13_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.29.0
+
+## 6.0.69
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.68...create-sanity-v6.0.69)
+
+_2026-11-10_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.28.2
+
+## 6.0.68
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.67...create-sanity-v6.0.68)
+
+_2026-11-10_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.28.1
+
+## 6.0.67
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.66...create-sanity-v6.0.67)
+
+_2026-11-06_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.28.0
+
+## 6.0.66
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.65...create-sanity-v6.0.66)
+
+_2026-10-30_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.27.0
+
+## 6.0.65
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.64...create-sanity-v6.0.65)
+
+_2026-10-30_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.26.0
+
+## 6.0.64
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.63...create-sanity-v6.0.64)
+
+_2026-10-27_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.25.0
+
+## 6.0.63
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.62...create-sanity-v6.0.63)
+
+_2026-10-26_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.24.0
+
+## 6.0.62
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.61...create-sanity-v6.0.62)
+
+_2026-10-23_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli bumped to 8.23.0
+
 ## 6.0.61
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.60...create-sanity-v6.0.61)

@@ -41,6 +41,8 @@ export async function buildStudio(
   let buildSpinner: ReturnType<typeof spinner> | undefined
 
   return internalBuildStudio({
+    additionalPlugins: options.additionalPlugins,
+    api: cliConfig.api,
     appId,
     autoUpdatesEnabled: options.autoUpdatesEnabled,
     checkAppId: () => {
@@ -53,6 +55,7 @@ export async function buildStudio(
     },
     compareDependencyVersions: (packages) => compareDependencyVersions(packages, workDir, {appId}),
     determineBasePath: () => determineBasePath(cliConfig, 'studio', output),
+    documentComponent: cliConfig.unstable_documentComponent,
     exposes,
     isApp: determineIsApp(cliConfig),
     isWorkbenchApp: !!workbench,

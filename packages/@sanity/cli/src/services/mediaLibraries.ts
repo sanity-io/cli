@@ -125,6 +125,7 @@ export interface StoredAspectDocument {
   assetType?: unknown
   definition?: unknown
   public?: unknown
+  validationManifest?: unknown
 }
 
 /** Query page size — see the cursor loop in `queryAllPages`. */
@@ -226,6 +227,25 @@ export async function getStoredAspectIds(
     tag,
   })
   return documents.map((doc) => doc._id)
+}
+
+/**
+ * Fetch the `_id` and stored validation rules of every aspect document of a
+ * media library, for the deploy-time sync. Reads to exhaustion under the
+ * `published` perspective for the same reasons as {@link getStoredAspectIds}.
+ *
+ * @internal
+ */
+export function getStoredAspectValidation(
+  mediaLibraryId: string,
+): Promise<Array<Pick<StoredAspectDocument, '_id' | 'validationManifest'>>> {
+  return queryAllPages<Pick<StoredAspectDocument, '_id' | 'validationManifest'>>({
+    filter: '_type == $type',
+    mediaLibraryId,
+    params: {type: MEDIA_LIBRARY_ASSET_ASPECT_TYPE_NAME},
+    projection: '{_id, validationManifest}',
+    tag: 'aspect-sync',
+  })
 }
 
 /**

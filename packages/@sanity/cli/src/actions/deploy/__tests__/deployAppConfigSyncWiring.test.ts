@@ -14,7 +14,7 @@
 import {CLIError} from '@oclif/core/errors'
 import {type CliConfig, exitCodes, type Output} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
-import {type ResolvedMediaLibraryConfig} from '@sanity/workbench-cli/deploy'
+import {type MediaLibraryConfig, unstable_defineMediaLibrary} from '@sanity/workbench-cli'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {type DeployFlags} from '../types.js'
@@ -28,10 +28,18 @@ vi.mock('@sanity/cli-core/ux', async () => import('@sanity/cli-test/mocks/cli-co
 const mockDeployConfig = vi.hoisted(() => vi.fn())
 const mockResolveInstallationId = vi.hoisted(() => vi.fn())
 const mockResolveWorkbenchConfig = vi.hoisted(() => vi.fn())
-vi.mock('@sanity/workbench-cli/deploy', () => ({
+const mockFetchOrganizationSummary = vi.hoisted(() => vi.fn())
+vi.mock('@sanity/workbench-cli/deploy', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sanity/workbench-cli/deploy')>()),
   createCoreApp: vi.fn(),
   deployConfig: mockDeployConfig,
   deployWorkbenchApp: vi.fn(),
+  fetchDeploySummaryDetails: vi.fn(async () => ({
+    hostSlug: null,
+    organizationName: 'Acme',
+    userName: 'Sam',
+  })),
+  fetchOrganizationSummary: mockFetchOrganizationSummary,
   getApplicationUrl: vi.fn(),
   getWorkbench: vi.fn(() => null),
   resolveInstallationId: mockResolveInstallationId,
@@ -79,14 +87,13 @@ function mockOutput() {
 // Typed against the real resolver contract: the sync is gated on the
 // `appType` discriminator, so a made-up value here would silently test a
 // deploy that never syncs.
-const CONFIG: ResolvedMediaLibraryConfig = {
-  appType: 'media-library',
+const CONFIG = unstable_defineMediaLibrary({
   fields: [
     {name: 'caption', src: './src/fields/caption.ts', title: 'Caption'},
     {name: 'notes', src: './src/fields/notes.tsx', title: 'Notes'},
   ],
   organizationId: 'org-1',
-}
+})
 
 const PLAN = {
   documents: [
@@ -94,8 +101,11 @@ const PLAN = {
     {_id: 'notes', _type: 'sanity.asset.aspect', definition: {}},
   ],
   mediaLibraryId: 'library-1',
+  notEvaluatedRulesByField: {},
+  removedRulesByField: {},
   staleIds: [] as string[],
   strippedByField: {},
+  validationErrorsByField: {},
 }
 
 function deployOptions(flags: Partial<DeployFlags>, output: Output) {
@@ -119,6 +129,7 @@ describe('deployApp aspect-sync wiring (media-library config)', () => {
     mockPlanAspectSync.mockResolvedValue({plan: PLAN})
     mockDeployConfig.mockResolvedValue(undefined)
     mockApplyAspectSync.mockResolvedValue(undefined)
+    mockFetchOrganizationSummary.mockResolvedValue({hostSlug: null, organizationName: 'Acme'})
   })
   afterEach(() => vi.clearAllMocks())
 
@@ -133,6 +144,28 @@ describe('deployApp aspect-sync wiring (media-library config)', () => {
     )
   })
 
+  test('prints "Updated Media Library configuration." after a real deploy', async () => {
+    const output = mockOutput()
+
+    await deployApp(deployOptions({}, output))
+
+    const logged = vi.mocked(output.log).mock.calls.join('\n')
+    expect(logged).toContain('Media Library configuration deployed in')
+    expect(logged).toContain('Organization  Acme')
+    expect(logged).toContain('https://org-1.sanity.run')
+    expect(logged).toContain('Updated Media Library configuration.')
+  })
+
+  test("the summary links the organization's host slug when it has one", async () => {
+    mockFetchOrganizationSummary.mockResolvedValue({hostSlug: 'acme', organizationName: 'Acme'})
+    const output = mockOutput()
+
+    await deployApp(deployOptions({}, output))
+
+    const logged = vi.mocked(output.log).mock.calls.join('\n')
+    expect(logged).toContain('https://acme.sanity.run')
+  })
+
   test('a config of another appType deploys without the media-library aspect sync', async () => {
     // Forged via cast — the config union has one member today. The sync is
     // gated on the `appType` discriminator, so a future config type must not
@@ -140,7 +173,7 @@ describe('deployApp aspect-sync wiring (media-library config)', () => {
     mockResolveWorkbenchConfig.mockReturnValue({
       ...CONFIG,
       appType: 'another-config',
-    } as unknown as ResolvedMediaLibraryConfig)
+    } as unknown as MediaLibraryConfig)
 
     await deployApp(deployOptions({}, mockOutput()))
 

@@ -1,5 +1,326 @@
 # @sanity/workbench-cli
 
+## 2.24.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.24.0...workbench-cli-v2.24.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.26.0 ([#2535](https://github.com/sanity-io/cli/pull/2535)) ([aa7ca56](https://github.com/sanity-io/cli/commit/aa7ca56b4916e455fffc0d440f025e62da44230a))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.1
+
+## 2.24.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.1...workbench-cli-v2.24.0)
+
+_2026-12-11_
+
+### Features
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+- **cli:** tell developers a legacy app can be upgraded ([#2489](https://github.com/sanity-io/cli/pull/2489)) ([b207585](https://github.com/sanity-io/cli/commit/b2075851a72df793ce0072255554dd3ef3fbfdc1))
+
+### Bug Fixes
+
+- Print valid Dashboard URLs for IPv6 hosts ([#2462](https://github.com/sanity-io/cli/pull/2462)) ([d24da95](https://github.com/sanity-io/cli/commit/d24da952e190e32b6b2ef6ead2d793fd357d29b9))
+- **deps:** update dependency @module-federation/vite to v1.25.4 ([#2518](https://github.com/sanity-io/cli/pull/2518)) ([df8f7ce](https://github.com/sanity-io/cli/commit/df8f7ce91d5487ca873569e98b95d5405c7e2480))
+- **workbench-cli:** preload Dashboard startup chunks ([#2532](https://github.com/sanity-io/cli/pull/2532)) ([40d6bcb](https://github.com/sanity-io/cli/commit/40d6bcbd2d8552d5c19feac6c6b5db1f3a5ecd25))
+
+## 2.23.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.0...workbench-cli-v2.23.1)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
+## 2.23.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.2...workbench-cli-v2.23.0)
+
+_2026-12-04_
+
+### Features
+
+- **cli:** confirm replacing apps without defineApplication ([#2324](https://github.com/sanity-io/cli/pull/2324)) ([5a6059d](https://github.com/sanity-io/cli/commit/5a6059d60ef3b031ca1d8c15651259ac5b192544))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.0
+
+## 2.22.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.1...workbench-cli-v2.22.2)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** upgrade tar to v8 ([#2367](https://github.com/sanity-io/cli/pull/2367)) ([8db3b3f](https://github.com/sanity-io/cli/commit/8db3b3fb33983d0ddfb2ea842f26607205214746))
+
+## 2.22.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.0...workbench-cli-v2.22.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2349](https://github.com/sanity-io/cli/pull/2349)) ([e56b023](https://github.com/sanity-io/cli/commit/e56b0234233147154412cd6de7beb285e8c2a76d))
+
+## 2.22.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.21.0...workbench-cli-v2.22.0)
+
+_2026-11-30_
+
+### Features
+
+- **workbench-cli:** show app details on undeploy ([#2316](https://github.com/sanity-io/cli/pull/2316)) ([60bf9ee](https://github.com/sanity-io/cli/commit/60bf9ee90a5c693b8a30a968ef4985a6e709438c))
+- **workbench-cli:** show app details on preview ([#2317](https://github.com/sanity-io/cli/pull/2317)) ([6e13bc5](https://github.com/sanity-io/cli/commit/6e13bc5f37efcd541a2879c217afb5894d584ff2))
+- **workbench-cli:** show app details on build ([#2318](https://github.com/sanity-io/cli/pull/2318)) ([a528a70](https://github.com/sanity-io/cli/commit/a528a70ce304b2b1d225076985379d60ea15cc72))
+- **workbench-cli:** print Dashboard links on the organization's slug host ([#2315](https://github.com/sanity-io/cli/pull/2315)) ([25508e1](https://github.com/sanity-io/cli/commit/25508e1f21914efc4eaeb85bf85c99834b7ada2f))
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.25.1 ([#2322](https://github.com/sanity-io/cli/pull/2322)) ([88ed594](https://github.com/sanity-io/cli/commit/88ed594031529bc8488314c03230cc0a6a779a41))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.18.0
+
+## 2.21.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.20.0...workbench-cli-v2.21.0)
+
+_2026-11-27_
+
+### Features
+
+- **workbench-cli:** define and develop dashboard configurations ([#2261](https://github.com/sanity-io/cli/pull/2261)) ([2109715](https://github.com/sanity-io/cli/commit/2109715b8b9dc9059a0a0886beb5f8c2654605d3))
+- **cli:** build and preview dashboard configurations ([#2262](https://github.com/sanity-io/cli/pull/2262)) ([60dafb5](https://github.com/sanity-io/cli/commit/60dafb5b385c3f804ef197701a4879514448985b))
+- **cli:** deploy and undeploy dashboard configurations ([#2263](https://github.com/sanity-io/cli/pull/2263)) ([23207ff](https://github.com/sanity-io/cli/commit/23207ff32fd6277ebad5f13706439dc64d245c4b))
+- **cli:** summarize media library config deploys like apps ([#2284](https://github.com/sanity-io/cli/pull/2284)) ([563974b](https://github.com/sanity-io/cli/commit/563974bc42a7ed19c7751c99812a501b2e2ed6b6))
+- **cli:** refuse to preview an already served app ([#2298](https://github.com/sanity-io/cli/pull/2298)) ([d5e1de3](https://github.com/sanity-io/cli/commit/d5e1de3c6250a34a1a5b26ef2b43dfb250503609))
+- **workbench-cli:** make title optional in defineApplication ([#2287](https://github.com/sanity-io/cli/pull/2287)) ([4356d8e](https://github.com/sanity-io/cli/commit/4356d8e77da6ce4962ffe2243e756fd8be34980e))
+
+### Bug Fixes
+
+- **workbench-cli:** print Dashboard URLs with lowercase org ids ([#2285](https://github.com/sanity-io/cli/pull/2285)) ([44a682a](https://github.com/sanity-io/cli/commit/44a682a881aa1b830462b67e1466d18034acd82e))
+- **deps:** update dependency @module-federation/runtime to v2.9.4 ([#2302](https://github.com/sanity-io/cli/pull/2302)) ([a82e53d](https://github.com/sanity-io/cli/commit/a82e53d34a0d56a801584f669be2c30da98a82b1))
+- **deps:** update dependency @module-federation/vite to v1.25.0 ([#2303](https://github.com/sanity-io/cli/pull/2303)) ([54db0cb](https://github.com/sanity-io/cli/commit/54db0cb52b32b581e0c839f2a059e41bcc370db0))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.17.0
+
+## 2.20.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.19.1...workbench-cli-v2.20.0)
+
+_2026-11-24_
+
+### Features
+
+- **workbench-cli:** set icons on window and panel views ([#2271](https://github.com/sanity-io/cli/pull/2271)) ([ec53cc4](https://github.com/sanity-io/cli/commit/ec53cc44509800cdf1b380f9e2e8eb57727ebdfd))
+- **workbench-cli:** rename view and web worker authoring types ([#2272](https://github.com/sanity-io/cli/pull/2272)) ([ab402ae](https://github.com/sanity-io/cli/commit/ab402ae03feab866e1d4f595825f50b431e470c4))
+
+## 2.19.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.19.0...workbench-cli-v2.19.1)
+
+_2026-11-24_
+
+### Bug Fixes
+
+- **auto-updates:** round the module URL timestamp to 60 seconds ([#2136](https://github.com/sanity-io/cli/pull/2136)) ([d271d6a](https://github.com/sanity-io/cli/commit/d271d6aaa06dd89592ceb1590877b73f00190030))
+- **workbench-cli:** accept defineApplication with exact optional types ([#2266](https://github.com/sanity-io/cli/pull/2266)) ([230a0e0](https://github.com/sanity-io/cli/commit/230a0e028d3efba92af17cfe8da5ad6b43667acd))
+
+## 2.19.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.18.0...workbench-cli-v2.19.0)
+
+_2026-11-20_
+
+### Features
+
+- use any image as app.icon in sanity.cli.ts ([#2252](https://github.com/sanity-io/cli/pull/2252)) ([d888323](https://github.com/sanity-io/cli/commit/d88832341bedb1ad198b57026039d28fdb2037ce))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.16.0
+
+## 2.18.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.17.0...workbench-cli-v2.18.0)
+
+_2026-11-17_
+
+### Features
+
+- **workbench-cli:** show app details on dev ([#2149](https://github.com/sanity-io/cli/pull/2149)) ([d96fbe4](https://github.com/sanity-io/cli/commit/d96fbe4d938ec2985b14097adf6661b36ea2ed0b))
+- **workbench-cli:** show app details on deploy ([#2150](https://github.com/sanity-io/cli/pull/2150)) ([efa968e](https://github.com/sanity-io/cli/commit/efa968ecbe609e9d61fe8d00e053da940fbc702d))
+
+## 2.17.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.16.1...workbench-cli-v2.17.0)
+
+_2026-11-17_
+
+### Features
+
+- **workbench-cli:** load the Dashboard from its <slug>--apps--<org-id> host ([#2199](https://github.com/sanity-io/cli/pull/2199)) ([60b8e7f](https://github.com/sanity-io/cli/commit/60b8e7fc9d04dbd36669be43cd59f6681a26f77b))
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.24.0 ([#2151](https://github.com/sanity-io/cli/pull/2151)) ([8d8e322](https://github.com/sanity-io/cli/commit/8d8e322306c9266e602a7587584787451c5bb054))
+- **workbench-cli:** support https app dev servers ([#2205](https://github.com/sanity-io/cli/pull/2205)) ([945198a](https://github.com/sanity-io/cli/commit/945198a0a2b86a509b95798df58e5bcb806f6615))
+
+## 2.16.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.16.0...workbench-cli-v2.16.1)
+
+_2026-11-17_
+
+### Bug Fixes
+
+- **workbench:** restrict dev server registry access ([#2193](https://github.com/sanity-io/cli/pull/2193)) ([03dd914](https://github.com/sanity-io/cli/commit/03dd91440b6b0f83ffcf96afdedbe2d643232256))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.15.1
+
+## 2.16.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.15.2...workbench-cli-v2.16.0)
+
+_2026-11-13_
+
+### Features
+
+- **workbench-cli:** build views from plain component exports ([#2173](https://github.com/sanity-io/cli/pull/2173)) ([ce86134](https://github.com/sanity-io/cli/commit/ce86134722e38ac15fa2425215ee0dc7e9bd5b26))
+- **workbench-cli:** build web workers from plain function exports ([#2177](https://github.com/sanity-io/cli/pull/2177)) ([e8b2f05](https://github.com/sanity-io/cli/commit/e8b2f05f6b2596b5873d0b5c1408d80a189010df))
+
+### Bug Fixes
+
+- **deps:** update vite and oxc dependencies ([#2160](https://github.com/sanity-io/cli/pull/2160)) ([b624cab](https://github.com/sanity-io/cli/commit/b624cab924f7e17d34eea2fbff6d50553a1f4521))
+- **workbench-cli:** stop pre-bundling dependencies twice ([#2161](https://github.com/sanity-io/cli/pull/2161)) ([e7eba49](https://github.com/sanity-io/cli/commit/e7eba49d85be6c1bd6a640182db2031ba259eeb9))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.15.0
+
+## 2.15.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.15.1...workbench-cli-v2.15.2)
+
+_2026-11-10_
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.23.10 ([#2138](https://github.com/sanity-io/cli/pull/2138)) ([dd63001](https://github.com/sanity-io/cli/commit/dd630010d3a3ad169899688fd591d2225bb3708c))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.2
+
+## 2.15.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.15.0...workbench-cli-v2.15.1)
+
+_2026-11-06_
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.23.7 ([#2104](https://github.com/sanity-io/cli/pull/2104)) ([bf42cd5](https://github.com/sanity-io/cli/commit/bf42cd5965fc306af4b27ef3315dca5613dbd252))
+- **workbench-cli:** reject non-svg app icons ([#2109](https://github.com/sanity-io/cli/pull/2109)) ([6bdfe02](https://github.com/sanity-io/cli/commit/6bdfe0235b87c30ec89cb21dfdcedc1b59f97680))
+- **deps:** update sanity-tooling ([#2112](https://github.com/sanity-io/cli/pull/2112)) ([662cbb9](https://github.com/sanity-io/cli/commit/662cbb9ed64f9d5bea739c60d911e1522d1c8afb))
+- adapt to sanity 6.22 and workflow-cli 0.37 ([#2113](https://github.com/sanity-io/cli/pull/2113)) ([662cbb9](https://github.com/sanity-io/cli/commit/662cbb9ed64f9d5bea739c60d911e1522d1c8afb))
+- **workbench-cli:** link to local apps at their deployed URLs ([#2119](https://github.com/sanity-io/cli/pull/2119)) ([7594b0d](https://github.com/sanity-io/cli/commit/7594b0d247bcaef1204f45cc38075e7b52a21e49))
+- **deps:** update dependency @module-federation/runtime to v2.9.3 ([#2124](https://github.com/sanity-io/cli/pull/2124)) ([3638f02](https://github.com/sanity-io/cli/commit/3638f02c29607e5013be7f04ede5802fb8acb820))
+- **deps:** update dependency @module-federation/vite to v1.23.8 ([#2125](https://github.com/sanity-io/cli/pull/2125)) ([a9faf64](https://github.com/sanity-io/cli/commit/a9faf6407e3d68d4024639e7dbf68e8963e47c89))
+- **workbench-cli:** tag app stylesheets with their app id ([#2132](https://github.com/sanity-io/cli/pull/2132)) ([865b8ef](https://github.com/sanity-io/cli/commit/865b8efc63b1d18465d42bd314ed31648068bf7b))
+
+## 2.15.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.14.1...workbench-cli-v2.15.0)
+
+_2026-10-30_
+
+### Features
+
+- **workbench-cli:** identify the deployed app each local app replaces ([#2036](https://github.com/sanity-io/cli/pull/2036)) ([4554779](https://github.com/sanity-io/cli/commit/455477936cd47a58d904a8d9c63eeac16b271f0a))
+- **cli:** auto-update apps inside Workbench ([#2041](https://github.com/sanity-io/cli/pull/2041)) ([8b0d1e7](https://github.com/sanity-io/cli/commit/8b0d1e7aced1a4edcf5e003f76e69bb2e7c912d1))
+- **workbench-cli:** give each root an abort signal that fires when it is disposed ([#2089](https://github.com/sanity-io/cli/pull/2089)) ([221d7e3](https://github.com/sanity-io/cli/commit/221d7e3601896cd9205e399056263c75d8dce53d))
+- **workbench-cli:** pass the module id and parent key to the rendered app in one context ([#2101](https://github.com/sanity-io/cli/pull/2101)) ([de27a5e](https://github.com/sanity-io/cli/commit/de27a5e3c1a48cc1bbb29e55048991ea848304bd))
+- **workbench:** pass a bus refusal's fix and docs link to workers ([#2084](https://github.com/sanity-io/cli/pull/2084)) ([47b8f08](https://github.com/sanity-io/cli/commit/47b8f08ff04585a6fe22b13568b6ac1da703dc33))
+
+### Bug Fixes
+
+- **deploy:** offer existing apps on workbench deploys ([#2079](https://github.com/sanity-io/cli/pull/2079)) ([aa471fd](https://github.com/sanity-io/cli/commit/aa471fddcd87d1a6129395743708f852960852cf))
+- **cli:** stop bundling auto-updated packages ([#2087](https://github.com/sanity-io/cli/pull/2087)) ([814e76f](https://github.com/sanity-io/cli/commit/814e76f910a01059367ac18f4d6f3b2ebf01645f))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.1
+
+## 2.14.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.14.0...workbench-cli-v2.14.1)
+
+_2026-10-27_
+
+### Bug Fixes
+
+- **cli:** pick up defineApplication without a dev restart ([#2070](https://github.com/sanity-io/cli/pull/2070)) ([bbd878c](https://github.com/sanity-io/cli/commit/bbd878c512bdd9157d4b5ab483f494104fc4dc88))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.14.0
+
+## 2.14.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.13.0...workbench-cli-v2.14.0)
+
+_2026-10-23_
+
+### Features
+
+- **init:** add unlisted media-library-config template ([#2015](https://github.com/sanity-io/cli/pull/2015)) ([532a7d1](https://github.com/sanity-io/cli/commit/532a7d1ba986f58811d57a2a7e6c0c9e2a378af5))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.12.0
+
 ## 2.13.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.12.0...workbench-cli-v2.13.0)

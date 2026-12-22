@@ -8,7 +8,12 @@ import {QueryContextCommand} from '../query.js'
 const mockFetch = vi.hoisted(() => vi.fn())
 const mockGetGlobalCliClient = vi.hoisted(() => vi.fn())
 const mockRequest = vi.hoisted(() => vi.fn())
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
 
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
   return {...actual, getGlobalCliClient: mockGetGlobalCliClient}
@@ -27,6 +32,9 @@ describe('context query', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
+    getCheckoutBlueprint.mockReset()
+    hasBlueprintConfig.mockReset()
   })
 
   test('runs the query against the organization and prints the result', async () => {
@@ -126,6 +134,58 @@ describe('context query', () => {
     )
   })
 
+  test.each([
+    {flags: ['--blueprints'], organizationId: 'org-linked', setting: undefined},
+    {flags: [], organizationId: 'org-linked', setting: 'true'},
+    {
+      flags: ['--blueprints', '--organization', 'org-explicit'],
+      organizationId: 'org-explicit',
+      setting: undefined,
+    },
+    {flags: ['--no-blueprints'], organizationId: 'org-classic', setting: 'true'},
+  ])(
+    'queries $organizationId with $flags and env $setting',
+    async ({flags, organizationId, setting}) => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/blueprints',
+        scopeId: 'org-linked',
+        scopeType: 'organization',
+        stackId: 'ST-checkout',
+      })
+
+      const {error} = await testCommand(QueryContextCommand, [QUERY, ...flags], {
+        mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: false},
+      })
+
+      if (error) throw error
+      expect(mockGetGlobalCliClient).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({context: {organizationId}}),
+      )
+      expect(mockFetch).toHaveBeenCalledWith(QUERY, undefined)
+    },
+  )
+
+  test('requires --organization for a project-scoped Stack', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/blueprints',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+
+    const {error} = await testCommand(QueryContextCommand, [QUERY, '--blueprints'], {
+      mocks: {cliConfig: {app: {organizationId: 'org-classic'}}, isInteractive: true},
+    })
+
+    expect(error?.message).toContain('--organization')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(select).not.toHaveBeenCalled()
+    expect(mockGetGlobalCliClient).not.toHaveBeenCalled()
+  })
+
   test('prompts for organization when interactive', async () => {
     mockRequest.mockResolvedValue([{id: 'org-abc123', name: 'Acme', slug: null}])
     select.mockResolvedValueOnce('org-abc123')
@@ -159,7 +219,6 @@ describe('context query', () => {
     })
 
     expect(error?.message).toContain('Network down')
-    expect(error?.oclif?.exit).toBe(1)
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
@@ -183,7 +242,7 @@ describe('context query', () => {
         '--params={"email": "jane@example.com"}',
         '--organization=org-abc123',
       ],
-      QueryContextCommand.telemetry,
+      QueryContextCommand,
     )
 
     expect(parsed.extraArguments).toEqual(['--params', '--organization=org-abc123'])

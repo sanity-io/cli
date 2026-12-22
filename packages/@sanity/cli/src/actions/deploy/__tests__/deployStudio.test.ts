@@ -1,3 +1,7 @@
+import {mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
 import {findBlueprintFile, readBlueprint} from '@sanity/blueprints/resolve'
 import {SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
 import {type CliConfig, exitCodes, type Output} from '@sanity/cli-core'
@@ -5,16 +9,20 @@ import {readBuiltManifest} from '@sanity/workbench-cli/build'
 import {
   createStudio,
   deployWorkbenchApp,
+  fetchOrganizationSummary,
   getApplication,
   listApplications,
+  selectWorkbenchAppId,
 } from '@sanity/workbench-cli/deploy'
-import {beforeEach, describe, expect, test, vi} from 'vitest'
+import {beforeEach, describe, expect, onTestFinished, test, vi} from 'vitest'
 
+import {prepareResourceBindings} from '../../../server/resourceBindings.js'
 import {buildStudio} from '../../build/buildStudio.js'
 import {createMockOutput, workbenchApp} from '../../dev/__tests__/testHelpers.js'
 import {deployStudio} from '../deployStudio.js'
 import {deployStudioSchemasAndManifests} from '../deployStudioSchemasAndManifests.js'
 import {type DeployAppOptions, type DeployFlags} from '../types.js'
+import {toApplication} from './fixtures/applications.js'
 
 vi.mock(import('@sanity/blueprints/resolve'), async () => ({
   findBlueprintFile: vi.fn(),
@@ -26,14 +34,21 @@ vi.mock(import('@sanity/workbench-cli/build'), async (importOriginal) => ({
 }))
 vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
   ...(await importOriginal()),
+  confirmDashboard2Replacement: vi.fn(),
   createStudio: vi.fn(),
   deployWorkbenchApp: vi.fn(),
+  fetchDeploySummaryDetails: vi.fn(async () => ({
+    hostSlug: null,
+    organizationName: 'Acme',
+    userName: 'Sam',
+  })),
+  fetchOrganizationSummary: vi.fn(async () => ({hostSlug: null, organizationName: 'Acme'})),
   getApplication: vi.fn(),
   listApplications: vi.fn(),
+  selectWorkbenchAppId: vi.fn(),
 }))
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
-  // Stubbed so the blueprint check never reads the developer's own auth config.
   getCliToken: vi.fn(async () => 'token'),
   getLocalPackageVersion: vi.fn(async () => '4.10.0'),
 }))
@@ -42,13 +57,14 @@ vi.mock('../../build/buildStudio.js', () => ({buildStudio: vi.fn()}))
 vi.mock('../deployStudioSchemasAndManifests.js', () => ({
   deployStudioSchemasAndManifests: vi.fn(async () => ({workspaces: []})),
 }))
-vi.mock('../../manifest/extractCoreAppManifest.js', () => ({readIconFromPath: vi.fn()}))
 vi.mock('../../../services/userApplications.js', () => ({createDeployment: vi.fn()}))
+vi.mock('../../../server/resourceBindings.js', () => ({prepareResourceBindings: vi.fn()}))
 
 const mockCreateStudio = vi.mocked(createStudio)
 const mockDeployWorkbenchApp = vi.mocked(deployWorkbenchApp)
 const mockGetApplication = vi.mocked(getApplication)
 const mockListApplications = vi.mocked(listApplications)
+const mockSelectWorkbenchAppId = vi.mocked(selectWorkbenchAppId)
 const mockBuildStudio = vi.mocked(buildStudio)
 const mockFindBlueprintFile = vi.mocked(findBlueprintFile)
 const mockReadBlueprint = vi.mocked(readBlueprint)
@@ -88,22 +104,20 @@ function deployedPayload(output: Output) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // `clearAllMocks` keeps implementations, so reset the blueprint stubs back to
-  // "no blueprint next to the studio" — otherwise one suite's blueprint blocks
-  // every deploy that follows it.
   mockFindBlueprintFile.mockReset().mockReturnValue(undefined)
   mockReadBlueprint.mockReset()
   mockListApplications.mockResolvedValue([])
+  mockSelectWorkbenchAppId.mockImplementation(async ({appId}) => appId)
   mockBuildStudio.mockResolvedValue({mfManifest: {id: 'my-studio'}})
   vi.mocked(readBuiltManifest).mockResolvedValue({id: 'my-studio'})
   mockCreateStudio.mockResolvedValue({
-    application: {
+    application: toApplication({
       id: 'studio-1',
       organizationId: 'org-1',
       slug: 'my-studio',
       title: 'My Studio',
       type: 'studio',
-    },
+    }),
     rollback: vi.fn(),
   })
   vi.mocked(deployStudioSchemasAndManifests).mockResolvedValue({
@@ -112,30 +126,41 @@ beforeEach(() => {
 })
 
 describe('deployStudio (federated studio)', () => {
-  test('`deployment.autoUpdates` warns and still deploys pinned', async () => {
+  test('`deployment.autoUpdates` builds and deploys as auto-updating', async () => {
     const options = deployOptions({cliConfig: {deployment: {autoUpdates: true}}})
 
     await deployStudio(options)
 
-    expect(options.output.warn).toHaveBeenCalledWith(
-      expect.stringContaining("Auto-updates aren't supported yet"),
-    )
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({isAutoUpdating: false}),
+      expect.objectContaining({isAutoUpdating: true}),
     )
     expect(mockBuildStudio).toHaveBeenCalledWith(
-      expect.objectContaining({autoUpdatesEnabled: false}),
+      expect.objectContaining({autoUpdatesEnabled: true}),
     )
   })
 
-  test('says nothing when auto-updates were never configured', async () => {
+  test('leaves the resource bindings out of the build for Brett to fill in', async () => {
+    await deployStudio(deployOptions())
+
+    expect(mockBuildStudio).toHaveBeenCalledWith(
+      expect.not.objectContaining({additionalPlugins: expect.anything()}),
+    )
+  })
+
+  test('does not resolve resource bindings', async () => {
+    // By design: deploys never resolve resource bindings. Brett replaces the bindings placeholder
+    // in the uploaded bundle with the deployed Stack's IDs, see `extractTarballToStorage` in
+    // https://github.com/sanity-io/brett/blob/1b0da597449e2a8e2cf50c0a4c03d41f1e217638/src/api/applications/shared/deploy.ts#L174-L200
+    await deployStudio(deployOptions())
+
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
+  })
+
+  test('deploys pinned when auto-updates were never configured', async () => {
     const options = deployOptions()
 
     await deployStudio(options)
 
-    expect(options.output.warn).not.toHaveBeenCalledWith(
-      expect.stringContaining("Auto-updates aren't supported"),
-    )
     expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
       expect.objectContaining({isAutoUpdating: false}),
     )
@@ -171,6 +196,24 @@ describe('deployStudio (federated studio)', () => {
     )
   })
 
+  test('the declared icon image reaches the deployment', async () => {
+    const workDir = await mkdtemp(join(tmpdir(), 'studio-icon-'))
+    onTestFinished(() => rm(workDir, {force: true, recursive: true}))
+    await writeFile(join(workDir, 'icon.png'), 'png bytes')
+
+    await deployStudio({
+      ...deployOptions({app: {icon: './icon.png'}}),
+      projectRoot: {directory: workDir, path: join(workDir, 'sanity.cli.ts')},
+    } as DeployAppOptions)
+
+    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        icon: expect.objectContaining({contentType: 'image/png', image: Buffer.from('png bytes')}),
+        workDir,
+      }),
+    )
+  })
+
   test('a first deploy reports the created id and the slug it was created at', async () => {
     const options = deployOptions()
 
@@ -180,6 +223,8 @@ describe('deployStudio (federated studio)', () => {
       action: 'create',
       application: {id: 'studio-1', slug: 'my-studio'},
       deployed: true,
+      deployedBy: 'Sam',
+      organizationName: 'Acme',
       payload: {appId: null, slug: 'my-studio', type: 'studio'},
       url: 'https://org-1.sanity.run/studios/my-studio',
     })
@@ -188,26 +233,56 @@ describe('deployStudio (federated studio)', () => {
     )
   })
 
-  test('prints the workbench URL at the configured slug', async () => {
-    const options = deployOptions({flags: {json: false}})
+  test("reports the URL on the organization's host slug when it has one", async () => {
+    vi.mocked(fetchOrganizationSummary).mockResolvedValueOnce({
+      hostSlug: 'acme',
+      organizationName: 'Acme',
+    })
+    const options = deployOptions()
 
     await deployStudio(options)
 
-    expect(options.output.log).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'Success! Studio deployed to https://org-1.sanity.run/studios/my-studio',
-      ),
+    expect(deployedPayload(options.output).url).toBe('https://acme.sanity.run/studios/my-studio')
+  })
+
+  test("a --dry-run names the existing studio on the organization's host slug", async () => {
+    vi.mocked(fetchOrganizationSummary).mockResolvedValueOnce({
+      hostSlug: 'acme',
+      organizationName: 'Acme',
+    })
+    mockGetApplication.mockResolvedValue(
+      toApplication({
+        id: 'studio-9',
+        organizationId: 'org-1',
+        slug: 'my-studio',
+        title: 'My Studio',
+        type: 'studio',
+      }),
     )
+    const options = deployOptions({
+      cliConfig: {deployment: {appId: 'studio-9'}},
+      flags: {'dry-run': true, json: false},
+    })
+
+    await deployStudio(options)
+
+    const logged = vi
+      .mocked(options.output.log)
+      .mock.calls.map(([line]) => line)
+      .join('\n')
+    expect(logged).toContain('Deploys to existing studio https://acme.sanity.run/studios/my-studio')
   })
 
   test('a redeploy targets `deployment.appId` and reports the resolved record', async () => {
-    mockGetApplication.mockResolvedValue({
-      id: 'studio-9',
-      organizationId: 'org-1',
-      slug: 'old-slug',
-      title: 'My Studio',
-      type: 'studio',
-    })
+    mockGetApplication.mockResolvedValue(
+      toApplication({
+        id: 'studio-9',
+        organizationId: 'org-1',
+        slug: 'old-slug',
+        title: 'My Studio',
+        type: 'studio',
+      }),
+    )
     const options = deployOptions({cliConfig: {deployment: {appId: 'studio-9'}}})
 
     await deployStudio(options)
@@ -259,13 +334,13 @@ describe('deployStudio (federated studio)', () => {
       throw new Error('exit')
     })
     mockListApplications.mockResolvedValue([
-      {
+      toApplication({
         id: 'existing-1',
         organizationId: 'org-1',
         slug: 'my-studio',
         title: 'Holder',
         type: 'coreApp',
-      },
+      }),
     ])
 
     await expect(deployStudio(options)).rejects.toThrow('exit')
@@ -273,6 +348,32 @@ describe('deployStudio (federated studio)', () => {
     expect(error.mock.calls[0][0]).toContain('already exists at slug "my-studio"')
     expect(mockCreateStudio).not.toHaveBeenCalled()
     expect(mockBuildStudio).not.toHaveBeenCalled()
+  })
+
+  test('without `deployment.appId`, redeploys the studio picked from the selector', async () => {
+    mockGetApplication.mockResolvedValue(
+      toApplication({
+        id: 'studio-9',
+        organizationId: 'org-1',
+        slug: 'my-studio',
+        title: 'Holder',
+        type: 'studio',
+      }),
+    )
+    mockSelectWorkbenchAppId.mockResolvedValue('studio-9')
+
+    await deployStudio(deployOptions())
+
+    expect(mockSelectWorkbenchAppId).toHaveBeenCalledWith(
+      expect.objectContaining({appId: undefined, organizationId: 'org-1', type: 'studio'}),
+    )
+    expect(mockCreateStudio).not.toHaveBeenCalled()
+    expect(mockBuildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({applicationId: 'studio-9'}),
+    )
+    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+      expect.objectContaining({applicationId: 'studio-9'}),
+    )
   })
 
   test('reports schema extraction errors without validation details', async () => {
@@ -294,65 +395,20 @@ describe('deployStudio (federated studio)', () => {
   })
 })
 
-type BlueprintInfo = Awaited<ReturnType<typeof readBlueprint>>
-
-/**
- * A blueprint found at `/root/sanity.blueprint.ts`, declaring `resources`.
- * A resource's `root` is resolved relative to that file, so `'.'` is the
- * `/root` studio these options deploy.
- */
-function mockBlueprint(resources: Record<string, unknown>[]) {
+test('deploys directly in classic mode from a Studio declared in a Blueprint', async () => {
+  const options = deployOptions()
   mockFindBlueprintFile.mockReturnValue('/root/sanity.blueprint.ts')
-  mockReadBlueprint.mockResolvedValue({resources} as unknown as BlueprintInfo)
-}
+  mockReadBlueprint.mockResolvedValue({
+    resources: [{name: 'studio', root: '.', type: 'sanity.studio'}],
+  } as unknown as Awaited<ReturnType<typeof readBlueprint>>)
 
-/** Stands in for the process exit a real run's `output.error` performs. */
-function failOnError(options: DeployAppOptions) {
-  return vi.mocked(options.output.error).mockImplementation(() => {
-    throw new Error('exit')
-  })
-}
+  await deployStudio(options)
 
-describe('deployStudio (blueprint-managed studio)', () => {
-  test('a studio referenced by a blueprint is blocked before anything is created', async () => {
-    const options = deployOptions()
-    const error = failOnError(options)
-    mockBlueprint([{name: 'studio', root: '.', type: 'sanity.studio'}])
-
-    await expect(deployStudio(options)).rejects.toThrow('exit')
-
-    expect(error.mock.calls[0][0]).toBe(
-      'Using the `deploy` command for a studio that is referenced by a blueprint is not allowed: ' +
-        'Deploy the studio using the `blueprints deploy` command',
-    )
-    expect(error.mock.calls[0][1]).toEqual({exit: 1})
-    expect(mockCreateStudio).not.toHaveBeenCalled()
-    expect(mockBuildStudio).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
-    expect(vi.mocked(deployStudioSchemasAndManifests)).not.toHaveBeenCalled()
-  })
-
-  test('a blueprint referencing a different studio does not block the deploy', async () => {
-    const options = deployOptions()
-    mockBlueprint([{name: 'studio', root: './other-studio', type: 'sanity.studio'}])
-
-    await deployStudio(options)
-
-    expect(options.output.error).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({applicationId: 'studio-1'}),
-    )
-  })
-
-  test('no blueprint file leaves the deploy untouched and reads no blueprint', async () => {
-    const options = deployOptions()
-    mockFindBlueprintFile.mockReturnValue(undefined)
-
-    await deployStudio(options)
-
-    expect(mockReadBlueprint).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).toHaveBeenCalled()
-  })
+  expect(options.output.error).not.toHaveBeenCalled()
+  expect(mockReadBlueprint).not.toHaveBeenCalled()
+  expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+    expect.objectContaining({applicationId: 'studio-1'}),
+  )
 })
 
 describe('deployStudio --external (federated studio)', () => {
@@ -389,10 +445,27 @@ describe('deployStudio --external (federated studio)', () => {
       .mock.calls.map(([line]) => line)
       .join('\n')
     expect(logged).toContain('/mf-manifest.json')
-    expect(logged).toContain('Access-Control-Allow-Origin')
-    expect(logged).toContain('https://org-1.sanity.run')
+    expect(logged).toContain('Send Access-Control-Allow-Origin for https://org-1.sanity.run\n')
     expect(logged).toContain('cookies')
     expect(logged).toContain('copy it to your host')
+  })
+
+  test('asks the host to allow both the org ID host and the host slug', async () => {
+    vi.mocked(fetchOrganizationSummary).mockResolvedValueOnce({
+      hostSlug: 'acme',
+      organizationName: 'Acme',
+    })
+    const options = deployOptions({flags: externalFlags})
+
+    await deployStudio(options)
+
+    const logged = vi
+      .mocked(options.output.log)
+      .mock.calls.map(([line]) => line)
+      .join('\n')
+    expect(logged).toContain(
+      'Send Access-Control-Allow-Origin for https://org-1.sanity.run and https://acme.sanity.run\n',
+    )
   })
 
   test('a first deploy without --url fails before anything is created', async () => {
@@ -422,14 +495,16 @@ describe('deployStudio --external (federated studio)', () => {
   })
 
   test('a redeploy of an external studio ships its manifest without --external', async () => {
-    mockGetApplication.mockResolvedValue({
-      externalUrl: 'https://studio.example.com',
-      id: 'studio-9',
-      organizationId: 'org-1',
-      slug: 'my-studio',
-      title: 'My Studio',
-      type: 'studio',
-    })
+    mockGetApplication.mockResolvedValue(
+      toApplication({
+        externalUrl: 'https://studio.example.com',
+        id: 'studio-9',
+        organizationId: 'org-1',
+        slug: 'my-studio',
+        title: 'My Studio',
+        type: 'studio',
+      }),
+    )
     const options = deployOptions({
       cliConfig: {deployment: {appId: 'studio-9'}},
       flags: {build: false, json: false},
@@ -444,5 +519,26 @@ describe('deployStudio --external (federated studio)', () => {
     )
     const logged = vi.mocked(options.output.log).mock.calls.map(([line]) => line)
     expect(logged.join('\n')).not.toContain('copy it to your host')
+  })
+
+  test('a picked external studio redeploys without --url', async () => {
+    mockGetApplication.mockResolvedValue(
+      toApplication({
+        externalUrl: 'https://studio.example.com',
+        id: 'studio-9',
+        organizationId: 'org-1',
+        slug: 'my-studio',
+        title: 'My Studio',
+        type: 'studio',
+      }),
+    )
+    mockSelectWorkbenchAppId.mockResolvedValue('studio-9')
+
+    await deployStudio(deployOptions({flags: {...externalFlags, url: undefined}}))
+
+    expect(mockCreateStudio).not.toHaveBeenCalled()
+    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+      expect.objectContaining({applicationId: 'studio-9', isExternal: true}),
+    )
   })
 })

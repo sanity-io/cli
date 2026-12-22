@@ -101,7 +101,7 @@ Before submitting a PR, run:
 ```bash
 pnpm check:format          # oxfmt formatting
 pnpm check:types           # TypeScript checking
-pnpm check:lint            # ESLint
+pnpm check:lint            # oxlint
 pnpm check:deps            # Unused dependencies
 pnpm test:unit             # Run only unit tests
 pnpm test:coverage         # Code coverage report based on unit tests
@@ -191,7 +191,7 @@ Commands use a small set of exit codes aligned with oclif defaults and Unix conv
 
 - User passed `--dataset` with a name that doesn't match the allowed pattern? **Exit 2** - they gave bad input.
 - The dataset name is valid but the API says it doesn't exist? **Exit 1** - runtime failure.
-- `this.output.error('No project ID found')` when `--project-id` was required but missing? **Exit 2** - usage error.
+- `this.output.error('No project ID found')` when `--project` was required but missing? **Exit 2** - usage error.
 - API returned 500 while creating a dataset? **Exit 1** - runtime failure.
 - User says "no" to "Deploy anyway despite version mismatch?" **Exit 3** - user chose not to proceed.
 - User hits Ctrl+C during a prompt? **Exit 130** - handled by base class, no action needed.
@@ -654,8 +654,7 @@ npm install \
   https://pkg.pr.new/@sanity/cli@<commit-sha> \
   https://pkg.pr.new/@sanity/cli-build@<commit-sha> \
   https://pkg.pr.new/@sanity/cli-core@<commit-sha> \
-  https://pkg.pr.new/@sanity/cli-test@<commit-sha> \
-  https://pkg.pr.new/@sanity/eslint-config-cli@<commit-sha>
+  https://pkg.pr.new/@sanity/cli-test@<commit-sha>
 ```
 
 Or use pnpm:
@@ -699,7 +698,7 @@ This project uses [Changesets](https://github.com/changesets/changesets) for ver
 
 Changesets are **automatically generated** — you never need to run `pnpm changeset` manually.
 
-**For human PRs**, the `generate-changeset` workflow:
+**For human PRs from branches in this repository**, the `generate-changeset` workflow:
 
 1. Reads the **Notes for release** section from your PR description (the template pre-fills this)
 2. Derives the bump type from your PR title (`feat:` → minor, `fix:` → patch, `feat!:` → major)
@@ -707,6 +706,8 @@ Changesets are **automatically generated** — you never need to run `pnpm chang
 4. Commits a changeset file to your PR branch
 
 If you leave the Notes for release section empty, the PR title is used as the changelog entry. Write `N/A` to explicitly skip the changeset (e.g., `N/A: Internal only`).
+
+**For PRs from forks**, the workflow does not run. Add a changeset with `pnpm changeset` (see Manual Changesets).
 
 **For bot PRs** (Renovate, Dependabot), the `changesets-from-conventional-commits` workflow generates changesets from commit messages automatically.
 

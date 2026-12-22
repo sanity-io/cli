@@ -1,10 +1,12 @@
+import {type WorkbenchConfigValue} from '../../contract.js'
 import {type WorkbenchExposes} from '../../resolveWorkbenchApp.js'
 import {
   type MediaLibraryConfigArtifactOptions,
   mediaLibraryConfigArtifacts,
 } from './configs/artifact.js'
-import {serviceArtifacts} from './services/artifact.js'
+import {dashboardConfigArtifacts} from './dashboardConfig/artifact.js'
 import {viewArtifacts} from './views/artifact.js'
+import {webWorkerArtifacts} from './webWorkers/artifact.js'
 
 /**
  * What a {@link GeneratedArtifact.source} builder receives from the build — the
@@ -15,6 +17,8 @@ interface ArtifactContext {
   /** Import specifier for an app `src` file, relative to this artifact. */
   resolveImport: (src: string) => string
 
+  /** Under `sanity dev`, config modules import user code after their hot handler registers. */
+  dev?: boolean
   isolateStyles?: boolean
 }
 
@@ -35,7 +39,7 @@ export interface GeneratedArtifact {
 
   /**
    * Module-federation expose key when the host loads this artifact directly —
-   * a view component `./views/feed/panel`, a service loader `./services/unread`.
+   * a view component `./views/feed/panel`, a web worker loader `./services/unread`.
    * Omitted for a file the host never loads on its own, like a worker bundle
    * (reached through its sibling loader).
    */
@@ -72,7 +76,27 @@ export function workbenchArtifacts(
 ): GeneratedArtifact[] {
   return [
     ...viewArtifacts(exposes.views ?? []),
-    ...serviceArtifacts(exposes.webWorkers ?? []),
-    ...mediaLibraryConfigArtifacts(exposes.config, configOptions),
+    ...webWorkerArtifacts(exposes.webWorkers ?? []),
+    ...(exposes.config ? configArtifacts(exposes.config, configOptions) : []),
   ]
+}
+
+function configArtifacts(
+  config: WorkbenchConfigValue,
+  options: MediaLibraryConfigArtifactOptions,
+): GeneratedArtifact[] {
+  const {appType} = config
+
+  switch (appType) {
+    case 'dashboard': {
+      return dashboardConfigArtifacts(config)
+    }
+    case 'media-library': {
+      return mediaLibraryConfigArtifacts(config, options)
+    }
+    default: {
+      appType satisfies never
+      throw new Error(`Cannot build artifacts for unknown app type: ${appType as string}`)
+    }
+  }
 }

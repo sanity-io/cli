@@ -5,6 +5,17 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {GRAPHQL_API_VERSION} from '../../../services/graphql.js'
 import {List} from '../list.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -19,7 +30,8 @@ const defaultMocks = {
 
 describe('#list', () => {
   afterEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    vi.unstubAllEnvs()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
@@ -96,15 +108,44 @@ describe('#list', () => {
     `)
   })
 
-  test('handles empty GraphQL endpoints list', async () => {
+  test.each([
+    {flags: [], projectId: testProjectId},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('lists GraphQL endpoints in $projectId with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     mockApi({
       apiVersion: GRAPHQL_API_VERSION,
-      projectId: testProjectId,
+      projectId,
       uri: '/apis/graphql',
     }).reply(200, [])
 
-    const {stdout} = await testCommand(List, [], {mocks: defaultMocks})
+    const {error, stdout} = await testCommand(List, flags, {mocks: defaultMocks})
 
+    expect(error).toBeUndefined()
+    expect(stdout).toBe("This project doesn't have any GraphQL endpoints deployed.\n")
+  })
+
+  test('lists GraphQL endpoints for the environment project before using Studio defaults', async () => {
+    const projectId = 'environment-project'
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', projectId)
+    const request = mockApi({
+      apiVersion: GRAPHQL_API_VERSION,
+      projectId,
+      uri: '/apis/graphql',
+    }).reply(200, [])
+
+    const {error, stdout} = await testCommand(List, [], {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(request.isDone()).toBe(true)
     expect(stdout).toBe("This project doesn't have any GraphQL endpoints deployed.\n")
   })
 

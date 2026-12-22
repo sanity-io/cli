@@ -2,33 +2,28 @@ import {dirname, resolve} from 'node:path'
 
 import {ProjectRootNotFoundError} from '../errors/ProjectRootNotFoundError.js'
 import {getCliExecutionContext} from '../executionContext.js'
+import {getCliConfigSync} from './cli/getCliConfigSync.js'
 import {findAppConfigPathSync, findStudioConfigPathSync} from './util/configPathsSync.js'
 import {ProjectRootResult} from './util/recursivelyResolveProjectRoot.js'
 
 /**
- * Generic recursive search function for project configuration files (synchronous version).
+ * Walks up from the given directory and returns the first project root found (synchronous version).
  *
  * @param basePath - The base path to start searching from
- * @param findConfigFn - Function that looks for config files in a given directory
- * @param projectType - The type of project ('app' | 'studio')
+ * @param findRootInDirectory - Function that looks for a project root in a single directory
  * @param iterations - Current iteration count, passed internally to prevent infinite recursion
- * @returns An object if config is found, false otherwise
+ * @returns An object if a project root is found, false otherwise
  * @internal
  */
 function recursivelyResolveProjectRootSync(
   basePath: string,
-  findConfigFn: (path: string) => string | undefined,
-  projectType: 'app' | 'studio',
+  findRootInDirectory: (directory: string) => ProjectRootResult | null | undefined,
   iterations = 0,
 ): false | ProjectRootResult {
-  const configPath = findConfigFn(basePath)
+  const projectRoot = findRootInDirectory(basePath)
 
-  if (configPath) {
-    return {
-      directory: dirname(configPath),
-      path: configPath,
-      type: projectType,
-    }
+  if (projectRoot) {
+    return projectRoot
   }
 
   const parentDir = resolve(basePath, '..')
@@ -37,15 +32,14 @@ function recursivelyResolveProjectRootSync(
     return false
   }
 
-  return recursivelyResolveProjectRootSync(parentDir, findConfigFn, projectType, iterations + 1)
+  return recursivelyResolveProjectRootSync(parentDir, findRootInDirectory, iterations + 1)
 }
 
 /**
  * Resolve project root directory and type synchronously.
  *
- * Project root is:
- * - `studio` - A pre-blueprints Sanity studio root (containing `sanity.config.(ts|js)`)
- * - `app` - A Sanity app root (containing `sanity.cli.(ts|js)`)
+ * Walks up from `cwd` to the nearest Studio config or CLI config with an `app`
+ * field. If neither exists, use the nearest CLI config for standalone CLI projects.
  *
  * If a Sanity Studio v2/v1 root is found (containing `sanity.json` with `root: true`),
  * an error is thrown, as v2/v1 is no longer supported.
@@ -64,19 +58,21 @@ export function findProjectRootSync(cwd: string): ProjectRootResult {
   }
 
   try {
-    // First try to find a studio project root, looks for `sanity.config.(ts|js)`
-    const studioProjectRoot = resolveProjectRootForStudioSync(cwd)
-    if (studioProjectRoot) {
-      return studioProjectRoot
-    }
+    let nearestCliRoot: ProjectRootResult | undefined
+    const projectRoot = recursivelyResolveProjectRootSync(cwd, (directory) => {
+      const root = findProjectRootInDirectorySync(directory)
+      if (!root || root.type === 'studio') return root
 
-    // Second try to find a app project root, looks for `sanity.cli.(ts|js)`
-    const appProjectRoot = resolveProjectRootForAppSync(cwd)
-    if (appProjectRoot) {
-      return appProjectRoot
-    }
-
-    // If nothing is found throw a specific error
+      nearestCliRoot ??= root
+      try {
+        return getCliConfigSync(directory).app ? root : null
+      } catch {
+        // A failed config load cannot establish a different project.
+        return nearestCliRoot
+      }
+    })
+    if (projectRoot) return projectRoot
+    if (nearestCliRoot) return nearestCliRoot
     throw new ProjectRootNotFoundError(`No project root found in ${cwd}`)
   } catch (err: unknown) {
     if (err instanceof ProjectRootNotFoundError) {
@@ -88,29 +84,25 @@ export function findProjectRootSync(cwd: string): ProjectRootResult {
 }
 
 /**
- * Recursively searches for a project configuration file in the given directory and its parents.
- * Throws if Sanity v2 studio root is found.
+ * Looks for a studio or app project root in a single directory, without walking up.
+ * Throws if a Sanity v2 studio root or multiple config files of the same kind are found.
  *
- * @param basePath - The base path to start searching from
- * @param iterations - Current iteration count, passed internally to prevent infinite recursion.
- * @returns An object if config is found, false otherwise
+ * @param directory - The directory to look in
+ * @returns The project root if one is found, `undefined` otherwise
  * @internal
  */
-function resolveProjectRootForStudioSync(
-  basePath: string,
-  iterations = 0,
-): false | ProjectRootResult {
-  return recursivelyResolveProjectRootSync(basePath, findStudioConfigPathSync, 'studio', iterations)
-}
+function findProjectRootInDirectorySync(directory: string): ProjectRootResult | undefined {
+  // Studios keep `sanity.cli.*` next to `sanity.config.*`, so the studio config
+  // must win when both are in the same directory.
+  const studioConfigPath = findStudioConfigPathSync(directory)
+  if (studioConfigPath) {
+    return {directory: dirname(studioConfigPath), path: studioConfigPath, type: 'studio'}
+  }
 
-/**
- * Recursively searches for a app project configuration file in the given directory and its parents.
- *
- * @param basePath - The base path to start searching from
- * @param iterations - Current iteration count, passed internally to prevent infinite recursion.
- * @returns An object if config is found, false otherwise
- * @internal
- */
-function resolveProjectRootForAppSync(basePath: string, iterations = 0): false | ProjectRootResult {
-  return recursivelyResolveProjectRootSync(basePath, findAppConfigPathSync, 'app', iterations)
+  const appConfigPath = findAppConfigPathSync(directory)
+  if (appConfigPath) {
+    return {directory: dirname(appConfigPath), path: appConfigPath, type: 'app'}
+  }
+
+  return undefined
 }

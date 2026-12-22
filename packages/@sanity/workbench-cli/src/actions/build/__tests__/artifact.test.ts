@@ -1,5 +1,6 @@
 import {describe, expect, test} from 'vitest'
 
+import {type WorkbenchConfigValue} from '../../../contract.js'
 import {artifactExposes, type GeneratedArtifact, workbenchArtifacts} from '../artifact.js'
 
 describe('artifactExposes', () => {
@@ -22,7 +23,7 @@ describe('artifactExposes', () => {
 })
 
 describe('workbenchArtifacts', () => {
-  test('composes view, service, and config artifacts in that order', () => {
+  test('composes view, web worker, and config artifacts in that order', () => {
     const artifacts = workbenchArtifacts({
       config: {
         appType: 'media-library',
@@ -39,7 +40,30 @@ describe('workbenchArtifacts', () => {
     ])
   })
 
+  test.each<[string, WorkbenchConfigValue]>([
+    [
+      'media library config',
+      {appType: 'media-library', fields: [{name: 'alt', src: './src/alt.ts', title: 'Alt'}]},
+    ],
+    ['dashboard configuration', {appType: 'dashboard', src: './src/dashboard.ts'}],
+  ])('a %s imports its source statically in a production build', (_label, config) => {
+    const [artifact] = workbenchArtifacts({config})
+
+    const source = artifact.source({resolveImport: (src) => src})
+
+    expect(source).toMatch(/^import \w+ from "\.\/src\//m)
+    expect(source).not.toContain('import(')
+  })
+
   test('returns nothing when the app exposes nothing', () => {
     expect(workbenchArtifacts({})).toEqual([])
+  })
+
+  test('throws on a config without a known appType', () => {
+    expect(() =>
+      workbenchArtifacts({
+        config: {appType: 'canvas', src: './src/canvas.ts'} as unknown as WorkbenchConfigValue,
+      }),
+    ).toThrow(/unknown app type: canvas/)
   })
 })

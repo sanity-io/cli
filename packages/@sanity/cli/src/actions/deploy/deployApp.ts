@@ -1,30 +1,36 @@
 import {basename, dirname} from 'node:path'
 import {styleText} from 'node:util'
-import {createGzip} from 'node:zlib'
 
 import {
   type CoreAppManifest,
   extractCoreAppManifest,
-  readIconFromPath,
   resolveTitleUpdate,
 } from '@sanity/cli-build/_internal/manifest'
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
+  confirmDashboard2Replacement,
   createCoreApp,
   deployConfig,
   deployWorkbenchApp,
+  fetchDeploySummaryDetails,
+  fetchOrganizationSummary,
+  formatDeploySummary,
   getApplicationUrl,
   getWorkbench,
   getWorkbenchUrl,
+  readAppIcon,
   resolveInstallationId,
   resolveWorkbenchConfig,
+  selectWorkbenchAppId,
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {c as createTar} from 'tar'
 
 import {
@@ -43,7 +49,6 @@ import {
   type AspectSyncPlan,
   planAspectSync,
 } from '../media/aspectSync/syncAspects.js'
-import {checkBlueprintManaged} from './blueprintManaged.js'
 import {createUserApplication} from './createUserApplication.js'
 import {
   checkAppId,
@@ -89,9 +94,7 @@ async function runAppDeployment(
   const deployApplication = !config && (!workbench || workbench.hasInterfaces)
   const hasAppView = resolveAppEntry(cliConfig.app) !== undefined
 
-  const appTitle = workbench
-    ? flags.title?.trim() || cliConfig.app?.title?.trim() || workbench.slug
-    : ''
+  const appTitle = workbench ? flags.title?.trim() || workbench.title : ''
 
   // A federated app with no entry, view or service would ship a remote with
   // nothing to load — reported first so it fails before any prompt or API call.
@@ -110,7 +113,7 @@ async function runAppDeployment(
 
   // A config with no fields would overwrite the org's live config with an empty
   // snapshot, so block it here — same "nothing to deploy" gate an app gets.
-  if (config && config.fields.length === 0) {
+  if (config?.appType === 'media-library' && config.fields.length === 0) {
     reporter.report({
       exitCode: exitCodes.USAGE_ERROR,
       message: 'Nothing to deploy: the media library config declares no fields.',
@@ -121,8 +124,7 @@ async function runAppDeployment(
 
   const isAutoUpdating = checkAutoUpdates(reporter, {cliConfig, flags})
 
-  // An application ships the SDK runtime; a media-library config stamps its
-  // `sanity` version instead.
+  // An application ships the SDK runtime; a media-library config needs `sanity`.
   let version: string | null = null
   if (deployApplication) {
     version = await checkPackageVersion(reporter, {moduleName: APP_PACKAGE, workDir})
@@ -142,11 +144,19 @@ async function runAppDeployment(
 
   checkAppId(reporter, {cliConfig})
 
-  await checkBlueprintManaged(reporter, {kind: 'coreApp', projectRootDir: workDir})
+  // Every Dashboard URL below is built on the org's host slug (`--json` included); the
+  // deployer lookup overlaps the build.
+  const organization =
+    (workbench || config) && organizationId ? fetchOrganizationSummary(organizationId) : undefined
+  const summaryDetails =
+    organization && organizationId
+      ? fetchDeploySummaryDetails(organizationId, organization)
+      : undefined
 
   let application: UserApplicationResolved | null = null
   let appCreated = false
   let workbenchApp: object | undefined
+  let targetAppId = appId
   if (flags.external) {
     reporter.report({
       message: EXTERNAL_APP_NOT_SUPPORTED,
@@ -154,16 +164,27 @@ async function runAppDeployment(
       status: 'fail',
     })
   } else if (deployApplication && workbench) {
+    targetAppId = await selectWorkbenchAppId({appId, flags, organizationId, type: 'coreApp'})
     workbenchApp = (
       await checkAppTarget(reporter, {
-        appId,
+        appId: targetAppId,
         hasAppView,
+        hostSlug: (await organization)?.hostSlug,
         isWorkbenchApp: true,
         organizationId,
         slug: workbench.slug,
         title: appTitle,
       })
     )?.application
+
+    if (targetAppId) {
+      await confirmDashboard2Replacement({
+        applicationId: targetAppId,
+        output,
+        warn: (message) => reporter.report({message, status: 'warn'}),
+        yes: flags.yes,
+      })
+    }
   } else if (deployApplication) {
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
   }
@@ -181,11 +202,13 @@ async function runAppDeployment(
 
   // Read up front so a bad icon path fails before we create or build.
   const appIcon =
-    !dryRun && workbench?.icon ? await readIconFromPath(workDir, workbench.icon) : undefined
+    !dryRun && workbench?.icon ? await readAppIcon(workDir, workbench.icon) : undefined
+
+  const startedAt = Date.now()
 
   // Create the app before the build so the bundle carries its real id. A
   // redeploy already has it from `deployment.appId`; a dry run skips creation.
-  let applicationId = appId
+  let applicationId = targetAppId
   let applicationCreated = false
   let rollbackApp: (() => Promise<void>) | undefined
   if (!dryRun && deployApplication && workbench && organizationId && !applicationId) {
@@ -280,7 +303,7 @@ async function runAppDeployment(
     // `ConfigSchema` is a union built to grow, and a future config type must
     // not inherit the media-library aspect sync — and its deletions — by
     // default.
-    if (configAppType === 'media-library' && organizationId && config && installationId) {
+    if (config?.appType === 'media-library' && organizationId && installationId) {
       // runStep so an unexpected throw (network, API) becomes a fail check:
       // a real run exits, a dry run records it and keeps reporting.
       const planned = await runStep(reporter, {
@@ -313,15 +336,8 @@ async function runAppDeployment(
     // Applied after the app is live (see below) so a failed deploy never leaves
     // the org's installation config without its application.
     const deployApplicationConfig = async (): Promise<void> => {
-      if (installationId && version && configAppType && organizationId) {
-        await deployConfig({
-          appType: configAppType,
-          installationId,
-          organizationId,
-          output,
-          sourceDir,
-          version,
-        })
+      if (installationId && configAppType && organizationId) {
+        await deployConfig({appType: configAppType, installationId, sourceDir})
       }
     }
 
@@ -372,8 +388,27 @@ async function runAppDeployment(
       if (aspectSyncPlan) {
         await runAspectSync(aspectSyncPlan, output)
       }
-      if (installationId && version) {
-        return {application: null, installationId, payload}
+      if (installationId && version && organizationId) {
+        const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
+        output.log(
+          formatDeploySummary({
+            created: false,
+            durationMs: Date.now() - startedAt,
+            organizationId,
+            organizationName,
+            title: 'Media Library configuration',
+            type: 'config',
+            url: getWorkbenchUrl(organizationId, (await organization)?.hostSlug),
+            userName,
+          }),
+        )
+        return {
+          application: null,
+          deployedBy: userName,
+          installationId,
+          organizationName,
+          payload,
+        }
       }
       return
     }
@@ -402,28 +437,37 @@ async function runAppDeployment(
         title: appTitle,
         version,
         visibility: workbench.visibility,
+        workDir,
       })
       await deployApplicationConfig()
+      const hostSlug = (await organization)?.hostSlug
       const url = hasAppView
-        ? getApplicationUrl({
-            id: applicationId,
-            organizationId,
-            slug: workbench.slug,
-            type: 'coreApp',
-          })
-        : getWorkbenchUrl(organizationId)
-      logAppDeployed({
-        applicationId,
-        cliConfig,
-        created: applicationCreated,
-        organizationId,
-        output,
-        title: appTitle,
-        url,
-      })
+        ? getApplicationUrl(
+            {id: applicationId, organizationId, slug: workbench.slug, type: 'coreApp'},
+            hostSlug,
+          )
+        : getWorkbenchUrl(organizationId, hostSlug)
+      const durationMs = Date.now() - startedAt
+      const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
+      output.log(
+        formatDeploySummary({
+          applicationId,
+          created: applicationCreated,
+          durationMs,
+          organizationId,
+          organizationName,
+          showAppIdHint: !appId,
+          title: appTitle,
+          type: 'coreApp',
+          url,
+          userName,
+        }),
+      )
       return {
         action: applicationCreated ? 'create' : 'update',
         application: workbenchApp ?? null,
+        deployedBy: userName,
+        organizationName,
         payload,
         url,
       }
@@ -439,6 +483,7 @@ async function runAppDeployment(
       output,
       visibility: cliConfig.app?.visibility,
     })
+    const upgradeNotice = getUpgradeNotice(cliConfig, application)
     await shipAppDeployment({application, isAutoUpdating, manifest, sourceDir, version})
     logAppDeployed({
       applicationId: application.id,
@@ -449,9 +494,14 @@ async function runAppDeployment(
       output,
       title: application.title,
     })
+
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
+
     return {
       action: appCreated ? 'create' : 'update',
       application,
+      notices: upgrade ? [upgrade.notice] : [],
       payload,
       url: getCoreAppUrl(application.organizationId, application.id),
     }
@@ -463,7 +513,9 @@ async function runAppDeployment(
 
 /**
  * Reports the planned aspect-document sync: the upserts as a pass, stripped
- * non-serializable values as information, and — prominently, as a warning —
+ * non-serializable values and custom validation as information, validation
+ * that could not be stored or would be removed as a warning, and —
+ * prominently, as a warning —
  * the stored definitions the sync will delete because no config field matches
  * them. Deploy is a mirror: the config owns the library's aspect namespace.
  */
@@ -486,6 +538,38 @@ export function reportAspectSyncPlan(reporter: DeployCheckReporter, plan: Aspect
     reporter.report({
       message: `Stored definitions omit non-serializable values: ${details}`,
       status: 'pass',
+    })
+  }
+
+  // Built-in rules are stored with each definition and enforced by readers
+  // that never run config code; custom callbacks are stored as markers only.
+  const notEvaluatedFields = Object.values(plan.notEvaluatedRulesByField).flat()
+  if (notEvaluatedFields.length > 0) {
+    reporter.report({
+      message: `Custom or context-dependent validation is stored as not evaluated outside the Media Library app: ${notEvaluatedFields.join(', ')}`,
+      status: 'pass',
+    })
+  }
+
+  const removedRuleFields = Object.values(plan.removedRulesByField).flat()
+  if (removedRuleFields.length > 0) {
+    reporter.report({
+      message: `Will remove stored validation rules that the config no longer declares: ${removedRuleFields.join(', ')}`,
+      solution:
+        'If the rules should still apply, add them back to the field validation before deploying. ' +
+        '`sanity media pull-aspects` does not generate validation',
+      status: 'warn',
+    })
+  }
+
+  const validationErrors = Object.entries(plan.validationErrorsByField)
+  if (validationErrors.length > 0) {
+    reporter.report({
+      message: `Validation rules could not be stored for ${validationErrors.map(([name, error]) => `${name} (${error})`).join('; ')}`,
+      solution:
+        'The definitions still sync without stored validation, replacing any rules stored before, ' +
+        'so their validation is only enforced in the Media Library app',
+      status: 'warn',
     })
   }
 
@@ -639,7 +723,9 @@ async function shipAppDeployment({
   sourceDir: string
   version: string
 }): Promise<void> {
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = nodeReadableFromWeb(
+    createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+  )
 
   const spin = spinner('Deploying...').start()
   try {
@@ -666,7 +752,6 @@ export function logAppDeployed({
   organizationId,
   output,
   title,
-  url = getCoreAppUrl(organizationId, applicationId),
 }: {
   applicationId: string
   cliConfig: DeployAppOptions['cliConfig']
@@ -675,8 +760,8 @@ export function logAppDeployed({
   organizationId: string
   output: DeployAppOptions['output']
   title: string | null
-  url?: string
 }): void {
+  const url = getCoreAppUrl(organizationId, applicationId)
   const named = title ? ` — "${title}"` : ''
   output.log(`\nSuccess! Application deployed to ${styleText('cyan', url)}${named}`)
   output.log(created ? 'Created a new application.' : 'Updated the existing application.')

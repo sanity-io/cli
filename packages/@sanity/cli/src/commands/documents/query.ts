@@ -2,6 +2,7 @@ import {Args, Flags} from '@oclif/core'
 import {
   colorizeJson,
   exitCodes,
+  getCliToken,
   getProjectCliClient,
   SanityCommand,
   subdebug,
@@ -9,8 +10,12 @@ import {
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const queryDocumentDebug = subdebug('documents:query')
 
@@ -41,14 +46,26 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
     },
     {
       command:
-        '<%= config.bin %> <%= command.id %> \'*[_type == "post"]\' --project-id abc123 --dataset production',
+        '<%= config.bin %> <%= command.id %> \'*[_type == "post"]\' --project abc123 --dataset production',
       description: 'Query documents in a specific project and dataset',
+    },
+    {
+      command:
+        '<%= config.bin %> <%= command.id %> \'*[_type == "post"]\' --blueprints --project editorial --dataset production',
+      description: 'Query a dataset by project resource name in the linked Blueprint Stack',
     },
   ]
 
   static override flags = {
-    ...getProjectIdFlag({description: 'Project ID to query', semantics: 'override'}),
-    ...getDatasetFlag({description: 'Dataset to query', semantics: 'override'}),
+    ...getProjectIdFlag({
+      description: 'Project ID to query. Can also be set with SANITY_CLI_PROJECT_ID',
+      semantics: 'override',
+    }),
+    ...getDatasetFlag({
+      description: 'Dataset to query. Can also be set with SANITY_CLI_DATASET',
+      semantics: 'override',
+    }),
+    ...getBlueprintsFlag(),
     anonymous: Flags.boolean({
       default: false,
       description: 'Send the query without any authorization token',
@@ -60,11 +77,6 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
       default: false,
       description: 'Colorize JSON output',
     }),
-    project: Flags.string({
-      deprecated: {to: 'project-id'},
-      description: 'Project ID to query',
-      hidden: true,
-    }),
   }
 
   static override hiddenAliases: string[] = ['document:query']
@@ -72,25 +84,10 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(QueryDocumentCommand)
     const {query} = args
-    const {anonymous, 'api-version': apiVersion, dataset, pretty} = flags
-
-    const cliConfig = await this.tryGetCliConfig()
-
-    const projectId = await this.getProjectId({
-      deprecatedFlagName: 'project',
-      fallback: () => promptForProject({}),
-    })
-
+    const {anonymous, 'api-version': apiVersion, pretty} = flags
+    const {dataset: targetDataset, projectId} = await this.resolveQueryTarget(flags)
     const requireUser = !anonymous
 
-    if (!cliConfig.api?.dataset && !dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    const targetDataset = dataset || cliConfig.api?.dataset
     const configuredApiVersion =
       apiVersion ??
       (getCliExecutionContext() ? undefined : process.env.SANITY_CLI_QUERY_API_VERSION)
@@ -132,5 +129,30 @@ export class QueryDocumentCommand extends SanityCommand<typeof QueryDocumentComm
 
       this.error(`${errorMsg}\nQuery: ${query}`, {exit: exitCodes.RUNTIME_ERROR})
     }
+  }
+
+  private async resolveQueryTarget(flags: typeof this.flags) {
+    const {anonymous, blueprints, project} = flags
+    const dataset = readDatasetTarget(flags.dataset)
+    const mode = resolveBlueprintMode(blueprints)
+    if (mode === 'classic') {
+      return resolveClassicDocumentTarget(
+        {dataset, project},
+        () => this.tryGetCliConfig(),
+        () => this.getProjectId({fallback: () => promptForProject({})}),
+      )
+    }
+
+    // Stack discovery requires a token, but a public dataset can be queried directly.
+    if (anonymous && project && dataset && !(await getCliToken())) {
+      return {dataset, projectId: project}
+    }
+    return resolveCommandTarget({
+      dataset,
+      mode,
+      needsDataset: true,
+      project,
+      unattended: this.isUnattended(),
+    })
   }
 }

@@ -1,7 +1,9 @@
 import {type CliConfig, type Output} from '@sanity/cli-core'
+import {type DevSummary} from '@sanity/workbench-cli/dev'
 import {type ViteDevServer} from 'vite'
 
 import {type DevCommand} from '../../commands/dev.js'
+import {type BlueprintMode} from '../targets/blueprintMode.js'
 
 export type DevFlags = DevCommand['flags']
 
@@ -12,8 +14,8 @@ export interface DevActionOptions {
   output: Output
   workDir: string
 
-  /** Announce the server's own URL on startup; `false` when the workbench announces it instead (default `true`). */
-  announceUrl?: boolean
+  /** Blueprints mode resolves the resource bindings; classic mode ignores the blueprint. Defaults to classic. */
+  blueprintMode?: BlueprintMode
 
   /**
    * Port the app/studio dev server should bind. `devAction` sets it when a
@@ -21,6 +23,12 @@ export interface DevActionOptions {
    * absent and the server resolves its port from flags/env/config.
    */
   httpPort?: number
+
+  /** Workbench is restarting this server after a view or web worker change; skip one-time startup checks and notices. */
+  isRestarting?: boolean
+
+  /** Skip startup output; the workbench prints its own summary instead. */
+  quiet?: boolean
 }
 
 /**
@@ -31,5 +39,5 @@ export interface DevActionOptions {
  * already reported to the user.
  */
 export type StartDevServerResult =
-  | {close: () => Promise<void>; server: ViteDevServer; started: true}
+  | {close: () => Promise<void>; server: ViteDevServer; started: true; summary: DevSummary}
   | {reason: 'missing-organization-id'; started: false}

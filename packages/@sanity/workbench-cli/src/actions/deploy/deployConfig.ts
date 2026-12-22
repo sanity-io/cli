@@ -1,11 +1,10 @@
 import {basename, dirname} from 'node:path'
-import {styleText} from 'node:util'
-import {createGzip} from 'node:zlib'
 
-import {type Output, subdebug} from '@sanity/cli-core'
+import {subdebug} from '@sanity/cli-core'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {c as createTar} from 'tar'
 
-import {getWorkbenchUrl} from '../../services/applications.js'
+import {configContractVersion, type WorkbenchConfigValue} from '../../contract.js'
 import {createConfig, resolveSingletonInstallationId} from '../../services/installations.js'
 import {summarizeGroup} from './summarizeInterfaces.js'
 
@@ -35,16 +34,19 @@ export async function resolveInstallationId(options: {
  * one of potentially many shapes.
  * @internal
  */
-export function summarizeConfig(config: {
-  appType: string
-  fields: {name: string; src: string; title: string}[]
-}): string {
-  switch (config.appType) {
+export function summarizeConfig(config: WorkbenchConfigValue): string {
+  const {appType} = config
+
+  switch (appType) {
+    case 'dashboard': {
+      return `Dashboard configuration: ${config.src}`
+    }
     case 'media-library': {
       return summarizeGroup('Media library fields', config.fields)
     }
     default: {
-      throw new Error(`Cannot create config for unknown app type: ${config.appType}`)
+      appType satisfies never
+      throw new Error(`Cannot summarize unknown app type: ${appType as string}`)
     }
   }
 }
@@ -56,18 +58,15 @@ export function summarizeConfig(config: {
  * @internal
  */
 export async function deployConfig(options: {
-  appType: string
+  appType: WorkbenchConfigValue['appType']
   installationId: string
-  organizationId: string
-  output: Output
   sourceDir: string
-  version: string
 }): Promise<void> {
-  const {appType, installationId, organizationId, output, sourceDir, version} = options
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
-  await createConfig(installationId, {tarball, version})
+  const {appType, installationId, sourceDir} = options
+  const tarball = nodeReadableFromWeb(
+    createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+  )
+  await createConfig(installationId, {tarball, version: configContractVersion(appType)})
 
   debug('Deployed config for app type: %s', appType)
-  const url = getWorkbenchUrl(organizationId)
-  output.log(`\n🚀 ${styleText('bold', 'Success!')} Config deployed to ${styleText('cyan', url)}`)
 }

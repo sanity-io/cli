@@ -32,7 +32,7 @@ export function createAppUndeployAdapter(
       return {target: toUndeployTarget(application, 'coreApp'), type: 'found'}
     },
     type: 'coreApp',
-    undeploy: ({id}) => deleteUserApplication({applicationId: id, appType: 'coreApp'}),
+    undeploy: ({id}) => deleteUserApplication({applicationId: id}),
   }
 }
 
@@ -71,7 +71,7 @@ export function createStudioUndeployAdapter(
       return {target: toUndeployTarget(application, 'studio'), type: 'found'}
     },
     type: 'studio',
-    undeploy: ({id}) => deleteUserApplication({applicationId: id, appType: 'studio'}),
+    undeploy: ({id}) => deleteUserApplication({applicationId: id}),
   }
 }
 

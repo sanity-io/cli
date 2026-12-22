@@ -4,13 +4,17 @@ import {relative, resolve} from 'node:path'
 import {doImport, getCliConfigUncached} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {spinner} from '@sanity/cli-core/ux'
-import {isWorkbenchApp, isWorkbenchConfig} from '@sanity/workbench-cli'
+import {isWorkbenchApp, isWorkbenchConfig, resolveAppTitle} from '@sanity/workbench-cli'
 
 import {type sanitizeIcon as sanitizeIconFn} from './sanitizeIcon.js'
 import {type CoreAppManifest, coreAppManifestSchema} from './types.js'
 
 interface ExtractCoreAppManifestOptions {
   workDir: string
+
+  /** Where a local server serves `app.icon`; the manifest points at it instead of inlining the SVG. */
+  iconUrl?: string
+  silent?: boolean
 }
 
 /**
@@ -44,16 +48,19 @@ async function lazySanitizeIcon(): Promise<typeof sanitizeIconFn> {
 }
 
 /**
- * Resolves app.icon from config (a file path) to a sanitized SVG string. Used
- * both for the manifest and, on deploy, for the icon shipped to Brett — the
- * manifest expects the SVG inline, not a path.
+ * Resolves app.icon from config (a file path) to a sanitized SVG string for a
+ * legacy core-app manifest, which carries the SVG inline. Only `defineApplication`
+ * apps upload other image types: a legacy deploy has no route to upload to.
  *
  * The file is sanitized through the same allowlist as the studio manifest's
  * icon resolver (see {@link lazySanitizeIcon}) so both manifest paths inline the
  * same trusted subset of SVG markup.
- * @internal
  */
-export async function readIconFromPath(workDir: string, iconPath: string): Promise<string> {
+async function readIconFromPath(workDir: string, iconPath: string): Promise<string> {
+  if (!/\.svg$/i.test(iconPath)) {
+    throw new Error(`Icon path "${iconPath}" must point to an .svg file.`)
+  }
+
   const resolvedPath = resolve(workDir, iconPath)
   const pathRelativeToWorkDir = relative(workDir, resolvedPath)
   if (pathRelativeToWorkDir.startsWith('..')) {
@@ -86,12 +93,13 @@ export async function readIconFromPath(workDir: string, iconPath: string): Promi
 
 /**
  * Unlike studio manifest extraction, skips schema/tool parsing. The config's
- * `app.icon` is a file path; its content is read and inlined in the manifest.
+ * `app.icon` is a file path; the manifest gets `iconUrl` when given, and
+ * otherwise the file's SVG inline.
  */
 export async function extractCoreAppManifest(
   options: ExtractCoreAppManifestOptions,
 ): Promise<CoreAppManifest | undefined> {
-  const {workDir} = options
+  const {iconUrl, silent, workDir} = options
   const {app} = await getCliConfigUncached(workDir)
   if (!app) {
     return undefined
@@ -103,26 +111,27 @@ export async function extractCoreAppManifest(
     return undefined
   }
 
-  const spin = spinner('Extracting manifest').start()
+  const spin = spinner({isSilent: silent, text: 'Extracting manifest'}).start()
 
   try {
-    let icon: string | undefined
-    if (app.icon) {
+    let icon = iconUrl
+    if (!icon && app.icon) {
       icon = await readIconFromPath(workDir, app.icon)
     }
 
-    if (!icon && !app.title) {
+    const workbench = isWorkbenchApp(app) ? app : undefined
+    const title = workbench ? resolveAppTitle(workbench) : app.title
+
+    if (!icon && !title) {
       spin.info('Manifest creation skipped: no icon or title found in app configuration')
       return undefined
     }
-
-    const workbench = isWorkbenchApp(app) ? app : undefined
 
     const manifest: CoreAppManifest = coreAppManifestSchema.parse({
       version: '1',
       ...(workbench?.dock ? {dock: workbench.dock} : {}),
       ...(icon ? {icon} : {}),
-      ...(app.title ? {title: app.title} : {}),
+      ...(title ? {title} : {}),
       ...(workbench?.slug ? {slug: workbench.slug} : {}),
     })
 

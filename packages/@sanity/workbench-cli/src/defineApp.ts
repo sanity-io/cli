@@ -1,7 +1,12 @@
 import {z} from 'zod/mini'
 
 import {APP_SLUG_PATTERN} from './appSlug.js'
-import {DockSchema, InterfaceDeclarationSchema, ServiceDeclarationSchema} from './contract.js'
+import {
+  DockSchema,
+  InterfaceDeclarationSchema,
+  WebWorkerDeclarationSchema,
+  type WorkbenchConfigValue,
+} from './contract.js'
 
 /**
  * Dashboard visibility values. Mirrors `APP_VISIBILITIES` in `@sanity/cli-core`
@@ -36,7 +41,11 @@ export const DefineAppInputSchema = z
      * on a studio is rejected (studio app views are not yet implemented).
      */
     entry: z.optional(z.string("must be a path to the app's entry file")),
-    /** Optional icon override (path to an SVG). Wins over manifest/studio icon. */
+    /**
+     * Path to the app's icon, relative to the project root: a PNG, JPEG, GIF,
+     * WebP, SVG, BMP, TIFF, HEIF or AVIF image of at most 5 MB. Wins over
+     * manifest/studio icon.
+     */
     icon: z.optional(z.string()),
     /** Sanity-owned app deployed once and installed per org. @internal */
     isSingleton: z.optional(z.boolean()),
@@ -67,14 +76,18 @@ export const DefineAppInputSchema = z
           'App `slug` must be lowercase alphanumerics and hyphens, starting with a letter and ending with an alphanumeric',
         ),
       ),
-    /** User-facing app title. Wins over studio.config.ts title on merge. */
-    title: z.string(),
+    /**
+     * User-facing app title. Wins over studio.config.ts title on merge. Defaults
+     * to `name` in start case (`drop-desk` becomes `Drop Desk`), the way Studio
+     * titles a workspace without one.
+     */
+    title: z.optional(z.string()),
     /** Views the app exposes (e.g. a window, dock panels, and tiles). */
     views: z.optional(z.array(InterfaceDeclarationSchema, 'must be an array of views')),
     /** Dashboard visibility of the app. Defaults to `default` when omitted. */
     visibility: z.optional(z.enum(APP_VISIBILITIES)),
     /** Background web workers the app runs. */
-    webWorkers: z.optional(z.array(ServiceDeclarationSchema, 'must be an array of web workers')),
+    webWorkers: z.optional(z.array(WebWorkerDeclarationSchema, 'must be an array of web workers')),
   })
   .check(
     z.refine((input) => {
@@ -105,6 +118,20 @@ export type DefineAppInput = Omit<
 >
 
 /**
+ * The app's display title. Without one, `name` (or `slug`) in start case, as
+ * Studio's `startCase(name)` does: `my-app-v2` becomes `My App V 2`.
+ * @internal
+ */
+export function resolveAppTitle(app: Pick<DefineAppInput, 'name' | 'slug' | 'title'>): string {
+  return (
+    app.title?.trim() ||
+    ((app.name ?? app.slug).match(/[a-z]+|\d+/gi) ?? [])
+      .map((word) => word[0].toUpperCase() + word.slice(1))
+      .join(' ')
+  )
+}
+
+/**
  * Nominal brand the CLI discriminates on to enable the workbench build/deploy
  * codepath. Registered via `Symbol.for` so the marker survives module-realm
  * boundaries — `@sanity/cli-core` re-derives the same global symbol with
@@ -117,7 +144,9 @@ const WORKBENCH_APP: unique symbol = Symbol.for('sanity.workbench.defineApp')
  * input plus the internal brand — users only ever see `DefineAppInput`.
  * @public
  */
-export type DefineAppResult = DefineAppInput & {readonly [WORKBENCH_APP]: true}
+export type DefineAppResult = {
+  [K in keyof DefineAppInput]: Exclude<DefineAppInput[K], undefined>
+} & {readonly [WORKBENCH_APP]: true}
 
 /**
  * A branded app as the CLI reads it — the full schema shape, including the
@@ -156,15 +185,7 @@ export function defineApplication(input: DefineAppInput): DefineAppResult {
  * One custom field a media library exposes. `src` default-exports a `defineField(...)` schema type.
  * @public
  */
-export interface MediaLibraryField {
-  /** Unique within the media library. */
-  name: string
-  src: string
-  title: string
-
-  /** Readable outside the owning organization. */
-  public?: boolean
-}
+export type MediaLibraryField = MediaLibraryConfig['fields'][number]
 
 /**
  * Sanity-owned singleton, so authors don't name or title the app — only `organizationId` is required.
@@ -192,15 +213,22 @@ const WORKBENCH_CONFIG: unique symbol = Symbol.for('sanity.workbench.defineConfi
  * discriminate it via {@link isWorkbenchConfig}.
  * @public
  */
-export interface WorkbenchConfig {
-  appType: 'media-library'
-  fields: MediaLibraryField[]
+export type WorkbenchConfig = WorkbenchConfigValue & {
   organizationId: string
   readonly [WORKBENCH_CONFIG]: true
 }
 
+/** @public */
+export type MediaLibraryConfig = Extract<WorkbenchConfig, {appType: 'media-library'}>
+
+/** @public */
+export type DashboardConfig = Extract<WorkbenchConfig, {appType: 'dashboard'}>
+
+/** @public */
+export type DefineDashboardInput = Omit<DashboardConfig, 'appType' | typeof WORKBENCH_CONFIG>
+
 /**
- * Whether `app` is a branded `unstable_defineMediaLibrary(...)` config — a
+ * Whether `app` is a branded `unstable_defineMediaLibrary(...)` or `defineDashboard(...)` config — a
  * config-carrier rather than an app. Configs live in `cliConfig.app` alongside
  * apps but resolve through `resolveWorkbenchConfig`, not `resolveWorkbenchApp`.
  * @public
@@ -216,10 +244,22 @@ export function isWorkbenchConfig(app: unknown): app is WorkbenchConfig {
  * the installation's config.
  * @public
  */
-export function unstable_defineMediaLibrary(input: DefineMediaLibraryInput): WorkbenchConfig {
+export function unstable_defineMediaLibrary(input: DefineMediaLibraryInput): MediaLibraryConfig {
   return Object.defineProperty(
     {appType: 'media-library', fields: input.fields ?? [], organizationId: input.organizationId},
     WORKBENCH_CONFIG,
     {configurable: false, enumerable: false, value: true, writable: false},
-  ) as WorkbenchConfig
+  ) as MediaLibraryConfig
+}
+
+export function defineDashboard(input: DefineDashboardInput): DashboardConfig {
+  return Object.defineProperty(
+    {
+      appType: 'dashboard',
+      organizationId: input.organizationId,
+      src: input.src,
+    },
+    WORKBENCH_CONFIG,
+    {configurable: false, enumerable: false, value: true, writable: false},
+  ) as DashboardConfig
 }

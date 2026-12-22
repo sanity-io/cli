@@ -1,12 +1,15 @@
+import {memo} from 'react'
 import {afterEach, describe, expect, test} from 'vitest'
 
+import {unstable_defineView} from '../../defineView.js'
 import {renderRemote} from './render-remote.js'
+import {viewArtifacts} from './views/artifact.js'
 
-const MODULE_SLOT = Symbol.for('sanity.os.module')
+const ROOT_SLOT = Symbol.for('sanity.os.root')
 const STYLIS_PLUGIN_COUNT = Symbol.for('sanity.os.stylisPluginCount')
 
 /** A minimal stand-in for a React module: only the members the wrapper touches. */
-type Ctx = {_default: unknown; Provider: 'Provider'}
+type Ctx = {_default: unknown; Provider: object}
 type ReactStub = {
   Activity: 'Activity'
   createContext: (defaultValue: unknown) => Ctx
@@ -19,18 +22,37 @@ type Root = {render: (element: Element) => void; unmount: () => void}
 function makeReact(): ReactStub {
   return {
     Activity: 'Activity',
-    createContext: (defaultValue) => ({_default: defaultValue, Provider: 'Provider'}),
+    createContext: (defaultValue) => ({_default: defaultValue, Provider: {}}),
     createElement: (type, props, ...children) => ({children, props, type}),
     StrictMode: 'StrictMode',
   }
 }
 
-/** Walk the wrapper chain (Activity, StrictMode, ...) down to the ModuleContext.Provider. */
-function providerOf(element: Element): Element {
-  let node = element
-  while (node && node.type !== 'Provider') node = (node.children as Element[])[0]
+/** Walk the wrapper chain (Activity, StrictMode, providers) to the first element that matches. */
+function find(element: Element, matches: (node: Element) => boolean): Element | undefined {
+  let node: Element | undefined = element
+  while (node && !matches(node)) node = (node.children as Element[])[0]
   return node
 }
+
+type RootValue = {
+  moduleId?: string
+  parentKey?: string
+  props?: unknown
+  signal: AbortSignal
+  viewType?: string
+}
+
+/** The value of the root context the wrapper stored for this React copy. */
+function rootValueOf(element: Element, React: ReactStub): RootValue | undefined {
+  const context = (
+    (globalThis as Record<symbol, unknown>)[ROOT_SLOT] as WeakMap<object, Ctx> | undefined
+  )?.get(React.createContext)
+  const provider = context && find(element, (node) => node.type === context.Provider)
+  return (provider?.props as {value: RootValue} | undefined)?.value
+}
+
+const appOf = (element: Element) => find(element, (node) => typeof node.type === 'function')
 
 /** Walk the wrapper chain down to the StyleSheetManager and read its props. */
 function styleSheetManagerPropsOf(element: Element) {
@@ -51,7 +73,7 @@ type HotStub = {accept: (cb: (next: unknown) => void) => void; accepted?: (next:
 function loadWrapper(
   source: string,
   React: ReactStub,
-  {hot, onUnmount = () => {}}: {hot?: HotStub; onUnmount?: () => void} = {},
+  {hot, onUnmount = () => {}, view}: {hot?: HotStub; onUnmount?: () => void; view?: unknown} = {},
 ): {
   createRootCalls: unknown[]
   render: (
@@ -60,6 +82,7 @@ function loadWrapper(
     renderOptions?: unknown,
   ) => {dispose: () => void; setLifecycle: (state: string) => void}
   rendered: Element[]
+  version: unknown
 } {
   const rendered: Element[] = []
   const createRootCalls: unknown[] = []
@@ -82,14 +105,19 @@ function loadWrapper(
     // plain module scope. `render` is still captured via the returned reference.
     .replaceAll(/^export /gm, '')
     .replaceAll('import.meta.hot', 'deps.hot')
+    .replace(/^import view from .*$/m, 'const view = deps.view')
   // The federation entries also import a preamble; none is passed in these tests.
-  const factory = new Function('deps', `${body}\nreturn {render}`)
-  const mod = factory({createRoot, hot, React}) as {
+  const factory = new Function(
+    'deps',
+    `${body}\nreturn {render, version: typeof version === 'undefined' ? undefined : version}`,
+  )
+  const mod = factory({createRoot, hot, React, view}) as {
     render: (
       rootElement: object,
       props?: unknown,
       renderOptions?: unknown,
     ) => {dispose: () => void; setLifecycle: (state: string) => void}
+    version: unknown
   }
   return {createRootCalls, rendered, ...mod}
 }
@@ -101,21 +129,24 @@ const rootElement = (target: object = {}) => ({
 })
 
 const loadIsolated = () =>
-  loadWrapper(renderRemote({app: APP, isolateStyles: true, preamble: ''}), makeReact())
+  loadWrapper(
+    renderRemote({app: APP, isolateStyles: true, preamble: '', version: '1'}),
+    makeReact(),
+  )
 
 afterEach(() => {
   // Each test owns the slot; drop it so a fresh WeakMap is created next run.
-  delete (globalThis as Record<symbol, unknown>)[MODULE_SLOT]
+  delete (globalThis as Record<symbol, unknown>)[ROOT_SLOT]
   delete (globalThis as Record<symbol, unknown>)[STYLIS_PLUGIN_COUNT]
 })
 
-describe('renderRemote module context', () => {
+describe('renderRemote root context', () => {
   test('keeps the stylesheet attached until React finishes unmounting', () => {
     const events: string[] = []
     const target = {remove: () => events.push('remove stylesheet')}
     const root = {ownerDocument: {createElement: () => target, head: {appendChild: () => {}}}}
     const mod = loadWrapper(
-      renderRemote({app: APP, isolateStyles: true, preamble: ''}),
+      renderRemote({app: APP, isolateStyles: true, preamble: '', version: '1'}),
       makeReact(),
       {
         onUnmount: () => events.push('unmount React'),
@@ -149,11 +180,11 @@ describe('renderRemote module context', () => {
     expect(rerendered.stylisPlugins).toBe(mounted.stylisPlugins)
   })
 
-  test('sources ModuleContext from the symbol-keyed WeakMap<createContext, Context>', () => {
+  test('sources RootContext from the symbol-keyed WeakMap<createContext, Context>', () => {
     const React = makeReact()
-    loadWrapper(renderRemote({app: APP, preamble: ''}), React).render({}, {}, {})
+    loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React).render({}, {}, {})
 
-    const slot = (globalThis as Record<symbol, unknown>)[MODULE_SLOT] as WeakMap<object, Ctx>
+    const slot = (globalThis as Record<symbol, unknown>)[ROOT_SLOT] as WeakMap<object, Ctx>
     expect(slot).toBeInstanceOf(WeakMap)
     // The key is the createContext function, not the namespace object: the SDK reads the
     // slot with the same key, and namespace objects can differ under bundler interop.
@@ -165,24 +196,28 @@ describe('renderRemote module context', () => {
     const React = makeReact()
     // What esbuild's __toESM interop produces: a fresh wrapper object per importer.
     const interopCopy = {...React}
-    loadWrapper(renderRemote({app: APP, preamble: ''}), React).render({}, {}, {})
-    loadWrapper(renderRemote({app: APP, preamble: ''}), interopCopy).render({}, {}, {})
+    loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React).render({}, {}, {})
+    loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), interopCopy).render(
+      {},
+      {},
+      {},
+    )
 
-    const slot = (globalThis as Record<symbol, unknown>)[MODULE_SLOT] as WeakMap<object, Ctx>
+    const slot = (globalThis as Record<symbol, unknown>)[ROOT_SLOT] as WeakMap<object, Ctx>
     expect(slot.get(React.createContext)).toBe(slot.get(interopCopy.createContext))
   })
 
   test('a second wrapper on the same React copy resolves the same context object', () => {
     const React = makeReact()
-    const first = loadWrapper(renderRemote({app: APP, preamble: ''}), React)
-    const second = loadWrapper(renderRemote({app: APP, preamble: ''}), React)
+    const first = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
+    const second = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
 
     const root = {}
     first.render(root, {}, {moduleId: 'favorites/App'})
     const other = {}
     second.render(other, {}, {moduleId: 'favorites/views/list/panel'})
 
-    const slot = (globalThis as Record<symbol, unknown>)[MODULE_SLOT] as WeakMap<object, Ctx>
+    const slot = (globalThis as Record<symbol, unknown>)[ROOT_SLOT] as WeakMap<object, Ctx>
     // Both wrappers wrote/read the WeakMap, so a single Context object exists.
     expect(slot.get(React.createContext)).toBeDefined()
   })
@@ -190,39 +225,86 @@ describe('renderRemote module context', () => {
   test('a different React copy gets its own context (no cross-copy leak)', () => {
     const reactA = makeReact()
     const reactB = makeReact()
-    loadWrapper(renderRemote({app: APP, preamble: ''}), reactA).render({}, {}, {})
-    loadWrapper(renderRemote({app: APP, preamble: ''}), reactB).render({}, {}, {})
+    loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), reactA).render({}, {}, {})
+    loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), reactB).render({}, {}, {})
 
-    const slot = (globalThis as Record<symbol, unknown>)[MODULE_SLOT] as WeakMap<object, Ctx>
+    const slot = (globalThis as Record<symbol, unknown>)[ROOT_SLOT] as WeakMap<object, Ctx>
     expect(slot.get(reactA.createContext)).not.toBe(slot.get(reactB.createContext))
   })
 
-  test('passes renderOptions.moduleId as the provider value, wrapping App', () => {
+  test('passes renderOptions.moduleId, parentKey and props in the root context, and props to App', () => {
     const React = makeReact()
-    const mod = loadWrapper(renderRemote({app: APP, preamble: ''}), React)
-    const moduleId = 'favorites/views/list/panel'
-    mod.render({}, {greeting: 'hi'}, {moduleId})
+    const mod = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
+    mod.render(
+      {},
+      {greeting: 'hi'},
+      {moduleId: 'favorites/views/inbox/tile', parentKey: 'home-key'},
+    )
 
-    const provider = providerOf(mod.rendered[0])
-    expect(provider.type).toBe('Provider')
-    expect((provider.props as {value: unknown}).value).toBe(moduleId)
-    const [appElement] = provider.children as Element[]
-    expect((appElement.props as {greeting: string}).greeting).toBe('hi')
+    expect(rootValueOf(mod.rendered[0], React)).toEqual({
+      moduleId: 'favorites/views/inbox/tile',
+      parentKey: 'home-key',
+      props: {greeting: 'hi'},
+      signal: expect.any(AbortSignal),
+    })
+    expect(appOf(mod.rendered[0])?.props).toEqual({greeting: 'hi'})
   })
 
-  test('a two-argument render(element, props) call renders with moduleId undefined', () => {
+  test('a two-argument render(element, props) call renders with no module id or parent key', () => {
     const React = makeReact()
-    const mod = loadWrapper(renderRemote({app: APP, preamble: ''}), React)
+    const mod = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
     // No renderOptions argument at all.
     mod.render({}, {})
 
-    const provider = providerOf(mod.rendered[0])
-    expect(provider.type).toBe('Provider')
-    expect((provider.props as {value: unknown}).value).toBeUndefined()
+    expect(rootValueOf(mod.rendered[0], React)).toEqual({
+      moduleId: undefined,
+      parentKey: undefined,
+      props: {},
+      signal: expect.any(AbortSignal),
+    })
+  })
+
+  test('updates the props in the root context when the host re-renders with new props', () => {
+    const React = makeReact()
+    const mod = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
+    const root = {}
+    mod.render(root, {size: 'small'}, {moduleId: 'favorites/views/inbox/tile'})
+    const first = rootValueOf(mod.rendered[0], React)
+
+    mod.render(root, {size: 'large'})
+    expect(rootValueOf(mod.rendered[1], React)).toEqual({
+      moduleId: 'favorites/views/inbox/tile',
+      parentKey: undefined,
+      props: {size: 'large'},
+      signal: first!.signal,
+    })
+  })
+
+  test('keeps the root context value when the lifecycle changes', () => {
+    const React = makeReact()
+    const mod = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
+    const controller = mod.render({}, {size: 'small'})
+    const first = rootValueOf(mod.rendered[0], React)
+
+    controller.setLifecycle('background')
+    expect(rootValueOf(mod.rendered[1], React)).toBe(first)
+  })
+
+  test('keeps the module id and parent key of the render that created the root', () => {
+    const React = makeReact()
+    const mod = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), React)
+    const root = {}
+    mod.render(root, {}, {moduleId: 'favorites/App', parentKey: 'home-key'})
+    mod.render(root, {}, {moduleId: 'other/App', parentKey: 'other-key'})
+
+    expect(rootValueOf(mod.rendered[1], React)).toMatchObject({
+      moduleId: 'favorites/App',
+      parentKey: 'home-key',
+    })
   })
 
   test('forwards renderOptions.rootOptions to createRoot, only on root creation', () => {
-    const mod = loadWrapper(renderRemote({app: APP, preamble: ''}), makeReact())
+    const mod = loadWrapper(renderRemote({app: APP, preamble: '', version: '1'}), makeReact())
 
     // First render on a fresh element: rootOptions reach createRoot as the 2nd arg.
     const first = {}
@@ -249,7 +331,11 @@ describe('renderRemote module context', () => {
         this.accepted = cb
       },
     }
-    const mod = loadWrapper(renderRemote({app: APP, hmr: true, preamble: ''}), makeReact(), {hot})
+    const mod = loadWrapper(
+      renderRemote({app: APP, hmr: true, preamble: '', version: '1'}),
+      makeReact(),
+      {hot},
+    )
 
     const root = {}
     mod.render(root, {greeting: 'hi'}, {moduleId: 'favorites/App'}).setLifecycle('background')
@@ -271,13 +357,39 @@ describe('renderRemote module context', () => {
     expect(setLifecycleCalls).toEqual(['background'])
   })
 
+  test('a hot update aborts the replaced root on the next tick', async () => {
+    const hot: HotStub = {
+      accept(cb) {
+        this.accepted = cb
+      },
+    }
+    const React = makeReact()
+    const mod = loadWrapper(
+      renderRemote({app: APP, hmr: true, preamble: '', version: '1'}),
+      React,
+      {hot},
+    )
+    mod.render({})
+    const {signal} = rootValueOf(mod.rendered[0], React)!
+
+    hot.accepted!({render: () => ({setLifecycle: () => {}})})
+
+    expect(signal.aborted).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(signal.aborted).toBe(true)
+  })
+
   test('after a hot update, the controller the host holds drives the new module', () => {
     const hot: HotStub = {
       accept(cb) {
         this.accepted = cb
       },
     }
-    const mod = loadWrapper(renderRemote({app: APP, hmr: true, preamble: ''}), makeReact(), {hot})
+    const mod = loadWrapper(
+      renderRemote({app: APP, hmr: true, preamble: '', version: '1'}),
+      makeReact(),
+      {hot},
+    )
     const controller = mod.render({})
 
     const calls: string[] = []
@@ -296,5 +408,70 @@ describe('renderRemote module context', () => {
     // The old module no longer owns the node, so it must not create a second root on it.
     expect(mod.createRootCalls).toHaveLength(1)
     expect(calls).toEqual(['background', 'dispose'])
+  })
+})
+
+const Panel = () => 'panel'
+
+describe('viewArtifacts', () => {
+  const [, panelArtifact] = viewArtifacts([{name: 'feed', src: './feed.tsx', surface: 'panel'}])
+  const panelSource = panelArtifact.source({resolveImport: (src) => src})
+  const props = {view: {name: 'feed'}}
+
+  test.each([
+    ['a function component', Panel],
+    ['a memo component', memo(Panel)],
+  ])('renders %s as contract v2, with the host props only in the root context', (_, view) => {
+    const React = makeReact()
+    const mod = loadWrapper(panelSource, React, {view})
+    mod.render({}, props)
+
+    expect(mod.version).toBe(2)
+    expect(rootValueOf(mod.rendered[0], React)).toMatchObject({props, viewType: 'panel'})
+    const app = appOf(mod.rendered[0])!
+    expect((app.type as (props: unknown) => Element)(app.props)).toEqual({
+      children: [],
+      props: undefined,
+      type: view,
+    })
+  })
+
+  test('puts the asset source props in the root context of a plain asset source', () => {
+    const [assetSourceArtifact] = viewArtifacts([
+      {name: 'library', src: './library.tsx', surface: 'asset_source'},
+    ])
+    const React = makeReact()
+    const mod = loadWrapper(assetSourceArtifact.source({resolveImport: (src) => src}), React, {
+      view: Panel,
+    })
+    const assetSourceProps = {
+      assetSource: {name: 'library'},
+      onClose: () => {},
+      onSelect: () => {},
+      view: {name: 'library'},
+    }
+    mod.render({}, assetSourceProps)
+
+    expect(rootValueOf(mod.rendered[0], React)).toMatchObject({
+      props: assetSourceProps,
+      viewType: 'asset_source',
+    })
+    const app = appOf(mod.rendered[0])!
+    expect((app.type as (props: unknown) => Element)(app.props)).toEqual({
+      children: [],
+      props: undefined,
+      type: Panel,
+    })
+  })
+
+  test('renders an unstable_defineView slot as contract v1, with the host props', () => {
+    const React = makeReact()
+    const mod = loadWrapper(panelSource, React, {
+      view: unstable_defineView('panel', {panel: Panel, title: () => 'title'}),
+    })
+    mod.render({}, props)
+
+    expect(mod.version).toBe(1)
+    expect(appOf(mod.rendered[0])).toEqual({children: [], props, type: Panel})
   })
 })

@@ -23,6 +23,7 @@ import {
   resolveWorkbenchStudio,
   type StudioDeployTargetResolution,
 } from './resolveDeployTarget.js'
+import {getDeployErrorMessage} from './serviceUnavailable.js'
 import {type DeployFlags} from './types.js'
 import {normalizeUrl, validateUrl} from './urlUtils.js'
 
@@ -333,7 +334,7 @@ function describeSlugTaken({
 export function describeAppTargetError(err: unknown, organizationId: string | undefined): string {
   return (err as {statusCode?: number})?.statusCode === 403
     ? `You don’t have permission to view applications for the configured organization ID ("${organizationId}"). Verify the organization ID, or ask your organization’s admin for access.`
-    : `Failed to resolve deploy target: ${getErrorMessage(err)}`
+    : `Failed to resolve deploy target: ${getDeployErrorMessage(err)}`
 }
 
 /**
@@ -354,6 +355,7 @@ export async function checkAppTarget(
     | {
         appId: string | undefined
         hasAppView: boolean
+        hostSlug?: string | null
         isWorkbenchApp: true
         organizationId?: string
         slug?: string
@@ -362,12 +364,18 @@ export async function checkAppTarget(
 ): Promise<DeployCheck | null> {
   const {title} = options
   if (options.isWorkbenchApp) {
-    const {appId, hasAppView, organizationId, slug} = options
+    const {appId, hasAppView, hostSlug, organizationId, slug} = options
     return runStep(reporter, {
       debug: deployDebug,
       name: 'target',
       work: async () => {
-        const resolution = await resolveWorkbenchApp({appId, hasAppView, organizationId, slug})
+        const resolution = await resolveWorkbenchApp({
+          appId,
+          hasAppView,
+          hostSlug,
+          organizationId,
+          slug,
+        })
         const check = describeAppTarget(resolution, {title})
         reporter.report(check)
         return check
@@ -484,19 +492,20 @@ export async function checkStudioTarget(
   options:
     | {
         appId: string | undefined
+        hostSlug?: string | null
+        isWorkbenchApp: true
+        organizationId?: string
+        slug: string
+        title?: string
+      }
+    | {
+        appId: string | undefined
         isExternal: boolean
         isWorkbenchApp?: false
         projectId: string | undefined
         studioHost: string | undefined
         title: string | undefined
         urlFlag: string | undefined
-      }
-    | {
-        appId: string | undefined
-        isWorkbenchApp: true
-        organizationId?: string
-        slug: string
-        title?: string
       },
 ): Promise<DeployCheck | null> {
   const {title} = options
@@ -508,7 +517,7 @@ export async function checkStudioTarget(
 
   return runStep(reporter, {
     debug: deployDebug,
-    formatError: (err) => `Failed to resolve deploy target: ${getErrorMessage(err)}`,
+    formatError: (err) => `Failed to resolve deploy target: ${getDeployErrorMessage(err)}`,
     name: 'target',
     work: async () => {
       const check = describeStudioTarget(await resolve, {

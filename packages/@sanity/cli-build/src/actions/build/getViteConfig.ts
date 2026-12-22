@@ -16,7 +16,6 @@ import viteReact, {reactCompilerPreset} from '@vitejs/plugin-react'
 import {Features} from 'lightningcss'
 import {
   type ConfigEnv,
-  esmExternalRequirePlugin,
   type InlineConfig,
   mergeConfig,
   type Plugin,
@@ -27,14 +26,13 @@ import {
 import {SANITY_CACHE_DIR} from '../../constants.js'
 import {sanitySchemaExtractionPlugin} from '../schema/vite/plugin-schema-extraction.js'
 import {type AutoUpdatesBuildConfig} from './autoUpdates.js'
+import {getStudioBrowserTarget} from './browserTargets.js'
 import {buildDebug} from './buildDebug.js'
-import {VENDOR_DIR} from './constants.js'
-import {createExternalFromImportMap} from './createExternalFromImportMap.js'
 import {normalizeBasePath} from './normalizeBasePath.js'
 import {sanityBuildEntries} from './vite/plugin-sanity-build-entries.js'
 import {sanityFaviconsPlugin} from './vite/plugin-sanity-favicons.js'
 import {sanityRuntimeRewritePlugin} from './vite/plugin-sanity-runtime-rewrite.js'
-import {createVendorNamedExportsPlugin} from './vite/plugin-sanity-vendor-named-exports.js'
+import {sanityVendorChunks} from './vite/plugin-sanity-vendor-chunks.js'
 import {getDefaultFaviconsPath} from './writeFavicons.js'
 
 interface ViteOptions {
@@ -67,6 +65,12 @@ interface ViteOptions {
   additionalPlugins?: Plugin[]
 
   /**
+   * API origin to add `preconnect` hints for in the emitted `index.html`
+   * (production builds only).
+   */
+  apiPreconnectOrigin?: string
+
+  /**
    * Auto-updates configuration (production builds only). When set, vendor
    * packages are emitted as hashed ESM chunks by this build and the import map
    * in `index.html` is derived from the build output.
@@ -78,6 +82,12 @@ interface ViteOptions {
    * Will be normalized to ensure it starts and ends with a `/`
    */
   basePath?: string
+
+  /**
+   * Whether the emitted `index.html` renders a custom `_document.js`/`_document.tsx`
+   * component from the project root. Defaults to `true`.
+   */
+  documentComponent?: boolean
 
   exposes?: WorkbenchExposes
 
@@ -95,6 +105,8 @@ interface ViteOptions {
    * the module-federation build.
    */
   isWorkbenchApp?: boolean
+
+  logger?: Console
 
   /**
    * Whether or not to minify the output (only used in `mode: 'production'`)
@@ -136,14 +148,17 @@ interface ViteOptions {
 export async function getViteConfig(options: ViteOptions): Promise<InlineConfig> {
   const {
     additionalPlugins,
+    apiPreconnectOrigin,
     autoUpdates,
     basePath: rawBasePath = '/',
     cwd,
+    documentComponent,
     entries,
     exposes,
     isApp,
     isBlueprints,
     isWorkbenchApp,
+    logger,
     minify,
     mode,
     outputDir,
@@ -157,22 +172,38 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
 
   const basePath = normalizeBasePath(rawBasePath)
 
-  const configPath = (await findProjectRoot(cwd)).path
-
   const customFaviconsPath = path.join(cwd, 'static')
   const defaultFaviconsPath = await getDefaultFaviconsPath()
   const staticPath = `${basePath}static`
 
   const envVars = options.getEnvironmentVariables()
 
+  // Apps get `sanity` as a dev dependency for the CLI, so its browsers only bind studios
+  const browserTarget = isApp ? undefined : await getStudioBrowserTarget(cwd)
+
   const sharedPlugins: PluginOption = [
+    ...(browserTarget
+      ? [
+          {
+            // Runs after the `vite` option and other plugins, so a target they set wins.
+            // `cssTarget` follows `target` unless set
+            config: {
+              handler: ({build}) =>
+                build?.target === undefined ? {build: {target: browserTarget}} : null,
+              order: 'post',
+            },
+            name: 'sanity/browser-targets',
+          } satisfies Plugin,
+        ]
+      : []),
     ...getReactPlugins(reactCompiler),
     ...(schemaExtraction?.enabled
       ? [
           sanitySchemaExtractionPlugin({
             additionalPatterns: schemaExtraction.watchPatterns,
-            configPath,
+            configPath: (await findProjectRoot(cwd)).path,
             enforceRequiredFields: schemaExtraction.enforceRequiredFields,
+            output: logger,
             outputPath: schemaExtraction.path,
             telemetryLogger: getCliTelemetry(),
             workDir: cwd,
@@ -231,6 +262,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
             ...sharedPlugins,
             await workbenchVitePlugins({
               appId: workbenchAppId,
+              autoUpdates,
               cwd,
               entries,
               exposes,
@@ -238,9 +270,18 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
               isBlueprints,
             }),
             {
-              ...sanityBuildEntries({basePath, bridge: false, cwd, isApp}),
+              ...sanityBuildEntries({
+                apiPreconnectOrigin,
+                autoUpdates,
+                basePath,
+                bridge: false,
+                cwd,
+                documentComponent,
+                isApp,
+              }),
               applyToEnvironment: (env) => env.name === 'client',
             } satisfies Plugin,
+            ...(autoUpdates ? [sanityVendorChunks(autoUpdates)] : []),
           ]
         : [
             ...sharedPlugins,
@@ -250,7 +291,14 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
               staticUrlPath: staticPath,
             }),
             sanityRuntimeRewritePlugin(),
-            sanityBuildEntries({autoUpdates, basePath, cwd, isApp}),
+            sanityBuildEntries({
+              apiPreconnectOrigin,
+              autoUpdates,
+              basePath,
+              cwd,
+              documentComponent,
+              isApp,
+            }),
           ]),
       // Caller-provided plugins (e.g. typegen in dev) aren't client-specific,
       // so they apply to federation builds too.
@@ -300,37 +348,8 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
   // plugin configures its own environment and build entry point.
   if (mode === 'production' && !isWorkbenchApp) {
     if (autoUpdates) {
-      viteConfig.plugins!.push(
-        // Re-expose CommonJS named exports (react, react-dom) as real ESM exports
-        // on the emitted vendor chunks; Rolldown only emits `export default` for a
-        // CommonJS entry.
-        createVendorNamedExportsPlugin(autoUpdates.vendor.namesByChunkName),
-        // The import map and vendor specifiers are externals of the studio/app
-        // bundle, resolved by the browser at runtime. They are handed to
-        // `esmExternalRequirePlugin` rather than `rolldownOptions.external`: the
-        // plugin both marks them external AND rewrites bundled CommonJS
-        // `require()` calls of an external (e.g. react-dom requiring react) into
-        // ESM imports, while `rolldownOptions.external` would short-circuit that
-        // rewrite and leave a runtime `require` shim that throws in the browser.
-        esmExternalRequirePlugin({
-          external: createExternalFromImportMap({
-            imports: {
-              ...autoUpdates.imports,
-              ...Object.fromEntries(
-                Object.values(autoUpdates.vendor.specifiersByChunkName).map((specifier) => [
-                  specifier,
-                  '',
-                ]),
-              ),
-            },
-          }),
-        }),
-      )
+      viteConfig.plugins!.push(sanityVendorChunks(autoUpdates))
     }
-
-    const vendorChunkNames = autoUpdates
-      ? new Set(Object.keys(autoUpdates.vendor.specifiersByChunkName))
-      : null
 
     viteConfig.build = {
       ...viteConfig.build,
@@ -342,51 +361,22 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
       rolldownOptions: {
         input: {
           sanity: path.join(cwd, '.sanity', 'runtime', 'app.js'),
-          ...autoUpdates?.vendor.entries,
         },
         onwarn: onRolldownWarn,
-        ...(isBlueprints || autoUpdates
+        ...(isBlueprints
           ? {
               output: {
-                ...(isBlueprints
-                  ? {
-                      // Blueprints only: keep the resource-bindings module in its
-                      // own unhashed chunk at the bundle root so Brett can rewrite
-                      // it at deploy. The chunk sizing lives on the group itself
-                      // (see `resourceBindingsCodeSplittingGroup`), so it only
-                      // affects the bindings module and not automatic chunking.
-                      chunkFileNames: (chunk) =>
-                        resourceBindingsChunkFileName(chunk.name) ?? 'static/[name]-[hash].js',
-                      codeSplitting: {
-                        groups: [resourceBindingsCodeSplittingGroup],
-                      },
-                    }
-                  : {}),
-                ...(autoUpdates
-                  ? {
-                      entryFileNames: (chunk) =>
-                        vendorChunkNames!.has(chunk.name)
-                          ? `${VENDOR_DIR}/[name]-[hash].mjs`
-                          : 'static/[name]-[hash].js',
-                      exports: 'named',
-                    }
-                  : {}),
+                // Blueprints only: keep the resource-bindings module in its
+                // own unhashed chunk at the bundle root so Brett can rewrite
+                // it at deploy. The chunk sizing lives on the group itself
+                // (see `resourceBindingsCodeSplittingGroup`), so it only
+                // affects the bindings module and not automatic chunking.
+                chunkFileNames: (chunk) =>
+                  resourceBindingsChunkFileName(chunk.name) ?? 'static/[name]-[hash].js',
+                codeSplitting: {
+                  groups: [resourceBindingsCodeSplittingGroup],
+                },
               },
-            }
-          : {}),
-        ...(autoUpdates
-          ? {
-              // Expose Rolldown's native MagicString on `renderChunk`'s `meta` so
-              // the vendor named-exports plugin can edit chunks without a JS
-              // dependency.
-              experimental: {nativeMagicString: true},
-              // App-style builds default to `preserveEntrySignatures: false`, which
-              // treeshakes the exports off entry chunks. Vendor chunks are loaded by
-              // the browser via the import map, so their exports must survive (e.g.
-              // styled-components' native ESM exports). `exports-only` keeps exports
-              // for entries that have them, while the export-less `sanity` app entry
-              // still bundles as before.
-              preserveEntrySignatures: 'exports-only',
             }
           : {}),
       },

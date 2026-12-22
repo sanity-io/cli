@@ -1,4 +1,5 @@
 import {type CliConfig, exitCodes} from '@sanity/cli-core'
+import {spinner} from '@sanity/cli-core/ux'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -44,6 +45,8 @@ vi.mock('@sanity/cli-build/_internal/build', () => ({
   checkRequiredDependencies: mockCheckRequiredDependencies,
   checkStudioDependencyVersions: mockCheckStudioDependencyVersions,
   compareDependencyVersions: mockCompareDependencyVersions,
+  getUnavailableVersionsWarning: (unavailable: Array<{pkg: string}>) =>
+    `Could not check the runtime version of ${unavailable.map((entry) => entry.pkg).join(', ')}`,
 }))
 vi.mock('../../../build/shouldAutoUpdate.js', () => ({
   shouldAutoUpdate: mockShouldAutoUpdate,
@@ -111,10 +114,48 @@ describe('startStudioDevServer', () => {
     )
     expect(mockCheckRequiredDependencies).toHaveBeenCalled()
     expect(mockStartDevServer).toHaveBeenCalled()
+    expect(spinner).toHaveBeenCalledWith({isSilent: false, text: 'Starting dev server'})
     expect(result.started).toBe(true)
     if (!result.started) throw new Error('expected the server to start')
     expect(result.close).toBeDefined()
     expect(result.server).toBeDefined()
+  })
+
+  test('reports the URL from startDevServer in the summary and ready line', async () => {
+    const started = createMockDevServer({url: 'https://[::1]:4443/studio/'})
+    mockStartDevServer.mockResolvedValueOnce(started)
+    const options = createDevOptions()
+
+    const result = await startStudioDevServer(options)
+
+    expect(result).toStrictEqual({
+      close: started.close,
+      server: started.server,
+      started: true,
+      summary: {
+        durationMs: expect.any(Number),
+        notices: [],
+        organizationId: null,
+        serverUrl: 'https://[::1]:4443',
+        title: null,
+        type: 'studio',
+        url: 'https://[::1]:4443/studio/',
+        viteVersion: '5.0.0',
+      },
+    })
+    expect(options.output.log).toHaveBeenCalledWith(
+      expect.stringContaining('https://[::1]:4443/studio/'),
+    )
+  })
+
+  test('prints no ready line when quiet', async () => {
+    const options = createDevOptions({quiet: true})
+
+    const result = await startStudioDevServer(options)
+
+    expect(result.started).toBe(true)
+    expect(spinner).toHaveBeenCalledWith(expect.objectContaining({isSilent: true}))
+    expect(options.output.log).not.toHaveBeenCalled()
   })
 
   describe('unclaimed sign-in URL', () => {
@@ -126,44 +167,100 @@ describe('startStudioDevServer', () => {
       vi.unstubAllEnvs()
     })
 
-    test('announces a token hash URL only when the project is locally unclaimed', async () => {
+    test('prints plain ready URL and a non-secret #token=$token template for a locally unclaimed project', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
       mockHasLocalUnclaimedProject.mockReturnValue(true)
-      const started = createMockDevServer()
-      mockStartDevServer.mockResolvedValueOnce(started)
+
+      const result = await startStudioDevServer(unclaimedOptions)
+
+      expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('abc123')
+      expect(unclaimedOptions.output.log).toHaveBeenNthCalledWith(
+        1,
+        expect.stringContaining('http://localhost:3333/'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenNthCalledWith(
+        1,
+        expect.not.stringContaining('#token='),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('http://localhost:3333/#token=$token'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('SANITY_AUTH_TOKEN in .env.local'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('sanity projects unclaimed --project abc123'),
+      )
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('URL-encode'),
+      )
+      for (const args of vi.mocked(unclaimedOptions.output.log).mock.calls) {
+        expect(args.join(' ')).not.toContain('sk-robot-token')
+      }
+      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
+    })
+
+    test('omits the sign-in template hint and token with --json', async () => {
+      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
+      mockHasLocalUnclaimedProject.mockReturnValue(true)
+      const output = createMockOutput()
+
+      const result = await startStudioDevServer({
+        ...unclaimedOptions,
+        flags: {...DEV_FLAGS, json: true},
+        output,
+      })
+
+      expect(output.log).toHaveBeenCalledWith(
+        expect.stringContaining('running at http://localhost:3333/'),
+      )
+      expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('#token='))
+      expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('sk-robot-token'))
+      expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
+      expect(result).toMatchObject({summary: {url: 'http://localhost:3333/'}})
+    })
+
+    test('prints the ready URL without a sign-in hint for a claimed project', async () => {
+      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-user-token')
+      mockHasLocalUnclaimedProject.mockReturnValue(false)
 
       await startStudioDevServer(unclaimedOptions)
 
-      expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('abc123')
-      expect(started.server.config.logger.info).toHaveBeenCalledWith(
-        expect.stringContaining('http://localhost:3333/#token=sk-robot-token'),
+      expect(unclaimedOptions.output.log).toHaveBeenCalledWith(
+        expect.stringContaining('running at http://localhost:3333/'),
+      )
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('#token='),
+      )
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('sk-user-token'),
       )
     })
 
-    test('keeps the plain origin when SANITY_AUTH_TOKEN is set on a claimed project', async () => {
-      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-user-token')
-      mockHasLocalUnclaimedProject.mockReturnValue(false)
-      const started = createMockDevServer()
-      mockStartDevServer.mockResolvedValueOnce(started)
-
-      await startStudioDevServer(unclaimedOptions)
-
-      const announced = vi.mocked(started.server.config.logger.info).mock.calls[0]?.[0]
-      expect(announced).toContain('http://localhost:3333/')
-      expect(announced).not.toContain('#token=')
-    })
-
-    test('does not consult the unclaimed registry when SANITY_AUTH_TOKEN is unset', async () => {
+    test('does not consult the unclaimed registry or print a hint when SANITY_AUTH_TOKEN is unset', async () => {
       vi.stubEnv('SANITY_AUTH_TOKEN', '')
-      const started = createMockDevServer()
-      mockStartDevServer.mockResolvedValueOnce(started)
 
       await startStudioDevServer(unclaimedOptions)
 
       expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
-      const announced = vi.mocked(started.server.config.logger.info).mock.calls[0]?.[0]
-      expect(announced).toContain('http://localhost:3333/')
-      expect(announced).not.toContain('#token=')
+      expect(unclaimedOptions.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('#token='),
+      )
+    })
+
+    test('logs nothing when quiet even for a locally unclaimed project', async () => {
+      vi.stubEnv('SANITY_AUTH_TOKEN', 'sk-robot-token')
+      mockHasLocalUnclaimedProject.mockReturnValue(true)
+      const output = createMockOutput()
+
+      await startStudioDevServer({
+        ...unclaimedOptions,
+        output,
+        quiet: true,
+      })
+
+      expect(output.log).not.toHaveBeenCalled()
+      expect(mockHasLocalUnclaimedProject).not.toHaveBeenCalled()
     })
   })
 
@@ -198,7 +295,8 @@ describe('startStudioDevServer', () => {
   })
 
   describe('load-in-dashboard', () => {
-    test('resolves the org and logs the dashboard URL for non-workbench studios', async () => {
+    test('passes the resolved server URL to the dashboard', async () => {
+      mockStartDevServer.mockResolvedValue(createMockDevServer({url: 'http://[::1]:3333/'}))
       mockGetProjectCliClient.mockResolvedValue({
         projects: {
           getById: vi.fn().mockResolvedValue({organizationId: 'org-x'}),
@@ -206,7 +304,7 @@ describe('startStudioDevServer', () => {
       })
       const output = createMockOutput()
 
-      await startStudioDevServer(
+      const result = await startStudioDevServer(
         createDevOptions({
           cliConfig: {api: {projectId: 'proj-1'}} as CliConfig,
           flags: {...DEV_FLAGS, 'load-in-dashboard': true},
@@ -215,15 +313,21 @@ describe('startStudioDevServer', () => {
       )
 
       expect(mockGetDashboardAppURL).toHaveBeenCalledWith({
-        httpHost: 'localhost',
-        httpPort: 3333,
         organizationId: 'org-x',
+        serverUrl: 'http://[::1]:3333',
       })
       expect(output.log).toHaveBeenCalledWith('Dev server started on port 3333')
       expect(output.log).toHaveBeenCalledWith('View your studio in the Sanity dashboard here:')
       expect(output.log).toHaveBeenCalledWith(
         expect.stringContaining('https://sanity.io/@org-x?dev=http://localhost:3333'),
       )
+      expect(result).toMatchObject({
+        summary: {
+          organizationId: 'org-x',
+          serverUrl: 'http://[::1]:3333',
+          url: 'https://sanity.io/@org-x?dev=http://localhost:3333',
+        },
+      })
     })
 
     test('errors when projectId is missing', async () => {
@@ -300,6 +404,19 @@ describe('startStudioDevServer', () => {
       expect(output.warn).toHaveBeenCalledWith(expect.stringContaining('prerelease'))
     })
 
+    test('warns when Module Server does not answer the runtime version check', async () => {
+      mockCompareDependencyVersions.mockResolvedValueOnce({
+        mismatched: [],
+        unavailable: [{pkg: 'sanity', reason: 'HTTP 502 Bad Gateway'}],
+        unresolvedPrerelease: [],
+      })
+      const output = createMockOutput()
+
+      await startStudioDevServer(createDevOptions({output}))
+
+      expect(output.warn).toHaveBeenCalledWith('Could not check the runtime version of sanity')
+    })
+
     test('warns when compareDependencyVersions throws', async () => {
       mockCompareDependencyVersions.mockRejectedValueOnce(new Error('network down'))
       const output = createMockOutput()
@@ -328,6 +445,22 @@ describe('startStudioDevServer', () => {
       expect(mockUpgradePackages).not.toHaveBeenCalled()
     })
 
+    test('logs mismatch message without prompting with --json', async () => {
+      mockCompareDependencyVersions.mockResolvedValueOnce({
+        mismatched: [{installed: '3.49.0', pkg: 'sanity', remote: '3.50.0'}],
+        unresolvedPrerelease: [],
+      })
+      mockIsInteractive.mockReturnValue(true)
+      const output = createMockOutput()
+
+      await startStudioDevServer(createDevOptions({flags: {...DEV_FLAGS, json: true}, output}))
+
+      expect(output.log).toHaveBeenCalledWith(
+        expect.stringContaining('different from the versions'),
+      )
+      expect(mockConfirm).not.toHaveBeenCalled()
+    })
+
     test('prompts and upgrades packages interactively when user confirms', async () => {
       mockCompareDependencyVersions.mockResolvedValueOnce({
         mismatched: [{installed: '3.49.0', pkg: 'sanity', remote: '3.50.0'}],
@@ -346,6 +479,26 @@ describe('startStudioDevServer', () => {
           packages: [['sanity', '3.50.0']],
         }),
         expect.anything(),
+      )
+    })
+
+    test('skips the startup checks and notices when the workbench restarts the server', async () => {
+      mockShouldAutoUpdate.mockReturnValue(true)
+      mockIsInteractive.mockReturnValue(true)
+      const options = createDevOptions({
+        cliConfig: {schemaExtraction: {enabled: true}} as CliConfig,
+        isRestarting: true,
+        quiet: true,
+      })
+
+      const result = await startStudioDevServer(options)
+
+      expect(result.started).toBe(true)
+      expect(mockShouldAutoUpdate).not.toHaveBeenCalled()
+      expect(mockCompareDependencyVersions).not.toHaveBeenCalled()
+      expect(mockCheckStudioDependencyVersions).not.toHaveBeenCalled()
+      expect(options.output.log).not.toHaveBeenCalledWith(
+        expect.stringContaining('schema extraction'),
       )
     })
 

@@ -2,12 +2,18 @@ import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
+import {getLocalPackageVersion as mockGetLocalPackageVersion} from '@sanity/cli-test/mocks/cli-core/package-manager'
 import {build, type Plugin, type ResolvedConfig} from 'vite'
 import {describe, expect, test, vi} from 'vitest'
 
+import {MIN_SANITY_VERSION_READING_AUTH_HASH_STASH} from '../../decorateIndexWithAuthHashScript.js'
 import {renderDocument} from '../../renderDocument.js'
 import {sanityBuildEntries} from '../plugin-sanity-build-entries.js'
 
+vi.mock(
+  '@sanity/cli-core/package-manager',
+  () => import('@sanity/cli-test/mocks/cli-core/package-manager'),
+)
 vi.mock('../../renderDocument.js', () => ({
   renderDocument: vi.fn(async (options: {props?: {css?: string[]}}) => {
     const links = (options.props?.css ?? [])
@@ -54,12 +60,31 @@ function entryChunk(overrides: Partial<BundleChunk> = {}): BundleChunk {
   }
 }
 
+async function emitIndexHtml(bridge?: boolean, isApp?: boolean): Promise<string> {
+  const {html} = await renderBundle({
+    bridge,
+    bundle: {'static/sanity-abc.js': entryChunk()},
+    isApp,
+  })
+  return html
+}
+
 async function renderBundle(options: {
+  apiPreconnectOrigin?: string
   bridge?: boolean
   bundle: Bundle
   cssCodeSplit?: boolean
+  documentComponent?: boolean
+  isApp?: boolean
 }): Promise<{css: string[]; html: string}> {
-  const plugin = sanityBuildEntries({basePath: '/', bridge: options.bridge, cwd: '/project'})
+  const plugin = sanityBuildEntries({
+    apiPreconnectOrigin: options.apiPreconnectOrigin,
+    basePath: '/',
+    bridge: options.bridge,
+    cwd: '/project',
+    documentComponent: options.documentComponent,
+    isApp: options.isApp,
+  })
   if (options.cssCodeSplit !== undefined) {
     await resolveConfig(plugin, options.cssCodeSplit)
   }
@@ -75,7 +100,7 @@ async function renderBundle(options: {
 
 async function resolveConfig(plugin: Plugin, cssCodeSplit: boolean): Promise<void> {
   const hook = plugin.configResolved
-  if (typeof hook !== 'function') throw new Error('expected configResolved function')
+  if (typeof hook !== 'function') throw new TypeError('expected configResolved function')
   await hook.call(
     {} as ThisParameterType<typeof hook>,
     {
@@ -127,6 +152,45 @@ describe('sanityBuildEntries index.html', () => {
     // The document itself is still emitted.
     expect(html).toContain('id="root"')
   })
+
+  test('injects the auth hash script first in head for studios', async () => {
+    mockGetLocalPackageVersion.mockResolvedValue(MIN_SANITY_VERSION_READING_AUTH_HASH_STASH)
+    const html = await emitIndexHtml()
+    expect(html).toMatch(/^<html><head>\n<script>[^<]*__SANITY_AUTH_HASH_PARAMS__/)
+  })
+
+  test("omits the auth hash script for sanity versions that don't read the stash", async () => {
+    mockGetLocalPackageVersion.mockResolvedValue('6.18.0')
+    const html = await emitIndexHtml()
+    expect(mockGetLocalPackageVersion).toHaveBeenCalledWith('sanity', '/project')
+    expect(html).not.toContain('__SANITY_AUTH_HASH_PARAMS__')
+  })
+
+  test('omits the auth hash script for apps', async () => {
+    mockGetLocalPackageVersion.mockClear()
+    mockGetLocalPackageVersion.mockResolvedValue(MIN_SANITY_VERSION_READING_AUTH_HASH_STASH)
+    const html = await emitIndexHtml(undefined, true)
+    expect(mockGetLocalPackageVersion).not.toHaveBeenCalled()
+    expect(html).not.toContain('__SANITY_AUTH_HASH_PARAMS__')
+  })
+
+  test('forwards the API preconnect origin to the document renderer', async () => {
+    await renderBundle({
+      apiPreconnectOrigin: 'https://abc123.api.sanity.io',
+      bundle: {'static/sanity-abc.js': entryChunk()},
+    })
+    expect(vi.mocked(renderDocument).mock.calls.at(-1)?.[0]).toMatchObject({
+      apiPreconnectOrigin: 'https://abc123.api.sanity.io',
+    })
+  })
+
+  test.each([undefined, true, false])(
+    'forwards documentComponent=%s to the document renderer',
+    async (documentComponent) => {
+      await renderBundle({bundle: {'static/sanity-abc.js': entryChunk()}, documentComponent})
+      expect(vi.mocked(renderDocument).mock.calls.at(-1)?.[0]).toMatchObject({documentComponent})
+    },
+  )
 })
 
 describe('sanityBuildEntries stylesheets', () => {

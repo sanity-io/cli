@@ -97,11 +97,11 @@ describe('invokeSanityCli', () => {
   })
 
   test('an allowed invocation does not consult or mutate representative host state', async () => {
-    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
+    mockApi({apiVersion: CORS_API_VERSION, method: 'post', uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer invocation-token')
       .reply(function () {
         expect(this.req.headers['x-sanity-lineage']).toBeUndefined()
-        return [200, [corsOrigin('https://isolated.example.com')]]
+        return [200, corsOrigin('https://isolated.example.com')]
       })
 
     const globalRegistry = globalThis as Record<symbol, unknown>
@@ -110,10 +110,12 @@ describe('invokeSanityCli', () => {
     globalRegistry[CLI_TELEMETRY_SYMBOL] = hostTelemetry
     const previousEnv = {
       authToken: process.env.SANITY_AUTH_TOKEN,
+      blueprintsEnabled: process.env.SANITY_CLI_BLUEPRINTS_ENABLED,
       lineage: process.env.X_SANITY_LINEAGE,
       sanityEnv: process.env.SANITY_INTERNAL_ENV,
     }
     process.env.SANITY_AUTH_TOKEN = 'host-token'
+    process.env.SANITY_CLI_BLUEPRINTS_ENABLED = 'true'
     process.env.X_SANITY_LINEAGE = 'host-lineage'
     process.env.SANITY_INTERNAL_ENV = 'staging'
 
@@ -127,16 +129,16 @@ describe('invokeSanityCli', () => {
 
     try {
       const result = await invoke({
-        args: `cors list --project-id ${projectId}`,
+        args: `cors add https://isolated.example.com --project ${projectId} --no-credentials`,
         sanityEnv: 'production',
         source: 'mcp',
         token: 'invocation-token',
       })
 
-      expect(result).toEqual({
-        commandId: 'cors:list',
+      expect(result, result.output).toEqual({
+        commandId: 'cors:add',
         exitCode: 0,
-        output: 'https://isolated.example.com',
+        output: 'CORS origin added',
       })
       expect(cwd).not.toHaveBeenCalled()
       expect(stdout).not.toHaveBeenCalled()
@@ -145,6 +147,7 @@ describe('invokeSanityCli', () => {
       expect(off).not.toHaveBeenCalledWith('SIGINT', expect.any(Function))
       expect(globalRegistry[CLI_TELEMETRY_SYMBOL]).toBe(hostTelemetry)
       expect(process.env.SANITY_AUTH_TOKEN).toBe('host-token')
+      expect(process.env.SANITY_CLI_BLUEPRINTS_ENABLED).toBe('true')
       expect(process.env.X_SANITY_LINEAGE).toBe('host-lineage')
       expect(process.env.SANITY_INTERNAL_ENV).toBe('staging')
     } finally {
@@ -156,11 +159,93 @@ describe('invokeSanityCli', () => {
       globalRegistry[CLI_TELEMETRY_SYMBOL] = previousTelemetry
       if (previousEnv.authToken === undefined) delete process.env.SANITY_AUTH_TOKEN
       else process.env.SANITY_AUTH_TOKEN = previousEnv.authToken
+      if (previousEnv.blueprintsEnabled === undefined)
+        delete process.env.SANITY_CLI_BLUEPRINTS_ENABLED
+      else process.env.SANITY_CLI_BLUEPRINTS_ENABLED = previousEnv.blueprintsEnabled
       if (previousEnv.lineage === undefined) delete process.env.X_SANITY_LINEAGE
       else process.env.X_SANITY_LINEAGE = previousEnv.lineage
       if (previousEnv.sanityEnv === undefined) delete process.env.SANITY_INTERNAL_ENV
       else process.env.SANITY_INTERNAL_ENV = previousEnv.sanityEnv
     }
+  })
+
+  test.each(['--blueprints', '--with-blueprints'])(
+    'rejects %s on a remote write before sending a request',
+    async (flag) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `cors add https://example.com --project ${projectId} --no-credentials ${flag}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.commandId).toBe('cors:add')
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode is active.')
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  test('uses an explicit project and dataset in hosted Blueprints mode', async () => {
+    const fetch = vi.fn<(input: string) => Promise<Response>>(async () =>
+      Response.json({result: [{_id: 'document'}]}),
+    )
+    const result = await invoke({
+      args: `documents query "*[]" --api-version v2025-02-19 --blueprints --project ${projectId} --dataset production`,
+      config,
+      fetch,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode, result.output).toBe(0)
+    expect(JSON.parse(result.output)).toEqual([{_id: 'document'}])
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0]?.[0])).toContain(
+      `${projectId}.api.sanity.io/v2025-02-19/data/query/production`,
+    )
+  })
+
+  test.each([
+    ['', '--project <project-id> --dataset <name>'],
+    [` --project ${projectId}`, '--dataset <name>'],
+    [' --dataset production', '--project <project-id>'],
+  ])(
+    'asks for the missing targets in hosted Blueprints mode with "%s"',
+    async (targetArgs, missingArgs) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `documents query "*[]" --blueprints${targetArgs}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode requires explicit targets')
+      expect(result.output).toContain(`Try again with \`${missingArgs}\`.`)
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  test('lets --no-blueprints select the Classic write path', async () => {
+    mockApi({
+      apiVersion: CORS_API_VERSION,
+      method: 'post',
+      uri: `/projects/${projectId}/cors`,
+    }).reply(200, corsOrigin('https://example.com'))
+
+    const result = await invoke({
+      args: `cors add https://example.com --project ${projectId} --no-credentials --no-blueprints`,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode, result.output).toBe(0)
   })
 
   test('table output reaches the caller instead of the host console', async () => {
@@ -194,7 +279,7 @@ describe('invokeSanityCli', () => {
 
     try {
       const result = await invoke({
-        args: `users list --project-id ${projectId}`,
+        args: `users list --project ${projectId}`,
         config,
         source: 'mcp',
         token: 'user-token',
@@ -239,7 +324,7 @@ describe('invokeSanityCli', () => {
     mockApi({apiVersion: USERS_API_VERSION, uri: '/users/'}).reply(200, [])
 
     const result = await invoke({
-      args: `users list --project-id ${projectId}`,
+      args: `users list --project ${projectId}`,
       config,
       source: 'mcp',
       token: 'user-token',
@@ -258,7 +343,7 @@ describe('invokeSanityCli', () => {
       .reply(200, [corsOrigin('https://example.com')])
 
     const result = await invoke({
-      args: `cors list --project-id ${projectId}`,
+      args: `cors list --project ${projectId}`,
       config,
       source: 'mcp',
       token: 'user-token',
@@ -273,7 +358,7 @@ describe('invokeSanityCli', () => {
       .reply(200, [corsOrigin('https://example.com')])
 
     const result = await invoke({
-      args: ['cors', 'list', '--project-id', projectId],
+      args: ['cors', 'list', '--project', projectId],
       config,
       source: 'mcp',
       token: 'user-token',
@@ -288,7 +373,7 @@ describe('invokeSanityCli', () => {
       .reply(200, [corsOrigin('https://example.com')])
 
     const result = await invoke({
-      args: `sanity cors list --project-id "${projectId}"`,
+      args: `sanity cors list --project "${projectId}"`,
       config,
       source: 'mcp',
       token: 'user-token',
@@ -298,8 +383,8 @@ describe('invokeSanityCli', () => {
   })
 
   test.each([
-    ['double quotes', `cors list --project-id="${projectId}"`],
-    ['single quotes', `cors list --project-id='${projectId}'`],
+    ['double quotes', `cors list --project="${projectId}"`],
+    ['single quotes', `cors list --project='${projectId}'`],
   ])('strips %s glued to --flag= tokens like a shell would', async (_style, args) => {
     mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer user-token')
@@ -315,13 +400,28 @@ describe('invokeSanityCli', () => {
     expect(result).toEqual({commandId: 'cors:list', exitCode: 0, output: 'https://example.com'})
   })
 
+  test('keeps literal quotes inside a quoted --flag= value', async () => {
+    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/'${projectId}'/cors`})
+      .matchHeader('authorization', 'Bearer user-token')
+      .reply(200, [corsOrigin('https://example.com')])
+
+    const result = await invoke({
+      args: `cors list --project="'${projectId}'"`,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result).toEqual({commandId: 'cors:list', exitCode: 0, output: 'https://example.com'})
+  })
+
   test('supports colon-separated command ids', async () => {
     mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer user-token')
       .reply(200, [corsOrigin('https://example.com')])
 
     const result = await invoke({
-      args: `cors:list --project-id ${projectId}`,
+      args: `cors:list --project ${projectId}`,
       config,
       source: 'mcp',
       token: 'user-token',
@@ -346,14 +446,14 @@ describe('invokeSanityCli', () => {
 
     const [resultA, resultB] = await Promise.all([
       invoke({
-        args: 'cors list --project-id project-a',
+        args: 'cors list --project project-a',
         config,
         sanityEnv: 'production',
         source: 'mcp',
         token: 'token-a',
       }),
       invoke({
-        args: 'cors list --project-id project-b',
+        args: 'cors list --project project-b',
         config,
         sanityEnv: 'staging',
         source: 'mcp',
@@ -380,7 +480,7 @@ describe('invokeSanityCli', () => {
 
     const previousExitCode = process.exitCode
     const result = await invoke({
-      args: `cors list --project-id ${projectId}`,
+      args: `cors list --project ${projectId}`,
       config,
       source: 'mcp',
       token: 'bogus-token',
@@ -403,7 +503,7 @@ describe('invokeSanityCli', () => {
   test('ignores a request for JSON and returns the command text output', async () => {
     mockApi({
       apiVersion: 'v2026-08-25',
-      query: {organizationId: 'org-1'},
+      query: {limit: '200', organizationId: 'org-1'},
       uri: '/context/knowledge-bases',
     }).reply(200, {data: [], nextCursor: null})
 
@@ -415,13 +515,13 @@ describe('invokeSanityCli', () => {
     })
 
     expect(result.exitCode).toBe(0)
-    expect(result.output).toBe('No knowledge bases found')
+    expect(result.output).toBe('No results')
   })
 
   test('a dropped JSON flag still reaches the command with its other flags', async () => {
     mockApi({
       apiVersion: 'v2026-08-25',
-      query: {organizationId: 'org-1'},
+      query: {limit: '200', organizationId: 'org-1'},
       uri: '/context/knowledge-bases',
     }).reply(200, {
       data: [{publicId: 'kb1', state: 'created', title: 'Handbook'}],
@@ -442,7 +542,7 @@ describe('invokeSanityCli', () => {
   test('runtime failures stay text and preserve their exit status', async () => {
     mockApi({
       apiVersion: 'v2026-08-25',
-      query: {organizationId: 'org-1'},
+      query: {limit: '200', organizationId: 'org-1'},
       uri: '/context/knowledge-bases',
     }).reply(403, {error: 'Forbidden', message: 'Access denied', statusCode: 403})
     const previousExitCode = process.exitCode
@@ -493,7 +593,7 @@ describe('invokeSanityCli', () => {
   test('failures stay small and carry no parser or transport internals', async () => {
     mockApi({
       apiVersion: 'v2026-08-25',
-      query: {organizationId: 'org-1'},
+      query: {limit: '200', organizationId: 'org-1'},
       uri: '/context/knowledge-bases',
     }).reply(403, {error: 'Forbidden', message: 'Access denied', statusCode: 403})
 
@@ -523,7 +623,7 @@ describe('invokeSanityCli', () => {
     vi.stubEnv('SANITY_CONTENT_TYPE', 'json')
     mockApi({
       apiVersion: 'v2026-08-25',
-      query: {organizationId: 'org-1'},
+      query: {limit: '200', organizationId: 'org-1'},
       uri: '/context/knowledge-bases',
     }).reply(200, {data: [{id: 'kb-1', title: 'Docs'}], nextCursor: null})
 
@@ -606,7 +706,7 @@ describe('invokeSanityCli', () => {
       "ProjectRootNotFoundError: Unable to determine project ID
       Code: PROJECT_ROOT_NOT_FOUND
       Try this:
-        * Providing a project ID: --project-id <project-id>
+        * Providing a project ID: --project <project-id>
         * Running this command from within a Sanity project directory
         * Running in an interactive terminal to get a project selection prompt
       Caused by: NonInteractiveError: Cannot run "select" prompt in a non-interactive environment. Provide the required value via flags or environment variables, or run in an interactive terminal.
@@ -658,7 +758,7 @@ describe('invokeSanityCli', () => {
       .reply(200, [corsOrigin('https://example.com')])
 
     const result = await invoke({
-      args: `cors list --project-id "${projectId}`,
+      args: `cors list --project "${projectId}`,
       config,
       source: 'mcp',
       token: 'user-token',
@@ -884,7 +984,7 @@ describe('invokeSanityCli', () => {
       expect(result.commandId).toBe('cors:list')
       expect(result.output).toContain('List CORS origins for the project')
       expect(result.output).toContain('USAGE')
-      expect(result.output).toContain('--project-id')
+      expect(result.output).toContain('--project')
     },
   )
 

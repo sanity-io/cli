@@ -6,6 +6,17 @@ import {HOOK_API_VERSION} from '../../../actions/hook/constants.js'
 import {type DeliveryAttempt} from '../../../actions/hook/types.js'
 import {AttemptHookCommand} from '../attempt.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -26,7 +37,19 @@ describe('#attempt', () => {
     expect(pending, 'pending mocks').toEqual([])
   })
 
-  test('displays successful delivery attempt details', async () => {
+  test.each([
+    {flags: [], projectId: testProjectId},
+    {flags: ['--no-blueprints'], projectId: testProjectId},
+    {flags: ['--blueprints'], projectId: 'linked-project'},
+    {flags: ['--blueprints', '--project', 'explicit-project'], projectId: 'explicit-project'},
+  ])('displays delivery attempt details for $projectId with $flags', async ({flags, projectId}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
     const mockAttempt: DeliveryAttempt = {
       createdAt: '2023-01-01T12:00:00Z',
       duration: 1500,
@@ -44,11 +67,14 @@ describe('#attempt', () => {
 
     mockApi({
       apiVersion: HOOK_API_VERSION,
-      uri: '/hooks/projects/test-project/attempts/attempt123',
+      uri: `/hooks/projects/${projectId}/attempts/attempt123`,
     }).reply(200, mockAttempt)
 
-    const {stdout} = await testCommand(AttemptHookCommand, ['attempt123'], {mocks: defaultMocks})
+    const {error, stdout} = await testCommand(AttemptHookCommand, ['attempt123', ...flags], {
+      mocks: defaultMocks,
+    })
 
+    expect(error).toBeUndefined()
     expect(stdout).toContain('Date: 2023-01-01T12:00:00Z')
     expect(stdout).toContain('Status: Delivered')
     expect(stdout).toContain('Status code: 200')

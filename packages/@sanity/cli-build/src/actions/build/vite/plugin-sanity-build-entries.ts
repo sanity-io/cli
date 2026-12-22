@@ -1,7 +1,9 @@
+import {getLocalPackageVersion} from '@sanity/cli-core/package-manager'
 import {type ChunkMetadata, type Plugin} from 'vite'
 
 import {type AutoUpdatesBuildConfig} from '../autoUpdates.js'
 import {createVendorImportMapFromBundle} from '../createVendorImportMapFromBundle.js'
+import {decorateIndexWithAuthHashScript} from '../decorateIndexWithAuthHashScript.js'
 import {decorateIndexWithBridgeScript} from '../decorateIndexWithBridgeScript.js'
 import {decorateIndexWithStagingScript} from '../decorateIndexWithStagingScript.js'
 import {renderDocument} from '../renderDocument.js'
@@ -45,6 +47,8 @@ const entryChunkId = '.sanity/runtime/app.js'
 const CSS_BUNDLE_NAME = 'style.css'
 
 export function sanityBuildEntries(options: {
+  /** API origin to add `preconnect` hints for. */
+  apiPreconnectOrigin?: string
   autoUpdates?: AutoUpdatesBuildConfig
   basePath: string
   /**
@@ -53,9 +57,19 @@ export function sanityBuildEntries(options: {
    */
   bridge?: boolean
   cwd: string
+  /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
+  documentComponent?: boolean
   isApp?: boolean
 }): Plugin {
-  const {autoUpdates, basePath, bridge = true, cwd, isApp} = options
+  const {
+    apiPreconnectOrigin,
+    autoUpdates,
+    basePath,
+    bridge = true,
+    cwd,
+    documentComponent,
+    isApp,
+  } = options
   // Vite's default. `configResolved` replaces this with the resolved value,
   // including a userland `vite` config that sets `build.cssCodeSplit: false`.
   let cssCodeSplit = true
@@ -99,7 +113,9 @@ export function sanityBuildEntries(options: {
         : undefined
 
       const html = await renderDocument({
+        apiPreconnectOrigin,
         autoUpdatesCssUrls: autoUpdates?.cssUrls,
+        documentComponent,
         importMap,
         isApp,
         props: {
@@ -110,9 +126,15 @@ export function sanityBuildEntries(options: {
         studioRootPath: cwd,
       })
 
+      const source = decorateIndexWithStagingScript(
+        bridge ? decorateIndexWithBridgeScript(html) : html,
+      )
+
       this.emitFile({
         fileName: 'index.html',
-        source: decorateIndexWithStagingScript(bridge ? decorateIndexWithBridgeScript(html) : html),
+        source: isApp
+          ? source
+          : decorateIndexWithAuthHashScript(source, await getLocalPackageVersion('sanity', cwd)),
         type: 'asset',
       })
     },

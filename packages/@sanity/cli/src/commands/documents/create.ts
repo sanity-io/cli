@@ -14,9 +14,12 @@ import json5 from 'json5'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
 import {getEditor, registerUnlinkOnSigInt} from '../../actions/documents/editor.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {isIdentifiedSanityDocument, isSanityDocumentish} from '../../util/isSanityDocumentish.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 export type MutationOperationName = 'create' | 'createIfNotExists' | 'createOrReplace'
 
@@ -52,12 +55,13 @@ export class CreateDocumentCommand extends SanityCommand<typeof CreateDocumentCo
         'Open configured $EDITOR and replace the document with the given content on each save. Use JSON5 file extension and parser for simplified syntax.',
     },
     {
-      command: '<%= config.bin %> <%= command.id %> myDocument.json --project-id abc123',
+      command: '<%= config.bin %> <%= command.id %> myDocument.json --project abc123',
       description: 'Create documents in a specific project',
     },
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to create document(s) in',
       semantics: 'override',
@@ -117,18 +121,21 @@ export class CreateDocumentCommand extends SanityCommand<typeof CreateDocumentCo
       )
     }
 
-    const cliConfig = await this.tryGetCliConfig()
-
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-
-    if (!cliConfig.api?.dataset && !dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    const targetDataset = dataset || cliConfig.api?.dataset
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const {dataset: targetDataset, projectId} =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : await resolveClassicDocumentTarget(
+            flags,
+            () => this.tryGetCliConfig(),
+            () => this.getProjectId({fallback: () => promptForProject({})}),
+          )
 
     this.client = await getProjectCliClient({
       apiVersion: DOCUMENTS_API_VERSION,

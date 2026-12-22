@@ -34,7 +34,7 @@ export async function buildApp(
   const exposes = workbench
     ? {views: workbench.views, webWorkers: workbench.webWorkers}
     : workbenchConfig
-      ? {config: {appType: workbenchConfig.appType, fields: workbenchConfig.fields}}
+      ? {config: workbenchConfig}
       : undefined
   const isWorkbench = !!workbench || !!workbenchConfig
 
@@ -54,6 +54,7 @@ export async function buildApp(
     },
     compareDependencyVersions: (packages) => compareDependencyVersions(packages, workDir, {appId}),
     determineBasePath: () => determineBasePath(cliConfig, 'app', output),
+    documentComponent: cliConfig.unstable_documentComponent,
     entry: resolveAppEntry(app),
     exposes,
     isWorkbenchApp: isWorkbench,

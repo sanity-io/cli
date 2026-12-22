@@ -1,19 +1,25 @@
 import {basename, dirname, relative} from 'node:path'
+import {type Readable} from 'node:stream'
 import {styleText} from 'node:util'
-import {createGzip, type Gzip} from 'node:zlib'
 
 import {formatSchemaValidation, SchemaExtractionError} from '@sanity/cli-build/_internal/extract'
-import {readIconFromPath} from '@sanity/cli-build/_internal/manifest'
 import {exitCodes} from '@sanity/cli-core'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {spinner} from '@sanity/cli-core/ux'
 import {
   type BrettAccess,
   type BrettWorkspace,
+  confirmDashboard2Replacement,
   createStudio,
   deployWorkbenchApp,
+  fetchDeploySummaryDetails,
+  fetchOrganizationSummary,
+  formatDeploySummary,
   getApplicationUrl,
   getWorkbench,
   getWorkbenchUrl,
+  readAppIcon,
+  selectWorkbenchAppId,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
 import {type StudioManifest} from 'sanity'
@@ -23,7 +29,6 @@ import {createDeployment, type UserApplication} from '../../services/userApplica
 import {getAppId} from '../../util/appId.js'
 import {NO_ORGANIZATION_ID, NO_PROJECT_ID} from '../../util/errorMessages.js'
 import {buildStudio} from '../build/buildStudio.js'
-import {checkBlueprintManaged} from './blueprintManaged.js'
 import {createStudioUserApplication} from './createUserApplication.js'
 import {
   checkAutoUpdates,
@@ -70,9 +75,7 @@ async function runStudioDeployment(
   // and deployed like a hosted one, minus the upload.
   const isLegacyExternal = isExternal && !isWorkbenchApp
 
-  const appTitle = workbench
-    ? flags.title?.trim() || cliConfig.app?.title?.trim() || workbench.slug
-    : ''
+  const appTitle = workbench ? flags.title?.trim() || workbench.title : ''
 
   const isAutoUpdating = checkAutoUpdates(reporter, {cliConfig, flags})
 
@@ -91,14 +94,21 @@ async function runStudioDeployment(
         },
   )
 
-  await checkBlueprintManaged(reporter, {kind: 'studio', projectRootDir: workDir})
-
   // Workbench studios deploy to Brett (which needs the org); plain studios
   // resolve/create on user-applications, unchanged.
   let application: UserApplication | null = null
   let studioCreated = false
-  let workbenchApp: {externalUrl?: string} | undefined
+  let workbenchApp: {externalUrl?: string | null} | undefined
   let externalUrl: string | undefined
+  let targetAppId = appId
+  // Every Dashboard URL below is built on the org's host slug (`--json` included); the
+  // deployer lookup overlaps the build.
+  const organization =
+    workbench && organizationId ? fetchOrganizationSummary(organizationId) : undefined
+  const summaryDetails =
+    organization && organizationId
+      ? fetchDeploySummaryDetails(organizationId, organization)
+      : undefined
   if (workbench) {
     reporter.report(
       organizationId
@@ -109,16 +119,27 @@ async function runStudioDeployment(
             status: 'fail',
           },
     )
+    targetAppId = await selectWorkbenchAppId({appId, flags, organizationId, type: 'studio'})
     workbenchApp = (
       await checkStudioTarget(reporter, {
-        appId,
+        appId: targetAppId,
+        hostSlug: (await organization)?.hostSlug,
         isWorkbenchApp: true,
         organizationId,
         slug: workbench.slug,
         title: appTitle,
       })
     )?.application
-    if (isExternal) externalUrl = checkExternalUrl(reporter, {appId, url: flags.url})
+    if (isExternal) externalUrl = checkExternalUrl(reporter, {appId: targetAppId, url: flags.url})
+
+    if (targetAppId) {
+      await confirmDashboard2Replacement({
+        applicationId: targetAppId,
+        output,
+        warn: (message) => reporter.report({message, status: 'warn'}),
+        yes: flags.yes,
+      })
+    }
   } else {
     ;({application, created: studioCreated} = await resolveStudioApplication(options, {
       dryRun,
@@ -141,11 +162,13 @@ async function runStudioDeployment(
 
   // Read up front so a bad icon path fails before we create or build.
   const appIcon =
-    !dryRun && workbench?.icon ? await readIconFromPath(workDir, workbench.icon) : undefined
+    !dryRun && workbench?.icon ? await readAppIcon(workDir, workbench.icon) : undefined
+
+  const startedAt = Date.now()
 
   // Create the studio before the build so the bundle carries its real id. A
   // redeploy already has it from `deployment.appId`; a dry run skips creation.
-  let applicationId = appId
+  let applicationId = targetAppId
   let applicationCreated = false
   let rollbackApp: (() => Promise<void>) | undefined
   if (!dryRun && workbench && organizationId && !applicationId) {
@@ -236,20 +259,43 @@ async function runStudioDeployment(
         title: appTitle,
         version,
         visibility: workbench.visibility,
+        workDir,
         workspaces: toWorkspaces(studioManifest),
       })
-      const url = getApplicationUrl({
-        id: applicationId,
-        organizationId,
-        slug: workbench.slug,
-        type: 'studio',
-      })
-      logWorkbenchStudioDeployed({applicationId, cliConfig, output, url})
+      const hostSlug = (await organization)?.hostSlug
+      const url = getApplicationUrl(
+        {id: applicationId, organizationId, slug: workbench.slug, type: 'studio'},
+        hostSlug,
+      )
+      const durationMs = Date.now() - startedAt
+      const {organizationName = null, userName = null} = (await summaryDetails) ?? {}
+      output.log(
+        formatDeploySummary({
+          applicationId,
+          created: applicationCreated,
+          durationMs,
+          organizationId,
+          organizationName,
+          showAppIdHint: !appId,
+          title: appTitle,
+          type: 'studio',
+          url,
+          userName,
+        }),
+      )
       if (isExternallyHosted)
-        logExternalHost({built: flags.build, organizationId, output, sourceDir})
+        logExternalHost({
+          built: flags.build,
+          hostSlug,
+          organizationId,
+          output,
+          sourceDir,
+        })
       return {
         action: applicationCreated ? 'create' : 'update',
         application: workbenchApp ?? null,
+        deployedBy: userName,
+        organizationName,
         payload,
         url,
       }
@@ -344,7 +390,7 @@ async function uploadStudioSchema(
   options: DeployAppOptions,
   {applicationId, isExternal}: {applicationId?: string; isExternal: boolean},
 ): Promise<StudioManifest | null> {
-  const {cliConfig, flags, output, projectRoot, sourceDir} = options
+  const {flags, output, projectRoot, sourceDir} = options
 
   let studioManifest: StudioManifest | null = null
   try {
@@ -354,7 +400,6 @@ async function uploadStudioSchema(
         configPath: projectRoot.path,
         isExternal,
         outPath: `${sourceDir}/static`,
-        projectId: cliConfig.api?.projectId ?? '',
         schemaRequired: flags['schema-required'],
         verbose: flags.verbose,
         workDir: projectRoot.directory,
@@ -397,9 +442,11 @@ async function shipStudioDeployment({
 }): Promise<string> {
   const {cliConfig, output, sourceDir} = options
 
-  let tarball: Gzip | undefined
+  let tarball: Readable | undefined
   if (!isExternal) {
-    tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+    tarball = nodeReadableFromWeb(
+      createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+    )
   }
 
   const spin = spinner(isExternal ? 'Registering studio' : 'Deploying to sanity.studio').start()
@@ -471,43 +518,27 @@ function toWorkspaces(manifest: StudioManifest | null): BrettWorkspace[] {
   }))
 }
 
-/** Renders the workbench studio's deploy result; the appId hint shows only when none is configured. */
-function logWorkbenchStudioDeployed({
-  applicationId,
-  cliConfig,
-  output,
-  url,
-}: {
-  applicationId: string
-  cliConfig: DeployAppOptions['cliConfig']
-  output: DeployAppOptions['output']
-  url: string
-}): void {
-  output.log(`\nSuccess! Studio deployed to ${styleText('cyan', url)}`)
-  if (getAppId(cliConfig)) return
-
-  output.log(`\nAdd ${styleText('cyan', `appId: '${applicationId}'`)}`)
-  output.log(`to the \`deployment\` section in sanity.cli.js or sanity.cli.ts`)
-  output.log(`to avoid prompting for application id on next deploy.`)
-}
-
 /** Tells the customer what their host must do for the Dashboard to load the studio from it. */
 function logExternalHost({
   built,
+  hostSlug,
   organizationId,
   output,
   sourceDir,
 }: {
   built: boolean
+  hostSlug?: string | null
   organizationId: string
   output: DeployAppOptions['output']
   sourceDir: string
 }): void {
   const dir = `${relative(process.cwd(), sourceDir) || '.'}/`
+  // The Dashboard is served on both the org ID host and the slug host, so the studio's host must allow both.
+  const origins = [getWorkbenchUrl(organizationId), getWorkbenchUrl(organizationId, hostSlug)]
   output.log(`
 The Dashboard loads this studio from your host, which must:
   1. Serve ${dir} unchanged at the root of its URL (/mf-manifest.json, /remoteEntry-*.js, /static/*)
-  2. Send Access-Control-Allow-Origin for ${getWorkbenchUrl(organizationId)}
+  2. Send Access-Control-Allow-Origin for ${[...new Set(origins)].join(' and ')}
   3. Respond without cookies or a sign-in${built ? `\n\nThis deploy rebuilt ${dir}: copy it to your host before opening the studio in the Dashboard.` : ''}`)
 }
 
