@@ -110,18 +110,18 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
     }
 
     try {
-      const {datasets, projectId} = target
-        ? {datasets: [target.dataset], projectId: target.projectId}
-        : await this.readClassicTarget(dataset, flags.blueprints)
-      if (datasets.length > 0)
+      const targets = target
+        ? [{dataset: target.dataset, projectId: target.projectId}]
+        : await this.readClassicTarget(dataset, flags.blueprints, flags.project)
+      for (const [projectId, names] of datasetsByProject(targets)) {
         this.logToStderr(
-          `Deleting schemas in project "${projectId}" from datasets ${datasets.map((name) => `"${name}"`).join(', ')}.`,
+          `Deleting schemas in project "${projectId}" from datasets ${names.map((name) => `"${name}"`).join(', ')}.`,
         )
+      }
       await deleteSchemaAction({
-        datasets,
         ids,
         output: this.output,
-        projectId,
+        targets,
         verbose: flags['verbose'],
       })
     } catch (error) {
@@ -137,17 +137,54 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
     }
   }
 
-  private async readClassicTarget(dataset?: string, blueprints?: boolean) {
+  private async readClassicTarget(dataset?: string, blueprints?: boolean, project?: string) {
     const {directory, path, type} = await this.getProjectRoot()
     return withBlueprintResourceBindings({blueprints, workDir: directory}, async (declared) => {
+      const boundStudio = declared && type === 'studio'
+      // Declared Studios resolve each workspace project through Blueprint bindings.
+      // Those ids are the deletion targets; sanity.cli `api.projectId` is only a fallback.
+      const loaded = boundStudio
+        ? await readSchemaWorkspaces({configPath: path, dataset, workDir: directory})
+        : undefined
+
+      if (loaded && loaded.length > 0 && loaded.every((workspace) => workspace.projectId)) {
+        const selected = project
+          ? loaded.filter((workspace) => workspace.projectId === project)
+          : loaded
+        if (selected.length === 0) {
+          const targetDescription = dataset
+            ? `project "${project}" and dataset "${dataset}"`
+            : `project "${project}"`
+          this.error(
+            `No Studio workspace uses ${targetDescription}. Check the Studio configuration, or omit \`--project\` to delete each workspace in its own project.`,
+            {exit: exitCodes.USAGE_ERROR},
+          )
+        }
+
+        return selected.map((workspace) => ({
+          dataset: workspace.dataset,
+          projectId: workspace.projectId,
+        }))
+      }
+
       const projectId = await this.getProjectId({
         fallback: async () =>
-          (declared && type === 'studio'
-            ? await getLinkedStudioProjectId(directory, dataset)
-            : undefined) ?? promptForProject({requiredPermissions: requiredProjectPermissions}),
+          (boundStudio ? await getLinkedStudioProjectId(directory, dataset) : undefined) ??
+          promptForProject({requiredPermissions: requiredProjectPermissions}),
       })
-      const workspaces = await readSchemaWorkspaces({configPath: path, dataset, workDir: directory})
-      return {datasets: workspaces.map((workspace) => workspace.dataset), projectId}
+      const workspaces =
+        loaded ?? (await readSchemaWorkspaces({configPath: path, dataset, workDir: directory}))
+      return workspaces.map((workspace) => ({dataset: workspace.dataset, projectId}))
     })
   }
+}
+
+function datasetsByProject(targets: {dataset: string; projectId: string}[]) {
+  const grouped = new Map<string, string[]>()
+  for (const target of targets) {
+    const names = grouped.get(target.projectId)
+    if (names) names.push(target.dataset)
+    else grouped.set(target.projectId, [target.dataset])
+  }
+  return grouped
 }

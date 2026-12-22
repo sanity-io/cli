@@ -13,11 +13,24 @@ function uniq<T>(array: T[]): T[] {
   return [...new Set(array)]
 }
 
+function describeSchemaDeleteTargets(targets: SchemaDeleteTarget[]) {
+  const projectIds = new Set(targets.map((target) => target.projectId))
+  if (projectIds.size <= 1) return getDatasetsOutString(targets.map((target) => target.dataset))
+
+  return targets
+    .map((target) => `project "${target.projectId}" dataset "${target.dataset}"`)
+    .join(', ')
+}
+
+interface SchemaDeleteTarget {
+  dataset: string
+  projectId: string
+}
+
 interface DeleteSchemasOptions {
-  datasets: string[]
   ids: WorkspaceSchemaId[]
   output: Output
-  projectId: string
+  targets: SchemaDeleteTarget[]
   verbose: boolean
 }
 
@@ -30,25 +43,27 @@ interface DeleteResult {
 class DeleteIdError extends Error {
   public dataset: string
   public id: string
-  constructor(id: string, dataset: string, options?: ErrorOptions) {
+  public projectId: string
+  constructor(id: string, dataset: string, projectId: string, options?: ErrorOptions) {
     super((options?.cause as {message?: string})?.message, options)
     this.name = 'DeleteIdError'
     this.id = id
     this.dataset = dataset
+    this.projectId = projectId
   }
 }
 
 export async function deleteSchemaAction(options: DeleteSchemasOptions): Promise<void> {
-  const {datasets, ids, output, projectId, verbose} = options
+  const {ids, output, targets, verbose} = options
 
   const results = await Promise.allSettled(
-    datasets.flatMap((targetDataset: string) => {
+    targets.flatMap((target) => {
       return ids.map(async ({schemaId}): Promise<DeleteResult> => {
         try {
-          const deletedSchema = await deleteSchema(targetDataset, projectId, schemaId)
-          return {dataset: targetDataset, deleted: deletedSchema.deleted, schemaId}
+          const deletedSchema = await deleteSchema(target.dataset, target.projectId, schemaId)
+          return {dataset: target.dataset, deleted: deletedSchema.deleted, schemaId}
         } catch (err) {
-          throw new DeleteIdError(schemaId, targetDataset, {cause: err})
+          throw new DeleteIdError(schemaId, target.dataset, target.projectId, {cause: err})
         }
       })
     }),
@@ -77,7 +92,7 @@ export async function deleteSchemaAction(options: DeleteSchemasOptions): Promise
             styleText(
               'red',
               [
-                `Failed to delete schema "${error.id}" in dataset "${error.dataset}":`,
+                `Failed to delete schema "${error.id}" in project "${error.projectId}" dataset "${error.dataset}":`,
                 error.message,
               ].join('\n'),
             ),
@@ -108,7 +123,7 @@ export async function deleteSchemaAction(options: DeleteSchemasOptions): Promise
               .join('\n')}`
           : undefined,
         notFound.length > 0
-          ? `Ids not found in ${getDatasetsOutString(datasets)}:\n${getStringList(notFound)}`
+          ? `Ids not found in ${describeSchemaDeleteTargets(targets)}:\n${getStringList(notFound)}`
           : undefined,
         ...(deleteFailureIds.length > 0
           ? [`Failed to delete ids:\n${getStringList(deleteFailureIds)}`, 'Check logs for errors.']
