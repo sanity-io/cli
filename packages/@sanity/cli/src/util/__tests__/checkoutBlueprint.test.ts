@@ -3,9 +3,14 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
-import {expect, test} from 'vitest'
+import {expect, test, vi} from 'vitest'
 
-import {getCheckoutBlueprint, hasBlueprintConfig} from '../checkoutBlueprint.js'
+import {
+  findCheckoutBlueprintFile,
+  getCheckoutBlueprint,
+  hasBlueprintConfig,
+  inspectCheckoutBlueprint,
+} from '../checkoutBlueprint.js'
 
 function checkoutFixture() {
   const root = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-'))
@@ -13,7 +18,7 @@ function checkoutFixture() {
   return root
 }
 
-function writeStackLink(dir: string, link: Record<string, string>) {
+function writeStackLink(dir: string, link: Record<string, unknown>) {
   mkdirSync(join(dir, '.sanity'), {recursive: true})
   writeFileSync(join(dir, '.sanity', 'blueprint.config.json'), JSON.stringify(link))
 }
@@ -52,28 +57,71 @@ test.each(['.git', 'sanity.blueprint.ts'])(
 
       expect(hasBlueprintConfig(sub)).toBe(boundary !== '.git')
       expect(getCheckoutBlueprint(sub)).toBeUndefined()
+      expect(inspectCheckoutBlueprint(sub)).toEqual(
+        boundary === '.git' ? undefined : {directory: sub, unlinked: true},
+      )
     } finally {
       rmSync(root, {force: true, recursive: true})
     }
   },
 )
 
-test.each<Record<string, string>>([{}, {projectId: 'inner-project'}, {stackId: 'ST-inner'}])(
-  'reports an incomplete local link instead of inheriting a parent Stack (%j)',
-  (link) => {
-    const root = checkoutFixture()
-    try {
-      const sub = join(root, 'sub')
-      writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
-      writeStackLink(sub, link)
+test.each([
+  {link: {}, missing: ['stackId', 'scope']},
+  {link: {projectId: 'inner-project'}, missing: ['stackId']},
+  {link: {stackId: 'ST-inner'}, missing: ['scope']},
+  {link: {projectId: 42, stackId: 'ST-inner'}, missing: ['scope']},
+])('reports missing fields $missing instead of inheriting a parent Stack', ({link, missing}) => {
+  const root = checkoutFixture()
+  try {
+    const sub = join(root, 'sub')
+    writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+    writeStackLink(sub, link)
 
-      expect(hasBlueprintConfig(sub)).toBe(true)
-      expect(getCheckoutBlueprint(sub)).toEqual({incompleteLink: true})
-    } finally {
-      rmSync(root, {force: true, recursive: true})
-    }
-  },
-)
+    expect(hasBlueprintConfig(sub)).toBe(true)
+    expect(getCheckoutBlueprint(sub)).toEqual({directory: sub, incompleteLink: true, missing})
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
+
+test('reports a malformed nested link without inheriting the parent Stack', () => {
+  const root = checkoutFixture()
+  try {
+    const directory = join(root, 'sub')
+    const nested = join(directory, 'src')
+    const path = join(directory, '.sanity', 'blueprint.config.json')
+    writeStackLink(root, {projectId: 'outer-project', stackId: 'ST-outer'})
+    mkdirSync(join(directory, '.sanity'), {recursive: true})
+    mkdirSync(nested)
+    writeFileSync(path, '{invalid')
+
+    expect(inspectCheckoutBlueprint(directory)).toEqual({
+      directory,
+      error: expect.objectContaining({cause: expect.any(SyntaxError)}),
+    })
+    const linkPath = join('..', '.sanity', 'blueprint.config.json')
+    expect(() => getCheckoutBlueprint(nested)).toThrow(
+      `The Stack link in \`${linkPath}\` contains invalid JSON.`,
+    )
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
+
+test('explains how to repair a Stack link path occupied by a directory', () => {
+  const root = checkoutFixture()
+  try {
+    const linkPath = join('.sanity', 'blueprint.config.json')
+    mkdirSync(join(root, linkPath), {recursive: true})
+
+    expect(() => getCheckoutBlueprint(root)).toThrow(
+      `The Stack link path \`${linkPath}\` is a directory. Move the directory to another path. Run \`sanity blueprints config --edit\` to repair it.`,
+    )
+  } finally {
+    rmSync(root, {force: true, recursive: true})
+  }
+})
 
 test('ignores the host filesystem in an embedded invocation', () => {
   const root = checkoutFixture()
@@ -86,8 +134,42 @@ test('ignores the host filesystem in an embedded invocation', () => {
       stackId: 'ST-local',
     })
     expect(runWithCliExecutionContext({}, () => getCheckoutBlueprint(root))).toBeUndefined()
+    expect(runWithCliExecutionContext({}, () => inspectCheckoutBlueprint(root))).toBeUndefined()
     expect(runWithCliExecutionContext({}, () => hasBlueprintConfig(root))).toBe(false)
   } finally {
     rmSync(root, {force: true, recursive: true})
+  }
+})
+
+test('skips hosted Stack discovery even when the working directory is unavailable', () => {
+  const checkout = runWithCliExecutionContext({}, () => {
+    const cwd = vi.spyOn(process, 'cwd').mockImplementation(() => {
+      throw new Error('Working directory unavailable')
+    })
+    try {
+      return getCheckoutBlueprint()
+    } finally {
+      cwd.mockRestore()
+    }
+  })
+
+  expect(checkout).toBeUndefined()
+})
+
+test('finds the nearest blueprint file, but never one above the git root', () => {
+  const outer = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-outer-'))
+  try {
+    const root = join(outer, 'repo')
+    const studio = join(root, 'studio')
+    mkdirSync(join(root, '.git'), {recursive: true})
+    mkdirSync(studio)
+    writeFileSync(join(outer, 'sanity.blueprint.ts'), 'export default () => ({})')
+
+    expect(findCheckoutBlueprintFile(studio)).toBeUndefined()
+
+    writeFileSync(join(root, 'sanity.blueprint.ts'), 'export default () => ({})')
+    expect(findCheckoutBlueprintFile(studio)).toBe(join(root, 'sanity.blueprint.ts'))
+  } finally {
+    rmSync(outer, {force: true, recursive: true})
   }
 })

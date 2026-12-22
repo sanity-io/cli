@@ -35,6 +35,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 vi.mock('../../../prompts/promptForDataset.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../prompts/promptForDataset.js')>()
@@ -188,7 +189,12 @@ describe('#dataset:import', () => {
       mockListDatasets.mockResolvedValueOnce(datasets)
       mockPromptForDataset.mockResolvedValueOnce('existing')
 
-      await ImportDatasetCommand.run(['test-source.ndjson', '--blueprints'])
+      await ImportDatasetCommand.run([
+        'test-source.ndjson',
+        '--blueprints',
+        '--project',
+        'linked-project',
+      ])
 
       expect(mockListDatasets).toHaveBeenCalledWith('linked-project')
       expect(mockPromptForDataset).toHaveBeenCalledWith({datasets})
@@ -199,23 +205,18 @@ describe('#dataset:import', () => {
       expect(mockCreateDataset).not.toHaveBeenCalled()
     })
 
-    test('uses explicit targets and token without reading the Stack', async () => {
-      await ImportDatasetCommand.run([
-        ...BASE_FLAGS,
-        '--blueprints',
-        '--project',
-        'explicit-project',
-      ])
+    test('uses explicit targets and token when the Stack cannot be read', async () => {
+      getDeployedStack.mockRejectedValueOnce(new Error('Stack access denied'))
+      await ImportDatasetCommand.run([...BASE_FLAGS, '--blueprints', '--project', TEST_PROJECT_ID])
 
       expect(mockGetProjectCliClient).toHaveBeenCalledWith(
         expect.objectContaining({
           dataset: TEST_DATASET_NAME,
-          projectId: 'explicit-project',
+          projectId: TEST_PROJECT_ID,
           token: 'test-token',
         }),
       )
-      expect(getCheckoutBlueprint).not.toHaveBeenCalled()
-      expect(getDeployedStack).not.toHaveBeenCalled()
+      expect(getDeployedStack).toHaveBeenCalledOnce()
     })
 
     test('uses --dataset flag', async () => {

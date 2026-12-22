@@ -8,6 +8,7 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {codemods} from '../actions/codemods/index.js'
 import {type CodeMod, type CodeModContext} from '../actions/codemods/types.js'
 import {CodemodRunTrace, type CodemodRunTraceData} from '../telemetry/codemod.telemetry.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
 const codemodeDebug = subdebug('codemod')
 
@@ -70,6 +71,7 @@ interface CodemodFlags {
   dry: boolean
   'no-verify': boolean
 
+  blueprints?: boolean
   extensions?: string
   option?: string[]
 }
@@ -103,6 +105,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     dry: Flags.boolean({
       default: false,
       description: 'Dry run (no changes are made to files)',
@@ -242,6 +245,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
     }
 
     const context: CodeModContext = {
+      blueprints: flags.blueprints,
       dry: dryRun,
       interactive: !this.isUnattended(),
       json,
@@ -291,6 +295,7 @@ export class CodemodCommand extends SanityCommand<typeof CodemodCommand> {
       '--extensions',
       exts.join(','),
       dryRun && '--dry',
+      mod.workerLimit && `--cpus=${mod.workerLimit}`,
       // Without it, a file the transform can't parse is skipped and the run still succeeds
       '--fail-on-error',
       ...transformOptions,

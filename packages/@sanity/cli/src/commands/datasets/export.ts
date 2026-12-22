@@ -12,11 +12,13 @@ import prettyMs from 'pretty-ms'
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {listDatasets} from '../../services/datasets.js'
 import {type RequiredPermission} from '../../types/grants.js'
 import {absolutify} from '../../util/absolutify.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const noop = () => null
@@ -131,6 +133,7 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
         : undefined
     const projectId =
       blueprintTarget?.projectId ??
+      readProjectTarget(flags.project) ??
       (await this.getProjectId({
         fallback: () => promptForProject({requiredPermissions}),
       }))
@@ -153,12 +156,12 @@ export class DatasetExportCommand extends SanityCommand<typeof DatasetExportComm
     }
 
     // Determine dataset name
-    let dataset = blueprintTarget?.dataset ?? targetDataset
+    let dataset = blueprintTarget?.dataset ?? readDatasetTarget(targetDataset)
     if (!dataset) {
       let defaultDataset: string | undefined
       try {
         // Get default dataset from config (only available when running from a project directory)
-        const cliConfig = await this.tryGetCliConfig()
+        const cliConfig = await loadOptionalCliConfig(() => this.tryGetCliConfig())
         defaultDataset = cliConfig.api?.dataset
       } catch (error) {
         exportDebug('Error selecting dataset', error)

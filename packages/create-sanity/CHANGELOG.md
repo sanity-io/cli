@@ -1,5 +1,38 @@
 # Changelog
 
+## 6.2.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.1.1...create-sanity-v6.2.0)
+
+_2026-12-22_
+
+### Features
+
+- Let init set up a Studio without an account. ([#2530](https://github.com/sanity-io/cli/pull/2530)) ([2a7e396](https://github.com/sanity-io/cli/commit/2a7e39640d1602d23233b90c4404a719271f0df3))
+- **init:** support next.js scaffolding and agent setup for temporary projects ([#2558](https://github.com/sanity-io/cli/pull/2558)) ([c4a16e8](https://github.com/sanity-io/cli/commit/c4a16e8786eec5cc87cf2f66cba46155ecc47aae))
+
+## 6.1.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.1.0...create-sanity-v6.1.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **init:** start new projects on Sanity Studio v7 on every init path ([#2550](https://github.com/sanity-io/cli/pull/2550)) ([6b640ef](https://github.com/sanity-io/cli/commit/6b640efb905a3bc8feb41e6a6310b63c5caa84bd))
+
+  Running init inside a Next.js app now installs `sanity` and `@sanity/vision` 7 instead of 5, and raises `react` and `react-dom` to 19.3.1, the version Studio v7 needs, when the app is on an older React 19. `next-sanity` now installs in the same step as `sanity`, so an app already on an older `next-sanity` is upgraded instead of failing, and the yarn install no longer fails, or loosens the app's existing ranges, while adding `next-sanity`'s peer dependencies. The `media-library-config` template starts on `sanity` 7. The Shopify and Page Builder templates now use plugin versions that support Studio v7, so installing them with npm no longer fails with a peer dependency conflict.
+
+## 6.1.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.82...create-sanity-v6.1.0)
+
+_2026-12-11_
+
+### Features
+
+- enable blueprints mode via an environment variable ([#2531](https://github.com/sanity-io/cli/pull/2531)) ([74827d4](https://github.com/sanity-io/cli/commit/74827d4dd79dcff6195f6136dbc380204a3932d8))
+
 ## 6.0.82
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.0.81...create-sanity-v6.0.82)

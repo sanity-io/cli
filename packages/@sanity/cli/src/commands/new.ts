@@ -2,14 +2,22 @@ import {styleText} from 'node:util'
 
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
-import {exitCodes} from '@sanity/cli-core'
+import {exitCodes, isCi, type Output} from '@sanity/cli-core'
 import {getCliUserConfigPath} from '@sanity/cli-core/config'
+import {getErrorMessage, toError} from '@sanity/cli-core/errors'
 import {SanityCommand} from '@sanity/cli-core/SanityCommand'
-import {createFlow, input} from '@sanity/cli-core/ux'
+import {createFlow, type Flow, input} from '@sanity/cli-core/ux'
 
+import {type NewProjectResult, toNewProjectResult} from '../actions/init/newProjectResult.js'
+import {printNewInstructions} from '../actions/init/printNewInstructions.js'
+import {detectAvailableEditors} from '../actions/mcp/detectAvailableEditors.js'
+import {type EditorName} from '../actions/mcp/editorConfigs.js'
+import {setupMCP} from '../actions/mcp/setupMCP.js'
 import {
   FRONTEND_DIR,
   FRONTEND_ENV_FILE,
+  frontendDevCommand,
+  frontendInstallCommand,
   getUnavailableScaffoldTarget,
   scaffoldProject,
   type ScaffoldResult,
@@ -17,24 +25,17 @@ import {
   STUDIO_ENV_FILE,
 } from '../actions/scaffold/scaffoldProject.js'
 import {type MintedProject, mintUnclaimedProject} from '../services/mintProject.js'
-import {
-  fetchNewInstructions,
-  INSTRUCTIONS_URL,
-  InstructionsUnavailableError,
-} from '../services/newInstructions.js'
+import {CLIInitStepCompleted} from '../telemetry/init.telemetry.js'
 import {formatClaimDeadline} from '../util/formatClaimDeadline.js'
-import {CLAIM_WINDOW_HOURS, SANITY_NEW_URL} from '../util/mintProjectConstants.js'
+import {
+  CLAIM_WINDOW_HOURS,
+  DEFAULT_PROJECT_NAME,
+  SANITY_NEW_URL,
+} from '../util/mintProjectConstants.js'
 import {renderNewCommandSplash} from '../util/newCommandSplash.js'
 import {recordUnclaimedProject} from '../util/unclaimedProjects.js'
 
-const DEFAULT_PROJECT_NAME = 'My Sanity project'
 const HELP_DESCRIPTION_WIDTH = 78
-
-/**
- * Prepended to the fetched instructions so an agent cannot read this command's success as the
- * project already existing. The only addition to an otherwise verbatim document.
- */
-const INSTRUCTIONS_HEADER = '# Nothing has been created yet — follow these steps.'
 
 function formatHelpDescription(...paragraphs: string[]): string {
   return paragraphs
@@ -55,65 +56,6 @@ function formatHelpDescription(...paragraphs: string[]): string {
       return lines.join('\n')
     })
     .join('\n\n')
-}
-
-const FRONTEND_DEV_COMMANDS: Record<
-  NonNullable<ScaffoldResult['frontendPackageManager']>,
-  string
-> = {
-  bun: 'bun dev',
-  manual: 'npm run dev',
-  npm: 'npm run dev',
-  pnpm: 'pnpm dev',
-  yarn: 'yarn dev',
-}
-
-function frontendDevCommand(packageManager: ScaffoldResult['frontendPackageManager']): string {
-  return packageManager ? FRONTEND_DEV_COMMANDS[packageManager] : 'npm run dev'
-}
-
-function frontendInstallCommand(packageManager: ScaffoldResult['frontendPackageManager']): string {
-  switch (packageManager) {
-    case 'bun': {
-      return 'bun add next-sanity'
-    }
-    case 'pnpm': {
-      return 'pnpm add --save-prod next-sanity'
-    }
-    case 'yarn': {
-      return 'yarn add next-sanity'
-    }
-    default: {
-      return 'npm install next-sanity'
-    }
-  }
-}
-
-export interface NewProjectResult {
-  apiHost: string
-  claimApiUrl: string
-  claimToken: string
-  claimUrl: string
-  dataset: string
-  expiresAt: string
-  projectId: string
-  terms: {
-    notice: string
-    url: string
-  }
-}
-
-function toResult(project: MintedProject): NewProjectResult {
-  return {
-    apiHost: project.apiHost,
-    claimApiUrl: project.claimApiUrl,
-    claimToken: project.claimToken,
-    claimUrl: project.claimUrl,
-    dataset: project.datasetName,
-    expiresAt: project.expiresAt,
-    projectId: project.resourceId,
-    terms: {notice: project.termsNotice, url: project.termsUrl},
-  }
 }
 
 export class NewCommand extends SanityCommand<typeof NewCommand> {
@@ -175,6 +117,12 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       default: false,
       description: `Print the full setup guide from ${SANITY_NEW_URL} and exit, creating nothing`,
     }),
+    mcp: Flags.boolean({
+      allowNo: true,
+      default: true,
+      description:
+        'Add the Sanity MCP server to AI editors found on this machine (on by default; skipped in CI and with --no-scaffold or --json)',
+    }),
     scaffold: Flags.boolean({
       allowNo: true,
       default: true,
@@ -210,7 +158,7 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
         })
       }
 
-      await this.printInstructions()
+      await printNewInstructions(output)
       return undefined
     }
 
@@ -356,6 +304,10 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
     }
 
     if (scaffold) {
+      // Editor config is not part of the scaffold, so MCP setup runs after it, once the scaffold's
+      // SIGINT handler is gone. The project already exists, so this step never fails the command.
+      await this.setupMcp(flow)
+
       if (scaffold.frontendPath) {
         flow.result('Created two folders')
         flow.line(`./${STUDIO_DIR}: your Studio, where you write and edit content`)
@@ -420,31 +372,64 @@ export class NewCommand extends SanityCommand<typeof NewCommand> {
       flow.link(SANITY_NEW_URL, {label: 'visit', outro: true})
     }
 
-    return toResult(project)
+    return toNewProjectResult(project)
+  }
+
+  /** Matches `sanity init`: skip with --no-mcp or in CI, ask only when someone is at the terminal. */
+  private resolveMcpMode(): 'auto' | 'prompt' | 'skip' {
+    if (!this.flags.mcp || isCi()) return 'skip'
+    return this.isUnattended() ? 'auto' : 'prompt'
   }
 
   /**
-   * Dumps the guide from sanity.new verbatim, so an agent gets the whole document rather than a
-   * summary produced by whatever fetched it.
+   * Adds the token-free Sanity MCP server to editors on this machine, as `sanity init` does.
+   * Cancelling the prompt or a failed setup skips the step without failing the command.
    */
-  private async printInstructions(): Promise<void> {
-    let instructions: string
-    try {
-      instructions = await fetchNewInstructions()
-    } catch (err) {
-      if (err instanceof InstructionsUnavailableError) {
-        throw new CLIError(err.message, {
-          code: 'INSTRUCTIONS_UNAVAILABLE',
-          exit: exitCodes.RUNTIME_ERROR,
-          suggestions: [
-            `Fetch them directly: curl -sSL ${INSTRUCTIONS_URL}`,
-            `Or open ${SANITY_NEW_URL} in a browser`,
-          ],
-        })
-      }
-      throw err
-    }
+  private async setupMcp(flow: Flow): Promise<void> {
+    const mode = this.resolveMcpMode()
+    const trace = this.telemetry.trace(CLIInitStepCompleted)
+    trace.start()
 
-    this.output.log(`${INSTRUCTIONS_HEADER}\n\n${instructions}`)
+    // Keep setupMCP's messages on the flow's rail.
+    let printed = false
+    const line = (message = '') => {
+      printed = true
+      flow.line(message)
+    }
+    const output: Output = {...this.output, log: line}
+
+    let detectedEditors: EditorName[] = []
+    try {
+      const editors = mode === 'skip' ? [] : await detectAvailableEditors()
+      detectedEditors = editors.map((editor) => editor.name)
+      const result = await setupMCP({editors, mode, output})
+      trace.log({
+        configuredEditors: result.configuredEditors,
+        detectedEditors: result.detectedEditors,
+        skipped: result.skipped,
+        step: 'mcpSetup',
+      })
+      if (result.error) {
+        trace.error(result.error)
+      } else {
+        trace.complete()
+      }
+      if (result.configuredEditors.length > 0) {
+        // An unclaimed project has no owner account, so the signed-in MCP cannot reach it yet.
+        line('Sanity MCP can reach this project once it is claimed.')
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'ExitPromptError') {
+        trace.log({configuredEditors: [], detectedEditors, skipped: true, step: 'mcpSetup'})
+        trace.complete()
+        line('Skipped MCP setup. Run `npx sanity@latest mcp configure` to add it later.')
+      } else {
+        trace.error(toError(err))
+        this.output.warn(
+          `Could not set up Sanity MCP: ${getErrorMessage(err)}. Run \`npx sanity@latest mcp configure\` to try again.`,
+        )
+      }
+    }
+    if (printed) flow.gap()
   }
 }

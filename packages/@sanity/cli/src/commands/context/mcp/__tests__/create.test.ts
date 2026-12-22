@@ -6,6 +6,9 @@ import {contextRoutes} from '../../__tests__/contextRoutes.js'
 import {CreateMcpEndpointCommand} from '../create.js'
 import {mcpEndpoint} from './fixtures.js'
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const mockCreate = vi.hoisted(() => vi.fn())
 const mockInput = vi.hoisted(() => vi.fn())
 const mockGetGlobalCliClient = vi.hoisted(() => vi.fn())
@@ -44,6 +47,36 @@ describe('context mcp create', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  test('directs creation to the Blueprint before contacting Context', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+
+    const {error} = await testCommand(
+      CreateMcpEndpointCommand,
+      [...base, '--blueprints', '--title', 'Support', '--knowledge-base', 'kb-abc123'],
+      {mocks: {isInteractive: false}},
+    )
+
+    expect(error?.message).toContain('sanity blueprints plan')
+    expect(error?.message).toContain('sanity blueprints deploy')
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(mockGetGlobalCliClient).not.toHaveBeenCalled()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  test('creates directly with --no-blueprints in a Blueprint checkout', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+
+    const {error} = await testCommand(
+      CreateMcpEndpointCommand,
+      [...base, '--no-blueprints', '--title', 'Support', '--knowledge-base', 'kb-abc123'],
+      {mocks: {isInteractive: false}},
+    )
+
+    expect(error).toBeUndefined()
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({name: 'support'}))
   })
 
   test('creates an endpoint from knowledge bases and a dataset with its settings', async () => {

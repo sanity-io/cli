@@ -40,6 +40,9 @@ export interface MigrationSteps {
   pullRequests: Record<string, PullRequestStep>
   /** The commit range the cache covers, such as `origin/main..origin/next-major`. */
   range: string
+
+  /** Additional guidance for moved exports, keyed by from:name. */
+  movedExportNotes?: Record<string, string>
 }
 
 interface ExportOverride {
@@ -151,7 +154,7 @@ export function removedEntries(
 
 export function buildData(
   manifest: Manifest,
-  steps: Pick<MigrationSteps, 'exports'>,
+  steps: Pick<MigrationSteps, 'exports' | 'movedExportNotes'>,
   source: DataSource,
   pinned: Record<string, string> = {},
   removedEntryPaths: string[] = [],
@@ -159,6 +162,7 @@ export function buildData(
   const problems: string[] = []
   const moved: MovedExport[] = []
   const removed: RemovedExport[] = []
+  const movedKeys = new Set<string>()
   const removedKeys = new Set<string>()
 
   for (const change of manifest.changes) {
@@ -169,14 +173,18 @@ export function buildData(
         )
         continue
       }
+      const key = exportKey(change.from, change.name)
+      movedKeys.add(key)
+      const additionalNote = steps.movedExportNotes?.[key]
+      const moveNote =
+        change.note ??
+        `Moved to \`${change.to}\`${change.toName ? ` as \`${change.toName}\`` : ''}.`
       moved.push({
         from: change.from,
         internal: change.to === INTERNALS || change.to.startsWith(`${INTERNALS}/`),
         kind: change.kind,
         name: change.name,
-        note:
-          change.note ??
-          `Moved to \`${change.to}\`${change.toName ? ` as \`${change.toName}\`` : ''}.`,
+        note: additionalNote ? moveNote + ' ' + additionalNote : moveNote,
         to: change.to,
         ...(change.toName && change.toName !== change.name ? {toName: change.toName} : {}),
       })
@@ -208,6 +216,12 @@ export function buildData(
   for (const key of Object.keys(steps.exports)) {
     if (!removedKeys.has(key)) {
       problems.push(`${key} has migration steps, but the manifest doesn't list it as removed.`)
+    }
+  }
+
+  for (const key of Object.keys(steps.movedExportNotes ?? {})) {
+    if (!movedKeys.has(key)) {
+      problems.push(`${key} has migration notes, but the manifest does not list it as moved.`)
     }
   }
 

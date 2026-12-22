@@ -11,6 +11,8 @@ export const DEFAULT_ROLE = {
   title: 'Viewer',
 } satisfies SelectedTokenRole
 
+export const VIEWER_PUBLISHED_ROLE = 'viewer-published'
+
 const PROJECT_PREFIX = 'project:'
 
 const viewer = (roleName: string): OrgRole => ({
@@ -80,7 +82,7 @@ export const ORG_ROLE_LABELS = new Map<string, string>(
 const findOrgPermission = (key: string) =>
   ORG_PERMISSIONS.find((permission) => permission.key === key)
 
-const isProjectGrant = (grant: Grant) => grant.key.startsWith(PROJECT_PREFIX)
+export const isProjectGrant = (grant: Grant) => grant.key.startsWith(PROJECT_PREFIX)
 
 const orgGrants = (grants: Grant[]) => grants.filter((grant) => !isProjectGrant(grant))
 

@@ -1,5 +1,60 @@
 # Changelog
 
+## 7.8.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.5...cli-build-v7.8.0)
+
+_2026-12-22_
+
+### Features
+
+- `sanity dev`, `sanity build` and `sanity preview` now resolve `@sanity/blueprints/discovery` lookups from the deployed Stack for a studio that its blueprint declares with `defineStudio`. Such a studio no longer needs a `sanity.cli.ts`. ([#2575](https://github.com/sanity-io/cli/pull/2575)) ([cb5cd71](https://github.com/sanity-io/cli/commit/cb5cd7165136d974481ee1acf38d38c9e789c01e))
+
+### Bug Fixes
+
+- **build:** state clearly that bundled environment variables are public ([#2646](https://github.com/sanity-io/cli/pull/2646)) ([5566a1a](https://github.com/sanity-io/cli/commit/5566a1a8720b98b2e6bec905811ea8fea566a721))
+- **cli-build:** stop the invalid rolldown option warning on build ([#2572](https://github.com/sanity-io/cli/pull/2572)) ([9d294c1](https://github.com/sanity-io/cli/commit/9d294c1673e839ec91396c715dbf944b803cecc4))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.20.0
+    - @sanity/workbench-cli bumped to 2.25.0
+
+## 7.7.5
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.4...cli-build-v7.7.5)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency chokidar to v6 ([#2544](https://github.com/sanity-io/cli/pull/2544)) ([fbab658](https://github.com/sanity-io/cli/commit/fbab65822af2c70f9e7c8da0fadb92617111de63))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.1
+    - @sanity/cli-core bumped to 3.19.1
+
+## 7.7.4
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.3...cli-build-v7.7.4)
+
+_2026-12-11_
+
+### Bug Fixes
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/workbench-cli bumped to 2.24.0
+
 ## 7.7.3
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-build-v7.7.2...cli-build-v7.7.3)

@@ -18,6 +18,7 @@ vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 const mockUploadAssetWithProgress = vi.hoisted(() => vi.fn())
 const mockIngestAssetFromUrlWithProgress = vi.hoisted(() => vi.fn())
+const mockHasLocalUnclaimedProject = vi.hoisted(() => vi.fn(() => false))
 
 vi.mock('../../../actions/assets/uploadAssetWithProgress.js', () => ({
   uploadAssetWithProgress: mockUploadAssetWithProgress,
@@ -25,6 +26,10 @@ vi.mock('../../../actions/assets/uploadAssetWithProgress.js', () => ({
 
 vi.mock('../../../actions/assets/ingestAssetFromUrlWithProgress.js', () => ({
   ingestAssetFromUrlWithProgress: mockIngestAssetFromUrlWithProgress,
+}))
+
+vi.mock('../../../util/unclaimedProjects.js', () => ({
+  hasLocalUnclaimedProject: mockHasLocalUnclaimedProject,
 }))
 
 const defaultMocks = {
@@ -457,6 +462,62 @@ Check the asset requirements and current technical limits, then try again: https
     )
 
     expect(error?.message).toContain('Sanity could not fetch the source URL')
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+  })
+
+  test('explains that asset uploads are not yet available on 403 when project is locally unclaimed', async () => {
+    mockHasLocalUnclaimedProject.mockReturnValueOnce(true)
+    mockUploadAssetWithProgress.mockRejectedValue(
+      Object.assign(new Error('Forbidden'), {
+        response: {
+          body: {error: 'Forbidden', message: 'Forbidden', statusCode: 403},
+          headers: {},
+          method: 'POST',
+          statusCode: 403,
+          statusMessage: 'Forbidden',
+          url: 'https://test-project.api.sanity.io/v2024-06-24/assets/images/production',
+        },
+        statusCode: 403,
+      }),
+    )
+
+    const {error} = await testCommand(UploadAssetCommand, ['--file', './hero.png'], {
+      mocks: defaultMocks,
+    })
+
+    expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('test-project')
+    expect(error?.message).toContain(
+      "Asset uploads aren't available for unclaimed projects yet. Claim the project to upload assets. Run `sanity projects unclaimed` to see the claim link.",
+    )
+    expect(error?.message).not.toContain('write access to this dataset')
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+  })
+
+  test('keeps standard write-access guidance on 403 when project is not locally unclaimed', async () => {
+    mockHasLocalUnclaimedProject.mockReturnValueOnce(false)
+    mockUploadAssetWithProgress.mockRejectedValue(
+      Object.assign(new Error('Forbidden'), {
+        response: {
+          body: {error: 'Forbidden', message: 'Forbidden', statusCode: 403},
+          headers: {},
+          method: 'POST',
+          statusCode: 403,
+          statusMessage: 'Forbidden',
+          url: 'https://test-project.api.sanity.io/v2024-06-24/assets/images/production',
+        },
+        statusCode: 403,
+      }),
+    )
+
+    const {error} = await testCommand(UploadAssetCommand, ['--file', './hero.png'], {
+      mocks: defaultMocks,
+    })
+
+    expect(mockHasLocalUnclaimedProject).toHaveBeenCalledWith('test-project')
+    expect(error?.message).toContain(
+      'Check that your account has write access to this dataset, then try again.',
+    )
+    expect(error?.message).not.toContain('unclaimed')
     expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
   })
 })

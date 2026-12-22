@@ -2,6 +2,7 @@ import {createTestClient, mockApi, testCommand} from '@sanity/cli-test'
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {promptForProject} from '../../../prompts/promptForProject.js'
 import {DATASET_API_VERSION, type DatasetAliasDefinition} from '../../../services/datasets.js'
 import {ListDatasetCommand} from '../list.js'
 
@@ -50,6 +51,11 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
 
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
@@ -98,7 +104,7 @@ describe('#dataset:list', () => {
       args: ['--blueprints', '--project', 'explicit-project'],
       hasConfig: true,
       project: 'explicit-project',
-      readsLink: false,
+      readsLink: true,
     },
   ])(
     'lists datasets for $project with $args and Blueprint config $hasConfig',
@@ -124,6 +130,56 @@ describe('#dataset:list', () => {
       expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
     },
   )
+
+  test.each([
+    {args: ['--project', 'chosen-project'], isInteractive: false},
+    {args: [], isInteractive: true},
+  ])(
+    'lists datasets in an unlinked Blueprint with project arguments $args and a terminal $isInteractive',
+    async ({args, isInteractive}) => {
+      hasBlueprintConfig.mockReturnValueOnce(true)
+      getCheckoutBlueprint.mockReturnValueOnce(undefined)
+      if (isInteractive) vi.mocked(promptForProject).mockResolvedValueOnce('chosen-project')
+      mockListDatasets.mockResolvedValue([{name: 'production'}])
+      mockApi({
+        apiVersion: DATASET_API_VERSION,
+        method: 'get',
+        projectId: 'chosen-project',
+        uri: '/aliases',
+      }).reply(200, [])
+
+      const {error, stdout} = await testCommand(ListDatasetCommand, ['--blueprints', ...args], {
+        mocks: {...defaultMocks, isInteractive},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toBe('production\n')
+      expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'chosen-project'}),
+      )
+      if (isInteractive) {
+        expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+          requiredPermissions: [{grant: 'read', permission: 'sanity.project.datasets'}],
+        })
+      } else {
+        expect(promptForProject).not.toHaveBeenCalled()
+      }
+    },
+  )
+
+  test('asks for a project flag in an unattended unlinked Blueprint', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+    getCheckoutBlueprint.mockReturnValueOnce(undefined)
+
+    const {error} = await testCommand(ListDatasetCommand, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toBe('Project is required. Try again with `--project <project-id>`.')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(promptForProject).not.toHaveBeenCalled()
+    expect(mockListDatasets).not.toHaveBeenCalled()
+  })
 
   test('lists datasets and aliases successfully', async () => {
     mockListDatasets.mockResolvedValue([{name: 'production'} as never, {name: 'test'} as never])

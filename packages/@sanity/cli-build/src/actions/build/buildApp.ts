@@ -23,6 +23,7 @@ import {BuildEventListener} from './eventListener.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getAppEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
+import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
 
 export type BuildAppEventListener = BuildEventListener
@@ -182,12 +183,7 @@ export async function buildApp(
     }
   }
 
-  const envVarKeys = Object.keys(getAppEnvironmentVariables())
-  if (envVarKeys.length > 0) {
-    output.log('\nIncluding the following environment variables as part of the JavaScript bundle:')
-    for (const key of envVarKeys) output.log(`- ${key}`)
-    output.log('')
-  }
+  logPublicEnvironmentVariables(output, Object.keys(getAppEnvironmentVariables()), 'app')
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {

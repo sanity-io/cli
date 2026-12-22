@@ -2,6 +2,7 @@
 /* oxlint-disable n-js/no-unpublished-import */
 import {type API, type FileInfo, type Options} from 'jscodeshift'
 
+import {configFileOf} from './studioV7/config'
 import {runConfigMigrations} from './studioV7/configMigrations/index'
 // jscodeshift loads transforms through `@babel/register` as CommonJS, which resolves extensionless
 // paths to `.ts` and `.json` files but not `.js` paths to `.ts` files
@@ -19,6 +20,18 @@ export function migrate(
   options: Options,
   exportIndex = index,
 ): string | undefined {
+  // Escapes can hide the name of a Sanity import from a plain text check.
+  if (
+    !configFileOf(file.path) &&
+    !file.source.includes('sanity') &&
+    !file.source.includes('\\') &&
+    ![...exportIndex.sources, ...exportIndex.removedEntries].some((source) =>
+      file.source.includes(source),
+    )
+  ) {
+    return undefined
+  }
+
   // The tsx parser reads `<T>value` in a .ts file as JSX
   const j = api.jscodeshift.withParser(/\.[cm]?ts$/.test(file.path) ? 'ts' : 'tsx')
   const root = j(file.source)

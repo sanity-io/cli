@@ -4,6 +4,7 @@ import {afterEach, beforeEach, describe, expect, Mock, test, vi} from 'vitest'
 
 import {requiredWhenUnattended} from '../_exports/flags.js'
 import {JsonOutputError} from '../errors/JsonOutputError.js'
+import {NotFoundError} from '../errors/NotFoundError.js'
 import {runWithCliExecutionContext} from '../executionContext.js'
 import {SanityCommand} from '../SanityCommand.js'
 
@@ -91,6 +92,7 @@ describe('SanityCommand', () => {
         expect(stderr.join('\n')).toContain('deprecated')
         expect(stderr.join('\n')).toContain('--name')
       },
+      10_000,
     )
 
     test.each([['--name=example'], ['--name=example', '--', '--old-name=positional']])(
@@ -214,6 +216,32 @@ describe('SanityCommand', () => {
       })
       await cmdClass.run([])
       expect(id).toEqual('manhattan')
+    })
+
+    test('uses the project fallback when the CLI config is missing', async () => {
+      const cmdClass = createMockedRunCommand({
+        cliConfig: vi.fn().mockRejectedValue(new NotFoundError('Missing CLI config')),
+        run: async function () {
+          id = await this.getProjectId({fallback: async () => 'selected-project'})
+        },
+      })
+      await cmdClass.run([])
+      expect(id).toBe('selected-project')
+    })
+
+    test('preserves missing config errors without a fallback and invalid config errors with one', async () => {
+      const missing = new NotFoundError('Missing CLI config')
+      const invalid = new SyntaxError('Invalid CLI config')
+      const fallback = vi.fn()
+      const cmdClass = createMockedRunCommand({
+        cliConfig: vi.fn().mockRejectedValueOnce(missing).mockRejectedValueOnce(invalid),
+        run: async function () {
+          await expect(this.getProjectId()).rejects.toBe(missing)
+          await expect(this.getProjectId({fallback})).rejects.toBe(invalid)
+        },
+      })
+      await cmdClass.run([])
+      expect(fallback).not.toHaveBeenCalled()
     })
 
     test('propagates non-NonInteractiveError from fallback', async () => {

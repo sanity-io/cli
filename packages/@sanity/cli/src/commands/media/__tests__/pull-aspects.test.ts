@@ -9,6 +9,7 @@ import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
+import {type CheckoutStack} from '../../../util/checkoutBlueprint.js'
 import {MediaPullAspectsCommand} from '../pull-aspects.js'
 
 const mockFsAccess = vi.hoisted(() => vi.fn())
@@ -16,6 +17,7 @@ const mockFsMkdir = vi.hoisted(() => vi.fn())
 const mockFsReadFile = vi.hoisted(() => vi.fn())
 const mockFsWriteFile = vi.hoisted(() => vi.fn())
 const mockPromptForMediaLibrary = vi.hoisted(() => vi.fn())
+const mockGetCheckoutBlueprint = vi.hoisted(() => vi.fn<() => CheckoutStack | undefined>())
 
 vi.mock('node:fs/promises', () => ({
   access: mockFsAccess,
@@ -25,6 +27,10 @@ vi.mock('node:fs/promises', () => ({
 }))
 vi.mock('../../../prompts/promptForMediaLibrary.js', () => ({
   promptForMediaLibrary: mockPromptForMediaLibrary,
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint: mockGetCheckoutBlueprint,
+  hasBlueprintConfig: () => true,
 }))
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
@@ -66,16 +72,19 @@ const defaultMocks = {
   token: 'test-token',
 }
 
-function mockLibraryList(libraries: Array<{id: string; status?: string}>) {
+function mockLibraryList(
+  libraries: Array<{id: string; status?: string}>,
+  organizationId = 'test-org-id',
+) {
   mockApi({
     apiVersion: MEDIA_LIBRARY_API_VERSION,
     method: 'get',
-    query: {organizationId: 'test-org-id'},
+    query: {organizationId},
     uri: '/media-libraries',
   }).reply(200, {
     data: libraries.map((library) => ({
       id: library.id,
-      organizationId: 'test-org-id',
+      organizationId,
       status: library.status ?? 'active',
     })),
   })
@@ -111,10 +120,50 @@ describe('#media:pull-aspects', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    mockGetCheckoutBlueprint.mockReset()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
   })
+
+  const orgLink: CheckoutStack = {
+    directory: '/test/project',
+    scopeId: 'test-org-id',
+    scopeType: 'organization',
+    stackId: 'ST-org',
+  }
+  const projectLink: CheckoutStack = {
+    directory: '/test/project',
+    scopeId: 'proj-from-link',
+    scopeType: 'project',
+    stackId: 'ST-project',
+  }
+
+  test.each([
+    {args: ['--blueprints'], link: orgLink, organizationId: 'test-org-id'},
+    {args: ['--blueprints'], link: projectLink, organizationId: 'test-org-id'},
+    {args: ['--blueprints'], link: undefined, organizationId: 'test-org-id'},
+    {args: ['--no-blueprints'], link: orgLink, organizationId: 'test-org-id'},
+    {
+      args: ['--blueprints', '--organization', 'org-from-flag'],
+      link: {...orgLink, scopeId: 'another-org'},
+      organizationId: 'org-from-flag',
+    },
+  ])(
+    'selects $organizationId from $args and the workspace',
+    async ({args, link, organizationId}) => {
+      mockGetCheckoutBlueprint.mockReturnValueOnce(link)
+      mockLibraryList([{id: 'ml-test'}], organizationId)
+      mockAspectQuery('ml-test', [])
+
+      const {error, stdout} = await testCommand(MediaPullAspectsCommand, args, {
+        mocks: defaultMocks,
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Media library ml-test has no stored aspects')
+    },
+  )
 
   test('errors when run outside a project directory', async () => {
     const {error} = await testCommand(MediaPullAspectsCommand, [], {
@@ -127,6 +176,18 @@ describe('#media:pull-aspects', () => {
 
     expect(error?.message).toContain('must be run inside a Media Library config app')
     expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+  })
+
+  test('requires an explicit organization when the Stack and config target different organizations', async () => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce({...orgLink, scopeId: 'another-org'})
+
+    const {error} = await testCommand(MediaPullAspectsCommand, ['--blueprints'], {
+      mocks: defaultMocks,
+    })
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('target different organizations')
+    expect(error?.message).toContain('--organization')
   })
 
   test('errors when the project is not a Media Library config app', async () => {

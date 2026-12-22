@@ -1,10 +1,11 @@
-import {type CliConfig} from '@sanity/cli-core'
+import {type CliConfig, NotFoundError} from '@sanity/cli-core'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {mockApi, testCommand} from '@sanity/cli-test'
 import {cleanAll, pendingMocks} from 'nock'
 import {of, throwError} from 'rxjs'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {promptForProject} from '../../../prompts/promptForProject.js'
 import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
 import {MediaImportCommand} from '../import.js'
 
@@ -13,6 +14,12 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../prompts/promptForProject.js', () => ({promptForProject: vi.fn()}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
 
 const mocks = vi.hoisted(() => ({
   importer: vi.fn(),
@@ -88,6 +95,27 @@ describe('#media:import', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test('continues after project selection when CLI config is absent', async () => {
+    vi.mocked(promptForProject).mockResolvedValueOnce('1234')
+    mockLibraries()
+    mockSpinner.mockReturnValue({start: vi.fn().mockReturnThis(), succeed: vi.fn()})
+    mocks.importer.mockReturnValue(of({asset: {originalFilename: 'img.jpg'}, fileCount: 1}))
+
+    const {error} = await testCommand(
+      MediaImportCommand,
+      ['test-source', '--media-library-id', 'test-media-library', '--no-blueprints'],
+      {mocks: {...defaultMocks, cliConfigError: new NotFoundError('No CLI config found')}},
+    )
+
+    expect(error).toBeUndefined()
+    expect(promptForProject).toHaveBeenCalledOnce()
+    expect(mocks.importer.mock.calls[0][0].client.config()).toMatchObject({
+      dataset: undefined,
+      projectId: '1234',
+      resource: {id: 'test-media-library', type: 'media-library'},
+    })
   })
 
   test.each([

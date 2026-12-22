@@ -2,9 +2,10 @@ import {styleText} from 'node:util'
 
 import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/cli-core'
 
+import {getStudioProjectOrPrompt} from '../../actions/projects/getStudioProjectOrPrompt.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {
   GRAPHQL_API_VERSION,
   type GraphQLEndpoint,
@@ -47,7 +48,14 @@ export class List extends SanityCommand<typeof List> {
               unattended: this.isUnattended(),
             })
           ).projectId
-        : await this.getProjectId({fallback: () => promptForProject({})})
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({
+            fallback: () =>
+              getStudioProjectOrPrompt({
+                blueprints: flags.blueprints,
+                getProjectRoot: () => this.getProjectRoot(),
+              }),
+          })))
 
     let endpoints: GraphQLEndpoint[] | undefined
     try {

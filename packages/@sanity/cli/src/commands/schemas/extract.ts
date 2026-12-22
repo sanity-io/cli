@@ -14,7 +14,9 @@ import {confirm} from '@sanity/cli-core/ux'
 import {extractSchema} from '../../actions/schema/extractSchema.js'
 import {getExtractOptions} from '../../actions/schema/getExtractOptions.js'
 import {watchExtractSchema} from '../../actions/schema/watchExtractSchema.js'
+import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
 Extract a JSON representation of a Sanity schema within a Studio context.
@@ -41,6 +43,7 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'config-path': Flags.string({
       description: 'Path to the Sanity Studio config file',
       helpValue: '<path>',
@@ -86,54 +89,51 @@ export class ExtractSchemaCommand extends SanityCommand<typeof ExtractSchemaComm
       ? {directory: dirname(configPath), path: configPath, type: 'studio' as const}
       : await this.getProjectRoot()
 
-    let cliConfig: CliConfig
-    try {
-      cliConfig = await getCliConfig(projectRoot.directory)
-    } catch (err) {
-      if (!configPath || !isNotFoundError(err)) throw err
-      cliConfig = {}
-    }
+    return withBlueprintResourceBindings(
+      {blueprints: flags.blueprints, configPath, workDir: projectRoot.directory},
+      async (declared) => {
+        let cliConfig: CliConfig
+        try {
+          cliConfig = await getCliConfig(projectRoot.directory)
+        } catch (err) {
+          if (!isNotFoundError(err)) throw err
+          if (!configPath && !declared) throw err
+          cliConfig = {}
+        }
 
-    const {schemaExtraction} = cliConfig
-    const extractOptions = getExtractOptions({
-      flags,
-      projectRoot,
-      schemaExtraction,
-    })
+        const {schemaExtraction} = cliConfig
+        const extractOptions = getExtractOptions({
+          flags,
+          projectRoot,
+          schemaExtraction,
+        })
 
-    const outputExists = await access(extractOptions.outputPath).then(
-      () => true,
-      () => false,
-    )
-    if (outputExists && !flags.force) {
-      if (this.isUnattended()) {
-        this.error(
-          `Schema file already exists at "${extractOptions.outputPath}". Pass \`--force\` to overwrite it.`,
-          {exit: exitCodes.USAGE_ERROR},
+        const outputExists = await access(extractOptions.outputPath).then(
+          () => true,
+          () => false,
         )
-      }
+        if (outputExists && !flags.force) {
+          if (this.isUnattended()) {
+            this.error(
+              `Schema file already exists at "${extractOptions.outputPath}". Pass \`--force\` to overwrite it.`,
+              {exit: exitCodes.USAGE_ERROR},
+            )
+          }
 
-      const shouldOverwrite = await confirm({
-        default: false,
-        message: `Schema file already exists at "${extractOptions.outputPath}". Overwrite it?`,
-      })
+          const shouldOverwrite = await confirm({
+            default: false,
+            message: `Schema file already exists at "${extractOptions.outputPath}". Overwrite it?`,
+          })
 
-      if (!shouldOverwrite) {
-        this.output.log('Schema extraction cancelled')
-        return this.exit(exitCodes.USER_ABORT)
-      }
-    }
+          if (!shouldOverwrite) {
+            this.output.log('Schema extraction cancelled')
+            return this.exit(exitCodes.USER_ABORT)
+          }
+        }
 
-    if (flags.watch) {
-      return watchExtractSchema({
-        extractOptions,
-        output: this.output,
-      })
-    }
-
-    return extractSchema({
-      extractOptions,
-      output: this.output,
-    })
+        const extract = flags.watch ? watchExtractSchema : extractSchema
+        return extract({extractOptions, output: this.output})
+      },
+    )
   }
 }

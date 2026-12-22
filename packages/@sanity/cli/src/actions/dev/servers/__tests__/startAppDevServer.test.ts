@@ -1,4 +1,5 @@
 import {type CliConfig, exitCodes} from '@sanity/cli-core'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -29,6 +30,20 @@ vi.mock('../getDevServerConfig.js', () => ({
 vi.mock('../getDashboardAppUrl.js', () => ({
   getDashboardAppURL: mockGetDashboardAppURL,
 }))
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
+}))
+
+const upgradeNotice = {
+  notice: {
+    code: 'dashboard-app-upgrade-available' as const,
+    docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+    fix: 'Move your config to defineApplication and run sanity deploy',
+    message: 'Upgrade available for this app. Upgrade this app for better integration.',
+  },
+  text: '↑ Upgrade available for this app',
+}
 
 function createOptions(overrides: Partial<DevActionOptions> = {}): DevActionOptions {
   return createDevOptions({
@@ -163,6 +178,7 @@ describe('startAppDevServer', () => {
       started: true,
       summary: {
         durationMs: expect.any(Number),
+        notices: [],
         organizationId: 'org-1',
         serverUrl: 'http://localhost:3334',
         title: null,
@@ -170,6 +186,17 @@ describe('startAppDevServer', () => {
         url: 'https://sanity.io/@org-1?dev=http://localhost:3334',
       },
     })
+  })
+
+  test('prints the upgrade notice after the dashboard URL and lists it in the summary notices', async () => {
+    vi.mocked(getUpgradeNotice).mockResolvedValueOnce(upgradeNotice)
+    const output = createMockOutput()
+
+    const result = await startAppDevServer(createOptions({output}))
+
+    const logs = vi.mocked(output.log).mock.calls.map((call) => call[0])
+    expect(logs.at(-1)).toContain('↑ Upgrade available for this app')
+    expect(result.started && result.summary.notices).toStrictEqual([upgradeNotice.notice])
   })
 
   test('logs "App dev server started" for workbench apps when not quiet', async () => {

@@ -10,6 +10,8 @@ import {
 } from '@sanity/blueprints/resolve'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
+import {StackLinkReadError} from './stackLinkError.js'
+
 export interface CheckoutStack {
   directory: string
   scopeId: string
@@ -17,13 +19,37 @@ export interface CheckoutStack {
   stackId: string
 }
 
+export interface IncompleteStackLink {
+  directory: string
+  incompleteLink: true
+  missing: Array<'scope' | 'stackId'>
+}
+
 export function getCheckoutBlueprint(
-  cwd = process.cwd(),
-): CheckoutStack | {incompleteLink: true} | undefined {
+  cwd?: string,
+): CheckoutStack | IncompleteStackLink | undefined {
+  const checkout = inspectCheckoutBlueprint(cwd)
+  if (!checkout || 'unlinked' in checkout) return
+  if ('error' in checkout) throw new StackLinkReadError(checkout, cwd ?? process.cwd())
+  return checkout
+}
+
+type CheckoutBlueprintDiagnostic =
+  | CheckoutStack
+  | IncompleteStackLink
+  | {directory: string; error: unknown}
+  | {directory: string; unlinked: true}
+
+export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnostic | undefined {
   if (getCliExecutionContext()) return
 
-  for (const directory of checkoutDirectories(cwd)) {
-    const link = readStackConfigFile(directory)
+  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
+    let link: ReturnType<typeof readStackConfigFile>
+    try {
+      link = readStackConfigFile(directory)
+    } catch (error) {
+      return {directory, error}
+    }
     if (link?.stackId && link.projectId) {
       return {directory, scopeId: link.projectId, scopeType: 'project', stackId: link.stackId}
     }
@@ -36,17 +62,22 @@ export function getCheckoutBlueprint(
       }
     }
 
-    if (link) return {incompleteLink: true}
+    if (link) {
+      const missing: IncompleteStackLink['missing'] = []
+      if (!link.stackId) missing.push('stackId')
+      if (!link.projectId && !link.organizationId) missing.push('scope')
+      return {directory, incompleteLink: true, missing}
+    }
 
     // An unlinked Blueprint must not inherit a parent's Stack.
-    if (hasBlueprintManifest(directory)) return
+    if (hasBlueprintManifest(directory)) return {directory, unlinked: true}
   }
 }
 
-export function hasBlueprintConfig(cwd = process.cwd()): boolean {
+export function hasBlueprintConfig(cwd?: string): boolean {
   if (getCliExecutionContext()) return false
 
-  for (const directory of checkoutDirectories(cwd)) {
+  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
     if (
       hasBlueprintManifest(directory) ||
       existsSync(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE))
@@ -55,6 +86,20 @@ export function hasBlueprintConfig(cwd = process.cwd()): boolean {
     }
   }
   return false
+}
+
+/**
+ * The nearest blueprint file above `cwd`, searching no higher than the git root, like
+ * `hasBlueprintConfig`. A file above the repository is never returned.
+ */
+export function findCheckoutBlueprintFile(cwd = process.cwd()): string | undefined {
+  if (getCliExecutionContext()) return undefined
+
+  for (const directory of checkoutDirectories(cwd)) {
+    const name = BLUEPRINT_FILE_NAMES.find((candidate) => existsSync(join(directory, candidate)))
+    if (name) return join(directory, name)
+  }
+  return undefined
 }
 
 function hasBlueprintManifest(directory: string): boolean {

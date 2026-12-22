@@ -2,6 +2,7 @@ import {styleText} from 'node:util'
 
 import {spinner} from '@sanity/cli-core/ux'
 
+import {type CliNotice} from '../../notices.js'
 import {getOrganizationApplication} from '../../services/applications.js'
 import {getOrganization} from '../../services/organizations.js'
 import {getUser} from '../../services/users.js'
@@ -17,6 +18,7 @@ export interface DevSummaryDetails {
 
 export interface DevSummary {
   durationMs: number
+  notices: CliNotice[]
   organizationId: string | null
   serverUrl: string
   title: string | null

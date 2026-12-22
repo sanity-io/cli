@@ -11,6 +11,7 @@ import {toAppSlug} from '@sanity/workbench-cli/init'
 import {getOrganizationGrants, listOrganizations} from '../../services/organizations.js'
 import {getProjectById} from '../../services/projects.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 import {getManageUrl} from '../projects/getManageUrl.js'
 import {type CodeMod} from './types.js'
 import {upgradeRequiredPackages} from './upgradeRequiredPackages.js'
@@ -36,7 +37,7 @@ Dashboard build replaces the existing application.
 export const dashboard: CodeMod = {
   description,
   filename: 'dashboard.js',
-  prepare: async ({dry, output, workDir}) => {
+  prepare: async ({blueprints, dry, output, workDir}) => {
     const config = await getCliConfig(workDir)
     if (isWorkbenchApp(config.app)) {
       throw new Error('This project is already a Dashboard application.')
@@ -79,7 +80,9 @@ export const dashboard: CodeMod = {
 
     let suggestedTitle = config.app?.title
     if (!suggestedTitle && (await tryFindStudioConfigPath(workDir))) {
-      const studioConfig = await getStudioConfig(workDir, {resolvePlugins: false})
+      const studioConfig = await withBlueprintResourceBindings({blueprints, workDir}, () =>
+        getStudioConfig(workDir, {resolvePlugins: false}),
+      )
       suggestedTitle = Array.isArray(studioConfig) ? undefined : studioConfig.title
     }
 

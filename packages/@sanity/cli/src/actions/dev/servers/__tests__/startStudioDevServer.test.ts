@@ -134,6 +134,7 @@ describe('startStudioDevServer', () => {
       started: true,
       summary: {
         durationMs: expect.any(Number),
+        notices: [],
         organizationId: null,
         serverUrl: 'https://[::1]:4443',
         title: null,

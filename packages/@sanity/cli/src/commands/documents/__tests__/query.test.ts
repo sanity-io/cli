@@ -19,6 +19,7 @@ const defaultMocks = {
   token: 'test-token',
 }
 
+const mockGetCliToken = vi.hoisted(() => vi.fn())
 const mockFetch = vi.hoisted(() => vi.fn())
 const mockCheckout = vi.hoisted(() => vi.fn())
 const hasBlueprintConfig = vi.hoisted(() => vi.fn())
@@ -39,6 +40,7 @@ vi.mock('@sanity/cli-core', async () => {
   const actual = await vi.importActual('@sanity/cli-core')
   return {
     ...actual,
+    getCliToken: mockGetCliToken,
     getProjectCliClient: mockGetProjectCliClient,
   }
 })
@@ -180,6 +182,34 @@ describe('#documents:query', () => {
     expect(mockGetProjectCliClient).toHaveBeenCalledWith(
       expect.objectContaining({apiVersion: '2025-08-15'}),
     )
+  })
+
+  test('queries an explicit public dataset without a token or Stack access', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    mockGetCliToken.mockResolvedValueOnce(undefined)
+    mockFetch.mockResolvedValue([])
+
+    const {error} = await testCommand(QueryDocumentCommand, [
+      '*',
+      '--anonymous',
+      '--blueprints',
+      '--project',
+      'public-project',
+      '--dataset',
+      'preview',
+    ])
+
+    expect(error).toBeUndefined()
+    expect(mockCheckout).not.toHaveBeenCalled()
+    expect(mockGetDeployedStack).not.toHaveBeenCalled()
+    expect(mockGetProjectCliClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dataset: 'preview',
+        projectId: 'public-project',
+        requireUser: false,
+      }),
+    )
+    expect(mockFetch).toHaveBeenCalledWith('*')
   })
 
   test('uses anonymous flag to skip authentication', async () => {

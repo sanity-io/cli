@@ -5708,7 +5708,7 @@
       "internal": true,
       "kind": "runtime",
       "name": "createStructureBuilder",
-      "note": "Moved to `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure`.",
+      "note": "Moved to `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure`. Use the structure builder (`S`) passed to `structureTool` resolvers where possible. If you call `createStructureBuilder` directly, pass the workspace as the `workspace` option in place of `source`.",
       "to": "sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure"
     },
     {
@@ -6054,7 +6054,7 @@
       "internal": true,
       "kind": "runtime",
       "name": "createStructureBuilder",
-      "note": "Moved to `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure`. Import it only from code that is loaded lazily (a tool, an input, a document component), so the studio's initial load is not slowed down. Exports on that entry can change or disappear in any release, without notice.",
+      "note": "Moved to `sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure`. Import it only from code that is loaded lazily (a tool, an input, a document component), so the studio's initial load is not slowed down. Exports on that entry can change or disappear in any release, without notice. Use the structure builder (`S`) passed to `structureTool` resolvers where possible. If you call `createStructureBuilder` directly, pass the workspace as the `workspace` option in place of `source`.",
       "to": "sanity/_dangerously_use_private_internals_that_do_not_follow_semver/structure"
     },
     {
@@ -7125,8 +7125,8 @@
   ],
   "removedEntries": ["sanity/desk"],
   "source": {
-    "generatedAt": "2026-12-07T16:49:36Z",
+    "generatedAt": "2026-12-07T17:49:36+01:00",
     "manifestCommit": "05f5abe620bb30dc994c4b8293c39064cbeb92f1",
-    "range": "main@origin..next-major@origin"
+    "range": "v6.25.0..05f5abe620bb30dc994c4b8293c39064cbeb92f1"
   }
 }

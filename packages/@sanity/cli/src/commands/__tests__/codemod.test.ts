@@ -31,6 +31,7 @@ vi.mock('../../actions/codemods/dashboard.js', () => ({
     finalize: mockDashboardFinalize,
     prepare: mockDashboardPrepare,
     purpose: 'Move an existing Studio or SDK app onto the Dashboard',
+    workerLimit: 4,
   },
 }))
 
@@ -130,6 +131,15 @@ describe('#codemod', () => {
     await testCommand(CodemodCommand, ['reactIconsV3'])
 
     expect(spawnMock.mock.calls[0][1]).toContain('--fail-on-error')
+  })
+
+  test('passes a configured worker limit to jscodeshift', async () => {
+    const {spawnMock} = setupBasicMocks()
+    mockDashboardPrepare.mockResolvedValue({options: {}, paths: []})
+
+    await testCommand(CodemodCommand, ['dashboard'])
+
+    expect(spawnMock.mock.calls[0][1]).toContain('--cpus=4')
   })
 
   test('runs codemod with dry flag', async () => {

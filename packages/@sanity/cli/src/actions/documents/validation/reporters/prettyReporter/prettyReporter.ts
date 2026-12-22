@@ -23,7 +23,7 @@ export const pretty: BuiltInValidationReporter = async ({flags, output, worker})
 
   const workspace = await worker.event.loadedWorkspace()
   spin.succeed(
-    `Loaded workspace '${workspace.name}' using project '${workspace.projectId}' and dataset '${
+    `Loaded workspace '${workspace.name}' using project '${flags.project || workspace.projectId}' and dataset '${
       flags.dataset || workspace.dataset
     }' ${seconds(workspaceLoadStart)}`,
   )

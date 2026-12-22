@@ -3,8 +3,13 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 import {isHttpError} from '@sanity/client'
 
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
 import {rotateToken} from '../../services/tokens.js'
 import {readTokenFromStdin} from '../../util/readTokenFromStdin.js'
+import {getBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const tokensRotateDebug = subdebug('tokens:rotate')
@@ -33,6 +38,7 @@ export class RotateTokenCommand extends SanityCommand<typeof RotateTokenCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     token: Flags.string({
       char: 't',
       description: 'Token to rotate (prefer standard input to keep it out of shell history)',
@@ -46,6 +52,7 @@ export class RotateTokenCommand extends SanityCommand<typeof RotateTokenCommand>
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(RotateTokenCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     const {json} = flags
 
     const token = flags.token?.trim() || (await this.readTokenArg())

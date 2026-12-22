@@ -30,6 +30,7 @@ import {
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {c as createTar} from 'tar'
 
 import {
@@ -48,7 +49,6 @@ import {
   type AspectSyncPlan,
   planAspectSync,
 } from '../media/aspectSync/syncAspects.js'
-import {checkBlueprintManaged} from './blueprintManaged.js'
 import {createUserApplication} from './createUserApplication.js'
 import {
   checkAppId,
@@ -143,8 +143,6 @@ async function runAppDeployment(
   )
 
   checkAppId(reporter, {cliConfig})
-
-  await checkBlueprintManaged(reporter, {kind: 'coreApp', projectRootDir: workDir})
 
   // Every Dashboard URL below is built on the org's host slug (`--json` included); the
   // deployer lookup overlaps the build.
@@ -485,6 +483,7 @@ async function runAppDeployment(
       output,
       visibility: cliConfig.app?.visibility,
     })
+    const upgradeNotice = getUpgradeNotice(cliConfig, application)
     await shipAppDeployment({application, isAutoUpdating, manifest, sourceDir, version})
     logAppDeployed({
       applicationId: application.id,
@@ -495,9 +494,14 @@ async function runAppDeployment(
       output,
       title: application.title,
     })
+
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
+
     return {
       action: appCreated ? 'create' : 'update',
       application,
+      notices: upgrade ? [upgrade.notice] : [],
       payload,
       url: getCoreAppUrl(application.organizationId, application.id),
     }

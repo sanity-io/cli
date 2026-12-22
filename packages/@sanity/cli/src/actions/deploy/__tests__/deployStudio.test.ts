@@ -16,6 +16,7 @@ import {
 } from '@sanity/workbench-cli/deploy'
 import {beforeEach, describe, expect, onTestFinished, test, vi} from 'vitest'
 
+import {prepareResourceBindings} from '../../../server/resourceBindings.js'
 import {buildStudio} from '../../build/buildStudio.js'
 import {createMockOutput, workbenchApp} from '../../dev/__tests__/testHelpers.js'
 import {deployStudio} from '../deployStudio.js'
@@ -48,7 +49,6 @@ vi.mock(import('@sanity/workbench-cli/deploy'), async (importOriginal) => ({
 }))
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
-  // Stubbed so the blueprint check never reads the developer's own auth config.
   getCliToken: vi.fn(async () => 'token'),
   getLocalPackageVersion: vi.fn(async () => '4.10.0'),
 }))
@@ -58,6 +58,7 @@ vi.mock('../deployStudioSchemasAndManifests.js', () => ({
   deployStudioSchemasAndManifests: vi.fn(async () => ({workspaces: []})),
 }))
 vi.mock('../../../services/userApplications.js', () => ({createDeployment: vi.fn()}))
+vi.mock('../../../server/resourceBindings.js', () => ({prepareResourceBindings: vi.fn()}))
 
 const mockCreateStudio = vi.mocked(createStudio)
 const mockDeployWorkbenchApp = vi.mocked(deployWorkbenchApp)
@@ -103,9 +104,6 @@ function deployedPayload(output: Output) {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  // `clearAllMocks` keeps implementations, so reset the blueprint stubs back to
-  // "no blueprint next to the studio" — otherwise one suite's blueprint blocks
-  // every deploy that follows it.
   mockFindBlueprintFile.mockReset().mockReturnValue(undefined)
   mockReadBlueprint.mockReset()
   mockListApplications.mockResolvedValue([])
@@ -139,6 +137,23 @@ describe('deployStudio (federated studio)', () => {
     expect(mockBuildStudio).toHaveBeenCalledWith(
       expect.objectContaining({autoUpdatesEnabled: true}),
     )
+  })
+
+  test('leaves the resource bindings out of the build for Brett to fill in', async () => {
+    await deployStudio(deployOptions())
+
+    expect(mockBuildStudio).toHaveBeenCalledWith(
+      expect.not.objectContaining({additionalPlugins: expect.anything()}),
+    )
+  })
+
+  test('does not resolve resource bindings', async () => {
+    // By design: deploys never resolve resource bindings. Brett replaces the bindings placeholder
+    // in the uploaded bundle with the deployed Stack's IDs, see `extractTarballToStorage` in
+    // https://github.com/sanity-io/brett/blob/1b0da597449e2a8e2cf50c0a4c03d41f1e217638/src/api/applications/shared/deploy.ts#L174-L200
+    await deployStudio(deployOptions())
+
+    expect(prepareResourceBindings).not.toHaveBeenCalled()
   })
 
   test('deploys pinned when auto-updates were never configured', async () => {
@@ -380,65 +395,20 @@ describe('deployStudio (federated studio)', () => {
   })
 })
 
-type BlueprintInfo = Awaited<ReturnType<typeof readBlueprint>>
-
-/**
- * A blueprint found at `/root/sanity.blueprint.ts`, declaring `resources`.
- * A resource's `root` is resolved relative to that file, so `'.'` is the
- * `/root` studio these options deploy.
- */
-function mockBlueprint(resources: Record<string, unknown>[]) {
+test('deploys directly in classic mode from a Studio declared in a Blueprint', async () => {
+  const options = deployOptions()
   mockFindBlueprintFile.mockReturnValue('/root/sanity.blueprint.ts')
-  mockReadBlueprint.mockResolvedValue({resources} as unknown as BlueprintInfo)
-}
+  mockReadBlueprint.mockResolvedValue({
+    resources: [{name: 'studio', root: '.', type: 'sanity.studio'}],
+  } as unknown as Awaited<ReturnType<typeof readBlueprint>>)
 
-/** Stands in for the process exit a real run's `output.error` performs. */
-function failOnError(options: DeployAppOptions) {
-  return vi.mocked(options.output.error).mockImplementation(() => {
-    throw new Error('exit')
-  })
-}
+  await deployStudio(options)
 
-describe('deployStudio (blueprint-managed studio)', () => {
-  test('a studio referenced by a blueprint is blocked before anything is created', async () => {
-    const options = deployOptions()
-    const error = failOnError(options)
-    mockBlueprint([{name: 'studio', root: '.', type: 'sanity.studio'}])
-
-    await expect(deployStudio(options)).rejects.toThrow('exit')
-
-    expect(error.mock.calls[0][0]).toBe(
-      'Using the `deploy` command for a studio that is referenced by a blueprint is not allowed: ' +
-        'Deploy the studio using the `blueprints deploy` command',
-    )
-    expect(error.mock.calls[0][1]).toEqual({exit: 1})
-    expect(mockCreateStudio).not.toHaveBeenCalled()
-    expect(mockBuildStudio).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).not.toHaveBeenCalled()
-    expect(vi.mocked(deployStudioSchemasAndManifests)).not.toHaveBeenCalled()
-  })
-
-  test('a blueprint referencing a different studio does not block the deploy', async () => {
-    const options = deployOptions()
-    mockBlueprint([{name: 'studio', root: './other-studio', type: 'sanity.studio'}])
-
-    await deployStudio(options)
-
-    expect(options.output.error).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
-      expect.objectContaining({applicationId: 'studio-1'}),
-    )
-  })
-
-  test('no blueprint file leaves the deploy untouched and reads no blueprint', async () => {
-    const options = deployOptions()
-    mockFindBlueprintFile.mockReturnValue(undefined)
-
-    await deployStudio(options)
-
-    expect(mockReadBlueprint).not.toHaveBeenCalled()
-    expect(mockDeployWorkbenchApp).toHaveBeenCalled()
-  })
+  expect(options.output.error).not.toHaveBeenCalled()
+  expect(mockReadBlueprint).not.toHaveBeenCalled()
+  expect(mockDeployWorkbenchApp).toHaveBeenCalledWith(
+    expect.objectContaining({applicationId: 'studio-1'}),
+  )
 })
 
 describe('deployStudio --external (federated studio)', () => {

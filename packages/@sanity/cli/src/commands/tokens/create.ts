@@ -1,5 +1,6 @@
 import {Args, Flags} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
+import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage, isProjectRootNotFoundError} from '@sanity/cli-core/errors'
 import {input, select} from '@sanity/cli-core/ux'
@@ -13,16 +14,20 @@ import {
   assertDirectResourceWriteAllowed,
   resolveBlueprintMode,
 } from '../../actions/targets/blueprintMode.js'
+import {MAX_TOKEN_DESCRIPTION_LENGTH} from '../../actions/tokens/constants.js'
 import {expiryInDays, parseExpiryDate} from '../../actions/tokens/expiry.js'
+import {sanitizeTokenDisplayText} from '../../actions/tokens/formatTokenMetadata.js'
 import {
   DEFAULT_ROLE,
   findGrantConflict,
   formatGrant,
   getProjectTokenMembership,
   type Grant,
+  isProjectGrant,
   parseGrant,
   projectGrantKey,
   toMemberships,
+  VIEWER_PUBLISHED_ROLE,
 } from '../../actions/tokens/grants.js'
 import {type RobotWithToken} from '../../actions/tokens/types.js'
 import {validateRole} from '../../actions/tokens/validateRole.js'
@@ -31,6 +36,7 @@ import {promptForProject} from '../../prompts/promptForProject.js'
 import {listProjects} from '../../services/projects.js'
 import {createOrganizationToken, createToken} from '../../services/tokens.js'
 import {getBlueprintsFlag, getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const tokensCreateDebug = subdebug('tokens:create')
 
@@ -80,6 +86,11 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       description: 'Create a project token in unattended mode',
     },
     {
+      command: '<%= config.bin %> <%= command.id %> "Frontend Token" --role=viewer-published --yes',
+      description:
+        'Create a project token for a production site that reads only published documents',
+    },
+    {
       command: '<%= config.bin %> <%= command.id %> "Build Token" --expires-at 2027-01-01',
       description: 'Create a token that expires on a given date',
     },
@@ -99,6 +110,10 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       description: 'Organization to create an organization token in',
       semantics: 'override',
     }),
+    description: Flags.string({
+      description: 'Description of what the token is for (max 500 characters)',
+      helpValue: '<text>',
+    }),
     'expires-at': Flags.string({
       description: 'Date or timestamp the token expires (ISO 8601; tokens never expire by default)',
       helpValue: '2027-01-01',
@@ -110,21 +125,25 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       multiple: true,
     }),
     role: Flags.string({
-      description: 'Role to assign on the project (defaults to viewer in unattended mode)',
-      helpValue: 'viewer',
+      description:
+        'Role to assign on the project. viewer-published reads only published documents, for production sites and apps. viewer also reads drafts and release versions, for previews and Visual Editing. Without --role, unattended mode uses viewer and warns',
+      helpValue: 'viewer-published',
     }),
     yes: Flags.boolean({
       char: 'y',
       default: false,
       description: 'Skip prompts and use defaults (unattended mode)',
     }),
-  }
+  } satisfies FlagInput
 
   static override hiddenAliases: string[] = ['tokens:add', 'token:add', 'token:create']
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['description']})
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateTokenCommand)
     assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    const description = this.parseDescriptionFlag(flags.description)
     const {label: givenLabel} = args
 
     const label = givenLabel === undefined ? await this.promptForLabel() : givenLabel.trim()
@@ -151,6 +170,7 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
     let token: RobotWithToken
     try {
       token = await this.createTokenForGrants({
+        description,
         expiresAt,
         grants,
         label,
@@ -171,6 +191,10 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
     this.log('API token created')
     this.log(`Label: ${token.label}`)
+    const displayDescription = sanitizeTokenDisplayText(token.description)
+    if (displayDescription) {
+      this.log(`Description: ${displayDescription}`)
+    }
     this.log(`ID: ${token.id}`)
     if (roleTitle) {
       this.log(`Role: ${roleTitle}`)
@@ -185,26 +209,30 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
     if (!this.isUnattended()) {
       this.log('')
       this.log('To create the same token without prompts:')
-      this.log(`  ${formatCreateCommand(this.config.bin, {expiresAt, grants, label, token})}`)
+      this.log(
+        `  ${formatCreateCommand(this.config.bin, {description, expiresAt, grants, label, token})}`,
+      )
     }
   }
 
   private async createTokenForGrants(options: {
+    description: string | undefined
     expiresAt: string | undefined
     grants: Grant[]
     label: string
     organizationId: string | undefined
   }): Promise<RobotWithToken> {
-    const {expiresAt, grants, label} = options
+    const {description, expiresAt, grants, label} = options
     const projectMembership = getProjectTokenMembership(grants)
     if (projectMembership) {
       const {resourceId: projectId, roleNames} = projectMembership
-      return createToken({expiresAt, label, projectId, roleNames})
+      return createToken({description, expiresAt, label, projectId, roleNames})
     }
 
     const organizationId = options.organizationId ?? (await this.resolveOrganization())
     try {
       return await createOrganizationToken({
+        description,
         expiresAt,
         label,
         memberships: toMemberships(grants, organizationId),
@@ -236,12 +264,28 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       return {grants}
     }
 
+    if (!role) {
+      this.warnViewerDefault('--role ')
+    }
     const projectRole = role ? await validateRole(role, projectId, this.output) : DEFAULT_ROLE
 
     return {
       grants: [...grants, {key: projectKey, roles: [projectRole.name]}],
       roleTitle: grants.length === 0 ? projectRole.title : undefined,
     }
+  }
+
+  private parseDescriptionFlag(value: string | undefined): string | undefined {
+    const trimmed = value?.trim()
+    if (!trimmed) {
+      return undefined
+    }
+    if (trimmed.length > MAX_TOKEN_DESCRIPTION_LENGTH) {
+      this.error(`Shorten --description to ${MAX_TOKEN_DESCRIPTION_LENGTH} characters or fewer.`, {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+    return trimmed
   }
 
   private parseExpiryFlag(value: string | undefined): string | undefined {
@@ -258,9 +302,14 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
   }
 
   private parseGrantFlag(value: string): Grant {
-    const parsed = parseGrant(value.trim())
+    const trimmed = value.trim()
+    const parsed = parseGrant(trimmed)
     if ('error' in parsed) {
       this.error(parsed.error, {exit: exitCodes.USAGE_ERROR})
+    }
+
+    if (isProjectGrant(parsed.grant) && !trimmed.includes('=')) {
+      this.warnViewerDefault(`--grant ${trimmed}=`)
     }
 
     return parsed.grant
@@ -396,6 +445,12 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
       )
     }
   }
+
+  private warnViewerDefault(rolePrefix: string): void {
+    this.warn(
+      `Creating a token without a role is deprecated and will be an error in a future major version. This token gets viewer access, so anyone with it can read unpublished content, like drafts and release versions. Pass ${rolePrefix}${VIEWER_PUBLISHED_ROLE} to read only published documents, or ${rolePrefix}${DEFAULT_ROLE.name} to keep that access.`,
+    )
+  }
 }
 
 function quoteShellArg(value: string): string {
@@ -405,11 +460,13 @@ function quoteShellArg(value: string): string {
 function formatCreateCommand(
   bin: string,
   {
+    description,
     expiresAt,
     grants,
     label,
     token,
   }: {
+    description: string | undefined
     expiresAt: string | undefined
     grants: Grant[]
     label: string
@@ -422,6 +479,7 @@ function formatCreateCommand(
     `${bin} tokens create`,
     quoteShellArg(label),
     ...(organizationId ? [`--organization ${organizationId}`] : []),
+    ...(description ? [`--description ${quoteShellArg(description)}`] : []),
     ...(expiresAt ? [`--expires-at ${expiresAt}`] : []),
     ...grants.map((grant) => `--grant ${formatGrant(grant)}`),
     '--yes',

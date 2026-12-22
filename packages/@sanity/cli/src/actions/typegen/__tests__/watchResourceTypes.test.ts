@@ -1,16 +1,13 @@
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
 import path from 'node:path'
 
 import {type TypeGenConfig} from '@sanity/codegen'
-import {afterAll, afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {type ResolvedResource} from '../generateResourceTypes.js'
 import {watchResourceTypes} from '../watchResourceTypes.js'
 
 /** The parts of chokidar's `FSWatcher` that the watcher uses. */
 interface FakeWatcher {
-  add: (paths: string | string[]) => FakeWatcher
   close: () => Promise<void>
   emit: (event: string, filePath: string) => void
   fail: (error: unknown) => void
@@ -29,16 +26,7 @@ vi.mock(import('../generateResourceTypes.js'), () => ({
   generateResourceTypes: mockGenerateResourceTypes,
 }))
 
-// A real directory, because the watcher checks that the paths it watches exist.
-const workDir = mkdtempSync(path.join(tmpdir(), 'watch-resource-types-'))
-for (const directory of [
-  ['src', 'queries'],
-  ['src', 'shared'],
-  ['queries', 'staging'],
-]) {
-  mkdirSync(path.join(workDir, ...directory), {recursive: true})
-}
-writeFileSync(path.join(workDir, 'schema.staging.json'), '[]')
+const workDir = path.resolve('/projects/studio')
 
 const production = {
   dataset: 'production',
@@ -70,7 +58,6 @@ let watcher: FakeWatcher
 function createFakeWatcher(): FakeWatcher {
   const handlers = new Map<string, (...args: never[]) => void>()
   const fake: FakeWatcher = {
-    add: vi.fn(() => fake),
     close: vi.fn().mockResolvedValue(undefined),
     emit: (event, filePath) => {
       const handler = handlers.get('all') as ((event: string, filePath: string) => void) | undefined
@@ -141,10 +128,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
-})
-
-afterAll(() => {
-  rmSync(workDir, {force: true, recursive: true})
 })
 
 describe('watchResourceTypes', () => {
@@ -337,109 +320,6 @@ describe('watchResourceTypes', () => {
     })
   })
 
-  describe('missing and removed paths', () => {
-    test('watches a base that is missing at startup once it exists, then generates', async () => {
-      await startWithPaths('./apps/web/queries/*.ts', './queries/staging/*.ts')
-      try {
-        expect(mockWatch.mock.calls[0][0]).toEqual([
-          inProject('queries', 'staging'),
-          inProject('schema.staging.json'),
-        ])
-        await vi.advanceTimersByTimeAsync(1000)
-        expect(watcher.add).not.toHaveBeenCalled()
-
-        mkdirSync(inProject('apps', 'web', 'queries'), {recursive: true})
-        await vi.advanceTimersByTimeAsync(1000)
-        expect(watcher.add).toHaveBeenCalledExactlyOnceWith(inProject('apps', 'web', 'queries'))
-
-        await vi.advanceTimersByTimeAsync(1000)
-        expect(generatedKeys()).toEqual(['abc123.production', 'abc123.staging'])
-      } finally {
-        rmSync(inProject('apps'), {force: true, recursive: true})
-      }
-    })
-
-    test('watches a base removed with its parent again once it exists', async () => {
-      await start()
-      rmSync(inProject('queries'), {force: true, recursive: true})
-      try {
-        watcher.emit('unlinkDir', inProject('queries', 'staging'))
-        watcher.emit('unlinkDir', inProject('queries'))
-        await vi.advanceTimersByTimeAsync(1000)
-        expect(watcher.add).not.toHaveBeenCalled()
-      } finally {
-        mkdirSync(inProject('queries', 'staging'), {recursive: true})
-      }
-
-      await vi.advanceTimersByTimeAsync(1000)
-      expect(watcher.add).toHaveBeenCalledExactlyOnceWith(inProject('queries', 'staging'))
-
-      await vi.advanceTimersByTimeAsync(1000)
-      expect(generatedKeys()).toEqual(['abc123.production', 'abc123.staging'])
-    })
-
-    test('watches a base removed and created again between two checks', async () => {
-      await start()
-
-      // The directory exists again by the next check.
-      watcher.emit('unlinkDir', inProject('queries', 'staging'))
-      await vi.advanceTimersByTimeAsync(1000)
-
-      expect(watcher.add).toHaveBeenCalledExactlyOnceWith(inProject('queries', 'staging'))
-    })
-
-    test('watches a base again that was removed without an event', async () => {
-      // As when chokidar sets up a watch while its directory is being removed, and fails silently.
-      await start()
-      rmSync(inProject('queries'), {force: true, recursive: true})
-      try {
-        await vi.advanceTimersByTimeAsync(1000)
-      } finally {
-        mkdirSync(inProject('queries', 'staging'), {recursive: true})
-      }
-
-      await vi.advanceTimersByTimeAsync(1000)
-      expect(watcher.add).toHaveBeenCalledExactlyOnceWith(inProject('queries', 'staging'))
-    })
-
-    test('watches a removed schema file again', async () => {
-      await start()
-
-      watcher.emit('unlink', inProject('schema.staging.json'))
-      await vi.advanceTimersByTimeAsync(1000)
-
-      expect(watcher.add).toHaveBeenCalledExactlyOnceWith(inProject('schema.staging.json'))
-    })
-
-    test('watches a returned base once more on the next check, then stops adding it', async () => {
-      const onChange = vi.fn()
-      await start({onChange})
-
-      watcher.emit('unlinkDir', inProject('queries', 'staging'))
-      await vi.advanceTimersByTimeAsync(1000)
-      expect(onChange.mock.calls).toEqual([['add', 'queries/staging']])
-
-      // In case the first watch was set up while the directory was removed and created again.
-      await vi.advanceTimersByTimeAsync(1000)
-      await vi.advanceTimersByTimeAsync(1000)
-      expect(watcher.add).toHaveBeenCalledTimes(2)
-      expect(vi.mocked(watcher.add).mock.calls).toEqual([
-        [inProject('queries', 'staging')],
-        [inProject('queries', 'staging')],
-      ])
-    })
-
-    test('does not watch again for other removed files', async () => {
-      await start()
-
-      watcher.emit('unlink', inProject('src', 'queries.ts'))
-      watcher.emit('unlinkDir', inProject('src', 'components'))
-      await vi.advanceTimersByTimeAsync(1000)
-
-      expect(watcher.add).not.toHaveBeenCalled()
-    })
-  })
-
   describe('failures', () => {
     test('reports a failed resource and still generates the others', async () => {
       const error = new Error('Failed to generate types for "abc123.production"')
@@ -514,16 +394,6 @@ describe('watchResourceTypes', () => {
 
       expect(watcher.close).toHaveBeenCalledOnce()
       expect(mockGenerateResourceTypes).not.toHaveBeenCalled()
-    })
-
-    test('stops checking that watched paths exist', async () => {
-      const started = await start()
-
-      watcher.emit('unlinkDir', inProject('queries', 'staging'))
-      await started.stop()
-      await vi.advanceTimersByTimeAsync(1000)
-
-      expect(watcher.add).not.toHaveBeenCalled()
     })
 
     test('waits for the resource being generated, then starts nothing else', async () => {

@@ -97,11 +97,11 @@ describe('invokeSanityCli', () => {
   })
 
   test('an allowed invocation does not consult or mutate representative host state', async () => {
-    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
+    mockApi({apiVersion: CORS_API_VERSION, method: 'post', uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer invocation-token')
       .reply(function () {
         expect(this.req.headers['x-sanity-lineage']).toBeUndefined()
-        return [200, [corsOrigin('https://isolated.example.com')]]
+        return [200, corsOrigin('https://isolated.example.com')]
       })
 
     const globalRegistry = globalThis as Record<symbol, unknown>
@@ -110,10 +110,12 @@ describe('invokeSanityCli', () => {
     globalRegistry[CLI_TELEMETRY_SYMBOL] = hostTelemetry
     const previousEnv = {
       authToken: process.env.SANITY_AUTH_TOKEN,
+      blueprintsEnabled: process.env.SANITY_CLI_BLUEPRINTS_ENABLED,
       lineage: process.env.X_SANITY_LINEAGE,
       sanityEnv: process.env.SANITY_INTERNAL_ENV,
     }
     process.env.SANITY_AUTH_TOKEN = 'host-token'
+    process.env.SANITY_CLI_BLUEPRINTS_ENABLED = 'true'
     process.env.X_SANITY_LINEAGE = 'host-lineage'
     process.env.SANITY_INTERNAL_ENV = 'staging'
 
@@ -127,16 +129,16 @@ describe('invokeSanityCli', () => {
 
     try {
       const result = await invoke({
-        args: `cors list --project ${projectId}`,
+        args: `cors add https://isolated.example.com --project ${projectId} --no-credentials`,
         sanityEnv: 'production',
         source: 'mcp',
         token: 'invocation-token',
       })
 
-      expect(result).toEqual({
-        commandId: 'cors:list',
+      expect(result, result.output).toEqual({
+        commandId: 'cors:add',
         exitCode: 0,
-        output: 'https://isolated.example.com',
+        output: 'CORS origin added',
       })
       expect(cwd).not.toHaveBeenCalled()
       expect(stdout).not.toHaveBeenCalled()
@@ -145,6 +147,7 @@ describe('invokeSanityCli', () => {
       expect(off).not.toHaveBeenCalledWith('SIGINT', expect.any(Function))
       expect(globalRegistry[CLI_TELEMETRY_SYMBOL]).toBe(hostTelemetry)
       expect(process.env.SANITY_AUTH_TOKEN).toBe('host-token')
+      expect(process.env.SANITY_CLI_BLUEPRINTS_ENABLED).toBe('true')
       expect(process.env.X_SANITY_LINEAGE).toBe('host-lineage')
       expect(process.env.SANITY_INTERNAL_ENV).toBe('staging')
     } finally {
@@ -156,11 +159,93 @@ describe('invokeSanityCli', () => {
       globalRegistry[CLI_TELEMETRY_SYMBOL] = previousTelemetry
       if (previousEnv.authToken === undefined) delete process.env.SANITY_AUTH_TOKEN
       else process.env.SANITY_AUTH_TOKEN = previousEnv.authToken
+      if (previousEnv.blueprintsEnabled === undefined)
+        delete process.env.SANITY_CLI_BLUEPRINTS_ENABLED
+      else process.env.SANITY_CLI_BLUEPRINTS_ENABLED = previousEnv.blueprintsEnabled
       if (previousEnv.lineage === undefined) delete process.env.X_SANITY_LINEAGE
       else process.env.X_SANITY_LINEAGE = previousEnv.lineage
       if (previousEnv.sanityEnv === undefined) delete process.env.SANITY_INTERNAL_ENV
       else process.env.SANITY_INTERNAL_ENV = previousEnv.sanityEnv
     }
+  })
+
+  test.each(['--blueprints', '--with-blueprints'])(
+    'rejects %s on a remote write before sending a request',
+    async (flag) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `cors add https://example.com --project ${projectId} --no-credentials ${flag}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.commandId).toBe('cors:add')
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode is active.')
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  test('uses an explicit project and dataset in hosted Blueprints mode', async () => {
+    const fetch = vi.fn<(input: string) => Promise<Response>>(async () =>
+      Response.json({result: [{_id: 'document'}]}),
+    )
+    const result = await invoke({
+      args: `documents query "*[]" --api-version v2025-02-19 --blueprints --project ${projectId} --dataset production`,
+      config,
+      fetch,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode, result.output).toBe(0)
+    expect(JSON.parse(result.output)).toEqual([{_id: 'document'}])
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0]?.[0])).toContain(
+      `${projectId}.api.sanity.io/v2025-02-19/data/query/production`,
+    )
+  })
+
+  test.each([
+    ['', '--project <project-id> --dataset <name>'],
+    [` --project ${projectId}`, '--dataset <name>'],
+    [' --dataset production', '--project <project-id>'],
+  ])(
+    'asks for the missing targets in hosted Blueprints mode with "%s"',
+    async (targetArgs, missingArgs) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `documents query "*[]" --blueprints${targetArgs}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode requires explicit targets')
+      expect(result.output).toContain(`Try again with \`${missingArgs}\`.`)
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  test('lets --no-blueprints select the Classic write path', async () => {
+    mockApi({
+      apiVersion: CORS_API_VERSION,
+      method: 'post',
+      uri: `/projects/${projectId}/cors`,
+    }).reply(200, corsOrigin('https://example.com'))
+
+    const result = await invoke({
+      args: `cors add https://example.com --project ${projectId} --no-credentials --no-blueprints`,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode, result.output).toBe(0)
   })
 
   test('table output reaches the caller instead of the host console', async () => {
@@ -307,6 +392,21 @@ describe('invokeSanityCli', () => {
 
     const result = await invoke({
       args,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result).toEqual({commandId: 'cors:list', exitCode: 0, output: 'https://example.com'})
+  })
+
+  test('keeps literal quotes inside a quoted --flag= value', async () => {
+    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/'${projectId}'/cors`})
+      .matchHeader('authorization', 'Bearer user-token')
+      .reply(200, [corsOrigin('https://example.com')])
+
+    const result = await invoke({
+      args: `cors list --project="'${projectId}'"`,
       config,
       source: 'mcp',
       token: 'user-token',

@@ -5455,7 +5455,7 @@ Create a new API token with access to an organization and its projects
 ```
 USAGE
   $ sanity tokens create [LABEL] [--json] [-p <id>] [--organization <id>] [--expires-at 2027-01-01] [--grant
-    context=editor...] [--role viewer] [-y]
+    context=editor...] [--role viewer-published] [-y]
 
 ARGUMENTS
   [LABEL]  Label for the new token
@@ -5466,7 +5466,9 @@ FLAGS
       --grant=context=editor...  Access to grant, as <permission>[=<role>] or project:<projectId>=<role>[,<role>].
                                  Permissions: context, blueprints, media-library, canvas, sdk-apps, access,
                                  deploy-studios. Repeatable
-      --role=viewer              Role to assign on the project (defaults to viewer in unattended mode)
+      --role=viewer-published    Role to assign on the project. viewer-published reads only published documents, for
+                                 production sites and apps. viewer also reads drafts and release versions, for previews
+                                 and Visual Editing. Without --role, unattended mode uses viewer and warns
 
 OVERRIDE FLAGS
   -p, --project=<id>       Project ID to create token in (overrides CLI configuration)
@@ -5494,6 +5496,10 @@ EXAMPLES
   Create a project token in unattended mode
 
     $ sanity tokens create "CI Token" --role=editor --yes
+
+  Create a project token for a production site that reads only published documents
+
+    $ sanity tokens create "Frontend Token" --role=viewer-published --yes
 
   Create a token that expires on a given date
 

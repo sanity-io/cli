@@ -36,6 +36,7 @@ export interface InitOptions {
   env?: string
   git?: boolean | string
   importDataset?: boolean
+  json?: boolean
   nextjsAddConfigFiles?: boolean
   nextjsAppendEnv?: boolean
   nextjsEmbedStudio?: boolean
@@ -48,11 +49,15 @@ export interface InitOptions {
   projectPlan?: string
   provider?: string
   reconfigure?: boolean
+  requiresAccount?: boolean
+  skipProject?: boolean
   template?: string
   templateToken?: string
+  temporaryProject?: boolean
   typescript?: boolean
   visibility?: 'private' | 'public'
   withBlueprints?: boolean
+  withNextjs?: boolean
 }
 
 export interface InitContext {
@@ -81,6 +86,7 @@ interface InitCommandFlags {
   env?: string
   git?: string
   'import-dataset'?: boolean
+  json?: boolean
   'nextjs-add-config-files'?: boolean
   'nextjs-append-env'?: boolean
   'nextjs-embed-studio'?: boolean
@@ -93,11 +99,26 @@ interface InitCommandFlags {
   'project-plan'?: string
   provider?: string
   reconfigure?: boolean
+  'skip-project'?: boolean
   template?: string
   'template-token'?: string
+  'temporary-project'?: boolean
   typescript?: boolean
   visibility?: string
+  'with-nextjs'?: boolean
 }
+
+// Keep interactive setup choices in sync with the command's exclusive flags.
+export const PROJECT_SETUP_EXCLUSIVE = [
+  'coupon',
+  'create-project',
+  'dataset',
+  'dataset-default',
+  'organization',
+  'project',
+  'project-plan',
+  'visibility',
+] as const
 
 interface InitCommandArgs {
   type?: string
@@ -137,6 +158,7 @@ export function flagsToInitOptions(
     git: flags['no-git'] ? false : flags.git,
     importDataset: flags['import-dataset'],
     install: flags.install,
+    json: flags.json,
     mcpMode,
     nextjsAddConfigFiles: flags['nextjs-add-config-files'],
     nextjsAppendEnv: flags['nextjs-append-env'],
@@ -150,12 +172,16 @@ export function flagsToInitOptions(
     projectPlan: flags['project-plan'],
     provider: flags.provider,
     reconfigure: flags.reconfigure,
+    requiresAccount: PROJECT_SETUP_EXCLUSIVE.some((flag) => Boolean(flags[flag])),
     skillsMode,
+    skipProject: flags['skip-project'],
     template: flags.template,
     templateToken: flags['template-token'],
+    temporaryProject: flags['temporary-project'],
     typescript: flags.typescript,
     unattended: isUnattended,
     visibility: narrowVisibility(flags.visibility),
     withBlueprints: flags.blueprints,
+    withNextjs: flags['with-nextjs'],
   }
 }

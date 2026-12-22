@@ -14,6 +14,7 @@ import {type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {type FSWatcher} from 'chokidar'
 import {createLogger, createServer, type InlineConfig, type ViteDevServer} from 'vite'
 
+import {prepareResourceBindings} from './resourceBindings.js'
 import {serverDebug} from './serverDebug.js'
 import {sanityTypegenPlugin} from './vite/plugin-typegen.js'
 
@@ -41,6 +42,8 @@ export interface DevServerOptions {
   isWorkbenchApp?: boolean
   logger?: Console
   projectName?: string
+  /** Resolve Blueprint resource bindings (Blueprints mode). Off in classic mode. */
+  resourceBindings?: boolean
   schemaExtraction?: CliConfig['schemaExtraction']
   typegen?: CliConfig['typegen']
   vite?: UserViteConfig
@@ -72,6 +75,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     logger,
     reactCompiler,
     reactStrictMode,
+    resourceBindings,
     schemaExtraction,
     typegen,
     vite: extendViteConfig,
@@ -79,17 +83,21 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   } = options
 
   debug('Writing Sanity runtime files')
-  const {entries, watcher} = await writeSanityRuntime({
-    appTitle,
-    basePath,
-    cwd,
-    documentComponent,
-    entry,
-    isApp,
-    isWorkbenchApp,
-    reactStrictMode,
-    watch: true,
-  })
+  // Awaited together, so a failure in either is handled and neither is left running unobserved
+  const [{entries, watcher}, resourceBindingsPlugin] = await Promise.all([
+    writeSanityRuntime({
+      appTitle,
+      basePath,
+      cwd,
+      documentComponent,
+      entry,
+      isApp,
+      isWorkbenchApp,
+      reactStrictMode,
+      watch: true,
+    }),
+    resourceBindings ? prepareResourceBindings(cwd) : undefined,
+  ])
 
   debug('Resolving vite config')
   const mode = 'development'
@@ -101,17 +109,20 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   }
 
   let viteConfig: InlineConfig = await getViteConfig({
-    // Add typegen when enabled
-    additionalPlugins: typegen?.enabled
-      ? [
-          sanityTypegenPlugin({
-            config: typegen,
-            output: logger,
-            telemetryLogger: getCliTelemetry(),
-            workDir: cwd,
-          }),
-        ]
-      : [],
+    additionalPlugins: [
+      ...(resourceBindingsPlugin ? [resourceBindingsPlugin] : []),
+      // Add typegen when enabled
+      ...(typegen?.enabled
+        ? [
+            sanityTypegenPlugin({
+              config: typegen,
+              output: logger,
+              telemetryLogger: getCliTelemetry(),
+              workDir: cwd,
+            }),
+          ]
+        : []),
+    ],
     basePath,
     cwd,
     entries,

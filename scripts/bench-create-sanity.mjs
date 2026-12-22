@@ -105,8 +105,9 @@ const scenarios = {
     },
     label: 'Blueprints',
   },
-  // The traditional path, measured until the project is initialized and its files are scaffolded.
-  // Installing the studio's own dependencies depends on the template, so it is skipped.
+  // The traditional path, measured until the project is initialized, its files are scaffolded,
+  // and its first commit is made. Installing the studio's own dependencies depends on the
+  // template, so it is skipped. MCP and skills setup skip themselves without a TTY, as for agents.
   studio: {
     args: (cwd) => [
       '--yes',
@@ -121,13 +122,12 @@ const scenarios = {
       join(cwd, 'studio'),
       '--package-manager',
       'npm',
-      '--no-git',
-      '--no-mcp',
-      '--no-skills',
       '--no-install',
     ],
     async check(cwd) {
       await access(join(cwd, 'studio', 'sanity.config.ts'))
+      // Init skips git silently when the commit fails.
+      await access(join(cwd, 'studio', '.git'))
     },
     label: 'Studio',
   },
@@ -164,6 +164,13 @@ require('node:module').syncBuiltinESMExports()
         cwd,
         env: {
           DO_NOT_TRACK: '1',
+          // A fixed identity without the machine's git config, so init's first commit succeeds.
+          GIT_AUTHOR_EMAIL: 'benchmark@example.com',
+          GIT_AUTHOR_NAME: 'Benchmark',
+          GIT_COMMITTER_EMAIL: 'benchmark@example.com',
+          GIT_COMMITTER_NAME: 'Benchmark',
+          GIT_CONFIG_GLOBAL: join(scratch, 'empty.gitconfig'),
+          GIT_CONFIG_NOSYSTEM: '1',
           NODE_OPTIONS: `--require=${JSON.stringify(dnsHook)}`,
           npm_config_audit: 'false',
           npm_config_cache: join(cwd, 'npm-cache'),
@@ -212,8 +219,9 @@ require('node:module').syncBuiltinESMExports()
   for (const {budgetSeconds, label, median} of results) {
     if (median > budgetSeconds) {
       console.log(
-        `::warning title=Cold create-sanity::${label} median ${median.toFixed(2)}s exceeded the ${budgetSeconds.toFixed(2)}s budget.`,
+        `::error title=Cold create-sanity::${label} median ${median.toFixed(2)}s exceeded the ${budgetSeconds.toFixed(2)}s budget.`,
       )
+      process.exitCode = 1
     }
   }
   if (process.env.GITHUB_STEP_SUMMARY) {

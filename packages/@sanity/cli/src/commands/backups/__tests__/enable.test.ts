@@ -15,6 +15,7 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+vi.mock('../../../services/projects.js', () => ({projectExists: async () => true}))
 
 const mockListDatasets = vi.hoisted(() => vi.fn())
 const mockCreateDataset = vi.hoisted(() => vi.fn())
@@ -126,9 +127,11 @@ describe('#backup:enable', () => {
       uri: '/projects/linked-project/datasets/existing/settings/backups',
     }).reply(200, {enabled: true})
 
-    const {error, stdout} = await testCommand(EnableBackupCommand, ['--blueprints'], {
-      mocks: defaultMocks,
-    })
+    const {error, stdout} = await testCommand(
+      EnableBackupCommand,
+      ['--blueprints', '--project', 'linked-project'],
+      {mocks: defaultMocks},
+    )
 
     expect(error).toBeUndefined()
     expect(stdout).toContain('Enabled backups for dataset existing')
@@ -163,9 +166,13 @@ describe('#backup:enable', () => {
       })),
     })
 
-    const {error} = await testCommand(EnableBackupCommand, ['--blueprints'], {
-      mocks: {...defaultMocks, isInteractive: false},
-    })
+    const {error} = await testCommand(
+      EnableBackupCommand,
+      ['--blueprints', '--project', 'linked-project'],
+      {
+        mocks: {...defaultMocks, isInteractive: false},
+      },
+    )
 
     expect(error?.message).toBe(`${reason} Try again with \`<dataset>\`.`)
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
@@ -187,18 +194,19 @@ describe('#backup:enable', () => {
     expect(error?.message).toBe(
       'Could not read Stack ST-checkout. Check your Stack access. Try again with `--project <project-id> <dataset>`.',
     )
-    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
 
+    const explicitProjectId = 'explicit-project'
     mockListDatasets.mockResolvedValue([{name: 'production'}])
     mockApi({
       apiVersion: BACKUP_API_VERSION,
       method: 'put',
-      uri: `/projects/${testProjectId}/datasets/production/settings/backups`,
+      uri: `/projects/${explicitProjectId}/datasets/production/settings/backups`,
     }).reply(200, {enabled: true})
 
     const retry = await testCommand(
       EnableBackupCommand,
-      ['--blueprints', '--project', testProjectId, 'production'],
+      ['--blueprints', '--project', explicitProjectId, 'production'],
       {mocks: defaultMocks},
     )
 

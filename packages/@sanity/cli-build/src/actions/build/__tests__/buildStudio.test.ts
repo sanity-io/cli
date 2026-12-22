@@ -394,7 +394,10 @@ describe('#buildStudio', () => {
     await buildStudio(buildOptions({output}))
 
     expect(mockGetStudioEnvironmentVariables).toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('SANITY_STUDIO_TEST_VAR'))
+    expect(output.log).toHaveBeenCalledWith('  - SANITY_STUDIO_TEST_VAR')
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('public, even when the studio requires signing in'),
+    )
   })
 
   test('should skip version mismatch prompt after disabling auto-updates for prerelease', async () => {

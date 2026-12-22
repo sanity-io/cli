@@ -26,7 +26,7 @@
     "check:deps": "knip",
     "check:format": "oxfmt --check",
     "check:lint": "turbo run lint",
-    "check:types": "turbo run check:types --filter=@sanity/cli --filter=@sanity/cli-build --filter=@sanity/cli-core --filter=@sanity/cli-e2e",
+    "check:types": "turbo run check:types --filter=@sanity/cli --filter=@sanity/cli-build --filter=@sanity/cli-core --filter=@sanity/cli-e2e --filter=@sanity/cli-evals",
     "clean": "rimraf packages/@sanity/*/lib packages/*/lib packages/@sanity/*/dist packages/*/dist",
     "clean:deps": "rimraf packages/*/node_modules fixtures/*/node_modules node_modules",
     "depcheck": "knip",
@@ -46,6 +46,7 @@
     "test": "vitest run",
     "pretest:e2e": "pnpm run build:cli",
     "test:coverage": "pnpm test:unit --coverage --coverage.reporter text",
+    "test:evals": "pnpm --filter @sanity/cli-evals run test:evals",
     "test:e2e": "pnpm --filter @sanity/cli-e2e test",
     "pretest:integration": "pnpm run build:cli",
     "test:integration": "vitest run --project !*/unit",
@@ -63,22 +64,22 @@
     "@commitlint/types": "^20.5.0",
     "@sanity/oxfmt-config": "^1.0.0",
     "@types/node": "catalog:",
-    "@vercel/detect-agent": "^1.2.3",
+    "@vercel/detect-agent": "^1.2.8",
     "@vitest/coverage-istanbul": "catalog:",
     "execa": "catalog:",
     "husky": "^9.1.7",
     "jsdom": "catalog:",
-    "knip": "^6.27.0",
+    "knip": "^6.55.0",
     "lint-staged": "^16.4.0",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
     "rimraf": "catalog:",
-    "turbo": "^2.10.5",
+    "turbo": "^2.11.14",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
   "engines": {
     "node": "^22.18.0 || >=24.11.0"
   },
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.29.0"
 }

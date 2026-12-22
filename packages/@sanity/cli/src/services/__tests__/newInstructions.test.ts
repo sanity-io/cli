@@ -17,6 +17,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -75,5 +76,50 @@ describe('fetchNewInstructions', () => {
     mockFetch({ok: false, status: 500, text: () => Promise.resolve('')})
 
     await expect(fetchNewInstructions()).rejects.toThrow(INSTRUCTIONS_URL)
+  })
+
+  describe('API host rewriting', () => {
+    const BODY_WITH_API_HOST = [
+      '# Set up a Sanity project',
+      'Base URL https://api.sanity.io',
+      'POST https://api.sanity.io/v2026-12-01/provision',
+    ].join('\n')
+
+    beforeEach(() => {
+      mockFetch({text: () => Promise.resolve(BODY_WITH_API_HOST)})
+    })
+
+    test('leaves https://api.sanity.io untouched in production', async () => {
+      vi.stubEnv('SANITY_API_HOST', '')
+      vi.stubEnv('SANITY_INTERNAL_ENV', '')
+
+      await expect(fetchNewInstructions()).resolves.toBe(BODY_WITH_API_HOST)
+    })
+
+    test('rewrites https://api.sanity.io to https://api.sanity.work in staging', async () => {
+      vi.stubEnv('SANITY_API_HOST', '')
+      vi.stubEnv('SANITY_INTERNAL_ENV', 'staging')
+
+      await expect(fetchNewInstructions()).resolves.toBe(
+        [
+          '# Set up a Sanity project',
+          'Base URL https://api.sanity.work',
+          'POST https://api.sanity.work/v2026-12-01/provision',
+        ].join('\n'),
+      )
+    })
+
+    test('rewrites https://api.sanity.io using SANITY_API_HOST and strips a trailing slash', async () => {
+      vi.stubEnv('SANITY_API_HOST', 'https://api.sanity.example/')
+      vi.stubEnv('SANITY_INTERNAL_ENV', 'staging')
+
+      await expect(fetchNewInstructions()).resolves.toBe(
+        [
+          '# Set up a Sanity project',
+          'Base URL https://api.sanity.example',
+          'POST https://api.sanity.example/v2026-12-01/provision',
+        ].join('\n'),
+      )
+    })
   })
 })

@@ -174,6 +174,7 @@ export async function startWorkbenchDev(
   const summary: DevSummary = {
     deployment,
     durationMs,
+    notices: supervised.summary.notices,
     organizationId: organizationId ?? null,
     organizationName: organizationName ?? null,
     serverUrl: supervised.summary.serverUrl,

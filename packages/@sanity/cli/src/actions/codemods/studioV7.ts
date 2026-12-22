@@ -112,8 +112,15 @@ export const studioV7: CodeMod = {
       },
     }
   },
-  prepare: async ({answers, dry, interactive, output, workDir}) => {
-    const decided = await decideScheduledPublishing({answers, dry, interactive, output, workDir})
+  prepare: async ({answers, blueprints, dry, interactive, output, workDir}) => {
+    const decided = await decideScheduledPublishing({
+      answers,
+      blueprints,
+      dry,
+      interactive,
+      output,
+      workDir,
+    })
     const environmentNotice = decided.result.configError
       ? undefined
       : await productionEnvironmentNotice(workDir)
@@ -167,4 +174,5 @@ export const studioV7: CodeMod = {
       )
     }
   },
+  workerLimit: 4,
 }

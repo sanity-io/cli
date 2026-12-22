@@ -2,21 +2,6 @@ name: Cold Start Benchmark
 
 on:
   pull_request:
-    paths:
-      - 'packages/create-sanity/**'
-      - 'packages/@sanity/cli-setup/**'
-      # The studio path installs the CLI, so its dependencies and init flow affect cold start.
-      - 'packages/@sanity/cli/package.json'
-      - 'packages/@sanity/cli/src/actions/init/**'
-      - 'packages/@sanity/cli-build/package.json'
-      - 'packages/@sanity/cli-core/package.json'
-      - 'packages/@sanity/workbench-cli/package.json'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'scripts/bench-create-sanity.mjs'
-      - '.github/actions/setup/action.yml'
-      - '.github/workflows/cold-start-benchmark.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,9 +11,38 @@ permissions:
   contents: read
 
 jobs:
-  cold-start:
+  changes:
     runs-on: ubuntu-latest
-    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      should_run: ${{ steps.filter.outputs.launcher }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
+        id: filter
+        with:
+          # create-sanity bundles init, which imports much of these packages' source.
+          filters: |
+            launcher:
+              - 'packages/create-sanity/**'
+              - 'packages/@sanity/cli/**'
+              - 'packages/@sanity/cli-core/**'
+              - 'packages/@sanity/cli-setup/**'
+              - 'packages/@sanity/workbench-cli/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'scripts/bench-create-sanity.mjs'
+              - '.github/actions/setup/**'
+              - '.github/workflows/cold-start-benchmark.yml'
+
+  # Fails when a median exceeds its budget.
+  cold-start:
+    needs: changes
+    if: needs.changes.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
@@ -43,12 +57,11 @@ jobs:
         with:
           node-version: 24
 
-      - name: Pack launcher and CLI
+      # The launcher bundles init and its other dependencies, so it is the only package to serve.
+      - name: Pack launcher
         run: |
           pnpm build:cli
-          for pkg in create-sanity @sanity/cli @sanity/cli-build @sanity/cli-core @sanity/cli-setup @sanity/workbench-cli; do
-            pnpm --filter "$pkg" pack --pack-destination "$RUNNER_TEMP/packs"
-          done
+          pnpm --filter create-sanity pack --pack-destination "$RUNNER_TEMP/packs"
 
       - name: Measure cold create-sanity
         id: measure
@@ -58,7 +71,8 @@ jobs:
 
   report-cold-start:
     needs: cold-start
-    if: github.event.pull_request.head.repo.full_name == github.repository && needs.cold-start.outputs.stats != ''
+    # Report over-budget results too, since they are what fails the check.
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && needs.cold-start.outputs.stats != '' }}
     runs-on: ubuntu-latest
     continue-on-error: true
     permissions:

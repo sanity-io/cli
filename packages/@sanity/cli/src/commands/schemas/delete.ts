@@ -5,12 +5,16 @@ import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {confirm} from '@sanity/cli-core/ux'
 
 import {deleteSchemaAction} from '../../actions/schema/deleteSchemaAction.js'
+import {readSchemaWorkspaces} from '../../actions/schema/readSchemaWorkspaces.js'
 import {parseIds} from '../../actions/schema/utils/schemaStoreValidation.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const deleteSchemaDebug = subdebug('schema:delete')
+const requiredProjectPermissions = [{grant: 'deployStudio', permission: 'sanity.project'}]
 
 export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaCommand> {
   static override description = 'Delete schema documents by id'
@@ -28,6 +32,7 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete schema from',
       semantics: 'override',
@@ -74,11 +79,26 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
     deleteSchemaDebug('Running schema delete with flags: %O', flags)
 
     const ids = parseIds(flags.ids)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const target =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            requiredProjectPermissions,
+            unattended: this.isUnattended(),
+          })
+        : undefined
 
     if (!yes) {
+      const destination = target
+        ? ` from dataset "${target.dataset}" in project "${target.projectId}"`
+        : ''
       const confirmed = await confirm({
         default: false,
-        message: `Delete ${ids.length} schema${ids.length === 1 ? '' : 's'}?`,
+        message: `Delete ${ids.length} schema${ids.length === 1 ? '' : 's'}${destination}?`,
       })
 
       if (!confirmed) {
@@ -88,22 +108,15 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
     }
 
     try {
-      const workDir = await this.getProjectRoot()
-      const projectId = await this.getProjectId({
-        fallback: () =>
-          promptForProject({
-            requiredPermissions: [{grant: 'deployStudio', permission: 'sanity.project'}],
-          }),
-      })
-
+      const {datasets, projectId} = target
+        ? {datasets: [target.dataset], projectId: target.projectId}
+        : await this.readClassicTarget(dataset)
       await deleteSchemaAction({
-        configPath: workDir.path,
-        dataset,
+        datasets,
         ids,
         output: this.output,
         projectId,
         verbose: flags['verbose'],
-        workDir: workDir.directory,
       })
     } catch (error) {
       if (error instanceof CLIError) {
@@ -116,5 +129,14 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
         {exit: exitCodes.RUNTIME_ERROR},
       )
     }
+  }
+
+  private async readClassicTarget(dataset?: string) {
+    const {directory, path} = await this.getProjectRoot()
+    const projectId = await this.getProjectId({
+      fallback: () => promptForProject({requiredPermissions: requiredProjectPermissions}),
+    })
+    const workspaces = await readSchemaWorkspaces({configPath: path, dataset, workDir: directory})
+    return {datasets: workspaces.map((workspace) => workspace.dataset), projectId}
   }
 }
