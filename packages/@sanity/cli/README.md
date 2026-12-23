@@ -4765,8 +4765,9 @@ FLAGS
   --[no-]confirm         Prompt for confirmation before running the migration (default: true). Use --no-confirm to skip.
   --dataset=<value>      Dataset to migrate. Defaults to the dataset configured in your Sanity CLI config.
   --[no-]dry-run         By default the migration runs in dry mode. Use --no-dry-run to migrate dataset.
-  --from-export=<value>  Use a local dataset export as source for migration instead of calling the Sanity API. Note:
-                         this is only supported for dry runs.
+  --from-export=<value>  Use a local dataset export archive (.tar.gz, as produced by `sanity dataset export`) as source
+                         for migration instead of calling the Sanity API. Plain .ndjson files are not supported.
+                         Note: this is only supported for dry runs.
   --[no-]progress        Display progress during migration (default: true). Use --no-progress to hide output.
 
 OVERRIDE FLAGS
