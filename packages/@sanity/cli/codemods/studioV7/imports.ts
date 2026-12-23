@@ -330,6 +330,59 @@ const MOCKS = new Set([
   'requireMock',
 ])
 
+function mockMovedNote(moved: MovedExport, mock: string, spreads: boolean): string {
+  const as = moved.toName ? ` as \`${moved.toName}\`` : ''
+  const spread = spreads ? ', with the same spread of the original module' : ''
+  return `v7 exports it from \`${moved.to}\`${as}, so overriding it in a mock of \`${moved.from}\` no longer reaches it. Move it into \`${mock}('${moved.to}', …)\`${spread}.`
+}
+
+interface MockOverrides {
+  keys: string[]
+  spreads: boolean
+}
+
+function unwrapExpression(j: JSCodeshift, node: unknown): unknown {
+  let current = node
+  while (j.TSAsExpression.check(current) || j.TSSatisfiesExpression.check(current)) {
+    current = current.expression
+  }
+  return current
+}
+
+function mockOverrides(j: JSCodeshift, factory: unknown): MockOverrides | undefined {
+  if (!j.ArrowFunctionExpression.check(factory) && !j.FunctionExpression.check(factory)) {
+    return undefined
+  }
+  const {body} = factory
+  const returned = j.BlockStatement.check(body)
+    ? body.body.findLast((statement) => j.ReturnStatement.check(statement))
+    : undefined
+  const result = unwrapExpression(
+    j,
+    j.BlockStatement.check(body) ? (returned as {argument?: unknown} | undefined)?.argument : body,
+  )
+  if (!j.ObjectExpression.check(result)) return undefined
+
+  const keys: string[] = []
+  let spreads = false
+  for (const property of result.properties) {
+    if (j.SpreadElement.check(property) || j.SpreadProperty.check(property)) {
+      spreads = true
+    } else if ('key' in property && !('computed' in property && property.computed)) {
+      const name = nameOf(property.key)
+      if (name !== undefined) keys.push(name)
+    }
+  }
+  return {keys, spreads}
+}
+
+function calleeName(j: JSCodeshift, callee: unknown): string {
+  if (!j.MemberExpression.check(callee) || !j.Identifier.check(callee.property)) return 'mock'
+  return j.Identifier.check(callee.object)
+    ? `${callee.object.name}.${callee.property.name}`
+    : callee.property.name
+}
+
 function findUnsupported(
   j: JSCodeshift,
   root: Collection,
@@ -339,7 +392,13 @@ function findUnsupported(
   const findings: UnsupportedFinding[] = []
   const affects = (from: string, name: string) =>
     index.moved.has(key(from, name)) || index.removed.has(key(from, name))
-  const add = (from: string, name: string, reason: UnsupportedFinding['reason'], path: ASTPath) => {
+  const add = (
+    from: string,
+    name: string,
+    reason: UnsupportedFinding['reason'],
+    path: ASTPath,
+    noteOverride?: string,
+  ) => {
     if (
       findings.some(
         (finding) => finding.name === name && finding.from === from && finding.reason === reason,
@@ -348,9 +407,10 @@ function findUnsupported(
       return
     }
     const note =
-      name === '*'
+      noteOverride ??
+      (name === '*'
         ? undefined
-        : (index.moved.get(key(from, name))?.note ?? index.removed.get(key(from, name))?.note)
+        : (index.moved.get(key(from, name))?.note ?? index.removed.get(key(from, name))?.note))
     findings.push({
       file,
       from,
@@ -428,7 +488,22 @@ function findUnsupported(
         j.MemberExpression.check(callee) &&
         j.Identifier.check(callee.property) &&
         MOCKS.has(callee.property.name)
-      if (mocks || index.removedEntries.has(from)) add(from, '*', 'module-path', path)
+      const overrides = mocks ? mockOverrides(j, args[1]) : undefined
+      const overridden = overrides?.keys.filter((name) => affects(from, name)) ?? []
+      if (overrides && overridden.length > 0) {
+        for (const name of overridden) {
+          const moved = index.moved.get(key(from, name))
+          add(
+            from,
+            name,
+            'module-path',
+            path,
+            moved && mockMovedNote(moved, calleeName(j, callee), overrides.spreads),
+          )
+        }
+      } else if (mocks || index.removedEntries.has(from)) {
+        add(from, '*', 'module-path', path)
+      }
       continue
     }
 
