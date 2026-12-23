@@ -1,5 +1,15 @@
 # Change Log
 
+## 8.44.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.43.1...cli-v8.44.0)
+
+_2026-12-23_
+
+### Features
+
+- **cli:** add --json flag to sanity datasets list ([#2656](https://github.com/sanity-io/cli/pull/2656)) ([5f1b3f5](https://github.com/sanity-io/cli/commit/5f1b3f58d1ae5c58a00295200dd39a7fda95cd65))
+
 ## 8.43.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.43.0...cli-v8.43.1)
