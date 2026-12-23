@@ -478,29 +478,6 @@ export const apiRoutes: ApiRouteEntry[] = [
     title: 'Query API reference'
   },
   {
-    defaultApiVersion: 'v2021-10-04',
-    host: 'global',
-    pathPatterns: [
-      'auth/organizations/{organizationId}/providers/{providerId}/projects/{projectId}/role-mappings',
-      'organizations/{organizationId}/acl',
-      'organizations/{organizationId}/acl/{sanityUserId}',
-      'organizations/{organizationId}/grants',
-      'projects/{projectId}/acl',
-      'projects/{projectId}/acl/{projectUserId}',
-      'projects/{projectId}/datasets/{datasetName}/acl',
-      'projects/{projectId}/datasets/{datasetName}/grants',
-      'projects/{projectId}/grants',
-      'projects/{projectId}/grants/{projectUserId}',
-      'projects/{projectId}/permissionResourceSchemas',
-      'projects/{projectId}/permissionResources',
-      'projects/{projectId}/permissionResources/{resourceId}',
-      'projects/{projectId}/roles',
-      'projects/{projectId}/roles/{roleName}'
-    ],
-    slug: 'roles',
-    title: 'Roles API reference'
-  },
-  {
     defaultApiVersion: 'v2022-04-01',
     host: 'project',
     pathPatterns: [
