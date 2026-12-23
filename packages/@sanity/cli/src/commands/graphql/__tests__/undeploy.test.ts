@@ -110,16 +110,23 @@ describe('graphql undeploy', () => {
       uri: `/apis/graphql/${dataset}/default`,
     }).reply(204)
 
-    const {error, stdout} = await testCommand(Undeploy, [...flags, '--force'], {
+    const {error, stderr, stdout} = await testCommand(Undeploy, [...flags, '--force'], {
       mocks: defaultMocks,
     })
 
     expect(error).toBeUndefined()
-    expect(stdout).toBe('GraphQL API deleted\n')
+    expect(stderr).toContain(
+      'Deleting the GraphQL API for dataset "' +
+        dataset +
+        '" in project "' +
+        projectId +
+        '" with tag "default".',
+    )
+    expect(stdout).toContain('GraphQL API deleted')
     expect(mockConfirm).not.toHaveBeenCalled()
   })
 
-  test('requires classic mode to use a configured GraphQL API', async () => {
+  test('requires a declared Studio to use a configured GraphQL API in Blueprint mode', async () => {
     hasBlueprintConfig.mockReturnValue(true)
 
     const {error} = await testCommand(Undeploy, ['--blueprints', '--api', 'ios', '--force'], {
@@ -199,9 +206,12 @@ describe('graphql undeploy', () => {
       uri: '/apis/graphql/production/default',
     }).reply(204)
 
-    const {stdout} = await testCommand(Undeploy, ['--force'], {mocks: defaultMocks})
+    const {stderr, stdout} = await testCommand(Undeploy, ['--force'], {mocks: defaultMocks})
 
-    expect(stdout).toBe('GraphQL API deleted\n')
+    expect(stderr).toContain(
+      'Deleting the GraphQL API for dataset "production" in project "test-project" with tag "default".',
+    )
+    expect(stdout).toContain('GraphQL API deleted')
     expect(mockConfirm).not.toHaveBeenCalled()
   })
 
