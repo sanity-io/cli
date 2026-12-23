@@ -17,7 +17,11 @@ export async function resolveProjectForCommand(
   if (mode === 'classic' || (mode === undefined && !flags.blueprints)) {
     return (
       readProjectTarget(flags.project) ??
-      command.getProjectId({fallback: () => promptForProject({requiredPermissions})})
+      command.getProjectId(
+        command.isUnattended()
+          ? undefined
+          : {fallback: () => promptForProject({requiredPermissions})},
+      )
     )
   }
 
