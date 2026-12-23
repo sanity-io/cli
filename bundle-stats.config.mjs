@@ -1,5 +1,4 @@
 export default {
-  platform: 'node',
   concurrency: 2,
   // v2 bundles bins without importing them: create-sanity starts init on import.
   // The Cold Start Benchmark workflow measures create-sanity startup separately.
@@ -19,4 +18,5 @@ export default {
     },
     {root: 'packages/create-sanity'},
   ],
+  platform: 'node',
 }
