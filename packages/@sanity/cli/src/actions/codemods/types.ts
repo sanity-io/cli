@@ -19,6 +19,17 @@ export interface CodeModContext {
   blueprints?: boolean
 }
 
+/** Fails the run from `finalize` and still has `--json` print `result`, under `finalize`. */
+export class CodeModFinalizeError extends Error {
+  readonly result: unknown
+
+  constructor(message: string, result: unknown, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'CodeModFinalizeError'
+    this.result = result
+  }
+}
+
 interface PrepareResult {
   options: Record<string, string>
   paths: string[]

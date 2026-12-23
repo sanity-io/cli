@@ -7,6 +7,16 @@ import {getPartialEnvWithNpmPath, type PackageManager} from './packageManagerCho
 
 type PackageManagerLibs = Exclude<PackageManager, 'manual'>
 
+/** A package manager command that failed, with what it printed. */
+export class PackageManagerCommandError extends CLIError {
+  readonly commandOutput: string
+
+  constructor(message: string, commandOutput: string) {
+    super(message, {exit: exitCodes.RUNTIME_ERROR})
+    this.commandOutput = commandOutput
+  }
+}
+
 /**
  * @internal
  */
@@ -169,7 +179,7 @@ async function executePackageManagerCommand(
       // Log both streams - package managers often print the actionable error
       // details to stderr, so logging stdout alone can hide the failure reason.
       output.log(commandOutput)
-      throw new CLIError(errorMessage, {exit: exitCodes.RUNTIME_ERROR})
+      throw new PackageManagerCommandError(errorMessage, commandOutput)
     } else {
       succeed()
     }
