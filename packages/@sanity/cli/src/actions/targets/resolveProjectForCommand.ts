@@ -18,7 +18,9 @@ export async function resolveProjectForCommand(
     return (
       readProjectTarget(flags.project) ??
       command.getProjectId(
-        command.isUnattended() ? undefined : {fallback: () => promptForProject({requiredPermissions})},
+        command.isUnattended()
+          ? undefined
+          : {fallback: () => promptForProject({requiredPermissions})},
       )
     )
   }
