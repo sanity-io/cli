@@ -16,7 +16,7 @@ import {confirm, input, select} from '@sanity/cli-core/ux'
 import {execa} from 'execa'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
-import {getOrganizationGrants, listOrganizations} from '../../../services/organizations.js'
+import {hasOrganizationPermission, listOrganizations} from '../../../services/organizations.js'
 import {getProjectById} from '../../../services/projects.js'
 import {
   getPackageManagerChoice,
@@ -51,7 +51,7 @@ vi.mock('../../../util/packageManager/packageManagerChoice.js', async (importOri
 }))
 vi.mock('../../../services/projects.js', () => ({getProjectById: vi.fn()}))
 vi.mock('../../../services/organizations.js', () => ({
-  getOrganizationGrants: vi.fn(),
+  hasOrganizationPermission: vi.fn(),
   listOrganizations: vi.fn(),
 }))
 
@@ -213,13 +213,9 @@ describe('dashboard codemod prepare', () => {
       {id: 'org-read', name: 'Readers', slug: null},
       {id: 'org-implicit', name: 'Implicit', slug: null},
     ])
-    vi.mocked(getOrganizationGrants).mockImplementation(async (id) => {
+    vi.mocked(hasOrganizationPermission).mockImplementation(async (id) => {
       if (id === 'org-implicit') throw Object.assign(new Error('Unauthorized'), {statusCode: 401})
-      return {
-        'sanity.sdk.applications': [
-          {grants: id === 'org-deploy' ? [{name: 'read'}, {name: 'deploy'}] : [{name: 'read'}]},
-        ],
-      }
+      return id === 'org-deploy'
     })
     vi.mocked(select).mockResolvedValue('org-deploy')
     answerPrompts({slug: 'acme', title: 'Acme'})
@@ -235,14 +231,15 @@ describe('dashboard codemod prepare', () => {
         value: 'org-implicit',
       },
     ])
+    for (const id of ['org-deploy', 'org-read', 'org-implicit']) {
+      expect(hasOrganizationPermission).toHaveBeenCalledWith(id, 'sanity.sdk.applications.deploy')
+    }
     expect(result.options.organizationId).toBe('org-deploy')
   })
 
   test('fails when the user cannot deploy applications to any organization', async () => {
     vi.mocked(listOrganizations).mockResolvedValue([{id: 'org-read', name: 'Readers', slug: null}])
-    vi.mocked(getOrganizationGrants).mockResolvedValue({
-      'sanity.sdk.applications': [{grants: [{name: 'read'}]}],
-    })
+    vi.mocked(hasOrganizationPermission).mockResolvedValue(false)
 
     await expect(prepare({})).rejects.toThrow("You can't deploy applications")
     expect(select).not.toHaveBeenCalled()

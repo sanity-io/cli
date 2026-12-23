@@ -8,7 +8,7 @@ import {
 import {input, select} from '@sanity/cli-core/ux'
 import {toAppSlug} from '@sanity/workbench-cli/init'
 
-import {getOrganizationGrants, listOrganizations} from '../../services/organizations.js'
+import {hasOrganizationPermission, listOrganizations} from '../../services/organizations.js'
 import {getProjectById} from '../../services/projects.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
 import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
@@ -58,11 +58,10 @@ export const dashboard: CodeMod = {
     if (!organizationId) {
       const choices = await Promise.all(
         (await listOrganizations()).map(async ({id, name}) => {
-          // Grants can 401 for implicit memberships; treat any failure as no access
-          const grants = await getOrganizationGrants(id).catch(() => null)
-          const canDeploy = (grants?.['sanity.sdk.applications'] ?? []).some((resource) =>
-            resource.grants.some((grant) => grant.name === 'deploy'),
-          )
+          const canDeploy = await hasOrganizationPermission(
+            id,
+            'sanity.sdk.applications.deploy',
+          ).catch(() => false)
           return {
             disabled: canDeploy ? false : 'Insufficient permissions',
             name: `${name} [${id}]`,
