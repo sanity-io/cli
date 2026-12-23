@@ -259,13 +259,13 @@ describe('#dataset:list', () => {
   })
 
   test.each([
-    {args: [], expected: 'production\n', expectDiagnostic: false},
+    {args: [], expectDiagnostic: false, expected: 'production\n'},
     {
       args: ['--json'],
-      expected: {aliases: [], datasets: [{name: 'production'}]},
       expectDiagnostic: true,
+      expected: {aliases: [], datasets: [{name: 'production'}]},
     },
-  ])('handles alias fetch failure with $args', async ({args, expected, expectDiagnostic}) => {
+  ])('handles alias fetch failure with $args', async ({args, expectDiagnostic, expected}) => {
     mockListDatasets.mockResolvedValue([{name: 'production'} as never])
     mockApi({
       apiVersion: DATASET_API_VERSION,
