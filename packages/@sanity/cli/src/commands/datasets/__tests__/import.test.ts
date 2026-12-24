@@ -273,7 +273,7 @@ describe('#dataset:import', () => {
 
       await ImportDatasetCommand.run(['test-source.ndjson', '--token', 'test-token'])
 
-      expect(mockListDatasets).toHaveBeenCalledWith(TEST_PROJECT_ID)
+      expect(mockListDatasets).toHaveBeenCalledWith(TEST_PROJECT_ID, 'test-token')
       expect(mockPromptForDataset).toHaveBeenCalledWith({
         allowCreation: true,
         datasets: [{name: 'production'}, {name: 'staging'}],
@@ -306,6 +306,7 @@ describe('#dataset:import', () => {
       expect(mockCreateDataset).toHaveBeenCalledWith({
         datasetName: newDatasetName,
         projectId: TEST_PROJECT_ID,
+        token: 'test-token',
       })
       expect(mocks.SanityCmdOutputLog).toHaveBeenCalledWith(
         expect.stringContaining('Done! Imported'),
