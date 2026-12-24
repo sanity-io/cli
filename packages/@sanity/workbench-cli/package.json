@@ -85,7 +85,6 @@
     "@module-federation/vite": "1.26.0",
     "@sanity/cli-core": "workspace:^",
     "@sanity/sdk": "catalog:",
-    "@sanity/types": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "form-data": "catalog:",
     "open": "catalog:",
