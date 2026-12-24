@@ -16,6 +16,7 @@ packages:
   - 'packages/create-sanity'
   - 'fixtures/*'
 
+catalogMode: prefer
 catalog:
   # Linting
   publint: ^0.3.25
