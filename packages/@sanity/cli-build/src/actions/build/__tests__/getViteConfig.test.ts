@@ -149,7 +149,7 @@ describe('#getViteConfig', () => {
           exclude: Features.LightDark,
         },
       },
-      envPrefix: 'SANITY_STUDIO_',
+      envPrefix: ['SANITY_PUBLIC_', 'SANITY_STUDIO_'],
       logLevel: 'info',
       mode: 'development',
       root: mockTestCwd,
@@ -193,7 +193,7 @@ describe('#getViteConfig', () => {
 
     const config = await getViteConfig(options)
 
-    expect(config.envPrefix).toBe('SANITY_APP_')
+    expect(config.envPrefix).toEqual(['SANITY_PUBLIC_', 'SANITY_APP_'])
     expect(config.server?.strictPort).toBe(false)
     expect(config.define).toMatchObject({
       'process.env.APP_VAR': '"app-value"',

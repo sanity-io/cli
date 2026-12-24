@@ -106,7 +106,8 @@ vi.mock(import('../../../telemetry/build.telemetry.js'), () => ({
   >,
 }))
 
-vi.mock(import('../getEnvironmentVariables.js'), () => ({
+vi.mock(import('../getEnvironmentVariables.js'), async (importOriginal) => ({
+  ...(await importOriginal()),
   getStudioEnvironmentVariables: mockGetStudioEnvironmentVariables,
 }))
 

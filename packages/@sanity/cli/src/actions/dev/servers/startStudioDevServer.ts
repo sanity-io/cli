@@ -6,6 +6,10 @@ import {
   compareDependencyVersions,
   getUnavailableVersionsWarning,
 } from '@sanity/cli-build/_internal/build'
+import {
+  getStudioEnvironmentVariables,
+  warnAboutLegacyEnvironmentVariables,
+} from '@sanity/cli-build/_internal/env'
 import {exitCodes, getLocalPackageVersion, isInteractive} from '@sanity/cli-core'
 import {confirm, logSymbols, spinner} from '@sanity/cli-core/ux'
 import {isWorkbenchApp} from '@sanity/workbench-cli'
@@ -135,6 +139,8 @@ export async function startStudioDevServer(
       output.error('Failed to get organization id from project id', {exit: exitCodes.RUNTIME_ERROR})
     }
   }
+
+  warnAboutLegacyEnvironmentVariables(output, getStudioEnvironmentVariables(), 'studio')
 
   try {
     const startTime = Date.now()

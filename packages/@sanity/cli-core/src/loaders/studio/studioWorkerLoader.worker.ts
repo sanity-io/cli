@@ -104,7 +104,7 @@ const defaultViteConfig: InlineConfig = {
       ]),
     ),
   },
-  envPrefix: cliConfig && 'app' in cliConfig ? 'SANITY_APP_' : 'SANITY_STUDIO_',
+  envPrefix: ['SANITY_PUBLIC_', cliConfig && 'app' in cliConfig ? 'SANITY_APP_' : 'SANITY_STUDIO_'],
   esbuild: {
     jsx: 'automatic',
   },

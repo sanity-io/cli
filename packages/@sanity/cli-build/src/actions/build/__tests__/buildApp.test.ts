@@ -65,7 +65,8 @@ vi.mock('../buildDebug', () => ({
   buildDebug: vi.fn(),
 }))
 
-vi.mock(import('../getEnvironmentVariables.js'), () => ({
+vi.mock(import('../getEnvironmentVariables.js'), async (importOriginal) => ({
+  ...(await importOriginal()),
   getAppEnvironmentVariables: mockGetAppEnvironmentVariables,
 }))
 
