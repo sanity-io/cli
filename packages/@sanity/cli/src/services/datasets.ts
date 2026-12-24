@@ -24,8 +24,8 @@ type ListedDataset = DatasetsResponse[number] & {
   writeAccessReason?: 'incident' | 'plan' | null
 }
 
-export async function listDatasets(projectId: string): Promise<ListedDataset[]> {
-  const client = await getDatasetClient(projectId)
+export async function listDatasets(projectId: string, token?: string): Promise<ListedDataset[]> {
+  const client = await getDatasetClient(projectId, token)
   return client.datasets.list()
 }
 
