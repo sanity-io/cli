@@ -18,8 +18,8 @@ function getDatasetClient(projectId: string, token?: string) {
   })
 }
 
-export async function listDatasets(projectId: string, token?: string) {
-  const client = await getDatasetClient(projectId, token)
+export async function listDatasets(projectId: string) {
+  const client = await getDatasetClient(projectId)
   return client.datasets.list()
 }
 
