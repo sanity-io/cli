@@ -13,7 +13,8 @@ vi.mock('@sanity/cli-core/config', () => ({
   getCliToken: mockGetCliToken,
 }))
 
-const PROVISION_URL = `https://api.sanity.io/${PROVISION_API_VERSION}/provision?tag=${MINT_REQUEST_TAG}`
+// Pinned to the literal version so a change to PROVISION_API_VERSION fails here instead of passing silently.
+const PROVISION_URL = `https://api.sanity.io/v2026-12-01/provision?tag=${MINT_REQUEST_TAG}`
 
 const provisionResponse = {
   apiHost: 'https://abc123.api.sanity.io',
@@ -100,6 +101,18 @@ describe('mintUnclaimedProject', () => {
     expect(mockRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         url: `https://api.sanity.example/${PROVISION_API_VERSION}/provision?tag=${MINT_REQUEST_TAG}`,
+      }),
+    )
+  })
+
+  test('sends x-sanity-ratelimit-bypass when SANITY_INTERNAL_RATELIMIT_BYPASS is set', async () => {
+    vi.stubEnv('SANITY_INTERNAL_RATELIMIT_BYPASS', 'bypass-secret')
+
+    await mintUnclaimedProject({displayName: 'My Project'})
+
+    expect(mockRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: expect.objectContaining({'x-sanity-ratelimit-bypass': 'bypass-secret'}),
       }),
     )
   })
@@ -249,6 +262,35 @@ describe('mintUnclaimedProject', () => {
     await expect(mintUnclaimedProject({displayName: 'My Project'})).rejects.toThrow(
       'Project creation rate limit reached for this machine. Try again later.',
     )
+  })
+
+  test('surfaces the trimmed server message on HTTP 410', async () => {
+    mockRequest.mockResolvedValue(
+      jsonResponse({message: '  Minting on this API version is retired.  '}, 410),
+    )
+
+    await expect(mintUnclaimedProject({displayName: 'My Project'})).rejects.toMatchObject({
+      message: 'Minting on this API version is retired.',
+    })
+  })
+
+  test.each([
+    ['whitespace message', JSON.stringify({message: '   '})],
+    ['empty message', JSON.stringify({message: ''})],
+    ['missing message', JSON.stringify({})],
+    ['non-string message', JSON.stringify({message: 123})],
+    ['array body', JSON.stringify(['retired'])],
+    ['non-JSON body', 'gone'],
+  ])('falls back to the generic message on HTTP 410 with %s', async (_, body) => {
+    mockRequest.mockResolvedValue({
+      headers: {},
+      status: 410,
+      text: () => body,
+    })
+
+    await expect(mintUnclaimedProject({displayName: 'My Project'})).rejects.toMatchObject({
+      message: 'Project creation failed (HTTP 410). Try again later.',
+    })
   })
 
   test('reports other service failures without including the response body', async () => {

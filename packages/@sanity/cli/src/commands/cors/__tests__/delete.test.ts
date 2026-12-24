@@ -6,6 +6,9 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {CORS_API_VERSION, type CorsOrigin} from '../../../services/cors.js'
 import {Delete} from '../delete.js'
 
+const {hasBlueprintConfig} = vi.hoisted(() => ({hasBlueprintConfig: vi.fn()}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const createCorsOrigin = (
   overrides: Partial<CorsOrigin> & {id: number; origin: string},
 ): CorsOrigin => ({
@@ -58,7 +61,18 @@ describe('#cors:delete', () => {
     expect(pending, 'pending mocks').toEqual([])
   })
 
-  test('deletes a specific CORS origin', async () => {
+  test('refuses a direct delete in Blueprints mode before requesting an origin', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(Delete, ['--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+  })
+
+  test('deletes a specific CORS origin with --no-blueprints', async () => {
     mockApi({
       apiVersion: CORS_API_VERSION,
       uri: '/projects/test-project/cors',
@@ -70,8 +84,11 @@ describe('#cors:delete', () => {
       uri: '/projects/test-project/cors/1',
     }).reply(204)
 
-    const {stdout} = await testCommand(Delete, ['https://example.com'], {mocks: defaultMocks})
+    const {stdout} = await testCommand(Delete, ['https://example.com', '--no-blueprints'], {
+      mocks: defaultMocks,
+    })
     expect(stdout).toBe('Origin deleted\n')
+    expect(hasBlueprintConfig).not.toHaveBeenCalled()
   })
 
   test('prompts user to select origin when none specified', async () => {

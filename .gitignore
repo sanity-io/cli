@@ -9,6 +9,7 @@ node_modules
 .pnp.js
 
 # testing
+/.evals/
 coverage
 tmp/*
 
@@ -51,6 +52,8 @@ coverage/
 
 # Claude
 .claude/*
+!.claude/approvals.yml
+!.claude/classifiers/
 !.claude/settings.json
 !.claude/commands/
 !.claude/skills/

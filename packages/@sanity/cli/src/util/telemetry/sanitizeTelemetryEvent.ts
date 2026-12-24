@@ -1,5 +1,6 @@
 import {type TelemetryEvent} from '@sanity/telemetry'
 
+import {CODEMOD_NAMES} from '../../telemetry/codemod.telemetry.js'
 import {commandIdentity} from './cliCommandIdentity.js'
 import {sanitizeCliFlagRecord, sanitizeCliFlags} from './cliTelemetryFlags.js'
 
@@ -152,6 +153,17 @@ const initSteps: Record<string, Schema> = {
 }
 const eventSchemas: Record<string, {fields: Schema; versions: number[]}> = {
   'App Build Completed': {fields: {outputSize: number}, versions: [0]},
+  'CLI Codemod Run': {
+    fields: {
+      codemod: oneOf(...CODEMOD_NAMES),
+      dry: boolean,
+      durationSeconds: number,
+      mode: oneOf('interactive', 'json', 'unattended'),
+      outcome: oneOf('completed', 'failed', 'interrupted', 'needs-input'),
+      stage: oneOf('finalize', 'prepare', 'transform', 'verify'),
+    },
+    versions: [1],
+  },
   'CLI Command Executed': {fields: {}, versions: [1, 2]},
   'CLI Init Step Completed': {fields: {}, versions: [1, 2]},
   'CLI Login Step Completed': {

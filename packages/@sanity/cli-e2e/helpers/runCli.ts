@@ -78,6 +78,8 @@ export async function runCli(
     args: [resolvedBinaryPath, ...args],
     command: 'node',
     cwd,
-    env: sharedEnv,
+    // Default to CI=true like GitHub Actions, so local runs skip editor MCP setup instead of
+    // writing to the developer's editor configs. A test can pass its own CI value.
+    env: {...sharedEnv, CI: env.CI ?? 'true'},
   })
 }

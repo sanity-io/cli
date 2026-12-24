@@ -4,13 +4,14 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {validateDatasetAliasName} from '../../../actions/dataset/validateDatasetAliasName.js'
 import {validateDatasetName} from '../../../actions/dataset/validateDatasetName.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../../actions/targets/resolveProjectForCommand.js'
 import {promptForDatasetAliasName} from '../../../prompts/promptForDatasetAliasName.js'
-import {promptForProject} from '../../../prompts/promptForProject.js'
 import {selectDataset} from '../../../prompts/selectDataset.js'
 import {ALIAS_PREFIX, createAlias, listAliases} from '../../../services/datasetAliases.js'
 import {listDatasets} from '../../../services/datasets.js'
 import {getProjectFeatures} from '../../../services/getProjectFeatures.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const createAliasDebug = subdebug('dataset:alias:create')
 
@@ -48,6 +49,7 @@ export class CreateAliasCommand extends SanityCommand<typeof CreateAliasCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to create dataset alias in',
       semantics: 'override',
@@ -57,7 +59,7 @@ export class CreateAliasCommand extends SanityCommand<typeof CreateAliasCommand>
   static override hiddenAliases: string[] = ['dataset:alias:create']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(CreateAliasCommand)
+    const {args, flags} = await this.parse(CreateAliasCommand)
 
     if (!args.aliasName && this.isUnattended()) {
       this.error('Dataset alias name is required. Pass it as the `<aliasName>` argument.', {
@@ -79,15 +81,15 @@ export class CreateAliasCommand extends SanityCommand<typeof CreateAliasCommand>
       }
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'create', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [
+        {grant: 'read', permission: 'sanity.project.datasets'},
+        {grant: 'create', permission: 'sanity.project.datasets'},
+      ],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     let canCreateAlias = false
     try {

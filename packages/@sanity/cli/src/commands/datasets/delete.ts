@@ -6,10 +6,14 @@ import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {input, logSymbols} from '@sanity/cli-core/ux'
 
 import {validateDatasetName} from '../../actions/dataset/validateDatasetName.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {deleteDataset} from '../../services/datasets.js'
 import {getProjectById} from '../../services/projects.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const deleteDatasetDebug = subdebug('dataset:delete')
 
@@ -35,6 +39,7 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to delete dataset from',
       semantics: 'override',
@@ -51,13 +56,15 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DeleteDatasetCommand)
     const {force} = flags
+    const mode = resolveBlueprintMode(flags.blueprints)
+    assertDirectResourceWriteAllowed(mode)
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'delete', permission: 'sanity.project.datasets'}],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [{grant: 'delete', permission: 'sanity.project.datasets'}],
+      mode,
+    )
 
     const datasetName = args.datasetName
 

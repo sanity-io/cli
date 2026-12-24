@@ -9,8 +9,16 @@ import {
 import {cleanAll, pendingMocks} from 'nock'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {
+  APPLICATIONS_API_VERSION,
+  toApplicationsApiApplication,
+  toApplicationsApiList,
+} from '../../../test/helpers/applicationsApi.js'
 import {UndeployCommand} from '../undeploy.js'
 import {anInstallation, installationsResponse} from './fixtures/installations.js'
+
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
 
 vi.mock('@sanity/cli-core/ux', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core/ux')>('@sanity/cli-core/ux')
@@ -20,32 +28,76 @@ vi.mock('@sanity/cli-core/ux', async () => {
   }
 })
 
+const aStudio = (overrides: Partial<Parameters<typeof toApplicationsApiApplication>[0]> = {}) => ({
+  appHost: 'my-host',
+  createdAt: '2024-01-01T00:00:00Z',
+  id: 'app-id',
+  projectId: 'test',
+  title: 'My Studio',
+  type: 'studio' as const,
+  updatedAt: '2024-01-01T00:00:00Z',
+  urlType: 'internal' as const,
+  ...overrides,
+})
+
+const aCoreApp = (overrides: Partial<Parameters<typeof toApplicationsApiApplication>[0]> = {}) => ({
+  appHost: 'core-host',
+  createdAt: '2024-01-01T00:00:00Z',
+  id: 'core-id',
+  title: null,
+  type: 'coreApp' as const,
+  updatedAt: '2024-01-01T00:00:00Z',
+  urlType: 'internal' as const,
+  ...overrides,
+})
+
 describe('#undeploy', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    hasBlueprintConfig.mockReset()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
   })
 
+  test.each([{flags: ['--blueprints', '--yes']}, {flags: ['--blueprints', '--dry-run']}])(
+    'directs Blueprints users to plan and deploy with $flags',
+    async ({flags}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+
+      const {error} = await testCommand(UndeployCommand, flags, {
+        mocks: {cliConfig: {}, isInteractive: false},
+      })
+
+      expect(error?.message).toContain('sanity blueprints plan')
+      expect(error?.message).toContain('sanity blueprints deploy')
+      expect(error?.message).toContain('--no-blueprints')
+      expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+      expect(confirm).not.toHaveBeenCalled()
+    },
+  )
+
   test('undeploys studio when studioHost is configured', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
-    const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
+    const {stdout} = await testCommand(UndeployCommand, ['--no-blueprints', '--yes'], {
       mocks: {
         cliConfig: {
           api: {projectId: 'test'},
@@ -59,21 +111,51 @@ describe('#undeploy', () => {
     expect(stdout).toContain('Studio undeploy scheduled')
   })
 
-  test('undeploys application when app id is configured', async () => {
+  test('surfaces an error when the applications API rejects the delete', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
-    }).reply(200, {
-      appHost: 'core-host',
-      id: 'core-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      uri: '/applications/app-id',
+    }).reply(404, {message: 'Not found'})
+
+    const {error} = await testCommand(UndeployCommand, ['--yes'], {
+      mocks: {
+        cliConfig: {
+          api: {projectId: 'test'},
+          studioHost: 'my-host',
+        },
+        isInteractive: true,
+        token: 'test-token',
+      },
+    })
+
+    expect(error).toBeInstanceOf(Error)
+    expect(error?.message).toContain('Not found')
+  })
+
+  test('undeploys application when app id is configured', async () => {
+    mockApi({
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/applications/core-id',
+    }).reply(200, toApplicationsApiApplication(aCoreApp()))
+
+    mockApi({
+      apiVersion: 'vX',
+      method: 'delete',
+      uri: '/applications/core-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -92,10 +174,16 @@ describe('#undeploy', () => {
 
   test('does nothing if no application found', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(404)
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([]))
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
       mocks: {
@@ -112,9 +200,9 @@ describe('#undeploy', () => {
 
   test('does nothing if no application found (app config)', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/applications/core-id',
     }).reply(404)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -162,13 +250,16 @@ describe('#undeploy', () => {
 
   test('does not undeploy if prompt is rejected', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     vi.mocked(confirm).mockResolvedValueOnce(false)
 
@@ -188,10 +279,16 @@ describe('#undeploy', () => {
 
   test('requires --yes before prompting in unattended mode', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {appHost: 'my-host', id: 'app-id'})
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     const {error} = await testCommand(UndeployCommand, [], {
       mocks: {
@@ -208,19 +305,21 @@ describe('#undeploy', () => {
 
   test('undeploys if prompt is accepted', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     vi.mocked(confirm).mockResolvedValueOnce(true)
@@ -241,20 +340,15 @@ describe('#undeploy', () => {
 
   test('undeploys app if prompt is accepted (app config)', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
-    }).reply(200, {
-      appHost: 'core-host',
-      id: 'core-id',
-      title: 'core-app',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/applications/core-id',
+    }).reply(200, toApplicationsApiApplication(aCoreApp({title: 'core-app'})))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      uri: '/applications/core-id',
     }).reply(200)
 
     vi.mocked(confirm).mockResolvedValueOnce(true)
@@ -282,20 +376,15 @@ describe('#undeploy', () => {
 
   test('undeploys app with missing title and reports using fallback value', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
-    }).reply(200, {
-      appHost: 'core-host',
-      id: 'core-id',
-      // title missing
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/applications/core-id',
+    }).reply(200, toApplicationsApiApplication(aCoreApp()))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
+      uri: '/applications/core-id',
     }).reply(200)
 
     vi.mocked(confirm).mockResolvedValueOnce(true)
@@ -322,9 +411,15 @@ describe('#undeploy', () => {
 
   test('handles generic errors', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
     }).reply(500, {message: 'Generic error'})
 
     const {error, stderr} = await testCommand(UndeployCommand, ['--yes'], {
@@ -345,18 +440,15 @@ describe('#undeploy', () => {
     const appHost = 'my-studio'
 
     mockApi({
-      apiVersion: 'v2024-08-01',
-      uri: '/projects/test/user-applications/app-id',
-    }).reply(200, {
-      appHost,
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/projects/test/applications/app-id',
+    }).reply(200, toApplicationsApiApplication(aStudio({appHost})))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -377,18 +469,15 @@ describe('#undeploy', () => {
 
     // Should call by appId, NOT by appHost
     mockApi({
-      apiVersion: 'v2024-08-01',
-      uri: '/projects/test/user-applications/app-id',
-    }).reply(200, {
-      appHost,
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/projects/test/applications/app-id',
+    }).reply(200, toApplicationsApiApplication(aStudio({appHost})))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--yes'], {
@@ -407,18 +496,16 @@ describe('#undeploy', () => {
 
   test('dry run reports the studio without deleting it', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      activeDeployment: {
-        deployedAt: '2024-01-02T00:00:00Z',
-        deployedBy: 'gustav@sanity.io',
-        version: '3.99.0',
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
       },
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     const {stdout} = await testCommand(UndeployCommand, ['--dry-run'], {
       mocks: {
@@ -435,20 +522,17 @@ describe('#undeploy', () => {
     expect(confirm).not.toHaveBeenCalled()
     expect(stdout).toContain('Dry run — no changes made.')
     expect(stdout).toContain('Undeploys studio https://my-host.sanity.studio')
-    expect(stdout).not.toContain('3.99.0')
   })
 
   test('dry run reports the application without deleting it', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appType: 'coreApp'},
-      uri: '/user-applications/core-id',
-    }).reply(200, {
-      appHost: 'core-host',
-      id: 'core-id',
-      organizationId: 'org-id',
-      title: 'core-app',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/applications/core-id',
+    }).reply(
+      200,
+      toApplicationsApiApplication(aCoreApp({organizationId: 'org-id', title: 'core-app'})),
+    )
 
     const {stdout} = await testCommand(UndeployCommand, ['--dry-run'], {
       mocks: {
@@ -481,9 +565,15 @@ describe('#undeploy', () => {
 
   test('dry run exits non-zero when the target cannot be resolved', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
     }).reply(500, {message: 'Generic error'})
 
     const {error, stdout} = await testCommand(UndeployCommand, ['--dry-run'], {
@@ -503,13 +593,16 @@ describe('#undeploy', () => {
 
   test('dry run with --json emits the plan as JSON', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     const {stdout} = await testCommand(UndeployCommand, ['--dry-run', '--json'], {
       mocks: {
@@ -540,19 +633,21 @@ describe('#undeploy', () => {
 
   test('--json with --yes undeploys and emits the result envelope', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     mockApi({
-      apiVersion: 'v2024-08-01',
+      apiVersion: 'vX',
       method: 'delete',
-      query: {appType: 'studio'},
-      uri: '/user-applications/app-id',
+      uri: '/applications/app-id',
     }).reply(200)
 
     const {stdout} = await testCommand(UndeployCommand, ['--json', '--yes'], {
@@ -573,13 +668,16 @@ describe('#undeploy', () => {
   test('--json without --yes reports the required confirmation as JSON', async () => {
     const previousExitCode = process.exitCode
     mockApi({
-      apiVersion: 'v2024-08-01',
-      query: {appHost: 'my-host', appType: 'studio'},
-      uri: '/projects/test/user-applications',
-    }).reply(200, {
-      appHost: 'my-host',
-      id: 'app-id',
-    })
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {
+        include: 'config.studio',
+        legacy: 'only',
+        limit: 'none',
+        slug: 'my-host',
+        type: 'studio',
+      },
+      uri: '/projects/test/applications',
+    }).reply(200, toApplicationsApiList([aStudio()]))
 
     const {stdout} = await testCommand(UndeployCommand, ['--json'], {
       mocks: {
@@ -1030,8 +1128,9 @@ describe('#undeploy', () => {
 
   test('handles error when deployment.appId does not exist for the org', async () => {
     mockApi({
-      apiVersion: 'v2024-08-01',
-      uri: '/projects/test/user-applications/non-existent-app-id',
+      apiVersion: APPLICATIONS_API_VERSION,
+      query: {include: 'config.studio'},
+      uri: '/projects/test/applications/non-existent-app-id',
     }).reply(404, {
       message: 'Application not found',
     })
@@ -1053,15 +1152,15 @@ describe('#undeploy', () => {
   describe('with an app ID argument', () => {
     test('undeploys the given studio unattended with --yes', async () => {
       mockApi({
-        apiVersion: 'v2024-08-01',
-        uri: '/projects/test/user-applications/arg-id',
-      }).reply(200, {appHost: 'arg-host', id: 'arg-id'})
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: '/projects/test/applications/arg-id',
+      }).reply(200, toApplicationsApiApplication(aStudio({appHost: 'arg-host', id: 'arg-id'})))
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'studio'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {error, stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1080,16 +1179,15 @@ describe('#undeploy', () => {
 
     test('undeploys the given application when none is configured', async () => {
       mockApi({
-        apiVersion: 'v2024-08-01',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
-      }).reply(200, {id: 'arg-id', title: 'Arg App'})
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: '/applications/arg-id',
+      }).reply(200, toApplicationsApiApplication(aCoreApp({id: 'arg-id', title: 'Arg App'})))
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1105,16 +1203,15 @@ describe('#undeploy', () => {
 
     test('prefers the argument over deployment.appId and warns', async () => {
       mockApi({
-        apiVersion: 'v2024-08-01',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
-      }).reply(200, {id: 'arg-id'})
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: '/applications/arg-id',
+      }).reply(200, toApplicationsApiApplication(aCoreApp({id: 'arg-id'})))
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1130,9 +1227,9 @@ describe('#undeploy', () => {
 
     test('prefers the argument over the deprecated app.id and warns', async () => {
       mockApi({
-        apiVersion: 'v2024-08-01',
-        query: {appType: 'coreApp'},
-        uri: '/user-applications/arg-id',
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: '/applications/arg-id',
       }).reply(404)
 
       const {stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--yes'], {
@@ -1148,8 +1245,9 @@ describe('#undeploy', () => {
 
     test('does not warn when the argument matches deployment.appId', async () => {
       mockApi({
-        apiVersion: 'v2024-08-01',
-        uri: '/projects/test/user-applications/same-id',
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: '/projects/test/applications/same-id',
       }).reply(404)
 
       const {stderr} = await testCommand(UndeployCommand, ['same-id', '--yes'], {
@@ -1164,15 +1262,15 @@ describe('#undeploy', () => {
 
     test('prefers the argument over studioHost and suppresses warnings in JSON mode', async () => {
       mockApi({
-        apiVersion: 'v2024-08-01',
-        uri: '/projects/test/user-applications/arg-id',
-      }).reply(200, {appHost: 'arg-host', id: 'arg-id'})
+        apiVersion: APPLICATIONS_API_VERSION,
+        query: {include: 'config.studio'},
+        uri: '/projects/test/applications/arg-id',
+      }).reply(200, toApplicationsApiApplication(aStudio({appHost: 'arg-host', id: 'arg-id'})))
 
       mockApi({
-        apiVersion: 'v2024-08-01',
+        apiVersion: 'vX',
         method: 'delete',
-        query: {appType: 'studio'},
-        uri: '/user-applications/arg-id',
+        uri: '/applications/arg-id',
       }).reply(200)
 
       const {stderr, stdout} = await testCommand(UndeployCommand, ['arg-id', '--json', '--yes'], {

@@ -119,6 +119,19 @@ describe('getGlobalCliClient', () => {
     expect(mockCreateClient).not.toHaveBeenCalled()
   })
 
+  test('adds x-sanity-ratelimit-bypass alongside caller headers when SANITY_INTERNAL_RATELIMIT_BYPASS is set', async () => {
+    mockCreateClient.mockResolvedValue({})
+    vi.stubEnv('SANITY_INTERNAL_RATELIMIT_BYPASS', 'bypass-secret')
+
+    await getGlobalCliClient({apiVersion: '2021-06-07', headers: {'x-custom': 'value'}})
+
+    expect(mockCreateClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: {'x-custom': 'value', 'x-sanity-ratelimit-bypass': 'bypass-secret'},
+      }),
+    )
+  })
+
   test('uses default apiHost when SANITY_INTERNAL_ENV=production', async () => {
     mockCreateClient.mockResolvedValue({})
     mockGetCliToken.mockResolvedValue('stored-token')
@@ -280,6 +293,17 @@ describe('getProjectCliClient', () => {
   afterEach(() => {
     vi.clearAllMocks()
     vi.unstubAllEnvs()
+  })
+
+  test('sends x-sanity-ratelimit-bypass when SANITY_INTERNAL_RATELIMIT_BYPASS is set', async () => {
+    mockCreateClient.mockResolvedValue({})
+    vi.stubEnv('SANITY_INTERNAL_RATELIMIT_BYPASS', 'bypass-secret')
+
+    await getProjectCliClient({apiVersion: '2021-06-07', projectId: 'test-project'})
+
+    expect(mockCreateClient).toHaveBeenCalledWith(
+      expect.objectContaining({headers: {'x-sanity-ratelimit-bypass': 'bypass-secret'}}),
+    )
   })
 
   test('sets useProjectHostname=true instead of false', async () => {

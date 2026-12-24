@@ -7,8 +7,6 @@ const baseConfig = {
   // Disabled: the changeset plugin can't resolve local file paths in the changelog config
   changesets: false,
   ignore: [
-    // See `helpClass` in `oclif.config.js`
-    'packages/@sanity/cli/src/SanityHelp.ts',
     // Loaded dynamically by @changesets/cli at version time
     '.changeset/changelog.mjs',
     // Generated test fixture copies (gitignored, populated during test runs)
@@ -17,6 +15,10 @@ const baseConfig = {
   // oxlint JS plugins are dependencies of `@repo/oxc-config`, but knip attributes them to each consuming config
   ignoreDependencies: [/^eslint-plugin-/, 'oxlint-plugin-eslint'],
   workspaces: {
+    '.': {
+      // Loaded by the Bundle Stats GitHub Action.
+      entry: ['bundle-stats.config.mjs'],
+    },
     'fixtures/*': {
       project: ['schemaTypes/**/*.{js,jsx,ts,tsx}'],
     },
@@ -28,6 +30,10 @@ const baseConfig = {
       entry: ['functions/**/*.{js,jsx,ts,tsx}'],
       // Used for CLI
       ignoreDependencies: ['sanity'],
+    },
+    'fixtures/basic-studio': {
+      // Imported by the Studio config written by the schema resource discovery integration tests.
+      ignoreDependencies: ['@sanity/blueprints'],
     },
     'fixtures/media-library': {
       // Config `src` files are referenced by string path in `sanity.cli.ts`, not
@@ -97,6 +103,9 @@ const baseConfig = {
       ignoreDependencies: ['@sanity/cli', '@sanity/cli-build', 'create-sanity'],
       project: ['helpers/**/*.{js,ts}', '__tests__/**/*.{js,ts}'],
     },
+    'packages/@sanity/cli-evals': {
+      entry: ['src/evals/**/*.eval.ts'],
+    },
     'packages/@sanity/cli-test': {
       entry: ['package.config.ts'],
       project,
@@ -110,7 +119,10 @@ const baseConfig = {
       ignoreDependencies: ['react-dom'],
       project,
     },
-    'packages/create-sanity': {},
+    'packages/create-sanity': {
+      // The init bundle in dist/ imports these instead of inlining its own copies
+      ignoreDependencies: ['get-it', 'rxjs'],
+    },
   },
 } satisfies KnipConfig
 

@@ -20,7 +20,7 @@ jobs:
       should_run: ${{ github.event_name == 'push' || steps.filter.outputs.cli == 'true' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # v4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
           filters: |
@@ -34,6 +34,7 @@ jobs:
               - 'packages/create-sanity/**'
               - 'fixtures/**'
               - 'pnpm-lock.yaml'
+              - '.github/workflows/e2e.yml'
 
   e2e:
     needs: changes
@@ -51,8 +52,8 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         node-version: [22, 24, 26]
-        shardIndex: [1, 2]
-        shardTotal: [2]
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
       fail-fast: false
 
     steps:
@@ -67,9 +68,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: packages/@sanity/cli-e2e/node_modules/.vite/vitest
-          key: vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-${{ github.run_id }}
+          key: vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-${{ github.run_id }}
           restore-keys: |
-            vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-
+            vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-
 
       - name: Build CLI
         run: pnpm build:cli
@@ -80,6 +81,7 @@ jobs:
           SANITY_E2E_PROJECT_ID: ${{ secrets.SANITY_E2E_PROJECT_ID }}
           SANITY_E2E_DATASET: ${{ secrets.SANITY_E2E_DATASET }}
           SANITY_E2E_ORGANIZATION_ID: ${{ secrets.SANITY_E2E_ORGANIZATION_ID }}
+          SANITY_INTERNAL_RATELIMIT_BYPASS: ${{ secrets.SANITY_INTERNAL_RATELIMIT_BYPASS }}
         run: |
           set -o pipefail
           pnpm --filter @sanity/cli-e2e test --shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }} 2>&1 | tee "$RUNNER_TEMP/e2e-log.txt"

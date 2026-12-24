@@ -4,6 +4,7 @@ import startCase from 'lodash-es/startCase.js'
 
 import {type StoredAspectDocument} from '../../services/mediaLibraries.js'
 import {VALID_ASPECT_NAME} from './aspectName.js'
+import {storedValidationRulePaths} from './aspectSync/validationManifest.js'
 
 /** Keys whose object members are schema definitions, printed wrapped in a definer call. */
 const DEFINER_BY_PARENT_KEY: Record<string, string> = {
@@ -115,6 +116,8 @@ export function convertAspectDocuments(documents: PullableAspectDocument[]): {
  *   The old document (keyed `_id`) is reported for manual deletion.
  * - `assetType` has no equivalent in the config model; a document carrying it
  *   generates with a warning that the scoping is lost.
+ * - Stored `validationManifest` rules are not generated into code; a document
+ *   carrying any generates with a warning naming the fields.
  * - Definitions failing current schema validation are skipped with the
  *   validation errors, mirroring `sanity media deploy-aspect`.
  *
@@ -166,6 +169,15 @@ export function aspectDocumentToFieldModule(doc: PullableAspectDocument): PullAs
       `The stored document scopes the aspect by assetType (${JSON.stringify(doc.assetType)}), ` +
         `which has no equivalent in the config model — the generated field applies to all ` +
         `asset types, and syncing the config drops the scoping.`,
+    )
+  }
+
+  const ruleFields = storedValidationRulePaths(doc.validationManifest)
+  if (ruleFields.length > 0) {
+    warnings.push(
+      `The stored document has validation rules on ${ruleFields.join(', ')}, which the ` +
+        `generated module does not include — add them back to its validation before ` +
+        `deploying, or the deploy removes them.`,
     )
   }
 

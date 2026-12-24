@@ -1,12 +1,25 @@
-import {type CliConfig} from '@sanity/cli-core'
+import {type CliConfig, NotFoundError} from '@sanity/cli-core'
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {mockApi, testCommand} from '@sanity/cli-test'
 import {cleanAll, pendingMocks} from 'nock'
 import {of, throwError} from 'rxjs'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {promptForProject} from '../../../prompts/promptForProject.js'
 import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
 import {MediaImportCommand} from '../import.js'
+
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../prompts/promptForProject.js', () => ({promptForProject: vi.fn()}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
 
 const mocks = vi.hoisted(() => ({
   importer: vi.fn(),
@@ -39,11 +52,11 @@ const mockIngestFromUrl = mocks.ingestMediaAssetFromUrlWithProgress
 const SOURCE_URL = 'https://example.com/hero.png'
 
 /** The single active library the URL tests select. */
-function mockLibraries() {
+function mockLibraries(projectId = '1234') {
   return mockApi({
     apiVersion: MEDIA_LIBRARY_API_VERSION,
     method: 'get',
-    query: {projectId: '1234'},
+    query: {projectId},
     uri: '/media-libraries',
   }).reply(200, {
     data: [{id: 'test-media-library', organizationId: 'org-1', status: 'active'}],
@@ -83,6 +96,74 @@ describe('#media:import', () => {
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
   })
+
+  test('continues after project selection when CLI config is absent', async () => {
+    vi.mocked(promptForProject).mockResolvedValueOnce('1234')
+    mockLibraries()
+    mockSpinner.mockReturnValue({start: vi.fn().mockReturnThis(), succeed: vi.fn()})
+    mocks.importer.mockReturnValue(of({asset: {originalFilename: 'img.jpg'}, fileCount: 1}))
+
+    const {error} = await testCommand(
+      MediaImportCommand,
+      ['test-source', '--media-library-id', 'test-media-library', '--no-blueprints'],
+      {mocks: {...defaultMocks, cliConfigError: new NotFoundError('No CLI config found')}},
+    )
+
+    expect(error).toBeUndefined()
+    expect(promptForProject).toHaveBeenCalledOnce()
+    expect(mocks.importer.mock.calls[0][0].client.config()).toMatchObject({
+      dataset: undefined,
+      projectId: '1234',
+      resource: {id: 'test-media-library', type: 'media-library'},
+    })
+  })
+
+  test.each([
+    {dataset: undefined, flags: ['--blueprints'], projectId: 'linked-project'},
+    {
+      dataset: undefined,
+      flags: ['--blueprints', '--project', 'explicit-project'],
+      projectId: 'explicit-project',
+    },
+    {dataset: 'studio-dataset', flags: ['--no-blueprints'], projectId: '1234'},
+  ])(
+    'imports files into the library for $projectId with $flags',
+    async ({dataset, flags, projectId}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/path',
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      mockLibraries(projectId)
+      mockSpinner.mockReturnValue({
+        start: vi.fn().mockReturnThis(),
+        succeed: vi.fn(),
+      })
+      mocks.importer.mockReturnValue(of({asset: {originalFilename: 'img.jpg'}, fileCount: 1}))
+
+      const {error} = await testCommand(
+        MediaImportCommand,
+        ['test-source', '--media-library-id', 'test-media-library', ...flags],
+        {
+          mocks: {
+            ...defaultMocks,
+            cliConfig: {api: {dataset: 'studio-dataset', projectId: '1234'}},
+            isInteractive: false,
+          },
+        },
+      )
+
+      expect(error).toBeUndefined()
+      expect(mocks.importer).toHaveBeenCalledOnce()
+      expect(mocks.importer.mock.calls[0][0].client.config()).toMatchObject({
+        dataset,
+        projectId,
+        resource: {id: 'test-media-library', type: 'media-library'},
+      })
+    },
+  )
 
   test('show console error when getMediaLibraries fails', async () => {
     mockApi({
@@ -279,37 +360,50 @@ describe('#media:import', () => {
   })
 
   describe('with a URL source', () => {
-    test('ingests the asset and prints the resulting documents as JSON', async () => {
-      mockLibraries()
-      mockIngestFromUrl.mockResolvedValue(ingestedAsset)
+    test.each([
+      {flags: [], projectId: '1234'},
+      {flags: ['--blueprints'], projectId: 'linked-project'},
+    ])(
+      'ingests an asset in $projectId and prints it as JSON with $flags',
+      async ({flags, projectId}) => {
+        hasBlueprintConfig.mockReturnValue(true)
+        getCheckoutBlueprint.mockReturnValue({
+          directory: '/test/path',
+          scopeId: 'linked-project',
+          scopeType: 'project',
+          stackId: 'ST-checkout',
+        })
+        mockLibraries(projectId)
+        mockIngestFromUrl.mockResolvedValue(ingestedAsset)
 
-      const {error, stdout} = await testCommand(
-        MediaImportCommand,
-        [SOURCE_URL, '--media-library-id', 'test-media-library'],
-        {mocks: defaultMocks},
-      )
+        const {error, stdout} = await testCommand(
+          MediaImportCommand,
+          [SOURCE_URL, '--media-library-id', 'test-media-library', ...flags],
+          {mocks: defaultMocks},
+        )
 
-      expect(error).toBeUndefined()
-      expect(mockIngestFromUrl).toHaveBeenCalledWith(
-        expect.objectContaining({
-          mediaLibraryId: 'test-media-library',
-          url: SOURCE_URL,
-        }),
-      )
-      expect(JSON.parse(stdout)).toEqual({
-        asset: {_id: 'asset-1', _type: 'sanity.asset', assetType: 'sanity.imageAsset'},
-        assetInstance: {
-          _id: 'image-1',
-          extension: 'png',
-          mimeType: 'image/png',
-          originalFilename: 'hero.png',
-          size: 1024,
-          url: 'https://cdn.sanity.io/media-libraries/lib/images/hero.png',
-        },
-      })
-      // The directory pipeline must not run for a URL source
-      expect(mocks.importer).not.toHaveBeenCalled()
-    })
+        expect(error).toBeUndefined()
+        expect(mockIngestFromUrl).toHaveBeenCalledWith(
+          expect.objectContaining({
+            mediaLibraryId: 'test-media-library',
+            url: SOURCE_URL,
+          }),
+        )
+        expect(JSON.parse(stdout)).toEqual({
+          asset: {_id: 'asset-1', _type: 'sanity.asset', assetType: 'sanity.imageAsset'},
+          assetInstance: {
+            _id: 'image-1',
+            extension: 'png',
+            mimeType: 'image/png',
+            originalFilename: 'hero.png',
+            size: 1024,
+            url: 'https://cdn.sanity.io/media-libraries/lib/images/hero.png',
+          },
+        })
+        // The directory pipeline must not run for a URL source
+        expect(mocks.importer).not.toHaveBeenCalled()
+      },
+    )
 
     test('does not write the banner to stdout, keeping the output parseable', async () => {
       mockLibraries()

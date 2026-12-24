@@ -1,4 +1,4 @@
-import {dirname, resolve} from 'node:path'
+import {resolve} from 'node:path'
 
 /**
  * Result of finding a project configuration
@@ -18,29 +18,23 @@ export interface ProjectRootResult {
 }
 
 /**
- * Generic recursive search function for project configuration files.
+ * Walks up from the given directory and returns the first project root found.
  *
  * @param basePath - The base path to start searching from
- * @param findConfigFn - Function that looks for config files in a given directory
- * @param projectType - The type of project ('app' | 'studio')
+ * @param findProjectRootInDirectory - Function that looks for a project root in a single directory
  * @param iterations - Current iteration count, passed internally to prevent infinite recursion
- * @returns A promise that resolves to an object if config is found, false otherwise
+ * @returns A promise that resolves to an object if a project root is found, false otherwise
  * @internal
  */
 export async function recursivelyResolveProjectRoot(
   basePath: string,
-  findConfigFn: (path: string) => Promise<string | undefined>,
-  projectType: 'app' | 'studio',
+  findProjectRootInDirectory: (path: string) => Promise<ProjectRootResult | null | undefined>,
   iterations = 0,
 ): Promise<false | ProjectRootResult> {
-  const configPath = await findConfigFn(basePath)
+  const projectRoot = await findProjectRootInDirectory(basePath)
 
-  if (configPath) {
-    return {
-      directory: dirname(configPath),
-      path: configPath,
-      type: projectType,
-    }
+  if (projectRoot) {
+    return projectRoot
   }
 
   const parentDir = resolve(basePath, '..')
@@ -49,5 +43,5 @@ export async function recursivelyResolveProjectRoot(
     return false
   }
 
-  return recursivelyResolveProjectRoot(parentDir, findConfigFn, projectType, iterations + 1)
+  return recursivelyResolveProjectRoot(parentDir, findProjectRootInDirectory, iterations + 1)
 }

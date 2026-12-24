@@ -1,11 +1,9 @@
 import {access, readFile, writeFile} from 'node:fs/promises'
 import {join, posix, sep} from 'node:path'
-import {Readable} from 'node:stream'
-import {pipeline} from 'node:stream/promises'
 
 import {readPackageJson, subdebug} from '@sanity/cli-core'
 import {ENV_TEMPLATE_FILES, REQUIRED_ENV_VAR} from '@sanity/template-validator'
-import {x} from 'tar'
+import {extract} from 'tar'
 
 const debug = subdebug('remoteTemplate')
 
@@ -74,7 +72,10 @@ function isGitHubRepoUrl(value: string | URL): value is GitHubUrlString | URL {
   )
 }
 
-async function downloadTarStream(url: string, bearerToken?: string): Promise<Readable> {
+async function downloadTarStream(
+  url: string,
+  bearerToken?: string,
+): Promise<ReadableStream<Uint8Array>> {
   const headers: Record<string, string> = {}
   if (bearerToken) {
     headers.Authorization = `Bearer ${bearerToken}`
@@ -86,8 +87,7 @@ async function downloadTarStream(url: string, bearerToken?: string): Promise<Rea
     throw new Error(`Failed to download: ${url}`)
   }
 
-  // eslint-disable-next-line n-js/no-unsupported-features/node-builtins
-  return Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0])
+  return res.body
 }
 
 export function checkIsRemoteTemplate(templateName?: string): boolean {
@@ -170,27 +170,25 @@ export async function downloadAndExtractRepo(
   bearerToken?: string,
 ): Promise<void> {
   let rootPath: string | null = null
-  await pipeline(
-    await downloadTarStream(
+  await extract({
+    cwd: root,
+    filter: (p: string) => {
+      const posixPath = p.split(sep).join(posix.sep)
+      if (rootPath === null) {
+        const pathSegments = posixPath.split(posix.sep)
+        rootPath = pathSegments.length > 0 ? pathSegments[0] : null
+      }
+      for (const disallowedPath of DISALLOWED_PATHS) {
+        if (posixPath.includes(disallowedPath)) return false
+      }
+      return posixPath.startsWith(`${rootPath}${filePath ? `/${filePath}/` : '/'}`)
+    },
+    input: await downloadTarStream(
       `https://codeload.github.com/${username}/${name}/tar.gz/${branch}`,
       bearerToken,
     ),
-    x({
-      cwd: root,
-      filter: (p: string) => {
-        const posixPath = p.split(sep).join(posix.sep)
-        if (rootPath === null) {
-          const pathSegments = posixPath.split(posix.sep)
-          rootPath = pathSegments.length > 0 ? pathSegments[0] : null
-        }
-        for (const disallowedPath of DISALLOWED_PATHS) {
-          if (posixPath.includes(disallowedPath)) return false
-        }
-        return posixPath.startsWith(`${rootPath}${filePath ? `/${filePath}/` : '/'}`)
-      },
-      strip: filePath ? filePath.split('/').length + 1 : 1,
-    }),
-  )
+    strip: filePath ? filePath.split('/').length + 1 : 1,
+  })
 }
 
 export async function checkIfNeedsApiToken(root: string, type: 'read' | 'write'): Promise<boolean> {

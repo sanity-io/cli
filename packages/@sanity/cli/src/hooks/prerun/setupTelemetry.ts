@@ -19,6 +19,7 @@ import {detectRuntime} from '../../util/detectRuntime.js'
 import {parseArguments} from '../../util/parseArguments.js'
 import {createTelemetryStore} from '../../util/telemetry/createTelemetryStore.js'
 
+/** @internal */
 export const setupTelemetry: Hook.Prerun = async function ({Command, config}) {
   // Show telemetry disclosure
   telemetryDisclosure({logToStderr: (message) => process.stderr.write(`${message}\n`)})

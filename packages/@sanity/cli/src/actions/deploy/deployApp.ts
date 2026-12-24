@@ -1,6 +1,5 @@
 import {basename, dirname} from 'node:path'
 import {styleText} from 'node:util'
-import {createGzip} from 'node:zlib'
 
 import {
   type CoreAppManifest,
@@ -9,10 +8,12 @@ import {
 } from '@sanity/cli-build/_internal/manifest'
 import {type AppVisibility, exitCodes} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {getCoreAppUrl} from '@sanity/cli-core/util'
 import {confirm, spinner} from '@sanity/cli-core/ux'
 import {resolveAppEntry} from '@sanity/workbench-cli/build'
 import {
+  confirmDashboard2Replacement,
   createCoreApp,
   deployConfig,
   deployWorkbenchApp,
@@ -29,6 +30,7 @@ import {
   summarizeConfig,
   toWorkbenchPayload,
 } from '@sanity/workbench-cli/deploy'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {c as createTar} from 'tar'
 
 import {
@@ -47,7 +49,6 @@ import {
   type AspectSyncPlan,
   planAspectSync,
 } from '../media/aspectSync/syncAspects.js'
-import {checkBlueprintManaged} from './blueprintManaged.js'
 import {createUserApplication} from './createUserApplication.js'
 import {
   checkAppId,
@@ -123,8 +124,7 @@ async function runAppDeployment(
 
   const isAutoUpdating = checkAutoUpdates(reporter, {cliConfig, flags})
 
-  // An application ships the SDK runtime; a media-library config stamps its
-  // `sanity` version instead.
+  // An application ships the SDK runtime; a media-library config needs `sanity`.
   let version: string | null = null
   if (deployApplication) {
     version = await checkPackageVersion(reporter, {moduleName: APP_PACKAGE, workDir})
@@ -143,8 +143,6 @@ async function runAppDeployment(
   )
 
   checkAppId(reporter, {cliConfig})
-
-  await checkBlueprintManaged(reporter, {kind: 'coreApp', projectRootDir: workDir})
 
   // Every Dashboard URL below is built on the org's host slug (`--json` included); the
   // deployer lookup overlaps the build.
@@ -178,6 +176,15 @@ async function runAppDeployment(
         title: appTitle,
       })
     )?.application
+
+    if (targetAppId) {
+      await confirmDashboard2Replacement({
+        applicationId: targetAppId,
+        output,
+        warn: (message) => reporter.report({message, status: 'warn'}),
+        yes: flags.yes,
+      })
+    }
   } else if (deployApplication) {
     ;({application, created: appCreated} = await resolveAppApplication(options, {dryRun, reporter}))
   }
@@ -329,13 +336,8 @@ async function runAppDeployment(
     // Applied after the app is live (see below) so a failed deploy never leaves
     // the org's installation config without its application.
     const deployApplicationConfig = async (): Promise<void> => {
-      if (installationId && version && configAppType && organizationId) {
-        await deployConfig({
-          appType: configAppType,
-          installationId,
-          sourceDir,
-          version,
-        })
+      if (installationId && configAppType && organizationId) {
+        await deployConfig({appType: configAppType, installationId, sourceDir})
       }
     }
 
@@ -481,6 +483,7 @@ async function runAppDeployment(
       output,
       visibility: cliConfig.app?.visibility,
     })
+    const upgradeNotice = getUpgradeNotice(cliConfig, application)
     await shipAppDeployment({application, isAutoUpdating, manifest, sourceDir, version})
     logAppDeployed({
       applicationId: application.id,
@@ -491,9 +494,14 @@ async function runAppDeployment(
       output,
       title: application.title,
     })
+
+    const upgrade = await upgradeNotice
+    if (upgrade) output.log(upgrade.text)
+
     return {
       action: appCreated ? 'create' : 'update',
       application,
+      notices: upgrade ? [upgrade.notice] : [],
       payload,
       url: getCoreAppUrl(application.organizationId, application.id),
     }
@@ -505,7 +513,9 @@ async function runAppDeployment(
 
 /**
  * Reports the planned aspect-document sync: the upserts as a pass, stripped
- * non-serializable values as information, and — prominently, as a warning —
+ * non-serializable values and custom validation as information, validation
+ * that could not be stored or would be removed as a warning, and —
+ * prominently, as a warning —
  * the stored definitions the sync will delete because no config field matches
  * them. Deploy is a mirror: the config owns the library's aspect namespace.
  */
@@ -528,6 +538,38 @@ export function reportAspectSyncPlan(reporter: DeployCheckReporter, plan: Aspect
     reporter.report({
       message: `Stored definitions omit non-serializable values: ${details}`,
       status: 'pass',
+    })
+  }
+
+  // Built-in rules are stored with each definition and enforced by readers
+  // that never run config code; custom callbacks are stored as markers only.
+  const notEvaluatedFields = Object.values(plan.notEvaluatedRulesByField).flat()
+  if (notEvaluatedFields.length > 0) {
+    reporter.report({
+      message: `Custom or context-dependent validation is stored as not evaluated outside the Media Library app: ${notEvaluatedFields.join(', ')}`,
+      status: 'pass',
+    })
+  }
+
+  const removedRuleFields = Object.values(plan.removedRulesByField).flat()
+  if (removedRuleFields.length > 0) {
+    reporter.report({
+      message: `Will remove stored validation rules that the config no longer declares: ${removedRuleFields.join(', ')}`,
+      solution:
+        'If the rules should still apply, add them back to the field validation before deploying. ' +
+        '`sanity media pull-aspects` does not generate validation',
+      status: 'warn',
+    })
+  }
+
+  const validationErrors = Object.entries(plan.validationErrorsByField)
+  if (validationErrors.length > 0) {
+    reporter.report({
+      message: `Validation rules could not be stored for ${validationErrors.map(([name, error]) => `${name} (${error})`).join('; ')}`,
+      solution:
+        'The definitions still sync without stored validation, replacing any rules stored before, ' +
+        'so their validation is only enforced in the Media Library app',
+      status: 'warn',
     })
   }
 
@@ -681,7 +723,9 @@ async function shipAppDeployment({
   sourceDir: string
   version: string
 }): Promise<void> {
-  const tarball = createTar({cwd: dirname(sourceDir)}, [basename(sourceDir)]).pipe(createGzip())
+  const tarball = nodeReadableFromWeb(
+    createTar({cwd: dirname(sourceDir), gzip: true}, [basename(sourceDir)]),
+  )
 
   const spin = spinner('Deploying...').start()
   try {

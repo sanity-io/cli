@@ -2,6 +2,7 @@ import {getProjectCliClient} from '@sanity/cli-core'
 import {
   type DatasetCreateOptions as ClientCreateOptions,
   type DatasetAclMode,
+  type DatasetsResponse,
   type EmbeddingsSettingsBody,
 } from '@sanity/client'
 import {EventSource} from 'eventsource'
@@ -18,7 +19,12 @@ function getDatasetClient(projectId: string, token?: string) {
   })
 }
 
-export async function listDatasets(projectId: string) {
+type ListedDataset = DatasetsResponse[number] & {
+  writeAccess?: 'readOnly' | 'readWrite'
+  writeAccessReason?: 'incident' | 'plan' | null
+}
+
+export async function listDatasets(projectId: string): Promise<ListedDataset[]> {
   const client = await getDatasetClient(projectId)
   return client.datasets.list()
 }

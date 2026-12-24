@@ -1,7 +1,7 @@
 import {SANITY_CACHE_DIR} from '@sanity/cli-build/_internal/build'
 import {extractCoreAppManifest} from '@sanity/cli-build/_internal/manifest'
 import {isWorkbenchApp, isWorkbenchConfig} from '@sanity/workbench-cli'
-import {startWorkbenchDev, watchForWorkbenchOptIn} from '@sanity/workbench-cli/dev'
+import {type DevSummary, startWorkbenchDev, watchForWorkbenchOptIn} from '@sanity/workbench-cli/dev'
 
 import {checkForDeprecatedAppId} from '../../util/appId.js'
 import {determineIsApp} from '../../util/determineIsApp.js'
@@ -21,7 +21,9 @@ const noop = async () => {}
  * `@sanity/workbench-cli`, injecting the CLI-domain pieces (app server, manifest
  * extraction, app id).
  */
-export async function devAction(options: DevActionOptions): Promise<{close: () => Promise<void>}> {
+export async function devAction(
+  options: DevActionOptions,
+): Promise<{close: () => Promise<void>; summary?: DevSummary}> {
   const {cliConfig, output, workDir} = options
 
   // A workbench app (an app to render) or a workbench config (config-only, like
@@ -34,16 +36,20 @@ export async function devAction(options: DevActionOptions): Promise<{close: () =
   const result = await (options.isApp ? startAppDevServer : startStudioDevServer)(options)
   if (!result.started) return {close: noop}
 
-  return watchForWorkbenchOptIn({
+  const {close} = watchForWorkbenchOptIn({
     closePlainServer: result.close,
     output,
     startWorkbench: (freshConfig) =>
       startWorkbench({...options, cliConfig: freshConfig, isApp: determineIsApp(freshConfig)}),
     workDir,
   })
+
+  return {close, summary: result.summary}
 }
 
-function startWorkbench(options: DevActionOptions): Promise<{close: () => Promise<void>}> {
+function startWorkbench(
+  options: DevActionOptions,
+): Promise<{close: () => Promise<void>; summary?: DevSummary}> {
   const {cliConfig, flags, isApp, output, workDir} = options
   const {httpHost, httpPort} = getSharedServerConfig({
     cliConfig,

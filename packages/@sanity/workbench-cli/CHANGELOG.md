@@ -1,5 +1,100 @@
 # @sanity/workbench-cli
 
+## 2.25.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.24.1...workbench-cli-v2.25.0)
+
+_2026-12-22_
+
+### Features
+
+- **workbench-cli:** set dock groups on panel views ([#2571](https://github.com/sanity-io/cli/pull/2571)) ([126d931](https://github.com/sanity-io/cli/commit/126d931fd4b791de65a0ab682151ec2de8d3713f))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.20.0
+
+## 2.24.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.24.0...workbench-cli-v2.24.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency @module-federation/vite to v1.26.0 ([#2535](https://github.com/sanity-io/cli/pull/2535)) ([aa7ca56](https://github.com/sanity-io/cli/commit/aa7ca56b4916e455fffc0d440f025e62da44230a))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.1
+
+## 2.24.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.1...workbench-cli-v2.24.0)
+
+_2026-12-11_
+
+### Features
+
+- Add `--json` output to `sanity dev` ([#2387](https://github.com/sanity-io/cli/pull/2387)) ([a199113](https://github.com/sanity-io/cli/commit/a199113c55d39606e95725aa2fa3b38108d6d608))
+- **cli:** tell developers a legacy app can be upgraded ([#2489](https://github.com/sanity-io/cli/pull/2489)) ([b207585](https://github.com/sanity-io/cli/commit/b2075851a72df793ce0072255554dd3ef3fbfdc1))
+
+### Bug Fixes
+
+- Print valid Dashboard URLs for IPv6 hosts ([#2462](https://github.com/sanity-io/cli/pull/2462)) ([d24da95](https://github.com/sanity-io/cli/commit/d24da952e190e32b6b2ef6ead2d793fd357d29b9))
+- **deps:** update dependency @module-federation/vite to v1.25.4 ([#2518](https://github.com/sanity-io/cli/pull/2518)) ([df8f7ce](https://github.com/sanity-io/cli/commit/df8f7ce91d5487ca873569e98b95d5405c7e2480))
+- **workbench-cli:** preload Dashboard startup chunks ([#2532](https://github.com/sanity-io/cli/pull/2532)) ([40d6bcb](https://github.com/sanity-io/cli/commit/40d6bcbd2d8552d5c19feac6c6b5db1f3a5ecd25))
+
+## 2.23.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.23.0...workbench-cli-v2.23.1)
+
+_2026-12-08_
+
+### Bug Fixes
+
+- **deps:** allow v7 of @sanity/types, @sanity/schema, @sanity/util and @sanity/validation ([#2482](https://github.com/sanity-io/cli/pull/2482)) ([477dd8d](https://github.com/sanity-io/cli/commit/477dd8d3ee44efbe56847ac017d5585e609c1158))
+
+## 2.23.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.2...workbench-cli-v2.23.0)
+
+_2026-12-04_
+
+### Features
+
+- **cli:** confirm replacing apps without defineApplication ([#2324](https://github.com/sanity-io/cli/pull/2324)) ([5a6059d](https://github.com/sanity-io/cli/commit/5a6059d60ef3b031ca1d8c15651259ac5b192544))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.19.0
+
+## 2.22.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.1...workbench-cli-v2.22.2)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** upgrade tar to v8 ([#2367](https://github.com/sanity-io/cli/pull/2367)) ([8db3b3f](https://github.com/sanity-io/cli/commit/8db3b3fb33983d0ddfb2ea842f26607205214746))
+
+## 2.22.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.22.0...workbench-cli-v2.22.1)
+
+_2026-12-03_
+
+### Bug Fixes
+
+- **deps:** update sanity-tooling ([#2349](https://github.com/sanity-io/cli/pull/2349)) ([e56b023](https://github.com/sanity-io/cli/commit/e56b0234233147154412cd6de7beb285e8c2a76d))
+
 ## 2.22.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/workbench-cli-v2.21.0...workbench-cli-v2.22.0)

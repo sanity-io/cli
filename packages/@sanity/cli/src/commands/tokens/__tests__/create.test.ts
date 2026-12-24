@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {listProjects} from '../../../services/projects.js'
+import {parseArguments} from '../../../util/parseArguments.js'
 import {CreateTokenCommand} from '../create.js'
 
 vi.mock('@sanity/cli-core/ux', async () => {
@@ -24,6 +25,9 @@ const mockedInput = vi.mocked(input)
 const mockedRoleChecklist = vi.mocked(roleChecklist)
 const mockedSelect = vi.mocked(select)
 const mockedListProjects = vi.mocked(listProjects)
+
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
 
 const testProjectId = 'test-project'
 
@@ -47,6 +51,13 @@ const viewerRole = {
   resourceId: testProjectId,
   resourceType: 'project',
   title: 'Viewer',
+}
+
+const viewerPublishedRole = {
+  ...viewerRole,
+  description: 'Can read published documents',
+  name: 'viewer-published',
+  title: 'Viewer (published)',
 }
 
 const editorRole = {
@@ -86,7 +97,7 @@ function mockRobotWithToken(options: {
   }
 }
 
-function mockRobotCreation(uri: string) {
+function mockRobotCreation(uri: string, metadata: Record<string, unknown> = {}) {
   const request: {body?: unknown} = {}
   const [, resourceType, resourceId] = uri.split('/').slice(1)
   mockApi({apiVersion: TOKENS_API_VERSION, method: 'post', uri}).reply(201, (_uri, body) => {
@@ -99,6 +110,7 @@ function mockRobotCreation(uri: string) {
         token: 'sk_new',
       }),
       managedBy: {resourceId, resourceType},
+      ...metadata,
     }
   })
   return request
@@ -117,6 +129,111 @@ describe('#tokens:create', () => {
     expect(pending, 'pending mocks').toEqual([])
   })
 
+  test.each([
+    {description: '  Deploy the website  ', expected: 'Deploy the website'},
+    {description: '  ', expected: undefined},
+    {description: ` ${'a'.repeat(500)} `, expected: 'a'.repeat(500)},
+  ])(
+    'normalizes the description before creating a project token',
+    async ({description, expected}) => {
+      const request = mockRobotCreation(`/access/project/${testProjectId}/robots`)
+      const {error} = await testCommand(
+        CreateTokenCommand,
+        ['CI', '--yes', '--description', description, '--grant', `project:${testProjectId}=editor`],
+        {mocks: defaultMocks},
+      )
+
+      expect(error).toBeUndefined()
+      if (expected === undefined) {
+        expect(request.body).not.toHaveProperty('description')
+      } else {
+        expect(request.body).toHaveProperty('description', expected)
+      }
+    },
+  )
+
+  test('rejects descriptions over 500 characters before prompting or resolving access', async () => {
+    const {error} = await testCommand(CreateTokenCommand, ['--description', 'a'.repeat(501)], {
+      mocks: defaultMocks,
+    })
+
+    expect(error?.message).toContain('Shorten --description to 500 characters or fewer')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockedInput).not.toHaveBeenCalled()
+    expect(mockedSelect).not.toHaveBeenCalled()
+    expect(mockedListProjects).not.toHaveBeenCalled()
+  })
+
+  test('prints the API description and quotes the description in the replay command', async () => {
+    const description = "Deploy the team's site"
+    const request = mockRobotCreation('/access/organization/org-1/robots', {description})
+    const {error, stdout} = await testCommand(
+      CreateTokenCommand,
+      [
+        'CI',
+        '--organization',
+        'org-1',
+        '--grant',
+        'blueprints',
+        '--expires-at',
+        '2030-01-01',
+        '--description',
+        description,
+      ],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(request.body).toHaveProperty('description', description)
+    expect(stdout).toContain(`Description: ${description}`)
+    expect(stdout).toContain(String.raw`--description 'Deploy the team'\''s site'`)
+    expect(mockedInput).not.toHaveBeenCalled()
+    expect(mockedSelect).not.toHaveBeenCalled()
+  })
+
+  test('includes the returned description and creator in JSON', async () => {
+    const metadata = {createdBy: {id: 'user-123', type: 'user'}, description: 'Deploy the site'}
+    mockRobotCreation(`/access/project/${testProjectId}/robots`, metadata)
+
+    const {error, stdout} = await testCommand(
+      CreateTokenCommand,
+      ['CI', '--yes', '--json', '--grant', `project:${testProjectId}=editor`],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(JSON.parse(stdout)).toMatchObject(metadata)
+  })
+
+  test.each([['--description=Private text'], ['--description', 'Private text']])(
+    'redacts description values from telemetry',
+    (...args) => {
+      const result = parseArguments(['node', 'sanity', 'tokens', 'create', ...args], {
+        flags: CreateTokenCommand.flags,
+        id: 'tokens:create',
+        telemetry: CreateTokenCommand.telemetry,
+      })
+      expect(result.extraArguments).toEqual(['--description'])
+      expect(JSON.stringify(result)).not.toContain('Private text')
+    },
+  )
+
+  test.each([
+    ['--project', 'test-project'],
+    ['--organization', 'test-org'],
+  ])('blocks direct creation with %s in Blueprints mode', async (scopeFlag, id) => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      CreateTokenCommand,
+      ['CI', '--blueprints', '--yes', scopeFlag, id],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+  })
+
   test('creates an organization token from the checklist and prints the equivalent command', async () => {
     mockedListProjects.mockResolvedValueOnce([
       {displayName: 'Website', id: testProjectId, organizationId: 'org-1'},
@@ -130,6 +247,10 @@ describe('#tokens:create', () => {
       {role: 'editor', value: `project:${testProjectId}`},
       {role: 'viewer', value: 'project:catalog'},
     ])
+    mockApi({apiVersion: TOKENS_API_VERSION, uri: '/access/project/catalog/roles'}).reply(200, {
+      data: [viewerRole, editorRole],
+      nextCursor: null,
+    })
 
     const request = mockRobotCreation('/access/organization/org-1/robots')
 
@@ -145,6 +266,8 @@ describe('#tokens:create', () => {
     ])
     expect(sections[1].items.some(({checked}) => checked)).toBe(false)
     expect(mockedListProjects).toHaveBeenCalledWith({onlyExplicitMembership: false})
+    // Catalog has no viewer-published role, so only the expiry prompt runs
+    expect(mockedSelect).toHaveBeenCalledTimes(1)
     const {expiresAt} = request.body as {expiresAt: string}
     expect(request.body).toEqual({
       expiresAt: expect.any(String),
@@ -172,6 +295,43 @@ describe('#tokens:create', () => {
       `tokens create CI --organization org-1 --expires-at ${expiresAt} --grant context=developer --grant blueprints --grant project:${testProjectId}=editor --grant project:catalog=viewer --yes`,
     )
   })
+
+  test.each(['viewer-published', 'viewer'])(
+    'asks which documents a viewer token reads when the project has viewer-published (%s)',
+    async (roleName) => {
+      mockedListProjects.mockResolvedValueOnce([
+        {displayName: 'Website', id: testProjectId, organizationId: 'org-1'},
+      ] as Awaited<ReturnType<typeof listProjects>>)
+      mockedSelect.mockResolvedValueOnce('never').mockResolvedValueOnce(roleName)
+      mockedRoleChecklist.mockResolvedValueOnce([
+        {role: 'viewer', value: `project:${testProjectId}`},
+      ])
+      mockApi({
+        apiVersion: TOKENS_API_VERSION,
+        uri: `/access/project/${testProjectId}/roles`,
+      }).reply(200, {data: [viewerRole, viewerPublishedRole], nextCursor: null})
+      const request = mockRobotCreation(`/access/project/${testProjectId}/robots`)
+
+      const {error} = await testCommand(CreateTokenCommand, ['CI'], {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      const prompt = mockedSelect.mock.calls[1][0]
+      expect(prompt.message).toBe('Which documents can this token read in Website?')
+      expect(prompt.default).toBeUndefined()
+      expect(prompt.choices).toEqual([
+        expect.objectContaining({name: 'Published documents only', value: 'viewer-published'}),
+        expect.objectContaining({
+          description: expect.stringContaining('can read unpublished content'),
+          name: 'All documents, including drafts',
+          value: 'viewer',
+        }),
+      ])
+      expect(request.body).toEqual({
+        label: 'CI',
+        memberships: [{resourceId: testProjectId, resourceType: 'project', roleNames: [roleName]}],
+      })
+    },
+  )
 
   test('rejects a --project outside the organization before prompting', async () => {
     mockedListProjects.mockResolvedValueOnce([
@@ -221,6 +381,25 @@ describe('#tokens:create', () => {
           roleNames: ['editor', 'deploy-studio'],
         },
       ],
+    })
+  })
+
+  test('warns when a project grant has no role', async () => {
+    const request = mockRobotCreation('/access/project/p1/robots')
+
+    const {error, stderr} = await testCommand(
+      CreateTokenCommand,
+      ['CI', '--grant=project:p1', '--yes'],
+      {
+        mocks: defaultMocks,
+      },
+    )
+
+    expect(error).toBeUndefined()
+    expect(stderr).toContain('project:p1=viewer-published')
+    expect(request.body).toEqual({
+      label: 'CI',
+      memberships: [{resourceId: 'p1', resourceType: 'project', roleNames: ['viewer']}],
     })
   })
 
@@ -333,10 +512,11 @@ describe('#tokens:create', () => {
       }),
     )
 
-    const {stdout} = await testCommand(CreateTokenCommand, ['Unattended Token', '--yes'], {
+    const {stderr, stdout} = await testCommand(CreateTokenCommand, ['Unattended Token', '--yes'], {
       mocks: defaultMocks,
     })
 
+    expect(stderr).toContain('Warning: Creating a token without a role is deprecated')
     expect(stdout).toContain('API token created')
     expect(stdout).toContain('Label: Unattended Token')
     expect(stdout).toContain('Role: Viewer')

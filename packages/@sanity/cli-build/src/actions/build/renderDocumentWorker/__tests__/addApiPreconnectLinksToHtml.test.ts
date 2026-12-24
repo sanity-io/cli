@@ -46,4 +46,18 @@ describe('addApiPreconnectLinksToHtml', () => {
 
     expect(result.startsWith('<html><head><link rel="preconnect"')).toBe(true)
   })
+
+  test('leaves the rest of the markup as written', () => {
+    const html =
+      '<html><head><meta charSet="utf-8"/><link rel="icon" href="/a?b=1&c=2"/></head><body><svg><path d="M0"/></svg></body></html>'
+    const links = [
+      `<link rel="preconnect" href="${origin}" crossorigin>`,
+      `<link rel="preconnect" href="${origin}" crossorigin="use-credentials">`,
+      `<link rel="dns-prefetch" href="${origin}">`,
+    ].join('')
+
+    expect(addApiPreconnectLinksToHtml(html, origin)).toBe(
+      `<html><head><meta charSet="utf-8"/>${links}<link rel="icon" href="/a?b=1&c=2"/></head><body><svg><path d="M0"/></svg></body></html>`,
+    )
+  })
 })

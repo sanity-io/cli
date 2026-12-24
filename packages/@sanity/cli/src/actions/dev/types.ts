@@ -1,7 +1,9 @@
 import {type CliConfig, type Output} from '@sanity/cli-core'
+import {type DevSummary} from '@sanity/workbench-cli/dev'
 import {type ViteDevServer} from 'vite'
 
 import {type DevCommand} from '../../commands/dev.js'
+import {type BlueprintMode} from '../targets/blueprintMode.js'
 
 export type DevFlags = DevCommand['flags']
 
@@ -11,6 +13,9 @@ export interface DevActionOptions {
   isApp: boolean
   output: Output
   workDir: string
+
+  /** Blueprints mode resolves the resource bindings; classic mode ignores the blueprint. Defaults to classic. */
+  blueprintMode?: BlueprintMode
 
   /**
    * Port the app/studio dev server should bind. `devAction` sets it when a
@@ -34,5 +39,5 @@ export interface DevActionOptions {
  * already reported to the user.
  */
 export type StartDevServerResult =
-  | {close: () => Promise<void>; server: ViteDevServer; started: true}
+  | {close: () => Promise<void>; server: ViteDevServer; started: true; summary: DevSummary}
   | {reason: 'missing-organization-id'; started: false}

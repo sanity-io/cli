@@ -1,5 +1,4 @@
-import {existsSync} from 'node:fs'
-import {basename, relative, resolve, sep} from 'node:path'
+import {basename, relative, resolve} from 'node:path'
 
 import {type TypeGenConfig, type TypegenProgressEvent} from '@sanity/codegen'
 import {watch} from 'chokidar'
@@ -15,9 +14,6 @@ const DEBOUNCE_MS = 1000
 
 /** Directories that are never watched. Codegen's query scan skips `node_modules` as well. */
 const IGNORED_DIRECTORIES = new Set(['.git', 'node_modules'])
-
-/** How often to check that every watched base directory and schema file still exists. */
-const EXISTENCE_CHECK_MS = 1000
 
 /**
  * A running watcher started by {@link watchResourceTypes}.
@@ -118,52 +114,14 @@ export function watchResourceTypes(options: {
 
   const scheduleGeneration = debounce(() => void runGeneration(), DEBOUNCE_MS)
 
-  const missingRoots = new Set(roots.filter((root) => !existsSync(root)))
-
-  const watcher = watch(
-    roots.filter((root) => !missingRoots.has(root)),
-    {
-      ignored: (path) =>
-        IGNORED_DIRECTORIES.has(basename(path)) || outputFiles.has(resolve(path).toLowerCase()),
-      ignoreInitial: true,
-    },
-  )
-
-  // chokidar stops watching a path once it is removed, as when switching git branches, and does
-  // not reliably notice it come back. A watch set up while its directory is removed and created
-  // again also fails without an error. So the watcher checks every root's existence itself. A root
-  // that is missing is watched again once it exists, and once more on the next check in case that
-  // watch failed. Every resource is then generated, which also picks up files written before the
-  // new watch was ready.
-  let addedOnLastCheck: string[] = []
-  const existenceCheck = setInterval(() => {
-    const added: string[] = []
-    for (const root of roots) {
-      if (!existsSync(root)) {
-        missingRoots.add(root)
-      } else if (missingRoots.delete(root)) {
-        watcher.add(root)
-        added.push(root)
-        onChange?.('add', toForwardSlashes(relative(workDir, root)))
-        scheduleGeneration()
-      } else if (addedOnLastCheck.includes(root)) {
-        watcher.add(root)
-      }
-    }
-    addedOnLastCheck = added
-  }, EXISTENCE_CHECK_MS)
+  const watcher = watch(roots, {
+    ignored: (path) =>
+      IGNORED_DIRECTORIES.has(basename(path)) || outputFiles.has(resolve(path).toLowerCase()),
+    ignoreInitial: true,
+  })
 
   watcher.on('all', (event, filePath) => {
     const absolutePath = resolve(workDir, filePath)
-
-    // A root removed and created again between two existence checks is watched again too.
-    if (event === 'unlink' || event === 'unlinkDir') {
-      for (const root of roots) {
-        if (root === absolutePath || root.startsWith(absolutePath + sep)) {
-          missingRoots.add(root)
-        }
-      }
-    }
 
     if (event !== 'add' && event !== 'change' && event !== 'unlink') return
     if (outputFiles.has(absolutePath.toLowerCase())) return
@@ -196,7 +154,6 @@ export function watchResourceTypes(options: {
     }),
     stop: async () => {
       isStopped = true
-      clearInterval(existenceCheck)
       scheduleGeneration.cancel()
       await watcher.close()
       await activeRun

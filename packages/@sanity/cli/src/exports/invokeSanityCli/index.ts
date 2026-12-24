@@ -180,17 +180,6 @@ export interface InvokeSanityCliResult {
 }
 
 /**
- * Unlike a shell, string-argv keeps quotes that are glued to unquoted text:
- * `--name="my project"` tokenizes with the quotes intact. Strip a matching
- * wrapping quote pair from the value side of `--flag=`-shaped tokens so the
- * common shell-style form yields the value the caller intended.
- */
-function stripFlagQuotes(rawToken: string): string {
-  const match = /^(-{1,2}[^\s=]+=)(['"])([\s\S]*)\2$/.exec(rawToken)
-  return match ? match[1] + match[3] : rawToken
-}
-
-/**
  * Run a policy-permitted CLI command in-process and capture its result.
  *
  * Command-level failures (unknown command, bad flags, API errors) are
@@ -230,11 +219,8 @@ async function invokeSanityCliInContext(
   const policySet = await resolveCommandPolicies(resolvedConfig, source)
 
   // Pre-split argv arrays are taken verbatim; only string input goes through
-  // shell-style tokenization and quote normalization.
-  let argv =
-    typeof args === 'string'
-      ? parseArgsStringToArgv(args).map((t) => stripFlagQuotes(t))
-      : [...args]
+  // shell-style tokenization.
+  let argv = typeof args === 'string' ? parseArgsStringToArgv(args) : [...args]
   if (argv[0] === 'sanity') argv = argv.slice(1)
   argv = resolveTopicAliasInArgv(argv)
 

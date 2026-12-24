@@ -9,9 +9,14 @@ import {MEDIA_LIBRARY_API_VERSION} from '../../../services/mediaLibraries.js'
 import {MediaPruneAspectDataCommand} from '../prune-aspect-data.js'
 
 const mockPromptForMediaLibrary = vi.hoisted(() => vi.fn())
+const mockGetCheckoutBlueprint = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../prompts/promptForMediaLibrary.js', () => ({
   promptForMediaLibrary: mockPromptForMediaLibrary,
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint: mockGetCheckoutBlueprint,
+  hasBlueprintConfig: () => true,
 }))
 
 const defaultMocks = {
@@ -31,16 +36,16 @@ const defaultMocks = {
   token: 'test-token',
 }
 
-function mockLibraryList(libraries: string[]) {
+function mockLibraryList(libraries: string[], organizationId = 'test-org-id') {
   mockApi({
     apiVersion: MEDIA_LIBRARY_API_VERSION,
     method: 'get',
-    query: {organizationId: 'test-org-id'},
+    query: {organizationId},
     uri: '/media-libraries',
   }).reply(200, {
     data: libraries.map((id) => ({
       id,
-      organizationId: 'test-org-id',
+      organizationId,
       status: 'active',
     })),
   })
@@ -90,9 +95,50 @@ function mockMutate(libraryId: string, capture: unknown[]) {
 describe('#media:prune-aspect-data', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    mockGetCheckoutBlueprint.mockReset()
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test('requires an explicit organization before pruning across organizations', async () => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/project',
+      scopeId: 'another-org',
+      scopeType: 'organization',
+      stackId: 'ST-linked',
+    })
+
+    const {error} = await testCommand(
+      MediaPruneAspectDataCommand,
+      ['legacyAspect', '--blueprints', '--yes'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('target different organizations')
+    expect(error?.message).toContain('--organization')
+  })
+
+  test('previews a prune in the explicitly selected organization', async () => {
+    mockGetCheckoutBlueprint.mockReturnValueOnce({
+      directory: '/test/project',
+      scopeId: 'another-org',
+      scopeType: 'organization',
+      stackId: 'ST-linked',
+    })
+    mockLibraryList(['ml-override'], 'org-from-flag')
+    mockIdPages('ml-override', 'stored', [])
+    mockIdPages('ml-override', 'carriers', [])
+
+    const {error, stdout} = await testCommand(
+      MediaPruneAspectDataCommand,
+      ['legacyAspect', '--blueprints', '--organization', 'org-from-flag'],
+      {mocks: defaultMocks},
+    )
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('No assets in media library ml-override')
   })
 
   test('errors when run outside a project directory', async () => {

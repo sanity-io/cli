@@ -1,6 +1,9 @@
 import {createWriteStream} from 'node:fs'
+import {Transform} from 'node:stream'
+import {pipeline} from 'node:stream/promises'
 import {createGzip} from 'node:zlib'
 
+import {nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {c as createTar} from 'tar'
 
 import {backupDownloadDebug} from './backupDownloadDebug.js'
@@ -15,45 +18,30 @@ type ProgressCb = (processedBytes: number) => void
  * @param outFilePath - The output file path for the compressed tarball
  * @param progressCb - Callback function called with the number of bytes processed
  */
-export function archiveDir(
+export async function archiveDir(
   tmpOutDir: string,
   outFilePath: string,
   progressCb: ProgressCb,
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const archiveDestination = createWriteStream(outFilePath)
-    const gzipStream = createGzip()
-    let processedBytes = 0
-
-    archiveDestination.on('error', (err: Error) => {
-      backupDownloadDebug('Archive destination error: %s', err.message)
-      reject(err)
-    })
-
-    archiveDestination.on('close', () => {
-      backupDownloadDebug('Archive completed successfully')
-      resolve()
-    })
-
-    gzipStream.on('error', (err: Error) => {
-      backupDownloadDebug('Gzip stream error: %s', err.message)
-      reject(err)
-    })
-
-    const tarStream = createTar({cwd: tmpOutDir}, ['.'])
-
-    tarStream.on('error', (err) => {
-      backupDownloadDebug('Tar stream error: %s', err instanceof Error ? err.message : String(err))
-      reject(err)
-    })
-
-    // Track progress by listening to data events
-    tarStream.on('data', (chunk: Buffer) => {
+  let processedBytes = 0
+  const progress = new Transform({
+    transform(chunk: Uint8Array, _encoding, callback) {
       processedBytes += chunk.length
       progressCb(processedBytes)
-    })
-
-    // Pipe tar -> gzip -> file
-    tarStream.pipe(gzipStream).pipe(archiveDestination)
+      callback(null, chunk)
+    },
   })
+
+  try {
+    await pipeline(
+      nodeReadableFromWeb(createTar({cwd: tmpOutDir}, ['.'])),
+      progress,
+      createGzip(),
+      createWriteStream(outFilePath),
+    )
+  } catch (err) {
+    backupDownloadDebug('Archive error: %s', err instanceof Error ? err.message : String(err))
+    throw err
+  }
+  backupDownloadDebug('Archive completed successfully')
 }

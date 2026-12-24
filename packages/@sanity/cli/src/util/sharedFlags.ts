@@ -1,4 +1,5 @@
-import {Flags} from '@oclif/core'
+import {Flags, type Interfaces} from '@oclif/core'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 /**
  * Controls how the flag relates to CLI configuration:
@@ -125,11 +126,34 @@ export function getDatasetFlag(options: SharedFlagOptions) {
 /**
  * Opt in to Blueprint-aware behavior for this invocation.
  */
-export function getWithBlueprintsFlag() {
+export function getBlueprintsFlag(
+  options: Pick<Interfaces.BooleanFlag<boolean>, 'description' | 'relationships'> = {},
+): {blueprints: Interfaces.BooleanFlag<boolean>} {
+  const flag = Flags.boolean({
+    aliases: ['with-blueprints'],
+    allowNo: true,
+    deprecateAliases: true,
+    description: 'Use Blueprints mode',
+    hidden: true,
+    ...options,
+  })
+
   return {
-    'with-blueprints': Flags.boolean({
-      description: 'Use Blueprint-aware behavior',
-      hidden: true,
-    }),
+    blueprints: {
+      ...flag,
+      get env() {
+        return getCliExecutionContext() ? undefined : 'SANITY_CLI_BLUEPRINTS_ENABLED'
+      },
+    },
   }
+}
+
+/**
+ * The `--blueprints` flag of `sanity dev`, `sanity build` and `sanity preview`, which use Blueprints
+ * mode by default for a studio its blueprint declares.
+ */
+export function getStudioBlueprintsFlag() {
+  return getBlueprintsFlag({
+    description: 'Use the Blueprint the studio is in (the default when one is found)',
+  })
 }

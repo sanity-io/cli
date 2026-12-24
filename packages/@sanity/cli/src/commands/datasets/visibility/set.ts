@@ -3,9 +3,14 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {DatasetsResponse} from '@sanity/client'
 
 import {validateDatasetName} from '../../../actions/dataset/validateDatasetName.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../../actions/targets/blueprintMode.js'
+import {readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {editDatasetAcl, listDatasets} from '../../../services/datasets.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const setDatasetVisibilityDebug = subdebug('dataset:visibility:set')
 
@@ -36,6 +41,7 @@ export class DatasetVisibilitySetCommand extends SanityCommand<typeof DatasetVis
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to set dataset visibility for',
       semantics: 'override',
@@ -45,18 +51,21 @@ export class DatasetVisibilitySetCommand extends SanityCommand<typeof DatasetVis
   static override hiddenAliases: string[] = ['dataset:visibility:set']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(DatasetVisibilitySetCommand)
+    const {args, flags} = await this.parse(DatasetVisibilitySetCommand)
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
     const {dataset, mode} = args
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'update', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [
+              {grant: 'read', permission: 'sanity.project.datasets'},
+              {grant: 'update', permission: 'sanity.project.datasets'},
+            ],
+          }),
+      }))
 
     const dsError = validateDatasetName(dataset)
     if (dsError) {

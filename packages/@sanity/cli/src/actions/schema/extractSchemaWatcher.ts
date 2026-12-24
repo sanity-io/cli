@@ -1,3 +1,4 @@
+import {AsyncResource} from 'node:async_hooks'
 import {basename, dirname, isAbsolute, relative, resolve} from 'node:path'
 
 import {
@@ -185,9 +186,11 @@ export async function startExtractSchemaWatcher(
   await runExtraction()
 
   // Create extraction runner with concurrency control
-  const {runExtraction: runConcurrentExtraction} = createExtractionRunner(async () => {
-    await runExtraction()
-  })
+  const {runExtraction: runConcurrentExtraction} = createExtractionRunner(
+    AsyncResource.bind(async () => {
+      await runExtraction()
+    }),
+  )
 
   // Debounced extraction trigger (1 second delay)
   const debouncedExtract = debounce(() => {

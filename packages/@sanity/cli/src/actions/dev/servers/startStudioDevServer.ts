@@ -9,6 +9,7 @@ import {
 import {exitCodes, getLocalPackageVersion, isInteractive} from '@sanity/cli-core'
 import {confirm, logSymbols, spinner} from '@sanity/cli-core/ux'
 import {isWorkbenchApp} from '@sanity/workbench-cli'
+import {type DevSummary} from '@sanity/workbench-cli/dev'
 import {parse as semverParse} from 'semver'
 
 import {startDevServer} from '../../../server/devServer.js'
@@ -87,7 +88,7 @@ export async function startStudioDevServer(
         `When using auto updates, we recommend that you run with the same versions locally as will be used when deploying.\n\n` +
         `${result.mismatched.map((mod) => ` - ${mod.pkg} (local version: ${mod.installed}, runtime version: ${mod.remote})`).join('\n')}\n\n`
 
-      if (isInteractive()) {
+      if (isInteractive() && !flags.json) {
         const shouldUpgrade = await confirm({
           default: true,
           message: styleText('yellow', `${message}Do you want to upgrade local versions?`),
@@ -112,7 +113,14 @@ export async function startStudioDevServer(
     output.log(`${logSymbols.info} Running dev server with schema extraction enabled`)
   }
 
-  const config = getDevServerConfig({cliConfig, flags, httpPort, output, workDir})
+  const config = getDevServerConfig({
+    blueprintMode: options.blueprintMode,
+    cliConfig,
+    flags,
+    httpPort,
+    output,
+    workDir,
+  })
 
   if (loadInDashboard) {
     if (!projectId) {
@@ -131,55 +139,54 @@ export async function startStudioDevServer(
   try {
     const startTime = Date.now()
     const spin = spinner({isSilent: quiet, text: 'Starting dev server'}).start()
-    const {close, server} = await startDevServer(config)
+    const {close, server, url} = await startDevServer(config)
     spin.succeed()
 
-    const {info: loggerInfo} = server.config.logger
-    const {https, port} = server.config.server
-    const httpHost = config.httpHost || 'localhost'
+    const {port} = server.config.server
+    const serverUrl = new URL(url).origin
+    const summary: DevSummary = {
+      durationMs: Date.now() - startTime,
+      notices: [],
+      organizationId: organizationId ?? null,
+      serverUrl,
+      title: null,
+      type: 'studio',
+      url: loadInDashboard
+        ? await getDashboardAppURL({organizationId: organizationId!, serverUrl})
+        : url,
+      viteVersion: await getLocalPackageVersion('vite', import.meta.url),
+    }
 
     if (loadInDashboard) {
       output.log(`Dev server started on port ${port}`)
       output.log(`View your studio in the Sanity dashboard here:`)
-      output.log(
-        styleText(
-          ['blue', 'underline'],
-          await getDashboardAppURL({
-            httpHost,
-            httpPort: port,
-            https: Boolean(https),
-            organizationId: organizationId!,
-          }),
-        ),
-      )
+      output.log(styleText(['blue', 'underline'], summary.url))
     } else if (!quiet) {
-      const startupDuration = Date.now() - startTime
-      const protocol = https ? 'https' : 'http'
-      const url = withUnclaimedSignInHash(
-        `${protocol}://${httpHost || 'localhost'}:${port}${config.basePath}`,
-        projectId,
-      )
-      const appType = 'Sanity Studio'
-
-      const viteVersion = await getLocalPackageVersion('vite', import.meta.url)
-
-      loggerInfo(
-        `${appType} ` +
-          `using ${styleText('cyan', `vite@${viteVersion}`)} ` +
-          `ready in ${styleText('cyan', `${Math.ceil(startupDuration)}ms`)} ` +
+      output.log(
+        `Sanity Studio ` +
+          `using ${styleText('cyan', `vite@${summary.viteVersion}`)} ` +
+          `ready in ${styleText('cyan', `${summary.durationMs}ms`)} ` +
           `and running at ${styleText('cyan', url)}`,
       )
+      if (
+        !flags.json &&
+        process.env.SANITY_AUTH_TOKEN &&
+        projectId &&
+        hasLocalUnclaimedProject(projectId)
+      ) {
+        output.log(
+          `To sign in before claiming, use this URL template: ${styleText('cyan', `${url}#token=$token`)}`,
+        )
+        output.log(
+          `Get the token from SANITY_AUTH_TOKEN in .env.local (or run \`sanity projects unclaimed --project ${projectId}\`).`,
+        )
+        output.log('URL-encode the token and replace $token in the template.')
+      }
     }
 
-    return {close, server, started: true}
+    return {close, server, started: true, summary}
   } catch (err) {
     devDebug('Error starting studio dev server', err)
     throw gracefulServerDeath('dev', config.httpHost, config.httpPort, err)
   }
-}
-
-function withUnclaimedSignInHash(url: string, projectId: string | undefined): string {
-  const token = process.env.SANITY_AUTH_TOKEN
-  if (!token || !projectId || !hasLocalUnclaimedProject(projectId)) return url
-  return `${url}#token=${encodeURIComponent(token)}`
 }

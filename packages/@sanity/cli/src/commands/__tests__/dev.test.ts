@@ -1,11 +1,13 @@
 import {type CliConfig} from '@sanity/cli-core'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 
 import {createMockSanityCommand} from '../../../test/mockSanityCommand.js'
 import {workbenchApp} from '../../actions/dev/__tests__/testHelpers.js'
+import {devAction} from '../../actions/dev/devAction.js'
+import {resolveStudioCommandConfig} from '../../actions/targets/blueprintMode.js'
 
 // First: create the mocks and mocked SanityCommand class
-const {MockedSanityCommand} = createMockSanityCommand()
+const {MockedSanityCommand, mocks} = createMockSanityCommand()
 
 // Second: install the mock on cli-core
 vi.mock('@sanity/cli-core', async (importOriginal) => {
@@ -20,6 +22,13 @@ vi.mock(import('../../actions/dev/devAction.js'), () => ({
   devAction: vi.fn(),
 }))
 
+vi.mock(import('../../actions/targets/blueprintMode.js'), () => ({
+  resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
+    cliConfig: await loadCliConfig(),
+    mode: 'classic' as const,
+  })),
+}))
+
 // Finally, import the module under test: dev command
 const {DevCommand, shouldWarnDashboardFlagIgnored} = await import('../dev.js')
 
@@ -28,6 +37,59 @@ describe('#dev', () => {
     await expect(DevCommand.run(['--invalid'])).rejects.toThrow(
       expect.objectContaining({
         message: expect.stringContaining('Nonexistent flag: --invalid'),
+      }),
+    )
+  })
+
+  test('--json prints the dev summary as JSON and sends logs and warnings to stderr', async () => {
+    const summary = {
+      durationMs: 120,
+      notices: [],
+      organizationId: null,
+      serverUrl: 'http://localhost:3333',
+      title: null,
+      type: 'studio' as const,
+      url: 'http://localhost:3333/',
+    }
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    onTestFinished(() => stderr.mockRestore())
+    mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/sanity-project'})
+    mocks.SanityCmdGetCliConfig.mockResolvedValue({})
+    vi.mocked(devAction).mockImplementation(async ({output}) => {
+      output.log('Starting dev server')
+      output.warn('Port 3333 is in use')
+      return {close: vi.fn(), summary}
+    })
+
+    await DevCommand.run(['--json'])
+
+    expect(mocks.SanityCmdOutputLogJson).toHaveBeenCalledWith(summary)
+    expect(mocks.SanityCmdOutputLog).not.toHaveBeenCalled()
+    expect(stderr).toHaveBeenCalledWith('Starting dev server\n')
+    expect(mocks.SanityCmdOutputLogDiagnostic).toHaveBeenCalledWith('Warning: Port 3333 is in use')
+  })
+})
+
+describe('#dev in Blueprints mode', () => {
+  test('passes the mode and the CLI config the Blueprint resolved to the dev server', async () => {
+    mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
+    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+      cliConfig: {},
+      mode: 'blueprints',
+    })
+    vi.mocked(devAction).mockResolvedValue({close: vi.fn()})
+
+    await DevCommand.run(['--no-blueprints'])
+
+    expect(resolveStudioCommandConfig).toHaveBeenCalledWith(
+      expect.objectContaining({blueprints: false, workDir: '/tmp/studio'}),
+    )
+    expect(devAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blueprintMode: 'blueprints',
+        cliConfig: {},
+        isApp: false,
+        workDir: '/tmp/studio',
       }),
     )
   })

@@ -1,5 +1,59 @@
 # Changelog
 
+## 3.20.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.20.0...cli-core-v3.20.1)
+
+_2026-12-22_
+
+### Bug Fixes
+
+- **cli-core:** time out waiting for the studio worker binding channel ([#2661](https://github.com/sanity-io/cli/pull/2661)) ([7aa9a5a](https://github.com/sanity-io/cli/commit/7aa9a5a48167df7d8113a85f59f14723895f260a))
+
+## 3.20.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.1...cli-core-v3.20.0)
+
+_2026-12-22_
+
+### Features
+
+- `sanity dev`, `sanity build` and `sanity preview` now resolve `@sanity/blueprints/discovery` lookups from the deployed Stack for a studio that its blueprint declares with `defineStudio`. Such a studio no longer needs a `sanity.cli.ts`. ([#2575](https://github.com/sanity-io/cli/pull/2575)) ([cb5cd71](https://github.com/sanity-io/cli/commit/cb5cd7165136d974481ee1acf38d38c9e789c01e))
+
+### Bug Fixes
+
+- **cli:** resolve bindings for manifests in declared studios ([#2651](https://github.com/sanity-io/cli/pull/2651)) ([2e1755e](https://github.com/sanity-io/cli/commit/2e1755e08d466d3a4995948cd646e29cc6c2181b))
+- **cli-core:** resolve the nearest project root so nested apps aren't built as an ancestor Studio ([#2568](https://github.com/sanity-io/cli/pull/2568)) ([ee64c6b](https://github.com/sanity-io/cli/commit/ee64c6b884e7c679e4ffe3bd5229d340848f29e0))
+- **cli:** resolve nested projects consistently across commands ([#2570](https://github.com/sanity-io/cli/pull/2570)) ([8c8f853](https://github.com/sanity-io/cli/commit/8c8f853098d4180dc6931f099a094882f496c8b9))
+- **cli:** harden studio blueprint binding commands ([#2658](https://github.com/sanity-io/cli/pull/2658)) ([a358321](https://github.com/sanity-io/cli/commit/a358321f52ead3055b4eb69460cf80f4c507d80e))
+- **cli:** use studio project defaults when cli config is missing ([#2652](https://github.com/sanity-io/cli/pull/2652)) ([1684b91](https://github.com/sanity-io/cli/commit/1684b914234af854fa4b13bdd183451c219e2805))
+
+## 3.19.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.19.0...cli-core-v3.19.1)
+
+_2026-12-15_
+
+### Bug Fixes
+
+- **deps:** update dependency @inquirer/core to ^12.1.2 ([#2562](https://github.com/sanity-io/cli/pull/2562)) ([2f2dea4](https://github.com/sanity-io/cli/commit/2f2dea40c3400c5dddcc1a16e39965c386391347))
+- **deps:** update dependency @inquirer/prompts to ^8.8.2 ([#2563](https://github.com/sanity-io/cli/pull/2563)) ([2cd2df9](https://github.com/sanity-io/cli/commit/2cd2df97df010040adefa364f236415773c08bad))
+
+## 3.19.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.18.0...cli-core-v3.19.0)
+
+_2026-12-04_
+
+### Features
+
+- Keep the project access token out of `sanity new` output. ([#2380](https://github.com/sanity-io/cli/pull/2380)) ([68474cd](https://github.com/sanity-io/cli/commit/68474cd75ec461018a6d0ff6901f917b28abb0db))
+
+### Bug Fixes
+
+- **graphql:** deprecate the source option for GraphQL APIs ([#2391](https://github.com/sanity-io/cli/pull/2391)) ([7b3e2f3](https://github.com/sanity-io/cli/commit/7b3e2f35be08351b5c54c1c2ec36375fcec99b66))
+- read studio workspaces directly instead of their sources ([#2390](https://github.com/sanity-io/cli/pull/2390)) ([2fc7b2b](https://github.com/sanity-io/cli/commit/2fc7b2b34ea7eeb5f323f50e64a64e705a7b584b))
+
 ## 3.18.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.17.0...cli-core-v3.18.0)

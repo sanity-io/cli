@@ -21,9 +21,9 @@ type ExtractSchemaWorkerMessage = ExtractSchemaWorkerError | ExtractSchemaWorker
  * Throws SchemaExtractionError on failure.
  */
 export async function runSchemaExtraction(
-  extractOptions: Omit<ExtractOptions, 'watchPatterns'>,
+  extractOptions: Omit<ExtractOptions, 'watchPatterns'> & {env?: NodeJS.ProcessEnv},
 ): Promise<ReturnType<typeof extractSchemaInternal>> {
-  const {configPath, enforceRequiredFields, format, outputPath, workspace} = extractOptions
+  const {configPath, enforceRequiredFields, env, format, outputPath, workspace} = extractOptions
 
   if (format !== 'groq-type-nodes') {
     throw new Error(`Unsupported format: "${format}"`)
@@ -35,6 +35,7 @@ export async function runSchemaExtraction(
   const result = await studioWorkerTask<ExtractSchemaWorkerMessage>(
     new URL('extractSanitySchema.worker.js', import.meta.url),
     {
+      ...(env && {env}),
       name: 'extractSanitySchema',
       studioRootPath: workDir,
       workerData: {

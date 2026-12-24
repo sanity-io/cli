@@ -114,28 +114,32 @@ describe('#schema:delete', {timeout: 60 * 1000}, () => {
     if (error) throw error
   })
 
-  test('filters schemas by dataset when dataset flag is provided', async () => {
-    mockApi({
-      apiVersion: SCHEMA_API_VERSION,
-      uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
-    }).reply(200, [{}])
-    mockApi({
-      apiVersion: SCHEMA_API_VERSION,
-      method: 'delete',
-      uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
-    }).reply(200, {deleted: true})
+  test.each([{flags: []}, {flags: ['--blueprints']}])(
+    'filters schemas by dataset in a Studio without a Blueprint with flags $flags',
+    async ({flags}) => {
+      mockApi({
+        apiVersion: SCHEMA_API_VERSION,
+        uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
+      }).reply(200, [{}])
+      mockApi({
+        apiVersion: SCHEMA_API_VERSION,
+        method: 'delete',
+        uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
+      }).reply(200, {deleted: true})
 
-    const {error, stdout} = await testCommand(DeleteSchemaCommand, [
-      '--yes',
-      '--ids',
-      '_.schemas.production',
-      '--dataset',
-      'test',
-    ])
+      const {error, stdout} = await testCommand(DeleteSchemaCommand, [
+        '--yes',
+        '--ids',
+        '_.schemas.production',
+        ...flags,
+        '-d',
+        'test',
+      ])
 
-    expect(stdout).toContain('Successfully deleted 1/1 schemas')
-    if (error) throw error
-  })
+      expect(stdout).toContain('Successfully deleted 1/1 schemas')
+      if (error) throw error
+    },
+  )
 
   test.each([
     {desc: 'no project ID is found', projectId: undefined},

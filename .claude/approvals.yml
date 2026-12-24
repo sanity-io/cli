@@ -1,0 +1,207 @@
+version: 1
+mode: observe
+nested: inherit
+
+locals:
+  # The PR opener is known on forks even when commit authorship is incomplete.
+  adx: {claude: comments, seats: [{count: 1, from: [sanity-io/adx, "!pr/opened_by"]}]}
+  media_library: {claude: comments, seats: [{count: 1, from: [sanity-io/media-library, "!pr/opened_by"]}]}
+  content_lake_ops: {claude: comments, seats: [{count: 1, from: [sanity-io/content-lake-ops, "!pr/opened_by"]}]}
+  content_lake_distribution: {claude: comments, seats: [{count: 1, from: [sanity-io/content-lake-distribution, "!pr/opened_by"]}]}
+  studio: {claude: comments, seats: [{count: 1, from: [sanity-io/studio, "!pr/opened_by"]}]}
+  sdk: {claude: comments, seats: [{count: 1, from: [sanity-io/sdk, "!pr/opened_by"]}]}
+  runtime: {claude: comments, seats: [{count: 1, from: [sanity-io/runtime, "!pr/opened_by"]}]}
+  blueprints_rollout: {claude: approves, seats: [{count: 1, from: [sanity-io/adx]}]}
+  adx_authors: [sanity-io/adx, bot:squiggler-app]
+  internal:
+    - sanity-io/adx
+    - sanity-io/media-library
+    - sanity-io/content-lake-ops
+    - sanity-io/content-lake-distribution
+    - sanity-io/studio
+    - sanity-io/sdk
+  review_openers: ["@internal", sanity-io/runtime, bot:renovate]
+  review_authors: ["@review_openers", bot:squiggler-app]
+  model_review:
+    if: "pr/opened_by = @review_openers AND ALL pr/authors = @review_authors"
+
+rules:
+  - purpose: "Keep outside contributions on the human review path."
+    paths: ["**"]
+    verdict: {claude: comments, seats: 0}
+    findings:
+      resolution: {claude/code_review: ["@internal", "!pr/authors"]}
+    override:
+      - if: "pr/opened_by = @review_openers AND ALL pr/authors = @review_authors"
+        verdict: {claude: approves, seats: 0}
+
+  - purpose: "Require a passing Code Review on the current diff."
+    paths: ["**"]
+    use: ["@model_review"]
+    verdict: {claude: blocks}
+    override:
+      - if: "claude/code_review = pass"
+        verdict: {claude: approves, seats: 0}
+
+  # Keep command family paths in sync with .github/CODEOWNERS.
+  - purpose: "Require ADX for the CLI framework, shared code, releases, and other default-owned files."
+    use: ["@model_review"]
+    paths:
+      - "**"
+      - "!{packages,fixtures}/**/package.json"
+      - "!pnpm-{lock,workspace}.yaml"
+      - "!.changeset/*.md"
+      - "!{README,CONTRIBUTING}.md"
+      - "!packages/**/README.md"
+      - "!packages/@sanity/cli/src/**/__tests__/**/*.test.ts"
+      - "!packages/@sanity/cli-evals/src/evals/**/*.eval.ts"
+      - "!packages/@sanity/cli/src/commands/{backups,datasets,documents,manifest,media,schemas}/**"
+      - "!packages/@sanity/cli/src/actions/{backup,dataset,documents,manifest,media,schema}/**"
+      - "!packages/@sanity/cli/src/services/{backup,datasetAliases,datasets,documents,embeddings,mediaLibraries,schemas}.ts"
+      - "!packages/@sanity/cli/test/integration/actions/{media,schema}/**"
+      - "!packages/@sanity/cli/test/integration/commands/{documents,manifest,schemas}/**"
+      - "!packages/@sanity/cli-e2e/__tests__/datasetsList.test.ts"
+      - "!packages/@sanity/cli-e2e/__tests__/dev/dev.workbench.test.ts"
+      - "!packages/@sanity/cli-evals/src/{evals,fixtures}/datasets/**"
+      - "!packages/@sanity/workbench-cli/src/**"
+    verdict: "@adx"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+
+  - purpose: "Require ADX for changes to CI, review rules, and agent configuration."
+    paths:
+      - "**/{AGENTS,CLAUDE,REVIEW}.md"
+      - "**/{CODEOWNERS,.gitattributes,.gitmodules,.mcp.json}"
+      - "**/{.agents,.claude,.codex,.cursor}/**"
+      - ".github/**"
+      - ".circleci/**"
+    verdict: "@adx"
+    findings: {resolution: nobody}
+
+  - purpose: "Require ADX for the root manifest and release configuration."
+    paths: ["package.json", ".changeset/*.{json,mjs}", ".changeset/README.md", "**/CHANGELOG.md"]
+    verdict: "@adx"
+
+  - purpose: "Add Runtime review for risky or unclear changes to destructive behavior or shared Blueprint targeting."
+    use: ["@model_review"]
+    paths:
+      - "packages/@sanity/cli/src/{actions,commands,config,exports,hooks,prompts,services}/**/*.ts"
+      - "packages/@sanity/cli/src/util/{checkoutBlueprint,sharedFlags}.ts"
+      - "packages/@sanity/cli-core/src/config/cli/**/*.ts"
+      - "packages/@sanity/cli-core/src/{SanityCommand,executionContext}.ts"
+      - "packages/@sanity/workbench-cli/src/actions/{deploy,undeploy}/**/*.ts"
+      - "!**/{__fixtures__,__mocks__,__tests__,templates}/**"
+      - "!**/*.{spec,test}.ts"
+    verdict: {claude: approves, seats: 0}
+    override:
+      - if: "repo/blueprints_review = runtime OR repo/blueprints_review = unclear"
+        verdict: "@runtime"
+
+  - purpose: "Allow low-risk documentation, unit test, and eval changes on ADX-owned paths."
+    use: ["@model_review"]
+    paths:
+      - "{README,CONTRIBUTING}.md"
+      - "packages/**/README.md"
+      - "packages/@sanity/cli/src/**/__tests__/**/*.test.ts"
+      - "!packages/@sanity/cli/src/commands/{backups,datasets,documents,manifest,media,schemas}/**"
+      - "!packages/@sanity/cli/src/actions/{backup,dataset,documents,manifest,media,schema}/**"
+      - "packages/@sanity/cli-evals/src/evals/**/*.eval.ts"
+      - "!packages/@sanity/cli-evals/src/evals/datasets/**"
+    verdict: "@adx"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+      - if: "rule/files_changed = pr/files_changed AND ALL pr/authors = @internal AND repo/low_risk = eligible"
+        verdict: {claude: approves, seats: 0}
+
+  - purpose: "Require ADX for dependency and workspace changes. Allow verified Renovate patch and minor updates."
+    use: ["@model_review"]
+    paths:
+      - "{packages,fixtures}/**/package.json"
+      - "pnpm-{lock,workspace}.yaml"
+    verdict: "@adx"
+    override:
+      - if: "pr/opened_by = bot:renovate AND ALL pr/authors = [bot:renovate, bot:squiggler-app] AND repo/dependency_update = eligible"
+        verdict: {claude: approves, seats: 0}
+
+  - purpose: "Review new changesets with their code changes. Require ADX for standalone changesets and edits to existing ones."
+    paths: [".changeset/*.md", "!.changeset/README.md"]
+    verdict: "@adx"
+    override:
+      - if: "rule/files_changed < pr/files_changed AND rule/files_added = rule/files_changed"
+        verdict: {claude: approves, seats: 0}
+
+  - purpose: "Require Media Library unless ADX makes only mechanical changes in this area."
+    use: ["@model_review"]
+    paths:
+      - "packages/@sanity/cli/src/commands/media/**"
+      - "packages/@sanity/cli/src/actions/media/**"
+      - "packages/@sanity/cli/src/services/mediaLibraries.ts"
+      - "packages/@sanity/cli/test/integration/actions/media/**"
+    verdict: "@media_library"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+      - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.media_library = mechanical"
+        verdict: "@adx"
+
+  - purpose: "Require Content Lake Operations unless ADX makes only mechanical changes in this area."
+    use: ["@model_review"]
+    paths:
+      - "packages/@sanity/cli/src/commands/{backups,datasets,documents}/**"
+      - "packages/@sanity/cli/src/actions/{backup,dataset,documents}/**"
+      - "packages/@sanity/cli/src/services/{backup,datasetAliases,datasets,documents}.ts"
+      - "packages/@sanity/cli/test/integration/commands/documents/**"
+      - "packages/@sanity/cli-e2e/__tests__/datasetsList.test.ts"
+      - "packages/@sanity/cli-evals/src/{evals,fixtures}/datasets/**"
+      - "!packages/@sanity/cli/src/commands/datasets/embeddings/**"
+      - "!packages/@sanity/cli/src/commands/documents/query.ts"
+      - "!packages/@sanity/cli/src/commands/documents/__tests__/query.test.ts"
+    verdict: "@content_lake_ops"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+      - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.content_lake_ops = mechanical"
+        verdict: "@adx"
+
+  - purpose: "Require Content Lake Distribution unless ADX makes only mechanical changes to query or embeddings."
+    use: ["@model_review"]
+    paths:
+      - "packages/@sanity/cli/src/commands/datasets/embeddings/**"
+      - "packages/@sanity/cli/src/commands/documents/query.ts"
+      - "packages/@sanity/cli/src/commands/documents/__tests__/query.test.ts"
+      - "packages/@sanity/cli/src/services/embeddings.ts"
+    verdict: "@content_lake_distribution"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+      - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.content_lake_distribution = mechanical"
+        verdict: "@adx"
+
+  - purpose: "Require Studio unless ADX makes only mechanical changes to schemas or manifests."
+    use: ["@model_review"]
+    paths:
+      - "packages/@sanity/cli/src/commands/{manifest,schemas}/**"
+      - "packages/@sanity/cli/src/actions/{manifest,schema}/**"
+      - "packages/@sanity/cli/src/services/schemas.ts"
+      - "packages/@sanity/cli/test/integration/actions/schema/**"
+      - "packages/@sanity/cli/test/integration/commands/{manifest,schemas}/**"
+    verdict: "@studio"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+      - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.studio = mechanical"
+        verdict: "@adx"
+
+  - purpose: "Require SDK unless ADX makes only mechanical changes to the Workbench CLI."
+    use: ["@model_review"]
+    paths:
+      - "packages/@sanity/workbench-cli/src/**"
+      - "packages/@sanity/cli-e2e/__tests__/dev/dev.workbench.test.ts"
+    verdict: "@sdk"
+    override:
+      - if: "(pr/opened_by = sanity-io/adx OR ANY pr/approved_by = sanity-io/adx) AND repo/blueprints_review = adoption"
+        verdict: "@blueprints_rollout"
+      - if: "pr/opened_by = sanity-io/adx AND ALL pr/authors = @adx_authors AND repo/mechanical_refactor.sdk = mechanical"
+        verdict: "@adx"

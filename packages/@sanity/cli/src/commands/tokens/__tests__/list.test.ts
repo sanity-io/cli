@@ -6,6 +6,22 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {TokensListCommand} from '../list.js'
 
+const {getCheckoutBlueprint, hasBlueprintConfig, promptForProject} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+  promptForProject: vi.fn(),
+}))
+vi.mock('../../../prompts/promptForProject.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../prompts/promptForProject.js')>()
+  return {promptForProject: promptForProject.mockImplementation(actual.promptForProject)}
+})
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -74,10 +90,107 @@ function robotsPage(robots: unknown[]) {
 describe('#tokens:list', () => {
   afterEach(() => {
     vi.clearAllMocks()
+    vi.unstubAllEnvs()
     Reflect.deleteProperty(process.stdout, 'columns')
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    {
+      args: ['--blueprints'],
+      resourceId: 'linked-project',
+      resourceType: 'project',
+      scopeType: 'project',
+    },
+    {
+      args: ['--blueprints'],
+      resourceId: 'linked-organization',
+      resourceType: 'organization',
+      scopeType: 'organization',
+    },
+    {
+      args: ['--blueprints'],
+      environmentProject: 'environment-project',
+      resourceId: 'environment-project',
+      resourceType: 'project',
+      scopeType: 'organization',
+    },
+    {
+      args: ['--blueprints', '--project', 'explicit-project'],
+      resourceId: 'explicit-project',
+      resourceType: 'project',
+      scopeType: 'organization',
+    },
+    {
+      args: ['--blueprints', '--organization', 'explicit-organization'],
+      environmentProject: 'environment-project',
+      resourceId: 'explicit-organization',
+      resourceType: 'organization',
+      scopeType: 'project',
+    },
+    {
+      args: ['--no-blueprints'],
+      resourceId: testProjectId,
+      resourceType: 'project',
+      scopeType: 'organization',
+    },
+  ])(
+    'lists $resourceId tokens with a $scopeType Stack and $args',
+    async ({args, environmentProject, resourceId, resourceType, scopeType}) => {
+      vi.stubEnv('SANITY_CLI_PROJECT_ID', environmentProject)
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        directory: '/test/path',
+        scopeId: `linked-${scopeType}`,
+        scopeType,
+        stackId: 'ST-checkout',
+      })
+      mockApi({
+        apiVersion: TOKENS_API_VERSION,
+        ...(resourceType === 'organization'
+          ? {query: {includeChildren: 'true', limit: '500'}}
+          : {}),
+        uri: `/access/${resourceType}/${resourceId}/robots`,
+      }).reply(200, robotsPage([]))
+
+      const {error, stdout} = await testCommand(TokensListCommand, args, {mocks: defaultMocks})
+
+      expect(error).toBeUndefined()
+      expect(stdout).toBe(`No API tokens found for this ${resourceType}.\n`)
+    },
+  )
+
+  test('prompts for a Classic project when no direct or configured target is available', async () => {
+    vi.stubEnv('SANITY_CLI_PROJECT_ID', undefined)
+    promptForProject.mockResolvedValueOnce('selected-project')
+    mockApi({
+      apiVersion: TOKENS_API_VERSION,
+      uri: '/access/project/selected-project/robots',
+    }).reply(200, robotsPage([]))
+
+    const {error, stdout} = await testCommand(TokensListCommand, [], {
+      mocks: {...defaultMocks, cliConfig: {}, isInteractive: true},
+    })
+
+    expect(error).toBeUndefined()
+    expect(stdout).toBe('No API tokens found for this project.\n')
+    expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+      requiredPermissions: [{grant: 'read', permission: 'sanity.project.tokens'}],
+    })
+  })
+
+  test('reports an unreadable Stack link with explicit scope options', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockImplementationOnce(() => {
+      throw new Error('invalid Stack config')
+    })
+
+    const {error} = await testCommand(TokensListCommand, ['--blueprints'], {mocks: defaultMocks})
+
+    expect(error?.message).toContain('Check `.sanity/blueprint.config.json`')
+    expect(error?.message).toContain('`--project` or `--organization`')
   })
 
   test('displays tokens in table format by default', async () => {
@@ -296,8 +409,58 @@ describe('#tokens:list', () => {
     expect(stdout).toContain('viewer')
   })
 
+  test('shows creator IDs and short descriptions in the table', async () => {
+    Object.defineProperty(process.stdout, 'columns', {configurable: true, value: 200})
+    const robots = [
+      {
+        ...mockRobots[0],
+        createdBy: {id: 'deleted-user', type: 'user'},
+        description: 'Build  the\nsite',
+      },
+      {...mockRobots[1], createdBy: {id: 'robot-ci', type: 'robot'}, description: 'a'.repeat(500)},
+      {...mockRobots[2], createdBy: {id: null, type: 'service'}},
+      {...mockRobots[2], id: 'robot-legacy', label: 'Legacy'},
+    ]
+    mockApi({apiVersion: TOKENS_API_VERSION, uri: `/access/project/${testProjectId}/robots`}).reply(
+      200,
+      robotsPage(robots),
+    )
+
+    const {error, stdout} = await testCommand(TokensListCommand, [], {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(stdout).toContain('Description')
+    expect(stdout).toContain('Created by')
+    expect(stdout).toContain('user:deleted-user')
+    expect(stdout).toContain('robot:robot-ci')
+    expect(stdout).toContain('service')
+    expect(stdout).toMatch(/Legacy[^\n]*│\s+-\s+│\s+-\s+│/)
+    expect(stdout).toContain('Build the site')
+    expect(stdout).toContain(`${'a'.repeat(59)}…`)
+    expect(stdout).not.toContain('a'.repeat(60))
+  })
+
+  test('preserves the full description and metadata in JSON', async () => {
+    const robot = {
+      ...mockRobots[0],
+      createdBy: {id: 'user-1', type: 'user'},
+      description: ` Build  the site\n${'a'.repeat(480)} `,
+      lastSeenAt: '2026-01-01T00:00:00Z',
+      tokenPrefix: 'sk_example',
+    }
+    mockApi({apiVersion: TOKENS_API_VERSION, uri: `/access/project/${testProjectId}/robots`}).reply(
+      200,
+      robotsPage([robot]),
+    )
+
+    const {error, stdout} = await testCommand(TokensListCommand, ['--json'], {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(JSON.parse(stdout)).toEqual([robot])
+  })
+
   test('wraps long labels without truncating them', async () => {
-    Object.defineProperty(process.stdout, 'columns', {configurable: true, value: 60})
+    Object.defineProperty(process.stdout, 'columns', {configurable: true, value: 90})
     const longLabelRobot = {
       createdAt: '2023-01-01T00:00:00Z',
       id: 'robot-long',
@@ -326,12 +489,12 @@ describe('#tokens:list', () => {
     expect(stdout).toContain('length')
     expect(stdout).not.toContain('...')
     for (const line of stdout.trim().split('\n')) {
-      expect(stringWidth(line)).toBeLessThanOrEqual(60)
+      expect(stringWidth(line)).toBeLessThanOrEqual(90)
     }
   })
 
   test('wraps long roles without truncating them', async () => {
-    Object.defineProperty(process.stdout, 'columns', {configurable: true, value: 60})
+    Object.defineProperty(process.stdout, 'columns', {configurable: true, value: 90})
     const longRolesRobot = {
       createdAt: '2023-01-01T00:00:00Z',
       id: 'robot-roles',

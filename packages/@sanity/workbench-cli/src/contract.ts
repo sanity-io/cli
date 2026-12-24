@@ -13,7 +13,6 @@ export const WEB_WORKER_CONTRACT_VERSION = 1
 /** @internal */
 export const WINDOW_CONTRACT_VERSION = 1
 
-/** @internal */
 export const MEDIA_LIBRARY_CONFIG_CONTRACT_VERSION = 1
 
 export const DASHBOARD_CONFIG_CONTRACT_VERSION = 1
@@ -77,8 +76,6 @@ export const DockSchema = z.object({
 
 /** @internal */
 export type Dock = z.infer<typeof DockSchema>
-
-const PanelDockSchema = z.object({order: z.optional(z.number())})
 
 /** @internal */
 export const ViewPlacementMetadataSchema = z.object({
@@ -169,7 +166,7 @@ function interfaceDeclarationFields(kind: 'View' | 'Web worker') {
 const PanelViewSchema = z.object({
   surface: z.literal('panel'),
   ...interfaceDeclarationFields('View'),
-  dock: z.optional(PanelDockSchema),
+  dock: z.optional(DockSchema),
   icon: z.optional(z.string()),
 })
 

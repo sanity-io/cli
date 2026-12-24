@@ -1,4 +1,5 @@
 import {exitCodes, SanityCommand} from '@sanity/cli-core'
+import {getCliUserConfigPath} from '@sanity/cli-core/config'
 import {logSymbols} from '@sanity/cli-core/ux'
 
 import {formatKeyValue, sectionHeader} from '../../actions/debug/output.js'
@@ -8,6 +9,7 @@ import {getProjectIdFlag} from '../../util/sharedFlags.js'
 import {
   readUnclaimedProjects,
   removeUnclaimedProject,
+  UNCLAIMED_PROJECTS_CONFIG_KEY,
   type UnclaimedProjectRecord,
 } from '../../util/unclaimedProjects.js'
 
@@ -90,11 +92,14 @@ export class UnclaimedProjectsCommand extends SanityCommand<typeof UnclaimedProj
         ['Created', record.mintedAt],
         ['Claim deadline', record.expiresAt],
         ['Claim URL', record.claimUrl],
-        ['Access token', record.token],
       ]
       for (const [label, value] of details) {
         this.output.log(formatKeyValue(label, value, {padTo: 14}))
       }
+      const recoveryEntry = `${UNCLAIMED_PROJECTS_CONFIG_KEY}[${JSON.stringify(projectId)}]`
+      this.output.log()
+      this.output.log(`Recovery file: ${getCliUserConfigPath()}`)
+      this.output.log(`Studio token field: ${recoveryEntry}.token`)
       this.output.log()
       return
     }

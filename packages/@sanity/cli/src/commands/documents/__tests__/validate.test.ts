@@ -7,6 +7,14 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {ValidateDocumentsCommand} from '../validate'
 
+const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  getDeployedStack: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
+
 const mockValidateDocuments = vi.hoisted(() => vi.fn())
 const mockReporters = vi.hoisted(() => ({json: vi.fn(), ndjson: vi.fn(), pretty: vi.fn()}))
 const mockRootError = vi.hoisted(() => class extends Error {}) // TODO: consider adding to a cli-core/errors mock, as cli-core/errors pulls in @sanity/client, which is huge
@@ -33,6 +41,7 @@ const cliConfig = {studioHost: 'sanity.lol'}
 
 describe('ValidateDocumentsCommand', () => {
   beforeEach(() => {
+    hasBlueprintConfig.mockReturnValue(false)
     mockValidateDocuments.mockResolvedValue('info')
     uxMocks.confirm.mockResolvedValue(true)
     mockStat.mockResolvedValue({isFile: () => true})
@@ -41,6 +50,67 @@ describe('ValidateDocumentsCommand', () => {
   })
   afterEach(() => {
     vi.clearAllMocks()
+    getCheckoutBlueprint.mockReset()
+    getDeployedStack.mockReset()
+  })
+
+  test.each([
+    {args: ['--blueprints'], dataset: 'linked-dataset', projectId: 'linked-project'},
+    {
+      args: ['--blueprints', '--project', 'explicit-project', '--dataset', 'explicit-dataset'],
+      dataset: 'explicit-dataset',
+      projectId: 'explicit-project',
+    },
+  ])(
+    'uses $projectId/$dataset for validation and its report',
+    async ({args, dataset, projectId}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+      getCheckoutBlueprint.mockReturnValue({
+        scopeId: 'linked-project',
+        scopeType: 'project',
+        stackId: 'ST-checkout',
+      })
+      getDeployedStack.mockResolvedValue({
+        resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
+      })
+      const worker = {}
+      mockValidateDocuments.mockImplementationOnce(({reporter}) => reporter(worker))
+
+      await ValidateDocumentsCommand.run([...args, '--file', 'docs.ndjson', '--workspace', 'local'])
+
+      expect(mocks.SanityCmdGetCliConfig).not.toHaveBeenCalled()
+      expect(mockValidateDocuments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dataset,
+          ndjsonFilePath: expect.stringContaining('docs.ndjson'),
+          projectId,
+          studioHost: undefined,
+          workspace: 'local',
+        }),
+      )
+      expect(mockReporters.pretty).toHaveBeenCalledWith(
+        expect.objectContaining({
+          flags: expect.objectContaining({dataset, project: projectId, workspace: 'local'}),
+          worker,
+        }),
+      )
+    },
+  )
+
+  test('uses the local workspace and Studio host with --no-blueprints', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+
+    await ValidateDocumentsCommand.run(['--no-blueprints', '--workspace', 'local'])
+
+    expect(getCheckoutBlueprint).not.toHaveBeenCalled()
+    expect(mockValidateDocuments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dataset: undefined,
+        projectId: undefined,
+        studioHost: cliConfig.studioHost,
+        workspace: 'local',
+      }),
+    )
   })
 
   test('should hint at running from project dir if ProjectRootNotFoundError thrown', async () => {

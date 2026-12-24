@@ -1,6 +1,6 @@
 import {debug, getGlobalCliClient, getProjectCliClient} from '@sanity/cli-core'
 import {type ImageFile} from '@sanity/cli-core/images'
-import {SanityProject} from '@sanity/client'
+import {isHttpError, type SanityProject} from '@sanity/client'
 
 import {type Invite, type Role} from '../actions/users/types.js'
 
@@ -11,7 +11,9 @@ export const CREATE_PROJECT_API_VERSION = 'v2025-05-14'
 // The logo routes are only on vX while they are experimental.
 const PROJECT_LOGO_API_VERSION = 'vX'
 
-const UNCLAIMED_PROJECT_ORGANIZATION_ID = 'oSystemUnclaimed'
+const ANONYMOUS_ROBOT_ROLE = 'anonymous-robot'
+
+const CLAIM_STATUS_API_VERSION = 'v2026-11-24'
 
 export type ProjectClaimStatus = 'claimed' | 'unclaimed' | 'unknown'
 
@@ -93,24 +95,50 @@ export async function getProjectById(projectId: string) {
   return client.projects.getById(projectId)
 }
 
+// Resource names may not be valid project hostnames. Check them on the global API.
+export async function projectExists(projectId: string): Promise<boolean> {
+  const client = await getGlobalCliClient({apiVersion: PROJECTS_API_VERSION, requireUser: true})
+  try {
+    const project = await client.projects.getById(encodeURIComponent(projectId))
+    if (project.id !== projectId) throw new Error('Unexpected project ID in response')
+    return true
+  } catch (cause) {
+    if (isHttpError(cause) && cause.statusCode === 404) return false
+    throw cause
+  }
+}
+
+function isUnclaimedRoleForProject(role: unknown, projectId: string): boolean {
+  if (!role || typeof role !== 'object') {
+    return false
+  }
+  const {name, resourceId} = role as {name?: unknown; resourceId?: unknown}
+  return name === ANONYMOUS_ROBOT_ROLE && (resourceId === undefined || resourceId === projectId)
+}
+
 export async function getProjectClaimStatus(
   projectId: string,
   token: string,
 ): Promise<ProjectClaimStatus> {
   try {
     const client = await getProjectCliClient({
-      apiVersion: PROJECTS_API_VERSION,
+      apiVersion: CLAIM_STATUS_API_VERSION,
       projectId,
       requireUser: true,
       token,
     })
-    const project = await client.projects.getById(projectId)
+    const user = await client.request<{roles?: unknown}>({
+      query: {includeRoles: 'true'},
+      url: '/users/me',
+    })
 
-    if (typeof project.organizationId !== 'string' || project.organizationId.length === 0) {
+    if (!Array.isArray(user?.roles) || user.roles.length === 0) {
       return 'unknown'
     }
 
-    return project.organizationId === UNCLAIMED_PROJECT_ORGANIZATION_ID ? 'unclaimed' : 'claimed'
+    return user.roles.some((role) => isUnclaimedRoleForProject(role, projectId))
+      ? 'unclaimed'
+      : 'claimed'
   } catch (error) {
     debug(
       'failed to check claim status for project %s: %s',

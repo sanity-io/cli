@@ -1,3 +1,5 @@
+import {Console} from 'node:console'
+
 import {type CliConfig} from '@sanity/cli-core'
 import {defineDashboard} from '@sanity/workbench-cli'
 import {afterEach, describe, expect, test, vi} from 'vitest'
@@ -35,6 +37,25 @@ describe('getDevServerConfig', () => {
       workDir: '/tmp',
     })
     expect(plain.workbenchAppId).toBeUndefined()
+  })
+
+  test('resolves resource bindings only in Blueprints mode', () => {
+    const options = {flags: FLAGS, output: createMockOutput(), workDir: '/tmp/studio'}
+
+    expect(getDevServerConfig({...options, blueprintMode: 'blueprints'}).resourceBindings).toBe(
+      true,
+    )
+    expect(getDevServerConfig({...options, blueprintMode: 'classic'}).resourceBindings).toBe(false)
+    expect(getDevServerConfig(options).resourceBindings).toBe(false)
+  })
+
+  test('logs to stderr with --json', () => {
+    const options = {cliConfig: {}, output: createMockOutput(), workDir: '/tmp'}
+
+    expect(getDevServerConfig({...options, flags: {...FLAGS, json: true}}).logger).toBeInstanceOf(
+      Console,
+    )
+    expect(getDevServerConfig({...options, flags: FLAGS}).logger).toBeUndefined()
   })
 
   test("serves a window view's src as the app entry when `entry` is omitted", () => {

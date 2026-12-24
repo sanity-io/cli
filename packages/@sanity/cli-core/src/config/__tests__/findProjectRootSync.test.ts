@@ -3,6 +3,7 @@ import {join} from 'node:path'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {runWithCliExecutionContext} from '../../executionContext'
+import {getCliConfigSync} from '../cli/getCliConfigSync.js'
 import {findProjectRootSync} from '../findProjectRootSync'
 
 function convertToSystemPath(unixPath: string): string {
@@ -23,12 +24,14 @@ vi.mock('node:fs', async () => {
     readFileSync: vi.fn(),
   }
 })
+vi.mock('../cli/getCliConfigSync.js', () => ({getCliConfigSync: vi.fn()}))
 
 describe('findProjectRootSync', () => {
   const mockCwd = convertToSystemPath('/mock/project/path')
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getCliConfigSync).mockReturnValue({})
   })
 
   afterEach(() => {
@@ -95,7 +98,7 @@ describe('findProjectRootSync', () => {
     })
   })
 
-  test('prioritizes studio config over app config when both are present', async () => {
+  test('prioritizes studio config over app config when both are in the same directory', async () => {
     const {existsSync} = await import('node:fs')
 
     vi.mocked(existsSync).mockImplementation((path) => {
@@ -124,6 +127,92 @@ describe('findProjectRootSync', () => {
       path: join(parentPath, 'sanity.config.ts'),
       type: 'studio',
     })
+  })
+
+  test.each([
+    {app: {entry: './src/App'}, type: 'app'},
+    {app: undefined, type: 'studio'},
+  ])('resolves the $type when a CLI config is nested inside a studio', async ({app, type}) => {
+    const {existsSync} = await import('node:fs')
+    const studioRoot = convertToSystemPath('/mock/project')
+    vi.mocked(getCliConfigSync).mockReturnValue({app})
+
+    vi.mocked(existsSync).mockImplementation((path) => {
+      return (
+        path === join(studioRoot, 'sanity.config.ts') ||
+        path === join(studioRoot, 'sanity.cli.ts') ||
+        path === join(mockCwd, 'sanity.cli.ts')
+      )
+    })
+
+    const result = findProjectRootSync(mockCwd)
+    const directory = type === 'studio' ? studioRoot : mockCwd
+    const filename = type === 'studio' ? 'sanity.config.ts' : 'sanity.cli.ts'
+    expect(result).toEqual({
+      directory,
+      path: join(directory, filename),
+      type,
+    })
+  })
+
+  test('resolves a nested studio over an app in an ancestor directory', async () => {
+    const {existsSync} = await import('node:fs')
+    const appRoot = convertToSystemPath('/mock/project')
+
+    vi.mocked(existsSync).mockImplementation((path) => {
+      return path === join(appRoot, 'sanity.cli.ts') || path === join(mockCwd, 'sanity.config.ts')
+    })
+
+    const result = findProjectRootSync(mockCwd)
+    expect(result).toEqual({
+      directory: mockCwd,
+      path: join(mockCwd, 'sanity.config.ts'),
+      type: 'studio',
+    })
+  })
+
+  test('resolves a studio with a sibling app config from a subdirectory', async () => {
+    const {existsSync} = await import('node:fs')
+    const studioRoot = convertToSystemPath('/mock/project')
+
+    vi.mocked(existsSync).mockImplementation((path) => {
+      return (
+        path === join(studioRoot, 'sanity.config.ts') || path === join(studioRoot, 'sanity.cli.ts')
+      )
+    })
+
+    const result = findProjectRootSync(mockCwd)
+    expect(result).toEqual({
+      directory: studioRoot,
+      path: join(studioRoot, 'sanity.config.ts'),
+      type: 'studio',
+    })
+  })
+
+  test('recursively searches parent directories for app config', async () => {
+    const {existsSync} = await import('node:fs')
+    const parentPath = convertToSystemPath('/mock/project')
+
+    vi.mocked(existsSync).mockImplementation((path) => {
+      return path === join(parentPath, 'sanity.cli.ts')
+    })
+
+    const result = findProjectRootSync(mockCwd)
+    expect(result).toEqual({
+      directory: parentPath,
+      path: join(parentPath, 'sanity.cli.ts'),
+      type: 'app',
+    })
+  })
+
+  test('throws error when multiple app config files are found', async () => {
+    const {existsSync} = await import('node:fs')
+
+    vi.mocked(existsSync).mockImplementation((path) => {
+      return path === join(mockCwd, 'sanity.cli.ts') || path === join(mockCwd, 'sanity.cli.js')
+    })
+
+    expect(() => findProjectRootSync(mockCwd)).toThrow('Multiple app config files found')
   })
 
   test('throws error when no config is found', async () => {

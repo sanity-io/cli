@@ -2,10 +2,15 @@ import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage} from '@sanity/cli-core/errors'
 
-import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
+import {
+  MissingOrganizationError,
+  resolveOrganizationId,
+} from '../../../actions/context/resolveOrganizationId.js'
 import {contextTable} from '../../../actions/context/table.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {listMcpEndpoints} from '../../../services/context.js'
-import {getOrganizationFlag} from '../../../util/sharedFlags.js'
+import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
+import {getBlueprintsFlag, getOrganizationFlag} from '../../../util/sharedFlags.js'
 
 const listMcpDebug = subdebug('context:mcp:list')
 
@@ -26,6 +31,7 @@ export class ListMcpEndpointsCommand extends SanityCommand<typeof ListMcpEndpoin
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getOrganizationFlag({
       description: 'Organization to list MCP endpoints for',
       semantics: 'override',
@@ -33,12 +39,29 @@ export class ListMcpEndpointsCommand extends SanityCommand<typeof ListMcpEndpoin
   } satisfies FlagInput
 
   public async run(): Promise<void> {
-    const {json, organization} = this.flags
+    const {blueprints, json, organization} = this.flags
+    const mode = resolveBlueprintMode(blueprints)
 
+    let configuredOrganizationId
+    if (mode === 'classic') {
+      configuredOrganizationId = (await this.tryGetCliConfig()).app?.organizationId
+    } else if (!organization) {
+      try {
+        const link = getCheckoutBlueprint()
+        if (link && 'scopeId' in link && link.scopeType === 'organization') {
+          configuredOrganizationId = link.scopeId
+        }
+      } catch (cause) {
+        listMcpDebug('Error reading the local Blueprint Stack link', cause)
+        throw new MissingOrganizationError(
+          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
+        )
+      }
+    }
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
+      configuredOrganizationId,
       flagOrganizationId: organization,
-      unattended: this.isUnattended(),
+      unattended: mode === 'blueprints' || this.isUnattended(),
     })
 
     let endpoints

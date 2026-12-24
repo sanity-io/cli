@@ -9,9 +9,14 @@ import {deployApp} from '../actions/deploy/deployApp.js'
 import {deployDashboardConfig} from '../actions/deploy/deployDashboardConfig.js'
 import {deployDebug} from '../actions/deploy/deployDebug.js'
 import {deployStudio} from '../actions/deploy/deployStudio.js'
+import {
+  assertNoResourceDiscoveryInClassicMode,
+  resolveBlueprintMode,
+} from '../actions/targets/blueprintMode.js'
 import {getAppId} from '../util/appId.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {dirIsEmptyOrNonExistent} from '../util/dirIsEmptyOrNonExistent.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
 export class DeployCommand extends SanityCommand<typeof DeployCommand> {
@@ -63,6 +68,7 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'auto-updates': Flags.boolean({
       allowNo: true,
       deprecated: true,
@@ -137,8 +143,22 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
   public async run(): Promise<void> {
     const {flags} = await this.parse(DeployCommand)
 
-    const cliConfig = await this.getCliConfig()
+    if (resolveBlueprintMode(flags.blueprints) === 'blueprints') {
+      const command = flags['dry-run'] ? 'plan' : 'deploy'
+      this.error(
+        `Blueprints mode is active. Define the resource in your Blueprint, then run \`sanity blueprints ${command}\`. For a direct deployment, rerun with \`--no-blueprints\`.`,
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
     const projectRoot = await this.getProjectRoot()
+    // Classic deploys have no resource bindings, so a studio or app that looks resources up
+    // would only fail later, at schema extraction or in the browser.
+    await assertNoResourceDiscoveryInClassicMode(
+      projectRoot.directory,
+      'Deploy it with `sanity blueprints deploy` instead.',
+    )
+    const cliConfig = await this.getCliConfig()
 
     const isApp = determineIsApp(cliConfig)
     const config = resolveWorkbenchConfig(cliConfig)

@@ -1,5 +1,4 @@
-import {PassThrough} from 'node:stream'
-import {type Gzip} from 'node:zlib'
+import {PassThrough, type Readable} from 'node:stream'
 
 import {getGlobalCliClient} from '@sanity/cli-core'
 import FormData from 'form-data'
@@ -36,7 +35,7 @@ export async function createDashboard(organizationId: string): Promise<Dashboard
 
 export async function createDashboardConfig(
   dashboardId: string,
-  {tarball, version}: {tarball: Gzip; version: string},
+  {tarball, version}: {tarball: Readable; version: string},
 ): Promise<void> {
   const formData = new FormData()
   formData.append('version', version)

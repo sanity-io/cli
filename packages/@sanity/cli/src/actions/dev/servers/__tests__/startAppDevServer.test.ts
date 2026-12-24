@@ -1,4 +1,5 @@
 import {type CliConfig, exitCodes} from '@sanity/cli-core'
+import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {
@@ -29,6 +30,20 @@ vi.mock('../getDevServerConfig.js', () => ({
 vi.mock('../getDashboardAppUrl.js', () => ({
   getDashboardAppURL: mockGetDashboardAppURL,
 }))
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
+}))
+
+const upgradeNotice = {
+  notice: {
+    code: 'dashboard-app-upgrade-available' as const,
+    docs: 'https://www.sanity.io/docs/dashboard-beta/migrate-an-app-sdk-app',
+    fix: 'Move your config to defineApplication and run sanity deploy',
+    message: 'Upgrade available for this app. Upgrade this app for better integration.',
+  },
+  text: '↑ Upgrade available for this app',
+}
 
 function createOptions(overrides: Partial<DevActionOptions> = {}): DevActionOptions {
   return createDevOptions({
@@ -50,24 +65,18 @@ describe('startAppDevServer', () => {
     vi.clearAllMocks()
   })
 
-  test.each([undefined, {}])('uses resolved HTTPS=%j for app URLs', async (https) => {
-    const started = createMockDevServer({port: 4443})
-    Object.assign(started.server.config.server, {https})
-    mockStartDevServer.mockResolvedValue(started)
+  test('passes the resolved server origin to the dashboard and the workbench announcement', async () => {
+    mockStartDevServer.mockResolvedValue(createMockDevServer({url: 'https://[::1]:4443/'}))
     const output = createMockOutput()
 
     await startAppDevServer(createOptions({output}))
     expect(mockGetDashboardAppURL).toHaveBeenCalledWith({
-      httpHost: 'localhost',
-      httpPort: 4443,
-      https: Boolean(https),
       organizationId: 'org-1',
+      serverUrl: 'https://[::1]:4443',
     })
 
     await startAppDevServer(createOptions({cliConfig: workbenchCliConfig(), output}))
-    expect(output.log).toHaveBeenCalledWith(
-      expect.stringContaining(`${https ? 'https' : 'http'}://localhost:4443`),
-    )
+    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('https://[::1]:4443'))
   })
 
   test('exits with error when organizationId is missing', async () => {
@@ -146,34 +155,63 @@ describe('startAppDevServer', () => {
   })
 
   test('logs port and dashboard URL for non-workbench apps', async () => {
-    mockStartDevServer.mockResolvedValue(createMockDevServer({port: 3334}))
+    const started = createMockDevServer({port: 3334})
+    mockStartDevServer.mockResolvedValue(started)
     const output = createMockOutput()
 
-    await startAppDevServer(
+    const result = await startAppDevServer(
       createOptions({flags: {...DEV_FLAGS, 'load-in-dashboard': true}, output}),
     )
 
     expect(mockGetDashboardAppURL).toHaveBeenCalledWith({
-      httpHost: 'localhost',
-      httpPort: 3334,
-      https: false,
       organizationId: 'org-1',
+      serverUrl: 'http://localhost:3334',
     })
     expect(output.log).toHaveBeenCalledWith('Dev server started on port 3334')
     expect(output.log).toHaveBeenCalledWith('View your app in the Sanity dashboard here:')
     expect(output.log).toHaveBeenCalledWith(
       expect.stringContaining('https://sanity.io/@org-1?dev=http://localhost:3334'),
     )
+    expect(result).toStrictEqual({
+      close: started.close,
+      server: started.server,
+      started: true,
+      summary: {
+        durationMs: expect.any(Number),
+        notices: [],
+        organizationId: 'org-1',
+        serverUrl: 'http://localhost:3334',
+        title: null,
+        type: 'coreApp',
+        url: 'https://sanity.io/@org-1?dev=http://localhost:3334',
+      },
+    })
+  })
+
+  test('prints the upgrade notice after the dashboard URL and lists it in the summary notices', async () => {
+    vi.mocked(getUpgradeNotice).mockResolvedValueOnce(upgradeNotice)
+    const output = createMockOutput()
+
+    const result = await startAppDevServer(createOptions({output}))
+
+    const logs = vi.mocked(output.log).mock.calls.map((call) => call[0])
+    expect(logs.at(-1)).toContain('↑ Upgrade available for this app')
+    expect(result.started && result.summary.notices).toStrictEqual([upgradeNotice.notice])
   })
 
   test('logs "App dev server started" for workbench apps when not quiet', async () => {
     mockStartDevServer.mockResolvedValue(createMockDevServer({port: 3334}))
     const output = createMockOutput()
 
-    await startAppDevServer(createOptions({cliConfig: workbenchCliConfig(), output, quiet: false}))
+    const result = await startAppDevServer(
+      createOptions({cliConfig: workbenchCliConfig(), output, quiet: false}),
+    )
 
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('App dev server started at'))
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('http://localhost:3334'))
+    expect(result).toMatchObject({
+      summary: {serverUrl: 'http://localhost:3334', url: 'http://localhost:3334'},
+    })
     expect(mockGetDashboardAppURL).not.toHaveBeenCalled()
   })
 
