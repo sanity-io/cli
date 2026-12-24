@@ -303,6 +303,16 @@ async function invokeSanityCliInContext(
       )
       if (usedDeniedFlags.length > 0) {
         output = `\nThe ${usedDeniedFlags.map((name) => `--${name}`).join(', ')} flag is not supported here for \`${displayId}\``
+      } else {
+        // A reason is optional guidance: one that throws or is not a string
+        // leaves the generic refusal in place rather than failing the call.
+        let reason: unknown
+        try {
+          reason = policy.denialReason?.(invocation)
+        } catch {
+          reason = undefined
+        }
+        if (typeof reason === 'string' && reason !== '') output = `${output}. ${reason}`
       }
     }
 
