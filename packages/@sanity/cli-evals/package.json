@@ -9,14 +9,14 @@
     "lint": "oxlint -c oxlint.config.ts"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^3.0.148",
-    "@anthropic-ai/sandbox-runtime": "0.0.83",
+    "@ai-sdk/anthropic": "^3.0.150",
+    "@anthropic-ai/sandbox-runtime": "0.0.84",
     "@openrouter/ai-sdk-provider": "^2.10.0",
     "@repo/oxc-config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
     "@sanity/client": "catalog:",
     "@types/node": "catalog:",
-    "ai": "^6.0.347",
+    "ai": "^6.0.352",
     "execa": "catalog:",
     "groq-js": "catalog:",
     "oxlint": "catalog:",
