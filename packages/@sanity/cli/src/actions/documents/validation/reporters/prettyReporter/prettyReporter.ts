@@ -31,16 +31,21 @@ export const pretty: BuiltInValidationReporter = async ({flags, output, worker})
   if (!flags.file) {
     // Report document count
     spin.start('Calculating documents to be validated…')
-    const {documentCount} = await worker.event.loadedDocumentCount()
+    try {
+      const {documentCount} = await worker.event.loadedDocumentCount()
 
-    // Report export progress
-    const downloadStart = Date.now()
-    spin.text = `Downloading ${count(documentCount, 'documents')}…`
-    for await (const {downloadedCount} of worker.stream.exportProgress()) {
-      const percentage = percent(downloadedCount / documentCount)
-      spin.text = `Downloading ${count(documentCount, 'documents')}… ${percentage}`
+      // Report export progress
+      const downloadStart = Date.now()
+      spin.text = `Downloading ${count(documentCount, 'documents')}…`
+      for await (const {downloadedCount} of worker.stream.exportProgress()) {
+        const percentage = percent(downloadedCount / documentCount)
+        spin.text = `Downloading ${count(documentCount, 'documents')}… ${percentage}`
+      }
+      spin.succeed(`Downloaded ${count(documentCount, 'documents')} ${seconds(downloadStart)}`)
+    } catch (err) {
+      spin.fail()
+      throw err
     }
-    spin.succeed(`Downloaded ${count(documentCount, 'documents')} ${seconds(downloadStart)}`)
   }
 
   const {totalDocumentsToValidate} = await worker.event.exportFinished()
