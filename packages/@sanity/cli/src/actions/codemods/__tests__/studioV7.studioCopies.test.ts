@@ -2,7 +2,7 @@ import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
-import {afterEach, beforeEach, expect, test} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test} from 'vitest'
 
 import {installedStudioNotes, workspaceStudioNotes} from '../studioV7/studioCopies.js'
 
@@ -67,4 +67,44 @@ test('finds both nested and hoisted copies reached by installed packages', async
     expect.stringContaining('`sanity@6.25.0`'),
     expect.stringContaining('`sanity@6.0.0`'),
   ])
+})
+
+describe('a project whose own manifest is named sanity', () => {
+  beforeEach(async () => {
+    await write('package.json', {
+      dependencies: {dependency: '^1', sanity: '^7'},
+      name: 'sanity',
+      version: '1.0.0',
+    })
+    await write('node_modules/sanity/package.json', {name: 'sanity', version: '7.1.0'})
+    await write('node_modules/dependency/package.json', {name: 'dependency', version: '1.0.0'})
+  })
+
+  test('does not report the project as an installed copy', async () => {
+    expect(await installedStudioNotes(root)).toEqual([])
+  })
+
+  test('still reports an older copy nested in a dependency, by its path', async () => {
+    await write('node_modules/dependency/package.json', {
+      dependencies: {sanity: '^6'},
+      name: 'dependency',
+      version: '1.0.0',
+    })
+    await write('node_modules/dependency/node_modules/sanity/package.json', {
+      name: 'sanity',
+      version: '6.25.0',
+    })
+
+    const notes = await installedStudioNotes(root)
+
+    expect(notes).toEqual([
+      expect.stringContaining('`sanity@6.25.0` at `node_modules/dependency/node_modules/sanity`'),
+    ])
+  })
+
+  test('never names an empty path', async () => {
+    const notes = await installedStudioNotes(root)
+
+    expect(notes.filter((note) => note.includes('at ``'))).toEqual([])
+  })
 })

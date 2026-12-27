@@ -120,7 +120,7 @@ export async function installedStudioNotes(workDir: string): Promise<string[]> {
           dir === workDir ? project : await readManifest(path.join(dir, 'package.json'))
         if (!manifest) return []
         const version = valid(manifest.version)
-        if (manifest.name === 'sanity' && version && lt(version, '7.0.0-0')) {
+        if (dir !== workDir && manifest.name === 'sanity' && version && lt(version, '7.0.0-0')) {
           copies.set(dir, version)
         }
         const dependencies = {
