@@ -71,7 +71,6 @@ interface ScheduledPublishingResult {
 
   /** Why the schedules couldn't be looked up, if they couldn't. */
   checkError?: string
-  /** Installed packages that may keep the studio config from loading, if it didn't. */
   configCause?: string
   /** Why the studio config couldn't be loaded, if it couldn't. */
   configError?: string

@@ -153,7 +153,6 @@ async function installedVersion(name: string, workDir: string): Promise<string |
   return valid(manifest?.version) ?? undefined
 }
 
-/** Installed packages released with `sanity`, whose major differs from the installed `sanity`. */
 export async function mismatchedStudioPackages(
   workDir: string,
   pinned: Readonly<Record<string, string>>,
