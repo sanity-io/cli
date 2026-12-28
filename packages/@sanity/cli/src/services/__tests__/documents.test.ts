@@ -140,6 +140,41 @@ describe('#exportDocuments', () => {
 
     mockFetch.mockRestore()
   })
+
+  test.each([
+    [
+      401,
+      'Unauthorized',
+      '{"error":{"description":"Unauthenticated","type":"unauthenticatedError"}}',
+      'Unauthenticated',
+    ],
+    [
+      403,
+      'Forbidden',
+      '{"error":{"description":"Insufficient permissions","type":"insufficientPermissionsError"}}',
+      'Insufficient permissions',
+    ],
+    [
+      403,
+      'Forbidden',
+      '{"statusCode":403,"error":"Forbidden","message":"Access denied"}',
+      'Access denied',
+    ],
+    [502, 'Bad Gateway', '<html>Bad Gateway</html>', 'Export failed (HTTP 502 Bad Gateway)'],
+  ])('throws a clear error on HTTP %i', async (status, statusText, body, expected) => {
+    const mockFetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(body, {status, statusText}))
+
+    mockClient.config.mockReturnValue({dataset: 'production', token: 'test-token'})
+    mockClient.getUrl.mockReturnValue('https://abc123.api.sanity.io/v1/data/export/production')
+
+    await expect(
+      exportDocuments({dataset: 'production', projectId: 'test-project'}),
+    ).rejects.toThrow(expected)
+
+    mockFetch.mockRestore()
+  })
 })
 
 describe('#checkDocumentAvailability', () => {

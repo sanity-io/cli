@@ -415,4 +415,25 @@ describe('document validation worker', () => {
       expect(mocks.cleanup).toHaveBeenCalledTimes(source === 'export' ? 1 : 0)
     },
   )
+
+  test.each([
+    [401, 'Unauthorized', '{"error":{"description":"Unauthenticated"}}', 'Unauthenticated'],
+    [
+      403,
+      'Forbidden',
+      '{"error":{"description":"Insufficient permissions"}}',
+      'Insufficient permissions',
+    ],
+    [502, 'Bad Gateway', 'Bad Gateway', 'Export failed (HTTP 502 Bad Gateway)'],
+  ])('fails cleanly when export returns HTTP %i', async (status, statusText, body, expected) => {
+    mocks.workerData.ndjsonFilePath = undefined
+    vi.mocked(globalThis.fetch).mockResolvedValue(new Response(body, {status, statusText}))
+
+    await expect(
+      import('../../../../src/actions/documents/validateDocuments.worker.js'),
+    ).rejects.toThrow(expected)
+
+    expect(mocks.emit).not.toHaveBeenCalled()
+    expect(mocks.cleanup).not.toHaveBeenCalled()
+  })
 })
