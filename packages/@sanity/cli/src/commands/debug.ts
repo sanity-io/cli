@@ -41,9 +41,9 @@ export class Debug extends SanityCommand<typeof Debug> {
   }
 
   public async run(): Promise<void> {
-    if (this.flags.secrets && !this.resolveIsInteractive()) {
+    if (this.flags.secrets && !this.canShowSecrets()) {
       this.error(
-        '--secrets only works in an interactive terminal. Run sanity whoami to check your sign-in status.',
+        '--secrets requires an interactive terminal for both input and output. Run sanity whoami to check your sign-in status.',
         {exit: exitCodes.USAGE_ERROR},
       )
     }
@@ -62,6 +62,10 @@ export class Debug extends SanityCommand<typeof Debug> {
     )
   }
 
+  private canShowSecrets(): boolean {
+    return this.resolveIsInteractive() && Boolean(process.stdout.isTTY)
+  }
+
   private async printAuthSection(includeSecrets: boolean): Promise<void> {
     const auth = await gatherAuthInfo(includeSecrets)
     if (!auth.hasToken) return
@@ -72,7 +76,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     this.log(formatKeyValue('Token source', auth.authTokenSource, {padTo}))
     this.log(formatKeyValue('User type', auth.userType, {padTo}))
 
-    if (!includeSecrets && this.resolveIsInteractive()) {
+    if (!includeSecrets && this.canShowSecrets()) {
       this.log('  (run with --secrets to reveal token)')
     }
     this.log('')
