@@ -1,5 +1,20 @@
 # Change Log
 
+## 8.44.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.43.1...cli-v8.44.0)
+
+_2026-12-28_
+
+### Features
+
+- **cli:** add --json flag to sanity datasets list ([#2656](https://github.com/sanity-io/cli/pull/2656)) ([5f1b3f5](https://github.com/sanity-io/cli/commit/5f1b3f58d1ae5c58a00295200dd39a7fda95cd65))
+
+### Bug Fixes
+
+- **cli:** require an interactive terminal for debug secrets ([#2669](https://github.com/sanity-io/cli/pull/2669)) ([ea7e18b](https://github.com/sanity-io/cli/commit/ea7e18b171f1e8e1487f1f1845b78469d70fdc65))
+- **cli:** bump @sanity/export to 7.1.2 ([#2668](https://github.com/sanity-io/cli/pull/2668)) ([a21bc9d](https://github.com/sanity-io/cli/commit/a21bc9db970153f0900c774a2274445a69b7b0b8))
+
 ## 8.43.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.43.0...cli-v8.43.1)
