@@ -1,5 +1,26 @@
 # Change Log
 
+## 8.45.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.44.0...cli-v8.45.0)
+
+_2026-12-28_
+
+### Features
+
+- **build:** warn about secrets in public environment variables and build output ([#2647](https://github.com/sanity-io/cli/pull/2647)) ([3e1646f](https://github.com/sanity-io/cli/commit/3e1646f06a083af6f1cb8f53bfb0bb1aba4f5b3e))
+
+### Bug Fixes
+
+- **cli:** show clear error when export fails during documents validate ([#2665](https://github.com/sanity-io/cli/pull/2665)) ([b9ba539](https://github.com/sanity-io/cli/commit/b9ba539e432064d3ee220ebb87a0584947678be7))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-build bumped to 7.9.0
+    - @sanity/cli-core bumped to 3.21.0
+
 ## 8.44.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.43.1...cli-v8.44.0)

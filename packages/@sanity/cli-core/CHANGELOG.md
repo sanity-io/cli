@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.21.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.20.1...cli-core-v3.21.0)
+
+_2026-12-28_
+
+### Features
+
+- **build:** warn about secrets in public environment variables and build output ([#2647](https://github.com/sanity-io/cli/pull/2647)) ([3e1646f](https://github.com/sanity-io/cli/commit/3e1646f06a083af6f1cb8f53bfb0bb1aba4f5b3e))
+
 ## 3.20.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.20.0...cli-core-v3.20.1)
