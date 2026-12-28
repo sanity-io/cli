@@ -811,8 +811,8 @@ importers:
         specifier: ^1.3.0
         version: 1.3.0
       '@sanity/export':
-        specifier: ^7.1.1
-        version: 7.1.1(vitest@5.1.1)
+        specifier: ^7.1.2
+        version: 7.1.2(vitest@5.1.1)
       '@sanity/generate-help-url':
         specifier: ^4.0.0
         version: 4.0.0
@@ -5401,8 +5401,8 @@ packages:
   '@sanity/eventsource@5.0.4':
     resolution: {integrity: sha512-NT6XrTJePJd7q1ZdTqB3NsTyNNOe9R2zMkg4Hlkqwb0LL6UmekVamAD46yjSJ+HbRyXAKLl1Rb65xZBdzC1f8Q==}
 
-  '@sanity/export@7.1.1':
-    resolution: {integrity: sha512-LR5UrRV7rAG7G5gOde3CPBlbbZv4CkmvMXCWECJ7vAPryJ3sitKQ+tsKA02Pdn9h8yPJ1amUOk/E0JyPj7iRrA==}
+  '@sanity/export@7.1.2':
+    resolution: {integrity: sha512-PRzKfMpKCrWCT6qPeFZtLQZ5+PgNN6N5j/nn8JTFP+JhAXyiKfMhcA6Yo2jyRpoFp3PhzDZI/zeyt8sRbX5iqg==}
     engines: {node: '>=22.12'}
     hasBin: true
 
@@ -15322,7 +15322,7 @@ snapshots:
       event-source-polyfill: 1.0.31
       eventsource: 2.0.2
 
-  '@sanity/export@7.1.1(vitest@5.1.1)':
+  '@sanity/export@7.1.2(vitest@5.1.1)':
     dependencies:
       get-it: 9.8.0(vitest@5.1.1)
       modern-tar: 0.8.6
