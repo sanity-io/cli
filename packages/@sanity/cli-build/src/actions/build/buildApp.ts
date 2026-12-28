@@ -25,6 +25,10 @@ import {getAppEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
 import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
+import {
+  warnAboutSecretEnvironmentVariables,
+  warnAboutSecretsInBuildOutput,
+} from './secretScan/scanForSecrets.js'
 
 export type BuildAppEventListener = BuildEventListener
 export interface BuildOptions {
@@ -44,6 +48,7 @@ export interface BuildOptions {
   output: Output
   reactCompiler: CliConfig['reactCompiler']
   schemaExtraction: CliConfig['schemaExtraction']
+  secretScan: CliConfig['secretScan']
   sourceMap: boolean
   stats: boolean
   unattendedMode: boolean
@@ -183,7 +188,12 @@ export async function buildApp(
     }
   }
 
-  logPublicEnvironmentVariables(output, Object.keys(getAppEnvironmentVariables()), 'app')
+  const envVars = getAppEnvironmentVariables()
+  logPublicEnvironmentVariables(output, Object.keys(envVars), 'app')
+  const knownSecrets = warnAboutSecretEnvironmentVariables(output, envVars, 'app', {
+    allowedKeys: options.secretScan?.allowEnvironmentVariables,
+    onDetect: options.secretScan?.onDetect,
+  })
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
@@ -256,6 +266,11 @@ export async function buildApp(
 
     spin.text = `Build Sanity application (${buildDuration.toFixed(0)}ms)`
     spin.succeed()
+
+    await warnAboutSecretsInBuildOutput(output, outputDir, 'app', {
+      ignoredValues: knownSecrets,
+      onDetect: options.secretScan?.onDetect,
+    })
 
     if (options.stats) {
       output.log('\nLargest module files:')

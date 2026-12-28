@@ -41,6 +41,7 @@ describe('buildApp', {timeout: 60 * 1000}, () => {
         output,
         reactCompiler: false,
         schemaExtraction: undefined,
+        secretScan: undefined,
         sourceMap: false,
         stats: false,
         unattendedMode: true,
