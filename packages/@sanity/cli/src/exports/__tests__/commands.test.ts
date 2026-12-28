@@ -825,6 +825,53 @@ describe('invokeSanityCli', () => {
     expect(result.output).toBe('This invocation of `api` is not supported here')
   })
 
+  test.each([
+    ['a project token route', 'api projects/test-project/tokens -F label=agent -F roleName=editor'],
+    ['an Access API robot route', 'api access/project/test-project/robots -X POST'],
+    ['a token route behind a full URL', 'api https://api.sanity.io/v2021-06-07/projects/x/tokens'],
+    ['a token route behind a placeholder value', 'api {projectId}/x/tokens --project projects'],
+    ['a token route behind a dataset value', 'api projects/x/datasets/{name} -d tokens'],
+  ])('`api` requests to %s are refused with guidance', async (_route, args) => {
+    const result = await invoke({args, config, source: 'mcp', token: 'user-token'})
+
+    expect(result.exitCode).toBe(2)
+    expect(result.output).toMatch(/^This invocation of `api` is not supported here\. /)
+    expect(result.output).toContain('https://www.sanity.io/manage')
+    expect(result.output).toContain('`sanity tokens create`')
+  })
+
+  test.each([
+    [
+      'throws',
+      () => {
+        throw new Error('boom')
+      },
+    ],
+    ['returns a non-string', () => 42],
+    ['returns an empty string', () => ''],
+  ])('a denial reason that %s keeps the generic refusal', async (_case, denialReason) => {
+    const original = commandPolicies.mcp.api
+    commandPolicies.mcp.api = {
+      ...original,
+      denialReason: denialReason as unknown as () => string,
+    } as typeof original
+    try {
+      // Policies are memoized per config, so a fresh one picks up the stub.
+      const freshConfig = await Config.load(fileURLToPath(new URL('../../..', import.meta.url)))
+      const result = await invoke({
+        args: 'api projects/test-project/tokens',
+        config: freshConfig,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toBe('This invocation of `api` is not supported here')
+    } finally {
+      commandPolicies.mcp.api = original
+    }
+  })
+
   test('the api policy refuses authentication overrides and host input channels', () => {
     const policy = commandPolicies.mcp.api
     const validate = (flags: Record<string, unknown>, endpoint: unknown = 'users/me') =>
@@ -832,7 +879,7 @@ describe('invokeSanityCli', () => {
 
     expect(validate({})).toBe(true)
     expect(validate({}, 'https://api.sanity.io/v1/users/me')).toBe(true)
-    expect(validate({}, 'not a URL')).toBe(true)
+    expect(validate({}, 'data/query/production?query=*[_type == "movie"]')).toBe(true)
     expect(validate({}, 42)).toBe(true)
     expect(validate({field: ['key=value', 'count=1']})).toBe(true)
     expect(validate({field: [42, 'invalid']})).toBe(true)
@@ -853,6 +900,10 @@ describe('invokeSanityCli', () => {
     expect(validate({}, 'https://user:pass@api.sanity.io/v1/users/me')).toBe(false)
     expect(validate({}, 'https://user@api.sanity.io/v1/users/me')).toBe(false)
     expect(validate({}, 'https://:pass@api.sanity.io/v1/users/me')).toBe(false)
+    // Whitespace or control characters in the path, and URL values that are more than one segment.
+    expect(validate({}, 'not a URL')).toBe(false)
+    expect(validate({}, 'users/\tme')).toBe(false)
+    expect(validate({project: 'abc123/x'})).toBe(false)
   })
 
   test('the api policy stops checking after finding a host-reading field', () => {
