@@ -1,5 +1,15 @@
 # Change Log
 
+## 8.45.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.1...cli-v8.45.2)
+
+_2026-12-28_
+
+### Bug Fixes
+
+- **cli:** resolve declared studio targets for graphql and schemas ([#2635](https://github.com/sanity-io/cli/pull/2635)) ([ce3d74e](https://github.com/sanity-io/cli/commit/ce3d74e81d8d41873a5a6894170356b2fafaf319))
+
 ## 8.45.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.0...cli-v8.45.1)
