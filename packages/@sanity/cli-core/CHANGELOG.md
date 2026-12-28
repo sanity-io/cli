@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.21.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.21.0...cli-core-v3.21.1)
+
+_2026-12-28_
+
+### Bug Fixes
+
+- **cli:** refuse token routes in the mcp `api` policy ([#2634](https://github.com/sanity-io/cli/pull/2634)) ([6aff6fe](https://github.com/sanity-io/cli/commit/6aff6fe2357f17b7c3cb2a6570b6b23d8c96373e))
+
 ## 3.21.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.20.1...cli-core-v3.21.0)
