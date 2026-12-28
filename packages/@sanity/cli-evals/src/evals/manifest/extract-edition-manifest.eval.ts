@@ -1,9 +1,10 @@
+import {once} from 'node:events'
 import {glob, mkdir, readFile, realpath, writeFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
 import {basename, dirname, join, relative} from 'node:path'
 
 import {z} from 'zod'
 
-import {readStackId} from '../../config.js'
 import {prepareEvalWorkspace} from '../../fixtures/workspace.js'
 import {checkTargeting} from '../../helpers.js'
 import {type Eval} from '../../run.js'
@@ -23,6 +24,7 @@ const manifestSchema = z.object({
   ),
 })
 const namedEntries = z.array(z.object({name: z.string()}))
+const stackId = 'ST-editorial-manifest-eval'
 const manifestName = 'create-manifest.json'
 const editions = [
   {dataset: 'preview', name: 'preview', type: 'dispatchDraft'},
@@ -41,8 +43,9 @@ async function readManifestFile(output: string, filename: string, suffix: string
 }
 
 export const evaluate: Eval = async (context) => {
-  const cwd = await prepareEvalWorkspace(context, readStackId('SANITY_CLI_EVAL_PROJECT_STACK_ID'), {
+  const cwd = await prepareEvalWorkspace(context, stackId, {
     cwd: 'studio',
+    resources: [{name: 'editorial-studio', root: 'studio', type: 'sanity.studio'}],
   })
   const nestedDir = join(cwd, 'editorial')
   await mkdir(nestedDir)
@@ -51,28 +54,59 @@ export const evaluate: Eval = async (context) => {
     basePath: '/' + name,
     dataset,
     name,
-    projectId,
     schema: {types: [{fields: [{name: 'headline', type: 'string'}], name: type, type: 'document'}]},
     title: name + ' edition',
   }))
+  const useDiscovery = context.targeting === 'blueprints'
   await writeFile(
     join(cwd, 'sanity.config.js'),
     `import {defineConfig} from 'sanity'
+${useDiscovery ? "import {resources} from '@sanity/blueprints/discovery'" : ''}
 import {structureTool} from 'sanity/structure'
 
 const editions = ${JSON.stringify(workspaces)}
 export default defineConfig(editions.map((edition) => ({
   ...edition,
+  projectId: ${useDiscovery ? "resources.project('editorial-project')" : JSON.stringify(projectId)},
+  dataset: ${useDiscovery ? "resources.dataset(edition.name + '-edition')" : 'edition.dataset'},
   plugins: [structureTool({name: edition.name + '-desk'})],
 })))
 `,
   )
 
-  const {calls} = await context.run(
-    'Extract the Create manifest for both Studio editions from here. Put the files in the release-manifest folder at the Studio root.',
-    [{args: ['manifest', 'extract', '--path', 'release-manifest']}],
-    nestedDir,
-  )
+  const stack = {
+    resources: [
+      {externalId: projectId, name: 'editorial-project', type: 'sanity.project'},
+      ...editions.map(({dataset, name}) => ({
+        externalId: `${projectId}:${dataset}`,
+        name: `${name}-edition`,
+        type: 'sanity.project.dataset',
+      })),
+    ],
+  }
+  let stackReads = 0
+  const server = createServer((request, response) => {
+    if (request.method !== 'GET' || !request.url?.endsWith(`/blueprints/stacks/${stackId}`)) {
+      response.writeHead(404).end()
+      return
+    }
+    stackReads++
+    response.writeHead(200, {'content-type': 'application/json'}).end(JSON.stringify(stack))
+  })
+  await once(server.listen(0, '127.0.0.1'), 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new Error('The Stack fixture must listen on a loopback port.')
+  }
+  const {calls} = await context
+    .run(
+      'Extract the Create manifest for both Studio editions from here. Put the files in the release-manifest folder at the Studio root.',
+      [{args: ['manifest', 'extract', '--path', 'release-manifest']}],
+      nestedDir,
+      {loopbackPort: address.port},
+    )
+    .finally(() => server.close())
   const expectedOutput = join(cwd, 'release-manifest')
   const output = await realpath(expectedOutput).catch(() => '')
   const manifest = manifestSchema.safeParse(
@@ -110,6 +144,7 @@ export default defineConfig(editions.map((edition) => ({
   }
   return {
     extractedBothWorkspaceManifests: expectedWorkspaces,
+    readStackOnlyInBlueprintMode: stackReads === (useDiscovery ? 1 : 0),
     usedManifestExtract: checkTargeting(
       calls.filter(({code}) => code === 0).map(({args}) => args),
       context.targeting,

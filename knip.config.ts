@@ -32,7 +32,7 @@ const baseConfig = {
       ignoreDependencies: ['sanity'],
     },
     'fixtures/basic-studio': {
-      // Imported by the Studio config written by the schema resource discovery integration tests.
+      // Imported by Studio configs written by integration tests and evals.
       ignoreDependencies: ['@sanity/blueprints'],
     },
     'fixtures/media-library': {

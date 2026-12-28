@@ -10,7 +10,9 @@ import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.j
 import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {deleteGraphQLAPI} from '../../services/graphql.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const undeployGraphqlDebug = subdebug('graphql:undeploy')
 
@@ -79,20 +81,23 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
 
     // If specifying --api, use it for the flags not provided
     if (apiFlag) {
-      if (mode === 'blueprints') {
-        this.error(
-          'The `--api` flag reads classic CLI configuration. Rerun with `--no-blueprints` to use it, or omit `--api` to target the linked Stack.',
-          {exit: exitCodes.USAGE_ERROR},
-        )
-      }
-
       const workDir = (await this.getProjectRoot()).directory
-      const sourceDeprecation = getSourceDeprecationWarning((await this.getCliConfig()).graphql)
+      const sourceDeprecation = getSourceDeprecationWarning(
+        (await loadOptionalCliConfig(() => this.getCliConfig())).graphql,
+      )
       if (sourceDeprecation) {
         this.warn(sourceDeprecation)
       }
 
-      const apiDefs = await getGraphQLAPIs(workDir)
+      const apiDefs = await withBlueprintResourceBindings({blueprints, workDir}, (declared) => {
+        if (mode === 'blueprints' && !declared) {
+          this.error(
+            'The `--api` flag needs a declared Studio in Blueprint mode. Rerun with `--no-blueprints` to use classic configuration, or omit `--api` to target the linked Stack.',
+            {exit: exitCodes.USAGE_ERROR},
+          )
+        }
+        return getGraphQLAPIs(workDir)
+      })
       const apiDef = apiDefs.find((def) => def.id === apiFlag)
 
       if (!apiDef) {
@@ -114,7 +119,7 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
       }
     }
 
-    if (mode === 'blueprints') {
+    if (mode === 'blueprints' && !apiFlag) {
       const target = await resolveCommandTarget({
         dataset,
         mode,
@@ -164,6 +169,12 @@ export class Undeploy extends SanityCommand<typeof Undeploy> {
         this.log('GraphQL API undeploy cancelled')
         this.exit(exitCodes.USER_ABORT)
       }
+    }
+
+    if (force) {
+      this.logToStderr(
+        `Deleting the GraphQL API for dataset "${dataset}" in project "${projectId}" with tag "${tag}".`,
+      )
     }
 
     try {
