@@ -1,6 +1,7 @@
 import {join} from 'node:path'
 
 import {
+  exitCodes,
   getCliToken,
   getCliTokenInfo,
   getStudioConfig,
@@ -342,30 +343,46 @@ describe('#debug', () => {
   })
 
   describe('Authentication section', () => {
-    test('shows redacted auth token by default', async () => {
-      vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
-      vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
+    const originalStdoutIsTTY = process.stdout.isTTY
 
-      mockApi({
-        apiVersion: USERS_API_VERSION,
-        projectId: 'project123',
-        uri: '/users/me',
-      }).reply(200, {
-        email: 'test@example.com',
-        id: 'user123',
-        name: 'Test User',
-        provider: 'google',
-      })
-
-      const {error, stdout} = await testCommand(Debug, [], {mocks: defaultMocks})
-
-      if (error) throw error
-      expect(stdout).toContain('Authentication:')
-      expect(stdout).toContain('<redacted>')
-      expect(stdout).toContain('Token source: SANITY_AUTH_TOKEN environment variable')
-      expect(stdout).toContain('(run with --secrets to reveal token)')
-      expect(stdout).not.toContain('mock-auth-token')
+    afterEach(() => {
+      process.stdout.isTTY = originalStdoutIsTTY
     })
+
+    test.each([
+      {isInteractive: true, showsHint: true, stdoutIsTTY: true},
+      {isInteractive: false, showsHint: false, stdoutIsTTY: true},
+      {isInteractive: true, showsHint: false, stdoutIsTTY: false},
+    ])(
+      'redacts the auth token by default (interactive: $isInteractive, stdout TTY: $stdoutIsTTY)',
+      async ({isInteractive, showsHint, stdoutIsTTY}) => {
+        process.stdout.isTTY = stdoutIsTTY
+        vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
+        vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
+
+        mockApi({
+          apiVersion: USERS_API_VERSION,
+          projectId: 'project123',
+          uri: '/users/me',
+        }).reply(200, {
+          email: 'test@example.com',
+          id: 'user123',
+          name: 'Test User',
+          provider: 'google',
+        })
+
+        const {error, stdout} = await testCommand(Debug, [], {
+          mocks: {...defaultMocks, isInteractive},
+        })
+
+        if (error) throw error
+        expect(stdout).toContain('Authentication:')
+        expect(stdout).toContain('<redacted>')
+        expect(stdout).toContain('Token source: SANITY_AUTH_TOKEN environment variable')
+        expect(stdout.includes('(run with --secrets to reveal token)')).toBe(showsHint)
+        expect(stdout).not.toContain('mock-auth-token')
+      },
+    )
 
     test('shows the config file containing the auth token', async () => {
       vi.mocked(getCliTokenInfo).mockResolvedValue({
@@ -389,7 +406,8 @@ describe('#debug', () => {
       expect(auth.authTokenSource).toBe('/test/custom-config.json')
     })
 
-    test('shows actual auth token with --secrets flag', async () => {
+    test('shows the auth token with --secrets in an interactive terminal', async () => {
+      process.stdout.isTTY = true
       vi.mocked(getCliToken).mockResolvedValue('secret-token-12345')
       vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
 
@@ -407,6 +425,7 @@ describe('#debug', () => {
       const {error, stdout} = await testCommand(Debug, ['--secrets'], {
         mocks: {
           ...defaultMocks,
+          isInteractive: true,
           token: 'secret-token-12345',
         },
       })
@@ -416,6 +435,28 @@ describe('#debug', () => {
       expect(stdout).not.toContain('<redacted>')
       expect(stdout).not.toContain('(run with --secrets to reveal token)')
     })
+
+    test.each([
+      {isInteractive: false, stdoutIsTTY: true},
+      {isInteractive: true, stdoutIsTTY: false},
+    ])(
+      'rejects --secrets (interactive: $isInteractive, stdout TTY: $stdoutIsTTY)',
+      async ({isInteractive, stdoutIsTTY}) => {
+        process.stdout.isTTY = stdoutIsTTY
+        vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
+
+        const {error, stdout} = await testCommand(Debug, ['--secrets'], {
+          mocks: {...defaultMocks, isInteractive},
+        })
+
+        expect(error).toMatchObject({
+          message: expect.stringContaining('Run sanity whoami to check your sign-in status.'),
+          oclif: {exit: exitCodes.USAGE_ERROR},
+        })
+        expect(stdout).toBe('')
+        expect(getCliTokenInfo).not.toHaveBeenCalled()
+      },
+    )
 
     test('does not show authentication section when not logged in', async () => {
       vi.mocked(getCliToken).mockResolvedValue(undefined)

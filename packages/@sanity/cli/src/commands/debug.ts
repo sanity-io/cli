@@ -3,7 +3,7 @@ import {styleText} from 'node:util'
 
 import {Flags} from '@oclif/core'
 import {STACK_CONFIG_DIR, STACK_CONFIG_FILE} from '@sanity/blueprints/resolve'
-import {ProjectRootNotFoundError, SanityCommand} from '@sanity/cli-core'
+import {exitCodes, ProjectRootNotFoundError, SanityCommand} from '@sanity/cli-core'
 
 import {
   gatherAuthInfo,
@@ -23,18 +23,16 @@ import {withBlueprintResourceBindings} from '../util/withBlueprintResourceBindin
 type ConfigLoadResult<T> = {error: Error; value?: never} | {error?: never; value: T}
 
 export class Debug extends SanityCommand<typeof Debug> {
-  static override description = 'Print diagnostic info for troubleshooting'
+  static override description =
+    'Print diagnostic info for troubleshooting. Run sanity whoami to check your sign-in status.'
 
-  static override examples = [
-    '<%= config.bin %> <%= command.id %>',
-    '<%= config.bin %> <%= command.id %> --secrets',
-  ]
+  static override examples = ['<%= config.bin %> <%= command.id %>']
 
   static override flags = {
     ...getBlueprintsFlag(),
     secrets: Flags.boolean({
       default: false,
-      description: 'Include API keys in output',
+      description: 'Show the auth token in an interactive terminal',
     }),
     verbose: Flags.boolean({
       default: false,
@@ -43,6 +41,13 @@ export class Debug extends SanityCommand<typeof Debug> {
   }
 
   public async run(): Promise<void> {
+    if (this.flags.secrets && !this.canShowSecrets()) {
+      this.error(
+        '--secrets requires an interactive terminal for both input and output. Run sanity whoami to check your sign-in status.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
     let projectDirectory: string | undefined
     try {
       projectDirectory = (await this.getProjectRoot()).directory
@@ -57,6 +62,10 @@ export class Debug extends SanityCommand<typeof Debug> {
     )
   }
 
+  private canShowSecrets(): boolean {
+    return this.resolveIsInteractive() && Boolean(process.stdout.isTTY)
+  }
+
   private async printAuthSection(includeSecrets: boolean): Promise<void> {
     const auth = await gatherAuthInfo(includeSecrets)
     if (!auth.hasToken) return
@@ -67,7 +76,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     this.log(formatKeyValue('Token source', auth.authTokenSource, {padTo}))
     this.log(formatKeyValue('User type', auth.userType, {padTo}))
 
-    if (!includeSecrets) {
+    if (!includeSecrets && this.canShowSecrets()) {
       this.log('  (run with --secrets to reveal token)')
     }
     this.log('')
