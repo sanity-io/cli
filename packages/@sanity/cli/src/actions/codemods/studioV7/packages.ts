@@ -40,7 +40,7 @@ export function pinnedVersions(): Readonly<Record<string, string>> {
 }
 
 /** Whether every version `specifier` allows is in `range`, so there's nothing to upgrade. */
-function meets(specifier: string, range: string): boolean {
+export function meets(specifier: string, range: string): boolean {
   try {
     const lowest = minVersion(specifier)
     return lowest !== null && satisfies(lowest, range)

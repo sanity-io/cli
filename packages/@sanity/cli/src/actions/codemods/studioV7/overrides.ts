@@ -12,7 +12,7 @@ import {
 } from '../../../util/packageManager/packageManagerChoice.js'
 import {catalogName, type Catalogs, readCatalogs, resolveCatalog} from './catalog.js'
 import {projectPath} from './findings.js'
-import {admits, pinnedVersions, STUDIO_DEPENDENCIES} from './packages.js'
+import {admits, meets, pinnedVersions, STUDIO_DEPENDENCIES} from './packages.js'
 
 type Ranges = Readonly<Record<string, string>>
 
@@ -205,8 +205,8 @@ function resolveValue(
 
 /**
  * Notes on the package manager overrides that hold a package at a version Studio v7 doesn't
- * support. The package manager applies them whatever the project's own ranges say, so the upgrade
- * can succeed and still leave the old version installed.
+ * support, or that npm can't upgrade a package with. The package manager applies them whatever the
+ * project's own ranges say, so the upgrade can succeed and still leave the old version installed.
  *
  * `pinned` are the packages the codemod upgrades, and `kept` the ones it leaves for the user.
  */
@@ -230,11 +230,21 @@ export async function overrideNotes(
     needs[name] !== undefined && (range === undefined || admits(range, needs[name]))
 
   const install = getInstallCommand(manager)
-  // npm fails with EOVERRIDE unless the override of a direct dependency repeats its range exactly
+  // npm also fails when an override of a direct dependency doesn't repeat its range exactly
   const fix = (needed: string) =>
     manager === 'npm'
       ? `Remove the override, then run \`${install}\` and the codemod again.`
       : `Remove the override or change it to \`${needed}\`, then run \`${install}\`.`
+
+  // npm fails with EOVERRIDE when it upgrades a direct dependency of the root project that has an
+  // override, whatever its range. One set to `$name` follows the dependency, so npm accepts that.
+  const blocksUpgrade = ({parents, target, value}: Override) => {
+    if (manager !== 'npm' || manifest !== studioManifest) return false
+    if (parents.length > 0 || value.startsWith('$')) return false
+    const declared = declaredIn(manifest, target.name)
+    const upgradedTo = pinned[target.name]
+    return declared !== undefined && upgradedTo !== undefined && !meets(declared, upgradedTo)
+  }
 
   return fields.flatMap(({field, file, overrides}) =>
     overrides.flatMap((override) => {
@@ -242,11 +252,18 @@ export async function overrideNotes(
       if (![...parents, target].every((part) => inStudio(part))) return []
       const range = resolveValue(override, {catalogs, manifest, pinned, studioManifest})
       const needed = needs[target.name]
-      if (range === undefined || admits(range, needed)) return []
+      if (range === undefined) return []
       const resolved =
         value.startsWith('$') || value.startsWith('catalog:') ? ` (\`${range}\`)` : ''
+      const sets = `\`${field}\` in ${projectPath(workDir, file)} sets \`${selector}\` to \`${value}\`${resolved}`
+      if (admits(range, needed)) {
+        if (!blocksUpgrade(override)) return []
+        return [
+          `${sets}, and the project also depends on \`${target.name}\` directly. npm fails to upgrade it to \`${needed}\` while the override is there. ${fix(needed)}`,
+        ]
+      }
       return [
-        `\`${field}\` in ${projectPath(workDir, file)} sets \`${selector}\` to \`${value}\`${resolved}, but Studio v7 needs \`${target.name}@${needed}\`. ${manager} can install that version now or on a later install, or fail to install. ${fix(needed)}`,
+        `${sets}, but Studio v7 needs \`${target.name}@${needed}\`. ${manager} can install that version now or on a later install, or fail to install. ${fix(needed)}`,
       ]
     }),
   )
