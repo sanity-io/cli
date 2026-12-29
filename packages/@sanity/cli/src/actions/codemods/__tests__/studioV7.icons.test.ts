@@ -1,4 +1,12 @@
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -478,6 +486,81 @@ describe('whether the icons version has a path per icon', () => {
   })
 })
 
+const installPackage = (dir: string, name: string, version: string, dependencies = {}) => {
+  const installed = path.join(dir, 'node_modules', name)
+  mkdirSync(installed, {recursive: true})
+  writeFileSync(path.join(installed, 'package.json'), JSON.stringify({dependencies, name, version}))
+}
+const projectWithWeb = (
+  manifest: Record<string, unknown>,
+  studio: Record<string, unknown> = {},
+) => {
+  const workDir = realpathSync(project({dependencies: {sanity: '^6.3.0'}, ...studio}))
+  const dir = path.join(workDir, 'web')
+  mkdirSync(dir)
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest))
+  return {dir, workDir}
+}
+
+describe('a package inside the studio that does not declare the icons', () => {
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import('@sanity/cli-core')>('@sanity/cli-core')
+    vi.mocked(getLocalPackageVersion).mockImplementation(actual.getLocalPackageVersion)
+  })
+
+  test.each([
+    ['3.8.0', false],
+    ['5.4.1', true],
+  ])('goes by its own copy, at %s', async (version, expected) => {
+    const {dir, workDir} = projectWithWeb({dependencies: {'@sanity/ui': '2.16.2'}})
+    installPackage(workDir, '@sanity/icons', '3.8.0')
+    installPackage(dir, '@sanity/icons', version)
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({
+      [dir]: expected,
+      [workDir]: true,
+    })
+  })
+
+  test.each(['dependencies', 'devDependencies', 'optionalDependencies'])(
+    'keeps the root imports when one of its %s needs older icons than the studio gets',
+    async (section) => {
+      const {dir, workDir} = projectWithWeb({[section]: {'@sanity/ui': '2.16.2'}})
+      installPackage(workDir, '@sanity/icons', '3.8.0')
+      installPackage(dir, '@sanity/ui', '2.16.2', {'@sanity/icons': '^3.7.0'})
+
+      await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
+    },
+  )
+
+  test.each([
+    ['has no dependencies', {}],
+    ['only has the studio as a peer', {peerDependencies: {sanity: '^6 || ^7'}}],
+    ['has a dependency that takes the new icons', {dependencies: {'@sanity/ui': '^4.4.16'}}],
+    ['has a dependency without icons', {dependencies: {react: '^19.0.0'}}],
+    ['has a dependency that is not installed', {dependencies: {missing: '^1.0.0'}}],
+  ])('uses the copy of the studio when it %s', async (_, manifest) => {
+    const {workDir} = projectWithWeb(manifest)
+    installPackage(workDir, '@sanity/icons', '3.8.0')
+    installPackage(workDir, 'sanity', '6.3.0', {'@sanity/icons': '^3.7.4'})
+    installPackage(workDir, '@sanity/ui', '4.4.17', {'@sanity/icons': '^5.4.1'})
+    installPackage(workDir, 'react', '19.0.0')
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[workDir]: true})
+  })
+
+  test('is told to declare the icons before running the codemod again', async () => {
+    const {dir, workDir} = projectWithWeb({dependencies: {'@sanity/ui': '2.16.2'}})
+    installPackage(dir, '@sanity/icons', '3.8.0')
+
+    await expect(
+      upgrade(workDir, [], [{files: ['web/index.ts'], package: 'web'}]),
+    ).resolves.toEqual([
+      "Kept the `@sanity/icons` that web uses. Version 5 has no icons at its root, which breaks the imports in web/index.ts. Each icon has its own path, such as `@sanity/icons/Image`, only since version 4.1.0, and web/package.json doesn't declare it, which leaves web on an older version. To move the imports, first add `@sanity/icons@^5.4.1` to web/package.json and install it, then run this codemod again.",
+    ])
+  })
+})
+
 describe('the @sanity/icons package', () => {
   test('is added in the range v7 needs when the migrated code imports from it', async () => {
     const workDir = project({dependencies: {sanity: '^6.3.0'}})
@@ -507,7 +590,7 @@ describe('the @sanity/icons package', () => {
     await expect(
       upgrade(workDir, [], [{files: ['schemaTypes/fern.ts', 'schemaTypes/plant.ts'], package: ''}]),
     ).resolves.toEqual([
-      "Kept `@sanity/icons` at the version this project uses (3.8.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy. Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in schemaTypes/fern.ts, schemaTypes/plant.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
+      "Kept `@sanity/icons` at the version this project uses (3.8.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy. Version 5 has no icons at its root, which breaks the imports in schemaTypes/fern.ts, schemaTypes/plant.ts. Each icon has its own path, such as `@sanity/icons/Image`, only since version 4.1.0, and package.json allows older versions: `^3.8.0` in dependencies. To move the imports, first raise that range to start at 4.1.0 or later and install, then run this codemod again.",
     ])
   })
 
@@ -519,16 +602,40 @@ describe('the @sanity/icons package', () => {
 
     await expect(iconPathsByPackage(kept)).resolves.toEqual({[kept]: false})
     await expect(upgrade(kept, [], [{files: ['plant.ts'], package: ''}])).resolves.toEqual([
-      expect.stringContaining('peer ranges included, starts at 4.1.0 or later'),
+      expect.stringContaining('allows older versions: `^3 || ^5` in peerDependencies.'),
     ])
     await expect(iconPathsByPackage(raised)).resolves.toEqual({[raised]: true})
+  })
+
+  test('lists each range to raise, with the catalog it comes from', async () => {
+    vi.mocked(getLocalPackageVersion).mockResolvedValue('3.8.0')
+    const workDir = project({
+      devDependencies: {'@sanity/icons': 'catalog:'},
+      optionalDependencies: {'@sanity/icons': '^5.4.1'},
+      peerDependencies: {'@sanity/icons': 'catalog:plugin'},
+    })
+    writeFileSync(
+      path.join(workDir, 'pnpm-workspace.yaml'),
+      `catalog:
+  '@sanity/icons': ^3.8.0
+catalogs:
+  plugin:
+    '@sanity/icons': ^3 || ^5
+`,
+    )
+
+    const [note] = await upgrade(workDir, [], [{files: ['plant.ts'], package: ''}])
+
+    expect(note).toContain(
+      'package.json allows older versions: `^3.8.0` in devDependencies (from the `default` catalog), `^3 || ^5` in peerDependencies (from the `plugin` catalog). To move the imports, first raise each of those ranges to start at 4.1.0 or later and install, then run this codemod again.',
+    )
   })
 
   test('says so when only a peer range declares it', async () => {
     const workDir = project({peerDependencies: {'@sanity/icons': '^3.8.0'}})
 
     await expect(upgrade(workDir, [], [{files: ['plant.ts'], package: ''}])).resolves.toEqual([
-      "Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in plant.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
+      'Kept the `@sanity/icons` this project uses. Version 5 has no icons at its root, which breaks the imports in plant.ts. Each icon has its own path, such as `@sanity/icons/Image`, only since version 4.1.0, and package.json allows older versions: `^3.8.0` in peerDependencies. To move the imports, first raise that range to start at 4.1.0 or later and install, then run this codemod again.',
     ])
   })
 })
@@ -595,6 +702,11 @@ describe('the files that read root icons', () => {
     vi.mocked(getLocalPackageVersion).mockResolvedValue('3.8.0')
     const workDir = project({dependencies: {'@sanity/icons': '^3.8.0'}})
     const older = path.join(workDir, 'packages', 'older')
+    mkdirSync(older, {recursive: true})
+    writeFileSync(
+      path.join(older, 'package.json'),
+      JSON.stringify({dependencies: {'@sanity/icons': '^3.8.0'}}),
+    )
     const rootIcon = (dir: string, name: string): Finding => ({
       file: path.join(dir, name),
       package: dir,
@@ -608,7 +720,7 @@ describe('the files that read root icons', () => {
 
     await expect(upgrade(workDir, [], rootIcons)).resolves.toEqual([
       expect.stringContaining('breaks the imports in plant.ts.'),
-      "Kept `@sanity/icons` at the version packages/older/package.json declares. Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in packages/older/a.ts, packages/older/b.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
+      'Kept the `@sanity/icons` that packages/older uses. Version 5 has no icons at its root, which breaks the imports in packages/older/a.ts, packages/older/b.ts. Each icon has its own path, such as `@sanity/icons/Image`, only since version 4.1.0, and packages/older/package.json allows older versions: `^3.8.0` in dependencies. To move the imports, first raise that range to start at 4.1.0 or later and install, then run this codemod again.',
     ])
   })
 
@@ -631,7 +743,7 @@ describe('the files that read root icons', () => {
       upgrade(workDir, [], splitRootIcons(findings, workDir).rootIcons),
     ).resolves.toEqual([
       expect.stringMatching(
-        /^Kept `@sanity\/icons` at the version \.preview\/package\.json declares\..* breaks the imports in \.preview\/icons\.ts\./,
+        /^Kept the `@sanity\/icons` that \.preview uses\..* breaks the imports in \.preview\/icons\.ts\./,
       ),
     ])
   })
