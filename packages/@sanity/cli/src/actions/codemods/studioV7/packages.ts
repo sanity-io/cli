@@ -309,9 +309,10 @@ async function declaresIconPaths(dir: string): Promise<boolean | undefined> {
  * version a package declares, and adds a current one to a studio that declares none.
  */
 export async function iconPathsByPackage(workDir: string): Promise<Record<string, boolean>> {
+  // The transform also rewrites files in dot folders and symlinked folders, so look in both
   const manifests = await glob('**/package.json', {
     cwd: workDir,
-    followSymbolicLinks: false,
+    dot: true,
     ignore: ['**/node_modules/**'],
   })
   const packages: Record<string, boolean> = {[workDir]: (await declaresIconPaths(workDir)) ?? true}
