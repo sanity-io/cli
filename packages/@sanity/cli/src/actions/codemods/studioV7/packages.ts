@@ -311,11 +311,7 @@ async function olderIconRanges(
  * Whether a package inside the studio that doesn't declare `@sanity/icons` gets a version with
  * icon paths, or `undefined` when it uses the studio's copy.
  */
-async function inheritsIconPaths(
-  dir: string,
-  manifest: Manifest,
-  workDir: string,
-): Promise<boolean | undefined> {
+async function inheritsIconPaths(dir: string, workDir: string): Promise<boolean | undefined> {
   const [installed, copy, studioCopy] = await Promise.all([
     getLocalPackageVersion(ICONS, dir),
     installedPackageDir(ICONS, dir),
@@ -325,10 +321,15 @@ async function inheritsIconPaths(
   const hasPaths = gte(installed, FIRST_ICON_PATHS)
   if (copy !== studioCopy) return hasPaths
   if (hasPaths) return undefined
-  // Installing version 5 for the studio moves the older copy next to the packages that need it
-  const {dependencies, devDependencies, optionalDependencies} = manifest
-  const names = Object.keys({...dependencies, ...devDependencies, ...optionalDependencies})
-  const installs = await Promise.all(names.map((name) => installedManifest(name, dir)))
+  // Installing version 5 for the studio moves the older copy next to the packages that need it, so
+  // this one only reaches it when one of those is installed inside it, not next to the studio
+  const inside = await glob(['*/package.json', '@*/*/package.json'], {
+    cwd: path.join(dir, 'node_modules'),
+    followSymbolicLinks: false,
+  })
+  const installs = await Promise.all(
+    inside.map((file) => installedManifest(path.posix.dirname(file), dir)),
+  )
   const needsOlder = installs.some((dependency) => {
     const range = dependency?.dependencies?.[ICONS]
     return range !== undefined && !admits(range, STUDIO_DEPENDENCIES[ICONS])
@@ -351,7 +352,7 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
   const hasIconPaths = async (dir: string) => {
     const project = await readManifest(dir)
     if (!declaresIcons(project.manifest)) {
-      return dir === workDir ? true : inheritsIconPaths(dir, project.manifest, workDir)
+      return dir === workDir ? true : inheritsIconPaths(dir, workDir)
     }
     if ((await olderIconRanges(dir, project)).length > 0) return false
     if (dir === workDir) return true
