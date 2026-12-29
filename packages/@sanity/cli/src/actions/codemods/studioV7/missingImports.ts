@@ -44,10 +44,12 @@ async function readModule(file: string): Promise<{code: string; file: string} | 
 function importsOf(file: string, code: string): {from: string; names: string[]}[] {
   const {module} = parseSync(file, code)
   return [
-    ...module.staticImports.map(({entries, moduleRequest}) => ({
-      from: moduleRequest.value,
-      names: entries.flatMap(({importName, isType}) => (isType ? [] : (importName.name ?? []))),
-    })),
+    ...module.staticImports
+      .filter(({entries}) => entries.length === 0 || entries.some(({isType}) => !isType))
+      .map(({entries, moduleRequest}) => ({
+        from: moduleRequest.value,
+        names: entries.flatMap(({importName, isType}) => (isType ? [] : (importName.name ?? []))),
+      })),
     ...module.staticExports.flatMap(({entries}) =>
       entries.flatMap(({importName, isType, moduleRequest}) =>
         moduleRequest && !isType
@@ -69,7 +71,12 @@ function importsOf(file: string, code: string): {from: string; names: string[]}[
  * counted. Reads the code without running it.
  */
 export async function missingImports(dir: string, data: ExportData): Promise<string[]> {
-  const gone = new Set([...data.moved, ...data.removed].map(({from, name}) => `${from}\0${name}`))
+  // A type imported without `type` is dropped by the build, so only runtime exports can be missing
+  const gone = new Set(
+    [...data.moved, ...data.removed]
+      .filter(({kind}) => kind !== 'type')
+      .map(({from, name}) => `${from}\0${name}`),
+  )
   const goneEntries = new Set(data.removedEntries)
   const missing = new Map<string, Set<string>>()
 
