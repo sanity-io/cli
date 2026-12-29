@@ -26,7 +26,7 @@ export interface ExportIndex {
   sources: Set<string>
 }
 
-const key = (from: string, name: string) => `${from}\0${name}`
+export const key = (from: string, name: string) => `${from}\0${name}`
 
 export function indexExports(data: StudioV7Data): ExportIndex {
   return {

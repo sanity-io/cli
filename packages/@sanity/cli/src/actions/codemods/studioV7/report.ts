@@ -155,7 +155,7 @@ export function renderReport(
       ? ` Studio v7 has no \`${finding.from}\`, so this breaks: point it at the entry each name moved to.`
       : ''
     return finding.name === '*'
-      ? `  ${where(finding)}: uses \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}.${gone || ' Check what it reads against the list of changed exports.'}`
+      ? `  ${where(finding)}: uses \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}.${gone || ` ${finding.note ?? 'Check what it reads against the list of changed exports.'}`}`
       : `  ${where(finding)}: reads \`${finding.name}\` from \`${finding.from}\` through ${UNSUPPORTED[finding.reason]}.${finding.note ? ` ${finding.note}` : gone}`
   })
 

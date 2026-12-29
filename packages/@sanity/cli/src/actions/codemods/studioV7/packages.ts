@@ -3,7 +3,7 @@ import {access, readFile, realpath} from 'node:fs/promises'
 import path from 'node:path'
 
 import {getLocalPackageVersion, type Output, subdebug} from '@sanity/cli-core'
-import {intersects, lt, minVersion, satisfies, validRange} from 'semver'
+import {gte, intersects, lt, minVersion, satisfies, validRange} from 'semver'
 
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
@@ -93,6 +93,11 @@ function catalogOf(uses: CatalogUses, section: Section, name: string): string | 
 /** Dependency ranges in Studio 7.0.0. Keep the project's own versions and flag older copies. */
 const STUDIO_DEPENDENCIES = {'@sanity/icons': '^5.4.1', '@sanity/ui': '^4.4.16'}
 
+const ICONS = '@sanity/icons'
+
+/** The first version with a path for each icon, next to the root exports that 5.0.0 removed. */
+const FIRST_ICON_PATHS = '4.1.0'
+
 /** Whether Studio v7 upgrades `name`: the `@sanity` scope and anything with `sanity` in its name. */
 function isSanityPackage(name: string): boolean {
   return name.startsWith('@sanity/') || name.includes('sanity')
@@ -111,7 +116,9 @@ export function planPackages(
 ): PackagePlan {
   const plan: PackagePlan = {catalog: [], dev: [], prod: []}
   const inBoth: NonNullable<PackagePlan['inBoth']> = []
-  const target = (name: string) => `${name}@${pinned[name] ?? 'latest'}`
+  // The migrated code imports icon paths, which the range Studio v7 itself needs is known to have
+  const ranges: Record<string, string> = {[ICONS]: STUDIO_DEPENDENCIES[ICONS], ...pinned}
+  const target = (name: string) => `${name}@${ranges[name] ?? 'latest'}`
   const catalogFor = (section: Section, name: string, specifier: string) =>
     catalogOf(inCatalog, section, name) ??
     (specifier.startsWith('catalog:') ? specifier.slice('catalog:'.length) || 'default' : undefined)
@@ -266,13 +273,49 @@ async function upgradeCatalog(
   return {changed: !dry && made.length > 0, notes}
 }
 
+/** Every range the project declares `@sanity/icons` with. */
+function iconsSpecifiers(manifest: Manifest): string[] {
+  return [
+    manifest.dependencies,
+    manifest.devDependencies,
+    manifest.optionalDependencies,
+    manifest.peerDependencies,
+  ].flatMap((dependencies) => dependencies?.[ICONS] ?? [])
+}
+
 /**
- * Notes on the kept packages the project declares: the version it stays on, and whether the
- * migrated code now imports from it, in which case that version has to have what it imports.
+ * Whether the `@sanity/icons` the project has after the upgrade has a path for each icon. The
+ * upgrade keeps the version a project declares, and adds a current one when it declares none.
+ */
+export async function canImportIconPaths(workDir: string): Promise<boolean> {
+  const {manifest} = await readManifest(workDir)
+  const specifiers = iconsSpecifiers(manifest)
+  if (specifiers.length === 0) return true
+  const installed = await getLocalPackageVersion(ICONS, workDir)
+  const installedHasPaths = installed !== null && gte(installed, FIRST_ICON_PATHS)
+  return specifiers.every((specifier) => {
+    if (!validRange(specifier)) return installedHasPaths
+    if (gte(minVersion(specifier)!, FIRST_ICON_PATHS)) return true
+    // A peer range is a promise about every version in it, not only the one installed here
+    if (specifier === manifest.peerDependencies?.[ICONS]) return false
+    return installedHasPaths && satisfies(installed, specifier)
+  })
+}
+
+/** What upgrading `@sanity/icons` breaks, when the project's files read icons from its root. */
+function rootIconsNote(files: string[]): string {
+  return `Version 5 of \`${ICONS}\` has no icons at its root, so upgrading to it breaks the imports in ${files.join(', ')}. It has each icon at its own path, such as \`${ICONS}/Image\`: run this codemod again after the upgrade to move them.`
+}
+
+/**
+ * Notes on the kept packages the project declares: the version it stays on, whether the migrated
+ * code now imports from it, in which case that version has to have what it imports, and which
+ * files (`rootIcons`) a newer `@sanity/icons` would break.
  */
 async function keptPackageNotes(
   manifest: Manifest,
   required: string[],
+  rootIcons: string[],
   workDir: string,
 ): Promise<string[]> {
   const declared = {...manifest.devDependencies, ...manifest.dependencies}
@@ -290,15 +333,19 @@ async function keptPackageNotes(
         : fallback
     const lowest = validRange(range) && minVersion(range)
     const current = validRange(installed ?? specifier) && minVersion(installed ?? specifier)
-    let note = `Kept \`${name}\` at the version this project uses (${installed ?? specifier}).`
+    const kept = `Kept \`${name}\` at the version this project uses (${installed ?? specifier}).`
+    let note = kept
     if (lowest && current && lt(current, lowest)) {
       note += ` Studio v7 needs \`${name}@${range}\`. Consider upgrading the project's direct dependency to ${lowest.version}, the lowest version in that range, to avoid installing another copy.`
     }
     if (required.includes(name)) {
       note += ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
     }
-    notes.push(note)
+    if (name === ICONS && rootIcons.length > 0) note += ` ${rootIconsNote(rootIcons)}`
+    // Nothing to do about a current version, such as the one an earlier run added
+    if (note !== kept) notes.push(note)
   }
+  if (rootIcons.length > 0 && declared[ICONS] === undefined) notes.push(rootIconsNote(rootIcons))
   return notes
 }
 
@@ -513,20 +560,31 @@ export async function upgradePackages(
     dry,
     output,
     pinned = pinnedVersions(),
+    rootIcons = [],
     workDir,
-  }: {dry: boolean; output: Output; pinned?: Readonly<Record<string, string>>; workDir: string},
+  }: {
+    dry: boolean
+    output: Output
+    pinned?: Readonly<Record<string, string>>
+    /** Files that read icons from the root of an `@sanity/icons` that has them nowhere else. */
+    rootIcons?: string[]
+    workDir: string
+  },
 ): Promise<string[]> {
   const {catalogs, inCatalog, manifest} = await readManifest(workDir)
-  const checked = await checkPeers(planPackages(manifest, required, pinned, inCatalog), manifest, {
+  // The transform only imports icon paths when the version the project declares has them
+  const missing =
+    iconsSpecifiers(manifest).length > 0 ? required.filter((name) => name !== ICONS) : required
+  const checked = await checkPeers(planPackages(manifest, missing, pinned, inCatalog), manifest, {
     pinned,
-    required,
+    required: missing,
     workDir,
   })
   const {plan} = checked
   // The catalog first: the packages installed next may need what it upgrades, `sanity` above all
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
   const notes = [
-    ...(await keptPackageNotes(manifest, required, workDir)),
+    ...(await keptPackageNotes(manifest, missing, rootIcons, workDir)),
     ...(plan.inBoth ?? []).map(
       ({devCatalog, devSpecifier, name}) =>
         `\`${name}\` is listed in both \`dependencies\` and \`devDependencies\`. The codemod upgraded the \`dependencies\` entry and left \`devDependencies\`, which still asks for \`${devSpecifier}\`${devCatalog ? ` from the \`${devCatalog}\` catalog` : ''}: remove it from \`devDependencies\`.`,

@@ -38,6 +38,21 @@ export function withoutCoveredPluginFindings(findings: Finding[]): Finding[] {
   )
 }
 
+/** The findings to report, and the files that read icons from the root of `@sanity/icons`. */
+export function splitRootIcons(
+  findings: Finding[],
+  workDir: string,
+): {findings: Finding[]; rootIcons: string[]} {
+  return {
+    findings: findings.filter((finding) => finding.type !== 'root-icons'),
+    rootIcons: findings
+      .flatMap((finding) =>
+        finding.type === 'root-icons' ? [projectPath(workDir, finding.file)] : [],
+      )
+      .toSorted(),
+  }
+}
+
 /**
  * A file's path relative to the project, with forward slashes on every platform, as the report
  * and `sanity-v7-migration.json` show it. `paths` is `node:path`, or `path.win32` in tests.
