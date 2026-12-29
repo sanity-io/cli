@@ -88,6 +88,9 @@ const importsOf = (code: string | undefined) =>
 const unsupported = (findings: Finding[]) =>
   findings.filter((finding) => finding.type === 'unsupported')
 
+const ADD_ICONS =
+  "If the project doesn't declare `@sanity/icons`, add version 5 to its dependencies before you import from a path."
+
 describe('root icon imports in a project whose icons version has a path per icon', () => {
   test('imports an icon from its own path', () => {
     const {findings, migrated} = run(`import {ImageIcon} from '@sanity/icons'
@@ -152,6 +155,22 @@ use<typeof Add | typeof AddIcon>(Img, ImageIcon)
       `import Img, {ImageIcon} from '@sanity/icons/Image'`,
       `import type Add from '@sanity/icons/Add'`,
       `import type {AddIcon} from '@sanity/icons/Add'`,
+    ])
+  })
+
+  test('makes the other moves in the same file', () => {
+    const {findings, migrated} = run(`import {ImageIcon} from '@sanity/icons'
+import {StructureBuilder} from 'sanity/desk'
+use<StructureBuilder>(ImageIcon)
+`)
+
+    expect(importsOf(migrated)).toEqual([
+      `import {ImageIcon} from '@sanity/icons/Image'`,
+      `import {StructureBuilder} from 'sanity/structure'`,
+    ])
+    expect(findings).toEqual([
+      expect.objectContaining({name: 'ImageIcon', to: '@sanity/icons/Image', type: 'moved'}),
+      expect.objectContaining({name: 'StructureBuilder', to: 'sanity/structure', type: 'moved'}),
     ])
   })
 
@@ -229,14 +248,12 @@ use(Icons.ImageIcon, <Icons.RocketIcon />, Icons.icons)
       expect.objectContaining({
         from: '@sanity/icons',
         name: '*',
-        note: 'Since version 5, each icon has its own path, such as `@sanity/icons/Image`, and the root has none.',
+        note: `Since version 5, each icon has its own path, such as \`@sanity/icons/Image\`, and the root has none. ${ADD_ICONS}`,
         reason,
         type: 'unsupported',
       }),
     ])
-    expect(renderReport(findings, '/project')).toContain(
-      'Since version 5, each icon has its own path, such as `@sanity/icons/Image`, and the root has none.',
-    )
+    expect(renderReport(findings, '/project')).toContain(ADD_ICONS)
   })
 
   test('reports the path of an icon that is destructured from the root', () => {
@@ -245,7 +262,7 @@ use(Icons.ImageIcon, <Icons.RocketIcon />, Icons.icons)
     expect(findings).toEqual([
       expect.objectContaining({
         name: 'ImageIcon',
-        note: 'Moved to `@sanity/icons/Image`.',
+        note: `Moved to \`@sanity/icons/Image\`. ${ADD_ICONS}`,
         type: 'unsupported',
       }),
     ])
