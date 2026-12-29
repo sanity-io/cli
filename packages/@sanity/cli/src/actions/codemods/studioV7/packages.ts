@@ -350,8 +350,14 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
   })
   const hasIconPaths = async (dir: string) => {
     const project = await readManifest(dir)
-    if (declaresIcons(project.manifest)) return (await olderIconRanges(dir, project)).length === 0
-    return dir === workDir ? true : inheritsIconPaths(dir, project.manifest, workDir)
+    if (!declaresIcons(project.manifest)) {
+      return dir === workDir ? true : inheritsIconPaths(dir, project.manifest, workDir)
+    }
+    if ((await olderIconRanges(dir, project)).length > 0) return false
+    if (dir === workDir) return true
+    // npm can keep an older copy in a workspace after its range is raised
+    const installed = await getLocalPackageVersion(ICONS, dir)
+    return installed === null || gte(installed, FIRST_ICON_PATHS)
   }
   const packages: Record<string, boolean> = {[workDir]: (await hasIconPaths(workDir)) ?? true}
   for (const file of manifests) {
@@ -373,17 +379,18 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
  */
 async function rootIconsNote(files: string[], dir: string, workDir: string): Promise<string> {
   const file = projectPath(workDir, path.join(dir, 'package.json'))
-  const older = await olderIconRanges(dir, await readManifest(dir))
-  const [reason, fix] =
-    older.length > 0
-      ? [
-          `${file} allows older versions: ${older.join(', ')}`,
-          `raise ${older.length === 1 ? 'that range' : 'each of those ranges'} to start at ${FIRST_ICON_PATHS} or later and install`,
-        ]
-      : [
-          `${file} doesn't declare it, which leaves ${path.dirname(file)} on an older version`,
-          `add \`${ICONS}@${STUDIO_DEPENDENCIES[ICONS]}\` to ${file} and install it`,
-        ]
+  const project = await readManifest(dir)
+  const older = await olderIconRanges(dir, project)
+  let reason = `${file} doesn't declare it, which leaves ${path.dirname(file)} on an older version`
+  let fix = `add \`${ICONS}@${STUDIO_DEPENDENCIES[ICONS]}\` to ${file} and install it`
+  if (older.length > 0) {
+    reason = `${file} allows older versions: ${older.join(', ')}`
+    fix = `raise ${older.length === 1 ? 'that range' : 'each of those ranges'} to start at ${FIRST_ICON_PATHS} or later and install`
+  } else if (declaresIcons(project.manifest)) {
+    reason = `${path.dirname(file)} still has ${await getLocalPackageVersion(ICONS, dir)} installed, which ${file} doesn't allow`
+    fix =
+      'install a version it allows (npm can keep the older one until you delete `node_modules` and `package-lock.json`)'
+  }
   return `Version 5 has no icons at its root, which breaks the imports in ${files.join(', ')}. Each icon has its own path, such as \`${ICONS}/Image\`, only since version ${FIRST_ICON_PATHS}, and ${reason}. To move the imports, first ${fix}, then run this codemod again.`
 }
 
