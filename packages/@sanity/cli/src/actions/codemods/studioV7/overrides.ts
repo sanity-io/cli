@@ -32,6 +32,9 @@ interface Override {
   value: string
 }
 
+/** Whether an override's value is a range set elsewhere: `$name` or `catalog:`. */
+const isReference = (value: string) => value.startsWith('$') || value.startsWith('catalog:')
+
 /** Turns the contents of an override field into its overrides. */
 type ReadOverrides = (field: unknown) => Override[]
 
@@ -135,7 +138,12 @@ async function readOverrideFields(
       // which tells the versions apart.
       const applied = lockfile && (isRecord(lockfile.overrides) ? lockfile.overrides : {})
       const inUse = (overrides: Override[]) =>
-        overrides.filter(({selector}) => !applied || Object.hasOwn(applied, selector))
+        overrides.filter(({selector, value}) => {
+          if (!applied) return true
+          // The lockfile has the range that a reference stands for, not the reference
+          if (isReference(value)) return Object.hasOwn(applied, selector)
+          return applied[selector] === value
+        })
       const settings = isRecord(manifest.pnpm) ? manifest.pnpm : {}
       return [
         {field: 'overrides', file: workspaceFile, overrides: readPnpm(workspace?.overrides)},
@@ -253,8 +261,7 @@ export async function overrideNotes(
       const range = resolveValue(override, {catalogs, manifest, pinned, studioManifest})
       const needed = needs[target.name]
       if (range === undefined) return []
-      const resolved =
-        value.startsWith('$') || value.startsWith('catalog:') ? ` (\`${range}\`)` : ''
+      const resolved = isReference(value) ? ` (\`${range}\`)` : ''
       const sets = `\`${field}\` in ${projectPath(workDir, file)} sets \`${selector}\` to \`${value}\`${resolved}`
       if (admits(range, needed)) {
         if (!blocksUpgrade(override)) return []
