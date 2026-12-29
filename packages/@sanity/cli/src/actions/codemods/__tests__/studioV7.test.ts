@@ -192,6 +192,44 @@ describe('the packages a project keeps', () => {
   })
 })
 
+/** Installs a plugin with a peer that still needs Studio v6. */
+const installStalePeer = (workDir: string) => {
+  const installed = {
+    'array-plugin': {peerDependencies: {sanity: '^6'}, version: '5.3.12'},
+    'i18n-plugin': {peerDependencies: {'array-plugin': '^6', sanity: '^7'}, version: '7.0.3'},
+    sanity: {version: '7.1.0'},
+  }
+  for (const [name, contents] of Object.entries(installed)) {
+    const dir = path.join(workDir, 'node_modules', name)
+    mkdirSync(dir, {recursive: true})
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name, ...contents}))
+  }
+}
+
+describe('a stale peer the lockfile kept', () => {
+  const blocker = expect.stringContaining(
+    'the installed `array-plugin@5.3.12` requires `sanity@^6` as a peer',
+  )
+
+  test('is reported once the upgrade is installed', async () => {
+    const workDir = project({'package.json': manifest({'i18n-plugin': '^7', sanity: '^6'})})
+    vi.mocked(installNewPackages).mockImplementationOnce(async () => installStalePeer(workDir))
+
+    const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(notes).toEqual([blocker])
+  })
+
+  test('is reported when there is nothing left to upgrade, but not on a dry run', async () => {
+    const workDir = project({'package.json': manifest({'i18n-plugin': '^7', sanity: '^7'})})
+    installStalePeer(workDir)
+
+    expect(await upgradePackages([], {dry: false, output, pinned, workDir})).toEqual([blocker])
+    expect(await upgradePackages([], {dry: true, output, pinned, workDir})).toEqual([])
+    expect(installNewPackages).not.toHaveBeenCalled()
+  })
+})
+
 /** A manifest that lists packages in both sections. */
 const both = (dependencies: Record<string, string>, devDependencies: Record<string, string>) =>
   JSON.stringify({dependencies, devDependencies})
