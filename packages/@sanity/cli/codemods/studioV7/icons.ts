@@ -21,6 +21,10 @@ const ICON_PATH = /^@sanity\/icons\/[A-Z]/
 const NO_ROOT_ICONS =
   'Since version 5, each icon has its own path, such as `@sanity/icons/Image`, and the root has none.'
 
+// The codemod adds the package only for code that already has a path, not for one written later
+const ADD_ICONS =
+  "If the project doesn't declare `@sanity/icons`, add version 5 to its dependencies before you import from a path."
+
 /**
  * The package whose `@sanity/icons` `file` uses, and whether that has a path for each icon.
  * `option` is what `prepare` found, as JSON: the answer by directory, for each package that has
@@ -77,11 +81,11 @@ export function usesIconPaths(j: JSCodeshift, root: Collection): boolean {
   return root.find(j.StringLiteral).some((path) => ICON_PATH.test(path.node.value))
 }
 
-/** Says what changed on a use of the root the codemod can't tell the icons of. */
+/** Says what changed on a use of the root the codemod can't rewrite, and what to add first. */
 export function withIconNotes(findings: Finding[]): Finding[] {
-  return findings.map((finding) =>
-    finding.type === 'unsupported' && finding.from === ICONS && finding.name === '*'
-      ? {...finding, note: NO_ROOT_ICONS}
-      : finding,
-  )
+  return findings.map((finding) => {
+    if (finding.type !== 'unsupported' || finding.from !== ICONS) return finding
+    const note = finding.name === '*' ? NO_ROOT_ICONS : finding.note
+    return {...finding, note: `${note} ${ADD_ICONS}`}
+  })
 }
