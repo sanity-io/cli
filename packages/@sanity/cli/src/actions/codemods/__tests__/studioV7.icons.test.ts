@@ -72,6 +72,16 @@ beforeEach(() => {
 const upgrade = (workDir: string, required: string[], rootIcons: RootIcons[] = []) =>
   upgradePackages(required, {dry: false, output, pinned, rootIcons, workDir})
 
+const finalize = (workDir: string, reportPath: string) =>
+  studioV7.finalize!({
+    dry: false,
+    interactive: false,
+    json: true,
+    options: {reportPath, scheduledPublishing: 'no'},
+    output,
+    workDir,
+  })
+
 const importsOf = (code: string | undefined) =>
   (code ?? '').split('\n').filter((line) => /^(?:import|export .* from)/.test(line))
 
@@ -249,6 +259,23 @@ use(icons, ImageIcon, Icons.AddIcon)
 `)
 
     expect(run(migrated!)).toMatchObject({findings: [], migrated: undefined})
+  })
+
+  test.each([
+    ['an import', `import {ImageIcon} from '@sanity/icons/Image'\nuse(ImageIcon)\n`],
+    ['a re-export', `export {ImageIcon} from '@sanity/icons/Image'\n`],
+    ['a dynamic import', `const load = () => import('@sanity/icons/Image')\n`],
+  ])('notes %s that already uses an icon path, and leaves it', (_, source) => {
+    const {findings, migrated} = run(source)
+
+    expect(migrated).toBeUndefined()
+    expect(findings).toEqual([
+      {file: '/project/plant.tsx', package: '/project', type: 'icon-paths'},
+    ])
+  })
+
+  test('does not count an icon path in a comment', () => {
+    expect(run(`// import {ImageIcon} from '@sanity/icons/Image'\n`).findings).toEqual([])
   })
 })
 
@@ -455,6 +482,63 @@ describe('the @sanity/icons package', () => {
     await expect(upgrade(workDir, [], [{files: ['plant.ts'], package: ''}])).resolves.toEqual([
       "Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in plant.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
     ])
+  })
+})
+
+describe('a run that finds icon paths already in the source', () => {
+  const source = `export {ImageIcon} from '@sanity/icons/Image'\n`
+
+  test('adds the package when an earlier run stopped before installing it', async () => {
+    const workDir = project({dependencies: {sanity: '^6.3.0'}})
+    const paths = {file: path.join(workDir, 'plant.ts'), iconPaths: {[workDir]: true}}
+    const first = run(`export {ImageIcon} from '@sanity/icons'\n`, paths)
+    const second = run(first.migrated!, paths)
+
+    const finalized = await finalize(workDir, second.reportPath)
+
+    expect(first.migrated).toBe(source)
+    expect(second.migrated).toBeUndefined()
+    expect(installNewPackages).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        dev: false,
+        packages: [expect.stringMatching(/^sanity@/), '@sanity/icons@^5.4.1'],
+      }),
+      {output, workDir},
+    )
+    expect(finalized).toMatchObject({result: {findings: []}})
+    expect(finalized).not.toHaveProperty('result.packages')
+  })
+
+  test('does not add it for a nested package that has its own', async () => {
+    const workDir = project({dependencies: {sanity: '^6.3.0'}})
+    const nested = path.join(workDir, 'packages', 'plugin')
+    const {reportPath} = run(source, {
+      file: path.join(nested, 'icons.ts'),
+      iconPaths: {[nested]: true, [workDir]: true},
+    })
+
+    await finalize(workDir, reportPath)
+
+    expect(installNewPackages).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({packages: [expect.stringMatching(/^sanity@/)]}),
+      {output, workDir},
+    )
+  })
+
+  test('installs and reports nothing when the project is already up to date', async () => {
+    vi.mocked(getLocalPackageVersion).mockResolvedValue('5.4.1')
+    const workDir = project({dependencies: {'@sanity/icons': '^5.4.1', sanity: '^7.1.0'}})
+    const {reportPath} = run(source, {
+      file: path.join(workDir, 'plant.ts'),
+      iconPaths: {[workDir]: true},
+    })
+
+    const finalized = await finalize(workDir, reportPath)
+
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(finalized).toMatchObject({result: {findings: []}})
+    expect(finalized).not.toHaveProperty('result.packages')
+    expect(existsSync(path.join(workDir, 'sanity-v7-migration.json'))).toBe(false)
   })
 })
 
