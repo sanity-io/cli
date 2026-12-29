@@ -361,11 +361,11 @@ console.log(projectId + '/' + dataset)
   })
 
   test.each([
-    {linkStudio: true, stackId: 'ST-nested', targetDataset: 'staging', targetProject: 'wxyz6789'},
-    {linkStudio: false, stackId: 'ST-first', targetDataset: dataset, targetProject: projectId},
+    {label: 'its own Stack link', linkStudio: true},
+    {label: 'no Stack link', linkStudio: false},
   ])(
-    'runs exec in a nested Studio using $stackId',
-    async ({linkStudio, stackId, targetDataset, targetProject}) => {
+    'runs exec in a nested Studio with $label against the Blueprint Stack',
+    async ({linkStudio}) => {
       const studio = join(cwd, 'nested-studio')
       await mkdir(join(studio, '.sanity'), {recursive: true})
       await Promise.all([
@@ -381,7 +381,10 @@ console.log(projectId + '/' + dataset)
         ),
       ])
       if (linkStudio) {
-        await writeFile(join(studio, linkFile), JSON.stringify({projectId: targetProject, stackId}))
+        await writeFile(
+          join(studio, linkFile),
+          JSON.stringify({projectId: 'wxyz6789', stackId: 'ST-nested'}),
+        )
       }
       getDeployedStack.mockImplementation(async ({stackId: requestedStackId}) =>
         requestedStackId === 'ST-nested'
@@ -393,9 +396,9 @@ console.log(projectId + '/' + dataset)
       const {error, stderr, stdout} = await testCommand(ExecCommand, ['report.ts'])
 
       expect(error, stderr).toBeUndefined()
-      expect(stdout.trim()).toBe(`${targetProject}/${targetDataset}`)
+      expect(stdout.trim()).toBe(`${projectId}/${dataset}`)
       expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({scopeId: targetProject, stackId}),
+        expect.objectContaining({scopeId: projectId, stackId: 'ST-first'}),
       )
     },
   )

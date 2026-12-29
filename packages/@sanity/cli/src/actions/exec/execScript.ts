@@ -57,7 +57,9 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
     path.extname(resolvedScriptPath) !== '.cjs' && !getCliExecutionContext()
       ? await resolveStudioBlueprintMode(flags.blueprints, workDir)
       : undefined
-  const useResourceBindings = studioMode?.mode === 'blueprints'
+  // The link beside the declaring Blueprint wins, as `sanity blueprints deploy` writes there
+  const blueprintDir =
+    studioMode?.mode === 'blueprints' ? path.dirname(studioMode.blueprintPath) : undefined
 
   const proc = spawn(process.argv[0], nodeArgs, {
     env: {
@@ -65,16 +67,16 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
       SANITY_BASE_PATH: workDir,
       ...tokenEnv,
     },
-    stdio: useResourceBindings ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit',
+    stdio: blueprintDir ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit',
   })
 
-  if (useResourceBindings) {
-    async function respondToBindingRequest(message: unknown) {
+  if (blueprintDir) {
+    const respondToBindingRequest = async (message: unknown) => {
       if (message !== SCRIPT_BINDINGS_REQUEST) return
       proc.off('message', respondToBindingRequest)
       let response: ScriptBindingsResponse
       try {
-        response = {bindings: await readResourceBindings(workDir)}
+        response = {bindings: await readResourceBindings(blueprintDir)}
       } catch (error) {
         response = {error: error instanceof Error ? error.message : String(error)}
       }
