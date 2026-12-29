@@ -40,17 +40,17 @@ async function readModule(file: string): Promise<{code: string; file: string} | 
   return undefined
 }
 
-/** Every module `code` imports or re-exports from, with the names it takes. */
+/** Every module `code` imports or re-exports from, with the names it takes. Types don't count. */
 function importsOf(file: string, code: string): {from: string; names: string[]}[] {
   const {module} = parseSync(file, code)
   return [
     ...module.staticImports.map(({entries, moduleRequest}) => ({
       from: moduleRequest.value,
-      names: entries.flatMap(({importName}) => importName.name ?? []),
+      names: entries.flatMap(({importName, isType}) => (isType ? [] : (importName.name ?? []))),
     })),
     ...module.staticExports.flatMap(({entries}) =>
-      entries.flatMap(({importName, moduleRequest}) =>
-        moduleRequest
+      entries.flatMap(({importName, isType, moduleRequest}) =>
+        moduleRequest && !isType
           ? [{from: moduleRequest.value, names: importName.name ? [importName.name] : []}]
           : [],
       ),

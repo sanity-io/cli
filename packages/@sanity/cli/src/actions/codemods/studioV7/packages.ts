@@ -475,7 +475,7 @@ async function heldPackageNote(
   }
   const missing = await installedMissingImports(name, workDir)
   if (missing.length > 0) {
-    return `Studio v7 blocker: the installed \`${name}\` imports what Studio v7 moved or removed, so \`sanity build\` fails: ${missing.join('; ')}. Upgrade or replace it before shipping. ${kept}`
+    return `Studio v7 blocker: the installed \`${name}\` imports what Studio v7 moved or removed, so \`sanity build --no-auto-updates\` fails and an auto-updating studio crashes when it loads the plugin: ${missing.join('; ')}. Upgrade or replace it before shipping. ${kept}`
   }
   return `${kept} Verify that the kept version and its dependencies build with \`sanity build --no-auto-updates\`.`
 }

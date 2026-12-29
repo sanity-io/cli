@@ -370,7 +370,7 @@ describe('upgradePackages', () => {
 
       expect(notes).toEqual([
         expect.stringMatching(
-          /^Studio v7 blocker: the installed `sanity-plugin-example` .*`ChangeList`, `useTranslation` from `sanity`\. .*Kept `sanity-plugin-example`/,
+          /^Studio v7 blocker: the installed `sanity-plugin-example` .*`sanity build --no-auto-updates` fails .*`ChangeList`, `useTranslation` from `sanity`\. .*Kept `sanity-plugin-example`/,
         ),
       ])
       expect(notes[0]).not.toContain('definePlugin')

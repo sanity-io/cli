@@ -92,6 +92,18 @@ describe('missingImports', () => {
     await expect(missingImports(dir, data)).resolves.toEqual(['`useMoved` from `sanity`'])
   })
 
+  test('leaves out types, for a plugin that ships its TypeScript source', async () => {
+    const dir = plugin(
+      {main: 'index.ts'},
+      {
+        'index.ts': `import type {Removed} from 'sanity'; import {type useMoved} from 'sanity'
+          export type {Removed as Kept} from 'sanity'; import {RouterMoved} from 'sanity/router'`,
+      },
+    )
+
+    await expect(missingImports(dir, data)).resolves.toEqual(['`RouterMoved` from `sanity/router`'])
+  })
+
   test('rejects when the package has no main entry', async () => {
     const dir = plugin({exports: {'./other': './other.js'}}, {'other.js': ''})
 
