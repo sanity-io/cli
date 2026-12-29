@@ -421,6 +421,19 @@ describe('the @sanity/icons package', () => {
     ])
   })
 
+  test('says to raise a peer range that keeps the imports on the root with version 5 installed', async () => {
+    vi.mocked(getLocalPackageVersion).mockResolvedValue('5.4.1')
+    const devDependencies = {'@sanity/icons': '^5.4.1'}
+    const kept = project({devDependencies, peerDependencies: {'@sanity/icons': '^3 || ^5'}})
+    const raised = project({devDependencies, peerDependencies: {'@sanity/icons': '^4.1.0 || ^5'}})
+
+    await expect(iconPathsByPackage(kept)).resolves.toEqual({[kept]: false})
+    await expect(upgrade(kept, [], [{files: ['plant.ts'], package: ''}])).resolves.toEqual([
+      expect.stringContaining('peer ranges included, starts at 4.1.0 or later'),
+    ])
+    await expect(iconPathsByPackage(raised)).resolves.toEqual({[raised]: true})
+  })
+
   test('says so when only a peer range declares it', async () => {
     const workDir = project({peerDependencies: {'@sanity/icons': '^3.8.0'}})
 
