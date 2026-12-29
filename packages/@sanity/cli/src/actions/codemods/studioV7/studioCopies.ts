@@ -118,7 +118,8 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
   const copies = new Map<string, string>()
   const direct = new Set<string | undefined>([workDir])
   const declared = new Set<string>()
-  const outdated = new Map<string, string>()
+  const outdated = new Map<string, {dirs: string[]; peer: string}>()
+  const neededBy = new Map<string, Set<string>>()
   const queue = [workDir]
   while (queue.length > 0) {
     const next = await Promise.all(
@@ -139,7 +140,8 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
           validRange(peer) &&
           !intersects(peer, studioRange, {includePrerelease: true})
         ) {
-          outdated.set(installedAs, peer)
+          const dirs = outdated.get(installedAs)?.dirs ?? []
+          outdated.set(installedAs, {dirs: [...dirs, dir], peer})
         }
         const dependencies = {
           ...(dir === workDir ? manifest.devDependencies : {}),
@@ -150,7 +152,13 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
         const installed = await Promise.all(
           Object.keys(dependencies).map((name) => installedPackageDir(name, dir)),
         )
-        if (dir === workDir) for (const found of installed) direct.add(found)
+        for (const found of installed) {
+          if (dir === workDir) direct.add(found)
+          else if (found) {
+            const name = manifest.name ?? projectPath(workDir, dir)
+            neededBy.set(found, (neededBy.get(found) ?? new Set()).add(name))
+          }
+        }
         return installed
       }),
     )
@@ -170,9 +178,12 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
   const peerNotes = [...outdated]
     .filter(([installedAs]) => !declared.has(installedAs))
     .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(
-      ([installedAs, peer]) =>
-        `Studio v7 blocker: the installed \`${installedAs}\` requires \`sanity@${peer}\` as a peer. It comes from another package, and the codemod only upgrades packages listed in \`package.json\`. If it's a peer of that package, add a version that supports Studio v7 to \`package.json\`: updating the lockfile alone can keep the old one. Otherwise, upgrade or replace the package that depends on it.`,
-    )
+    .map(([installedAs, {dirs, peer}]) => {
+      const parents = [...new Set(dirs.flatMap((dir) => [...(neededBy.get(dir) ?? [])]))]
+        .toSorted((a, b) => a.localeCompare(b))
+        .map((name) => `\`${name}\``)
+        .join(', ')
+      return `Studio v7 blocker: the installed \`${installedAs}\` requires \`sanity@${peer}\` as a peer. It's installed for ${parents}, and the codemod only upgrades packages listed in \`package.json\`. If it's a peer dependency there, add a version that supports Studio v7 to \`package.json\`: updating the lockfile alone can keep the old one. If it isn't, or no version supports Studio v7, upgrade or replace ${parents}.`
+    })
   return [...copyNotes, ...peerNotes]
 }
