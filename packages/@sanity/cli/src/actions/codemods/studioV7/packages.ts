@@ -551,6 +551,8 @@ export async function upgradePackages(
   const {plan} = checked
   // The catalog first: the packages installed next may need what it upgrades, `sanity` above all
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
+  // A change an earlier run made but couldn't install counts as this run's
+  catalog.changed ||= await catalogNeedsInstall(manifest, inCatalog, pinned, workDir)
   const notes = [
     ...(await keptPackageNotes(manifest, required, workDir)),
     ...(plan.inBoth ?? []).map(
@@ -569,9 +571,7 @@ export async function upgradePackages(
   }
   const checkInstall = async () =>
     dry ? notes : [...notes, ...(await installedStudioNotes(workDir))]
-  const installCatalog =
-    catalog.changed || (await catalogNeedsInstall(manifest, inCatalog, pinned, workDir))
-  if (plan.prod.length === 0 && plan.dev.length === 0 && !installCatalog) return checkInstall()
+  if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return checkInstall()
 
   const {chosen} = await getPackageManagerChoice(workDir, {interactive: false})
   const workspaceRoot = chosen === 'pnpm' && (await isPnpmWorkspaceRoot(workDir))
@@ -584,7 +584,7 @@ export async function upgradePackages(
     for (const {dev, packages} of groups) {
       output.log(`Run \`${getAddCommand(chosen, packages, {dev, workspaceRoot})}\``)
     }
-    if (groups.length === 0 && installCatalog) {
+    if (groups.length === 0 && catalog.changed) {
       notes.push(`Run \`${getInstallCommand(chosen)}\` to install the catalog's new versions.`)
     }
     return notes
