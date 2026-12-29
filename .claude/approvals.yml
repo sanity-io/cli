@@ -74,7 +74,8 @@ rules:
 
   - purpose: "Require ADX and Runtime for shared Stack selection, resource binding, and script execution."
     paths:
-      - "packages/@sanity/cli/src/util/checkoutBlueprint.ts"
+      - "packages/@sanity/cli/src/util/{blueprintCliConfig,blueprintStudio,checkoutBlueprint,sharedFlags,withBlueprintResourceBindings}.ts"
+      - "packages/@sanity/cli-core/src/loaders/studio/{resourceBindingsPlugin,studioWorkerBindings}.ts"
       - "packages/@sanity/cli/src/server/resourceBindings.ts"
       - "packages/@sanity/cli/src/actions/deploy/resolveDeployTarget.ts"
       - "packages/@sanity/cli/src/actions/exec/**"
@@ -148,7 +149,7 @@ rules:
       - "packages/@sanity/cli/src/commands/datasets/alias/{create,delete,link,unlink}.ts"
       - "packages/@sanity/cli/src/commands/datasets/{copy,create,delete,import,visibility/set}.ts"
       - "packages/@sanity/cli/src/commands/documents/{create,delete}.ts"
-      - "packages/@sanity/cli/src/actions/dataset/{create,determineDatasetAclMode,resolveDataset}.ts"
+      - "packages/@sanity/cli/src/actions/dataset/{create,determineDatasetAclMode,processAliasName,resolveDataset}.ts"
       - "packages/@sanity/cli/src/actions/documents/resolveClassicDocumentTarget.ts"
       - "packages/@sanity/cli/src/services/{backup,datasetAliases,datasets,documents}.ts"
     verdict: "@content_lake_ops"
@@ -185,7 +186,8 @@ rules:
   - purpose: "Require independent Studio review on higher-risk paths in its command family."
     paths:
       - "packages/@sanity/cli/src/commands/schemas/{delete,deploy}.ts"
-      - "packages/@sanity/cli/src/actions/schema/{deleteSchemaAction,deploySchemas,updateWorkspaceSchema}.ts"
+      - "packages/@sanity/cli/src/actions/schema/{deleteSchemaAction,deploySchemas,readSchemaWorkspaces,uniqueWorkspaces.worker,updateWorkspaceSchema}.ts"
+      - "packages/@sanity/cli/src/actions/schema/utils/uniqByProjectIdDataset.ts"
       - "packages/@sanity/cli/src/services/schemas.ts"
     verdict: "@studio"
 
@@ -203,5 +205,5 @@ rules:
       - "packages/@sanity/workbench-cli/src/_exports/{deploy,undeploy}.ts"
       - "packages/@sanity/workbench-cli/src/actions/{deploy,undeploy}/**"
       - "packages/@sanity/workbench-cli/src/services/{applications,dashboard-configs,installations}.ts"
-      - "packages/@sanity/workbench-cli/src/contract.ts"
+      - "packages/@sanity/workbench-cli/src/{contract,resolveWorkbenchApp}.ts"
     verdict: "@sdk"
