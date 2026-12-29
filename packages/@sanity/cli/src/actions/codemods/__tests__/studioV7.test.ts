@@ -469,11 +469,23 @@ catalogs:
   })
 
   test.each([
-    ['pnpm-workspace.yaml', 'catalog:\n  sanity: ^7\n', manifest({sanity: 'catalog:'})],
-    ['.yarnrc.yml', 'catalogs:\n  studio:\n    sanity: ^7\n', manifest({sanity: 'catalog:studio'})],
-    ['.yarnrc.yml', 'catalog:\n  sanity: ^7\n', manifest({}, {sanity: 'catalog:'})],
-  ])('installs again when a failed run left %s updated', async (file, catalog, packageJson) => {
-    const workDir = project({[file]: catalog, 'package.json': packageJson})
+    ['a pnpm catalog', 'pnpm-workspace.yaml', 'catalog:\n  sanity: ^7\n', {sanity: 'catalog:'}, {}],
+    [
+      'a named Yarn catalog',
+      '.yarnrc.yml',
+      'catalogs:\n  studio:\n    sanity: ^7\n',
+      {sanity: 'catalog:studio'},
+      {},
+    ],
+    [
+      'a dev dependency',
+      'pnpm-workspace.yaml',
+      'catalog:\n  sanity: ^7\n',
+      {},
+      {sanity: 'catalog:'},
+    ],
+  ])('installs again when a failed run updated %s', async (_, file, catalog, prod, dev) => {
+    const workDir = project({[file]: catalog, 'package.json': manifest(prod, dev)})
     installed(workDir, 'sanity', '6.28.2')
 
     await upgradePackages([], {dry: false, output, pinned, workDir})
@@ -481,6 +493,24 @@ catalogs:
     expect(readFileSync(path.join(workDir, file), 'utf8')).toBe(catalog)
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(installDeclaredPackages).toHaveBeenCalledExactlyOnceWith(workDir, 'pnpm', {
+      output,
+      workDir,
+    })
+  })
+
+  test('installs again when a failed run updated a bun catalog', async () => {
+    vi.mocked(getPackageManagerChoice).mockResolvedValue({chosen: 'bun'})
+    const packageJson = JSON.stringify({
+      dependencies: {sanity: 'catalog:'},
+      workspaces: {catalog: {sanity: '^7'}, packages: []},
+    })
+    const workDir = project({'package.json': packageJson})
+    installed(workDir, 'sanity', '6.28.2')
+
+    await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'package.json'), 'utf8')).toBe(packageJson)
+    expect(installDeclaredPackages).toHaveBeenCalledExactlyOnceWith(workDir, 'bun', {
       output,
       workDir,
     })
