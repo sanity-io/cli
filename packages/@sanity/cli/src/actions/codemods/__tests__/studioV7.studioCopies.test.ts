@@ -1,4 +1,4 @@
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -21,6 +21,8 @@ async function write(relative: string, contents: unknown) {
   await mkdir(path.dirname(file), {recursive: true})
   await writeFile(file, JSON.stringify(contents))
 }
+
+const outdated = (name: string) => ({name, peerDependencies: {sanity: '^6'}, version: '1.0.0'})
 
 test.each(['npm', 'pnpm'])(
   'finds an older Studio in a %s workspace declared in package.json',
@@ -72,6 +74,41 @@ test('names a peer the lockfile kept at a version that excludes Studio v7', asyn
       /^Studio v7 blocker: the installed `language-plugin@5\.0\.25` .+ installed for `array-plugin`, `i18n-plugin`, .+ upgrade or replace `array-plugin`, `i18n-plugin`\.$/,
     ),
     expect.stringMatching(/`unversioned-plugin` requires .+ installed for `i18n-plugin`,/),
+  ])
+})
+
+test('leaves workspace packages out, but not other linked or installed packages', async () => {
+  await write('repo/package.json', {workspaces: ['apps/*', 'packages/*']})
+  await write('repo/apps/studio/package.json', {dependencies: {kit: '*', sanity: '^7'}})
+  await write('repo/node_modules/sanity/package.json', {name: 'sanity', version: '7.1.0'})
+  await write('repo/packages/kit/package.json', {
+    dependencies: {
+      'copied-input': 'workspace:*',
+      'linked-input': '*',
+      'outside-input': 'link:../../../outside-input',
+      'registry-input': '^1',
+    },
+    name: 'kit',
+  })
+  await write('repo/packages/copied-input/package.json', outdated('copied-input'))
+  await write('repo/packages/linked-input/package.json', outdated('linked-input'))
+  await write('outside-input/package.json', outdated('outside-input'))
+  await write('repo/node_modules/copied-input/package.json', outdated('copied-input'))
+  await write('repo/node_modules/registry-input/package.json', {
+    ...outdated('registry-input'),
+    peerDependencies: {'misdeclared-input': 'workspace:*', sanity: '^6'},
+  })
+  await write('repo/node_modules/misdeclared-input/package.json', outdated('misdeclared-input'))
+  const link = (target: string, name: string) =>
+    symlink(path.join(root, target), path.join(root, 'repo/node_modules', name), 'junction')
+  await link('repo/packages/kit', 'kit')
+  await link('repo/packages/linked-input', 'linked-input')
+  await link('outside-input', 'outside-input')
+
+  expect(await installedStudioNotes(path.join(root, 'repo/apps/studio'), '^7')).toEqual([
+    expect.stringContaining('the installed `misdeclared-input@1.0.0` requires `sanity@^6`'),
+    expect.stringContaining('the installed `outside-input@1.0.0` requires `sanity@^6`'),
+    expect.stringContaining('the installed `registry-input@1.0.0` requires `sanity@^6`'),
   ])
 })
 
