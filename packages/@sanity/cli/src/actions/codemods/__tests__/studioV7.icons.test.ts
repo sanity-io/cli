@@ -258,7 +258,13 @@ export {RocketIcon} from '@sanity/icons'
 use(icons, ImageIcon, Icons.AddIcon)
 `)
 
-    expect(run(migrated!)).toMatchObject({findings: [], migrated: undefined})
+    const second = run(migrated!)
+
+    expect(second.migrated).toBeUndefined()
+    // Not a change: it only has `finalize` make sure the project has the package
+    expect(second.findings).toEqual([
+      {file: '/project/plant.tsx', package: '/project', type: 'icon-paths'},
+    ])
   })
 
   test.each([

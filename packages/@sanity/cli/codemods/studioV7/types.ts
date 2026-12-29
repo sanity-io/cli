@@ -155,9 +155,21 @@ export interface RootIconsFinding {
   type: 'root-icons'
 }
 
+/**
+ * A file that already had the path of an icon, such as one an earlier run changed before it
+ * stopped. `finalize` adds `@sanity/icons` to the project for it, and doesn't report it.
+ */
+export interface IconPathsFinding {
+  file: string
+  /** The directory of the package whose `@sanity/icons` the file uses. */
+  package: string
+  type: 'icon-paths'
+}
+
 /** One line of the JSONL report the transform writes and `finalize` reads. */
 export type Finding =
   | ConfigFinding
+  | IconPathsFinding
   | MovedFinding
   | RemovedInUseFinding
   | RemovedUnusedFinding

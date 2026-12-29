@@ -7,7 +7,13 @@ import {runConfigMigrations} from './studioV7/configMigrations/index'
 // jscodeshift loads transforms through `@babel/register` as CommonJS, which resolves extensionless
 // paths to `.ts` and `.json` files but not `.js` paths to `.ts` files
 import data from './studioV7/data.generated.json'
-import {iconsPackageOf, readsRootIcons, withIconNotes, withIconPaths} from './studioV7/icons'
+import {
+  iconsPackageOf,
+  readsRootIcons,
+  usesIconPaths,
+  withIconNotes,
+  withIconPaths,
+} from './studioV7/icons'
 import {dropNowUnused, indexExports, rewriteImports} from './studioV7/imports'
 import {printLikeSource} from './studioV7/print'
 import {writeFindings} from './studioV7/report'
@@ -38,6 +44,8 @@ export function migrate(
   const root = j(file.source)
 
   const icons = iconsPackageOf(options.iconPaths, file.path)
+  // Before the rewrite, which adds icon paths of its own
+  const hadIconPaths = usesIconPaths(j, root)
   const imports = withIconNotes(
     rewriteImports(
       j,
@@ -51,6 +59,9 @@ export function migrate(
   const findings: Finding[] = [...dropNowUnused(j, root, imports), ...config]
   if (icons && !icons.hasPaths && readsRootIcons(j, file)) {
     findings.push({file: file.path, package: icons.dir, type: 'root-icons'})
+  }
+  if (icons?.hasPaths && hadIconPaths) {
+    findings.push({file: file.path, package: icons.dir, type: 'icon-paths'})
   }
   writeFindings(options.reportPath, findings)
 

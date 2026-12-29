@@ -1,8 +1,8 @@
 import path from 'node:path'
 
 // jscodeshift runs transforms from its own install
-/* oxlint-disable n-js/no-unpublished-import */
-import {type FileInfo, type JSCodeshift} from 'jscodeshift'
+/* oxlint-disable n-js/no-unpublished-import, unicorn/no-array-callback-reference */
+import {type Collection, type FileInfo, type JSCodeshift} from 'jscodeshift'
 
 import {type ExportIndex, key, rewriteImports} from './imports'
 import {type Finding} from './types'
@@ -15,6 +15,8 @@ const ICONS = '@sanity/icons'
  * which end this way, are still on the root.
  */
 const ICON_NAME = /\b([A-Z]\w*)Icon\b/g
+
+const ICON_PATH = /^@sanity\/icons\/[A-Z]/
 
 const NO_ROOT_ICONS =
   'Since version 5, each icon has its own path, such as `@sanity/icons/Image`, and the root has none.'
@@ -68,6 +70,11 @@ export function withIconPaths(index: ExportIndex, source: string): ExportIndex {
 export function readsRootIcons(j: JSCodeshift, file: FileInfo): boolean {
   if (!file.source.includes(ICONS)) return false
   return rewriteImports(j, j(file.source), file.path, iconIndex(file.source)).length > 0
+}
+
+/** Whether the file has the path of an icon, such as one an earlier run wrote. */
+export function usesIconPaths(j: JSCodeshift, root: Collection): boolean {
+  return root.find(j.StringLiteral).some((path) => ICON_PATH.test(path.node.value))
 }
 
 /** Says what changed on a use of the root the codemod can't tell the icons of. */

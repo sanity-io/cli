@@ -45,11 +45,14 @@ export interface RootIcons {
   package: string
 }
 
-/** The findings to report, and by package, the files that read icons from the root. */
+/**
+ * The findings to report, by package the files that read icons from the root, and whether the
+ * project's own files, not those of a package with its own `@sanity/icons`, had icon paths already.
+ */
 export function splitRootIcons(
   findings: Finding[],
   workDir: string,
-): {findings: Finding[]; rootIcons: RootIcons[]} {
+): {findings: Finding[]; hadIconPaths: boolean; rootIcons: RootIcons[]} {
   const byPackage = new Map<string, string[]>()
   for (const finding of findings) {
     if (finding.type !== 'root-icons') continue
@@ -57,7 +60,12 @@ export function splitRootIcons(
     byPackage.set(dir, [...(byPackage.get(dir) ?? []), projectPath(workDir, finding.file)])
   }
   return {
-    findings: findings.filter((finding) => finding.type !== 'root-icons'),
+    findings: findings.filter(
+      (finding) => finding.type !== 'root-icons' && finding.type !== 'icon-paths',
+    ),
+    hadIconPaths: findings.some(
+      (finding) => finding.type === 'icon-paths' && projectPath(workDir, finding.package) === '',
+    ),
     rootIcons: [...byPackage]
       .map(([dir, files]) => ({files: files.toSorted(), package: dir}))
       .toSorted((a, b) => a.package.localeCompare(b.package)),

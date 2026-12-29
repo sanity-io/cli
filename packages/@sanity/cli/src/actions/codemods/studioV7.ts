@@ -66,10 +66,16 @@ export const studioV7: CodeMod = {
   extensions: ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts', 'tsx'],
   filename: 'studioV7.ts',
   finalize: async ({dry, options, output, workDir}) => {
-    const {findings, rootIcons} = splitRootIcons(await readFindings(options.reportPath), workDir)
+    const {findings, hadIconPaths, rootIcons} = splitRootIcons(
+      await readFindings(options.reportPath),
+      workDir,
+    )
+    const imported = new Set(packagesImportedFrom(findings))
+    // An earlier run may have moved the imports and stopped before it installed the package
+    if (hadIconPaths) imported.add('@sanity/icons')
     const required = [
       ...((await needsPlugin(options)) ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
-      ...packagesImportedFrom(findings),
+      ...imported,
     ]
     // The report says what's left to do, so print it even when the upgrade fails
     let upgradeError: unknown
