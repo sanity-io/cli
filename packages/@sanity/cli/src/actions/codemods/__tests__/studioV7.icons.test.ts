@@ -491,18 +491,15 @@ const installPackage = (dir: string, name: string, version: string, dependencies
   mkdirSync(installed, {recursive: true})
   writeFileSync(path.join(installed, 'package.json'), JSON.stringify({dependencies, name, version}))
 }
-const projectWithWeb = (
-  manifest: Record<string, unknown>,
-  studio: Record<string, unknown> = {},
-) => {
-  const workDir = realpathSync(project({dependencies: {sanity: '^6.3.0'}, ...studio}))
+const projectWithWeb = (manifest: Record<string, unknown>) => {
+  const workDir = realpathSync(project({dependencies: {sanity: '^6.3.0'}}))
   const dir = path.join(workDir, 'web')
   mkdirSync(dir)
   writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest))
   return {dir, workDir}
 }
 
-describe('a package inside the studio that does not declare the icons', () => {
+describe('a package inside the studio whose dependencies bring older icons', () => {
   beforeEach(async () => {
     const actual = await vi.importActual<typeof import('@sanity/cli-core')>('@sanity/cli-core')
     vi.mocked(getLocalPackageVersion).mockImplementation(actual.getLocalPackageVersion)
@@ -557,6 +554,22 @@ describe('a package inside the studio that does not declare the icons', () => {
       upgrade(workDir, [], [{files: ['web/index.ts'], package: 'web'}]),
     ).resolves.toEqual([
       "Kept the `@sanity/icons` that web uses. Version 5 has no icons at its root, which breaks the imports in web/index.ts. Each icon has its own path, such as `@sanity/icons/Image`, only since version 4.1.0, and web/package.json doesn't declare it, which leaves web on an older version. To move the imports, first add `@sanity/icons@^5.4.1` to web/package.json and install it, then run this codemod again.",
+    ])
+  })
+
+  test('keeps its root imports while the older copy is installed, whatever it declares', async () => {
+    const {dir, workDir} = projectWithWeb({
+      dependencies: {'@sanity/icons': '^5.4.1', '@sanity/ui': '2.16.2'},
+    })
+    installPackage(dir, '@sanity/icons', '3.8.0')
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
+    await expect(
+      upgrade(workDir, [], [{files: ['web/index.ts'], package: 'web'}]),
+    ).resolves.toEqual([
+      expect.stringContaining(
+        "only since version 4.1.0, and web still has 3.8.0 installed, which web/package.json doesn't allow. To move the imports, first install a version it allows (npm can keep the older one until you delete `node_modules` and `package-lock.json`), then run this codemod again.",
+      ),
     ])
   })
 })
