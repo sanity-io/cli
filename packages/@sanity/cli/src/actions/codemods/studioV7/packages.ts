@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import {getLocalPackageVersion, type Output, subdebug} from '@sanity/cli-core'
 import {gte, intersects, lt, minVersion, satisfies, validRange} from 'semver'
+import {glob} from 'tinyglobby'
 
 import {type StudioV7Data} from '../../../../codemods/studioV7/types.js'
 import {getPeerDependencies} from '../../../util/packageManager/getPeerDependencies.js'
@@ -284,14 +285,14 @@ function iconsSpecifiers(manifest: Manifest): string[] {
 }
 
 /**
- * Whether the `@sanity/icons` the project has after the upgrade has a path for each icon. The
- * upgrade keeps the version a project declares, and adds a current one when it declares none.
+ * Whether the `@sanity/icons` the package in `dir` declares has a path for each icon, or
+ * `undefined` when it declares none.
  */
-export async function canImportIconPaths(workDir: string): Promise<boolean> {
-  const {manifest} = await readManifest(workDir)
+async function declaresIconPaths(dir: string): Promise<boolean | undefined> {
+  const {manifest} = await readManifest(dir)
   const specifiers = iconsSpecifiers(manifest)
-  if (specifiers.length === 0) return true
-  const installed = await getLocalPackageVersion(ICONS, workDir)
+  if (specifiers.length === 0) return undefined
+  const installed = await getLocalPackageVersion(ICONS, dir)
   const installedHasPaths = installed !== null && gte(installed, FIRST_ICON_PATHS)
   return specifiers.every((specifier) => {
     if (!validRange(specifier)) return installedHasPaths
@@ -300,6 +301,31 @@ export async function canImportIconPaths(workDir: string): Promise<boolean> {
     if (specifier === manifest.peerDependencies?.[ICONS]) return false
     return installedHasPaths && satisfies(installed, specifier)
   })
+}
+
+/**
+ * Whether each icon has a path once the packages are upgraded, by directory: the studio's, and
+ * those of the packages inside it that declare `@sanity/icons` themselves. The upgrade keeps the
+ * version a package declares, and adds a current one to a studio that declares none.
+ */
+export async function iconPathsByPackage(workDir: string): Promise<Record<string, boolean>> {
+  const manifests = await glob('**/package.json', {
+    cwd: workDir,
+    followSymbolicLinks: false,
+    ignore: ['**/node_modules/**'],
+  })
+  const packages: Record<string, boolean> = {[workDir]: (await declaresIconPaths(workDir)) ?? true}
+  for (const file of manifests) {
+    const dir = path.join(workDir, path.dirname(file))
+    if (path.relative(workDir, dir) === '') continue
+    try {
+      const hasPaths = await declaresIconPaths(dir)
+      if (hasPaths !== undefined) packages[dir] = hasPaths
+    } catch (error) {
+      debug('Could not read %s: %o', file, error)
+    }
+  }
+  return packages
 }
 
 /** What upgrading `@sanity/icons` breaks, when the project's files read icons from its root. */

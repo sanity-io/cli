@@ -7,7 +7,7 @@ import {runConfigMigrations} from './studioV7/configMigrations/index'
 // jscodeshift loads transforms through `@babel/register` as CommonJS, which resolves extensionless
 // paths to `.ts` and `.json` files but not `.js` paths to `.ts` files
 import data from './studioV7/data.generated.json'
-import {readsRootIcons, withIconNotes, withIconPaths} from './studioV7/icons'
+import {hasIconPaths, readsRootIcons, withIconNotes, withIconPaths} from './studioV7/icons'
 import {dropNowUnused, indexExports, rewriteImports} from './studioV7/imports'
 import {printLikeSource} from './studioV7/print'
 import {writeFindings} from './studioV7/report'
@@ -37,8 +37,7 @@ export function migrate(
   const j = api.jscodeshift.withParser(/\.[cm]?ts$/.test(file.path) ? 'ts' : 'tsx')
   const root = j(file.source)
 
-  // Set by `prepare`: icons only have paths of their own from version 4.1.0 of `@sanity/icons`
-  const iconPaths = options.icons === 'paths'
+  const iconPaths = hasIconPaths(options.iconPaths, file.path)
   const imports = withIconNotes(
     rewriteImports(
       j,

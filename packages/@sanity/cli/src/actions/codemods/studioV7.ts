@@ -20,7 +20,7 @@ import {
   unaccepted,
   untriedUpgradeNote,
 } from './studioV7/majorUpgrades.js'
-import {canImportIconPaths, upgradePackages} from './studioV7/packages.js'
+import {iconPathsByPackage, upgradePackages} from './studioV7/packages.js'
 import {hasReport, renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
 import {
   decideScheduledPublishing,
@@ -157,7 +157,7 @@ export const studioV7: CodeMod = {
 
     return {
       options: {
-        icons: (await canImportIconPaths(workDir)) ? 'paths' : 'root',
+        iconPaths: JSON.stringify(await iconPathsByPackage(workDir)),
         reportPath: path.join(reportDir, 'report.jsonl'),
         ...rest,
         ...(studioWorkspaces ? {studioWorkspacesPath: workspacesPath} : {}),

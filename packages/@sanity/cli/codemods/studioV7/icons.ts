@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 // jscodeshift runs transforms from its own install
 /* oxlint-disable n-js/no-unpublished-import */
 import {type FileInfo, type JSCodeshift} from 'jscodeshift'
@@ -16,6 +18,19 @@ const ICON_NAME = /\b([A-Z]\w*)Icon\b/g
 
 const NO_ROOT_ICONS =
   'Since version 5, each icon has its own path, such as `@sanity/icons/Image`, and the root has none.'
+
+/**
+ * Whether the package `file` is in has a path for each icon. `option` is what `prepare` found, as
+ * JSON: by directory, whether each package that has its own `@sanity/icons` does.
+ */
+export function hasIconPaths(option: unknown, file: string): boolean {
+  if (typeof option !== 'string') return false
+  const packages: Record<string, boolean> = JSON.parse(option)
+  const [closest] = Object.keys(packages)
+    .filter((dir) => !path.relative(dir, file).startsWith('..'))
+    .toSorted((a, b) => b.length - a.length)
+  return closest !== undefined && packages[closest] === true
+}
 
 /** An index of the moves of the icons `source` names. */
 function iconIndex(source: string): ExportIndex {
@@ -46,8 +61,9 @@ export function withIconPaths(index: ExportIndex, source: string): ExportIndex {
 }
 
 /** Whether the file reads icons from the package root, which version 5 breaks. Changes nothing. */
-export function readsRootIcons(j: JSCodeshift, {path, source}: FileInfo): boolean {
-  return source.includes(ICONS) && rewriteImports(j, j(source), path, iconIndex(source)).length > 0
+export function readsRootIcons(j: JSCodeshift, file: FileInfo): boolean {
+  if (!file.source.includes(ICONS)) return false
+  return rewriteImports(j, j(file.source), file.path, iconIndex(file.source)).length > 0
 }
 
 /** Says what changed on a use of the root the codemod can't tell the icons of. */

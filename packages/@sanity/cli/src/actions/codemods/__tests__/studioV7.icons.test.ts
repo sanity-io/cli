@@ -1,4 +1,4 @@
-import {existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -11,7 +11,7 @@ import {type Finding} from '../../../../codemods/studioV7/types.js'
 import {installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {studioV7} from '../studioV7.js'
-import {canImportIconPaths, upgradePackages} from '../studioV7/packages.js'
+import {iconPathsByPackage, upgradePackages} from '../studioV7/packages.js'
 import {renderReport} from '../studioV7/report.js'
 
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
@@ -40,10 +40,19 @@ function project(manifest: Record<string, unknown>, files: Record<string, string
   return dir
 }
 
-function run(source: string, {file = '/project/plant.tsx', icons = 'paths'} = {}) {
+function run(
+  source: string,
+  {
+    file = '/project/plant.tsx',
+    iconPaths = {'/project': true},
+  }: {file?: string; iconPaths?: Record<string, boolean>} = {},
+) {
   const reportPath = path.join(mkdtempSync(path.join(tmpdir(), 'studio-v7-')), 'report.jsonl')
   const api = {j: jscodeshift, jscodeshift, report: () => {}, stats: () => {}}
-  const migrated = migrate({path: file, source}, api, {icons, reportPath})
+  const migrated = migrate({path: file, source}, api, {
+    iconPaths: JSON.stringify(iconPaths),
+    reportPath,
+  })
   const findings: Finding[] = existsSync(reportPath)
     ? readFileSync(reportPath, 'utf8')
         .trim()
@@ -235,14 +244,29 @@ describe('root icon imports in a project whose icons version only has them on th
     ['a namespace read by name', `import * as Icons from '@sanity/icons'\nuse(Icons[name])\n`],
     ['an export-all', `export * from '@sanity/icons'\n`],
   ])('leaves %s and lists the file', (_, source) => {
-    const {findings, migrated} = run(source, {icons: 'root'})
+    const {findings, migrated} = run(source, {iconPaths: {'/project': false}})
 
     expect(migrated).toBeUndefined()
     expect(findings).toEqual([{file: '/project/plant.tsx', type: 'root-icons'}])
   })
 
+  test.each([
+    ['/project/packages/plugin/index.ts', false],
+    ['/project/packages/plugin-two/index.ts', true],
+    ['/project/index.ts', true],
+  ])('goes by the closest package that declares the icons, for %s', (file, moves) => {
+    const {migrated} = run(`export {ImageIcon} from '@sanity/icons'\n`, {
+      file,
+      iconPaths: {'/project': true, '/project/packages/plugin': false},
+    })
+
+    expect(migrated !== undefined).toBe(moves)
+  })
+
   test('does not list a file version 5 does not break', () => {
-    const {findings} = run(`import {icons} from '@sanity/icons'\nuse(icons)\n`, {icons: 'root'})
+    const {findings} = run(`import {icons} from '@sanity/icons'\nuse(icons)\n`, {
+      iconPaths: {'/project': false},
+    })
 
     expect(findings).toEqual([])
   })
@@ -253,7 +277,7 @@ describe('root icon imports in a project whose icons version only has them on th
 import {StructureBuilder} from 'sanity/desk'
 use<StructureBuilder>(ImageIcon)
 `,
-      {icons: 'root'},
+      {iconPaths: {'/project': false}},
     )
 
     expect(migrated).toContain(`import {ImageIcon} from '@sanity/icons'\n`)
@@ -306,7 +330,9 @@ describe('whether the icons version has a path per icon', () => {
   ])('when it %s', async (_, manifest, installed, expected) => {
     vi.mocked(getLocalPackageVersion).mockResolvedValue(installed)
 
-    await expect(canImportIconPaths(project(manifest))).resolves.toBe(expected)
+    const workDir = project(manifest)
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[workDir]: expected})
   })
 
   test('reads the range a catalog sets', async () => {
@@ -315,7 +341,28 @@ describe('whether the icons version has a path per icon', () => {
       {'pnpm-workspace.yaml': `packages:\n  - '.'\ncatalog:\n  '@sanity/icons': ^5.4.1\n`},
     )
 
-    await expect(canImportIconPaths(workDir)).resolves.toBe(true)
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[workDir]: true})
+  })
+
+  test('is a question for each package inside the studio that declares it', async () => {
+    const workDir = project({dependencies: {sanity: '^6.3.0'}})
+    const nested = (name: string, manifest: string) => {
+      const dir = path.join(workDir, 'packages', name)
+      mkdirSync(dir, {recursive: true})
+      writeFileSync(path.join(dir, 'package.json'), manifest)
+      return dir
+    }
+    const older = nested('older', JSON.stringify({dependencies: {'@sanity/icons': '^3.8.0'}}))
+    const newer = nested('newer', JSON.stringify({dependencies: {'@sanity/icons': '^5.4.1'}}))
+    nested('undeclared', '{}')
+    nested('unreadable', '{')
+    nested('node_modules/installed', JSON.stringify({dependencies: {'@sanity/icons': '^3.8.0'}}))
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({
+      [newer]: true,
+      [older]: false,
+      [workDir]: true,
+    })
   })
 })
 
@@ -366,7 +413,10 @@ describe('the files that read root icons', () => {
     vi.mocked(getLocalPackageVersion).mockResolvedValue('3.8.0')
     const workDir = project({dependencies: {'@sanity/icons': '^3.8.0'}})
     const file = path.join(workDir, 'plant.ts')
-    const {reportPath} = run(`export {ImageIcon} from '@sanity/icons'\n`, {file, icons: 'root'})
+    const {reportPath} = run(`export {ImageIcon} from '@sanity/icons'\n`, {
+      file,
+      iconPaths: {[workDir]: false},
+    })
 
     const finalized = await studioV7.finalize!({
       dry: true,
