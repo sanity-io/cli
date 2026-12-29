@@ -101,7 +101,29 @@ describe('overrideNotes', () => {
     for (const [name, contents] of Object.entries(files)) write(name, contents)
 
     expect(await notesFor()).toEqual([
-      `\`${field}\` in ${file} sets \`@sanity/types\` to \`5.31.2\`, but Studio v7 needs \`@sanity/types@^7\`. ${manager} can install that version now or on a later install, or fail to install. Remove the override or change it to \`^7\`, then run \`${manager} install\`.`,
+      expect.stringContaining(
+        `\`${field}\` in ${file} sets \`@sanity/types\` to \`5.31.2\`, but Studio v7 needs \`@sanity/types@^7\`. ${manager} can install that version now or on a later install, or fail to install. Remove the override`,
+      ),
+    ])
+  })
+
+  test('suggests changing the override, or removing it', async () => {
+    usePackageManager('pnpm')
+    write('pnpm-workspace.yaml', 'overrides:\n  sanity: 6.12.0\n')
+
+    expect(await notesFor()).toEqual([
+      expect.stringMatching(
+        /Remove the override or change it to `\^7`, then run `pnpm install`\.$/,
+      ),
+    ])
+  })
+
+  test('only suggests removing an npm override, which has to match a direct dependency', async () => {
+    usePackageManager('npm')
+    write('package.json', {dependencies: {sanity: '6.12.0'}, overrides: {sanity: '6.12.0'}})
+
+    expect(await notesFor()).toEqual([
+      expect.stringMatching(/Remove the override, then run `npm install` and the codemod again\.$/),
     ])
   })
 
