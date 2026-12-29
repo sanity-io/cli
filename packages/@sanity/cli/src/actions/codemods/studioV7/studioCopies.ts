@@ -28,13 +28,10 @@ async function readManifest(file: string): Promise<PackageManifest | undefined> 
   }
 }
 
-export async function workspaceStudioNotes(
-  workDir: string,
-  studioRange: string,
-  catalogs: Catalogs | undefined,
-): Promise<string[]> {
+/** The manifests of every workspace, and of the workspace root, in the monorepo `workDir` is in. */
+async function workspaceManifests(workDir: string): Promise<{files: string[]; root: string}> {
   const {root, type} = await detectWorkspace(workDir)
-  if (type === 'standalone') return []
+  if (type === 'standalone') return {files: [], root}
   const rootFile = path.join(root, 'package.json')
   const manifest = await readManifest(rootFile)
   const workspaces = manifest?.workspaces
@@ -57,9 +54,18 @@ export async function workspaceStudioNotes(
     (patterns ?? []).map((pattern) => path.posix.join(pattern, 'package.json')),
     {absolute: true, cwd: root, followSymbolicLinks: false, ignore: ['**/node_modules/**']},
   )
-  const manifests = new Set([rootFile, ...siblings.toSorted().map((file) => path.normalize(file))])
+  const files = new Set([rootFile, ...siblings.toSorted().map((file) => path.normalize(file))])
+  return {files: [...files], root}
+}
+
+export async function workspaceStudioNotes(
+  workDir: string,
+  studioRange: string,
+  catalogs: Catalogs | undefined,
+): Promise<string[]> {
+  const {files, root} = await workspaceManifests(workDir)
   const notes = await Promise.all(
-    [...manifests].flatMap((file) =>
+    files.flatMap((file) =>
       path.relative(workDir, path.dirname(file)) === ''
         ? []
         : [
@@ -114,6 +120,12 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
   const project = await readManifest(rootFile)
   if (!project) return []
 
+  // No peer note for these: `workspaceStudioNotes` already says to update them
+  const workspaces = new Set(
+    await workspaceManifests(workDir)
+      .then(({files}) => Promise.all(files.map((file) => realpath(path.dirname(file)))))
+      .catch(() => []),
+  )
   const visited = new Set<string>([workDir])
   const copies = new Map<string, string>()
   const direct = new Set<string | undefined>([workDir])
@@ -137,6 +149,7 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
         if (direct.has(dir)) declared.add(installedAs)
         else if (
           peer &&
+          !workspaces.has(dir) &&
           validRange(peer) &&
           !intersects(peer, studioRange, {includePrerelease: true})
         ) {
@@ -150,7 +163,13 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
           ...manifest.peerDependencies,
         }
         const installed = await Promise.all(
-          Object.keys(dependencies).map((name) => installedPackageDir(name, dir)),
+          Object.entries(dependencies).map(async ([name, specifier]) => {
+            const found = await installedPackageDir(name, dir)
+            // pnpm can install a copy of a workspace package instead of linking to it
+            if (found && workspaces.has(dir) && specifier.startsWith('workspace:'))
+              workspaces.add(found)
+            return found
+          }),
         )
         for (const found of installed) {
           if (dir === workDir) direct.add(found)
