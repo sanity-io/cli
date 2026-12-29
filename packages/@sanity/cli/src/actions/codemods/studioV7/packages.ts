@@ -23,6 +23,7 @@ import {
   updateCatalogs,
 } from './catalog.js'
 import {projectPath} from './findings.js'
+import {missingImports} from './missingImports.js'
 import {latestVersion} from './registry.js'
 import {installedPackageDir, installedStudioNotes, workspaceStudioNotes} from './studioCopies.js'
 
@@ -33,10 +34,11 @@ const DATA_PATH = path.resolve(
   '../../../../codemods/studioV7/data.generated.json',
 )
 
+const readData = (): StudioV7Data => JSON.parse(readFileSync(DATA_PATH, 'utf8'))
+
 /** Versions the studio needs on v7, rather than whatever `latest` points at. */
 function pinnedVersions(): Readonly<Record<string, string>> {
-  const data: Pick<StudioV7Data, 'packages'> = JSON.parse(readFileSync(DATA_PATH, 'utf8'))
-  return data.packages.pinned
+  return readData().packages.pinned
 }
 
 /** Whether every version `specifier` allows is in `range`, so there's nothing to upgrade. */
@@ -322,6 +324,17 @@ async function installedManifest(
   }
 }
 
+/** What an installed package imports that v7 no longer has, or nothing when its code can't be read. */
+async function installedMissingImports(name: string, workDir: string): Promise<string[]> {
+  try {
+    const dir = await installedPackageDir(name, workDir)
+    return dir ? await missingImports(dir, readData()) : []
+  } catch (error) {
+    debug('Could not check what %s imports: %o', name, error)
+    return []
+  }
+}
+
 /** Plans against the peers the resulting package set can install together. */
 async function checkPeers(
   plan: PackagePlan,
@@ -459,6 +472,10 @@ async function heldPackageNote(
   }
   if (peer && !admits(peer, studio)) {
     return `Studio v7 blocker: the installed \`${name}\` requires \`sanity@${peer}\` as a peer. Upgrade or replace it before shipping. ${kept}`
+  }
+  const missing = await installedMissingImports(name, workDir)
+  if (missing.length > 0) {
+    return `Studio v7 blocker: the installed \`${name}\` imports what Studio v7 moved or removed, so \`sanity build\` fails: ${missing.join('; ')}. Upgrade or replace it before shipping. ${kept}`
   }
   return `${kept} Verify that the kept version and its dependencies build with \`sanity build --no-auto-updates\`.`
 }
