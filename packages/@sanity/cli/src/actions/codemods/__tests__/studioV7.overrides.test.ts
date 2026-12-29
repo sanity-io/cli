@@ -154,6 +154,33 @@ describe('overrideNotes', () => {
     expect(await notesFor()).toEqual([expect.stringContaining('`@sanity/types` to `5.31.2`')])
   })
 
+  test.each([
+    ['pnpm.overrides', {pnpm: {overrides: {'@sanity/types': '5.31.2'}}}],
+    ['resolutions', {resolutions: {'@sanity/types': '5.31.2'}}],
+  ])('ignores %s when pnpm-workspace.yaml overrides the same package', async (_, manifest) => {
+    usePackageManager('pnpm')
+    write('package.json', manifest)
+    write('pnpm-workspace.yaml', "overrides:\n  '@sanity/types': ^7\n")
+    write('pnpm-lock.yaml', "overrides:\n  '@sanity/types': ^7\n")
+
+    expect(await notesFor()).toEqual([])
+  })
+
+  test('follows a reference that pnpm resolved in its lockfile', async () => {
+    usePackageManager('pnpm')
+    write('package.json', {
+      devDependencies: {'types-version': '^5.31.2'},
+      pnpm: {overrides: {'@sanity/types': '$types-version', sanity: 'catalog:'}},
+    })
+    write('pnpm-workspace.yaml', 'catalog:\n  sanity: ^6\n')
+    write('pnpm-lock.yaml', "overrides:\n  '@sanity/types': ^5.31.2\n  sanity: ^6\n")
+
+    expect(await notesFor()).toEqual([
+      expect.stringContaining('`@sanity/types` to `$types-version` (`^5.31.2`)'),
+      expect.stringContaining('`sanity` to `catalog:` (`^6`)'),
+    ])
+  })
+
   test.each<{manager: Manager; overrides: Record<string, unknown>; reported: boolean}>([
     {manager: 'npm', overrides: {sanity: '^7'}, reported: false},
     {manager: 'npm', overrides: {sanity: '^6 || ^7'}, reported: false},
@@ -177,6 +204,61 @@ describe('overrideNotes', () => {
     write('package.json', {overrides})
 
     expect(await notesFor()).toHaveLength(Number(reported))
+  })
+
+  test.each<{manifest: Record<string, unknown>; reported: boolean}>([
+    {
+      manifest: {dependencies: {react: '^19.2.2'}, overrides: {react: '^19.2.2'}},
+      reported: true,
+    },
+    {
+      manifest: {devDependencies: {react: '^19.2.2'}, overrides: {react: {'.': '^19.2.2'}}},
+      reported: true,
+    },
+    {
+      manifest: {dependencies: {react: '^19.2.2'}, overrides: {'react@19': '^19.2.2'}},
+      reported: true,
+    },
+    {
+      manifest: {dependencies: {sanity: '^6 || ^7'}, overrides: {sanity: '^6 || ^7'}},
+      reported: true,
+    },
+    {manifest: {dependencies: {sanity: '^6'}, overrides: {sanity: '^7'}}, reported: true},
+    {manifest: {dependencies: {react: '19.3.1'}, overrides: {react: '19.3.1'}}, reported: false},
+    {manifest: {dependencies: {react: '^19.2.2'}, overrides: {react: '$react'}}, reported: false},
+    {
+      manifest: {dependencies: {react: '^19.2.2'}, overrides: {sanity: {react: '^19.2.2'}}},
+      reported: false,
+    },
+  ])(
+    'npm override that stops a direct dependency from being upgraded, $manifest, reported: $reported',
+    async ({manifest, reported}) => {
+      usePackageManager('npm')
+      write('package.json', manifest)
+
+      expect(await notesFor()).toHaveLength(Number(reported))
+    },
+  )
+
+  test('says why npm fails when the override accepts Studio v7', async () => {
+    usePackageManager('npm')
+    write('package.json', {dependencies: {react: '^19.2.2'}, overrides: {react: '^19.2.2'}})
+
+    expect(await notesFor()).toEqual([
+      '`overrides` in package.json sets `react` to `^19.2.2`, and the project also depends on `react` directly. npm fails to upgrade it to `^19.3.1` while the override is there. Remove the override, then run `npm install` and the codemod again.',
+    ])
+  })
+
+  test('leaves out an override that accepts Studio v7 where the upgrade can install', async () => {
+    const manifest = {dependencies: {react: '^19.2.2'}, overrides: {react: '^19.2.2'}}
+    write('package-lock.json', {})
+    write('package.json', manifest)
+    write('apps/studio/package.json', {dependencies: {react: '^19.2.2'}})
+
+    usePackageManager('npm')
+    expect(await notesFor(path.join(root, 'apps/studio'))).toEqual([])
+    usePackageManager('bun')
+    expect(await notesFor()).toEqual([])
   })
 
   test.each([
@@ -298,14 +380,17 @@ describe('finalize', () => {
     expect(await finalize(false)).toMatchObject(expected)
   })
 
-  test('reports an override that makes the install fail', async () => {
+  test.each([
+    {dependencies: {sanity: '6.12.0'}, overrides: {sanity: '6.12.0'}},
+    {dependencies: {sanity: '^6 || ^7'}, overrides: {sanity: '^6 || ^7'}},
+  ])('reports an override that makes the install fail: $overrides', async (manifest) => {
     usePackageManager('npm')
-    write('package.json', {dependencies: {sanity: '^6'}, overrides: {sanity: '6.12.0'}})
+    write('package.json', manifest)
     vi.mocked(upgradePackages).mockRejectedValueOnce(new Error('Package installation failed'))
 
     await expect(finalize(false)).rejects.toThrow('Package installation failed')
     expect(JSON.parse(readFileSync(path.join(root, REPORT_FILE), 'utf8')).packages).toEqual([
-      expect.stringContaining('sets `sanity` to `6.12.0`'),
+      expect.stringContaining(`sets \`sanity\` to \`${manifest.overrides.sanity}\``),
     ])
   })
 })
