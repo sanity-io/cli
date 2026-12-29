@@ -42,6 +42,7 @@ test('names a peer the lockfile kept at a version that excludes Studio v7', asyn
   await write('package.json', {dependencies: {'i18n-plugin': '^7', sanity: '^7'}})
   await write('node_modules/sanity/package.json', {name: 'sanity', version: '7.1.0'})
   await write('node_modules/i18n-plugin/package.json', {
+    dependencies: {'unversioned-plugin': '*'},
     name: 'i18n-plugin',
     peerDependencies: {'array-plugin': '^6', 'language-plugin': '^6', sanity: '^7'},
     version: '7.0.3',
@@ -60,12 +61,17 @@ test('names a peer the lockfile kept at a version that excludes Studio v7', asyn
     peerDependencies: {sanity: '^5 || ^6.0.0-0'},
     version: '5.0.25',
   })
+  await write('node_modules/unversioned-plugin/package.json', {
+    name: 'unversioned-plugin',
+    peerDependencies: {sanity: '^6'},
+  })
 
   expect(await installedStudioNotes(root, '^7')).toEqual([
     expect.stringMatching(
       /^Studio v7 blocker: the installed `array-plugin@5\.3\.12` requires `sanity@\^5 \|\| \^6\.0\.0-0` as a peer/,
     ),
     expect.stringContaining('`language-plugin@5.0.25`'),
+    expect.stringContaining('`unversioned-plugin` requires'),
   ])
 })
 

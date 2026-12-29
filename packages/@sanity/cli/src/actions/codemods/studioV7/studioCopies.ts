@@ -132,7 +132,7 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
         }
         const peer = manifest.peerDependencies?.sanity
         const installedAs = [manifest.name, manifest.version].filter(Boolean).join('@')
-        // The upgrade has its own notes on the packages the project declares
+        // Not for packages the project declares: `heldPackageNote` covers those the upgrade holds back
         if (direct.has(dir)) declared.add(installedAs)
         else if (
           peer &&
