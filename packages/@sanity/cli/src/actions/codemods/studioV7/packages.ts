@@ -328,9 +328,9 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
   return packages
 }
 
-/** What upgrading `@sanity/icons` breaks, when a package's files read icons from its root. */
+/** What version 5 of `@sanity/icons` breaks, when a package's files read icons from its root. */
 function rootIconsNote(files: string[]): string {
-  return `Version 5 of \`${ICONS}\` has no icons at its root, so upgrading to it breaks the imports in ${files.join(', ')}. It has each icon at its own path, such as \`${ICONS}/Image\`: run this codemod again after the upgrade to move them.`
+  return `Version 5 of \`${ICONS}\` has no icons at its root, which breaks the imports in ${files.join(', ')}. Since version 4.1.0, each icon has its own path, such as \`${ICONS}/Image\`: to move them, run this codemod again once every \`${ICONS}\` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.`
 }
 
 /**

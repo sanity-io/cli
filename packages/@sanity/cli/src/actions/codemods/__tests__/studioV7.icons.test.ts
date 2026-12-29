@@ -417,7 +417,7 @@ describe('the @sanity/icons package', () => {
     await expect(
       upgrade(workDir, [], [{files: ['schemaTypes/fern.ts', 'schemaTypes/plant.ts'], package: ''}]),
     ).resolves.toEqual([
-      "Kept `@sanity/icons` at the version this project uses (3.8.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy. Version 5 of `@sanity/icons` has no icons at its root, so upgrading to it breaks the imports in schemaTypes/fern.ts, schemaTypes/plant.ts. It has each icon at its own path, such as `@sanity/icons/Image`: run this codemod again after the upgrade to move them.",
+      "Kept `@sanity/icons` at the version this project uses (3.8.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy. Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in schemaTypes/fern.ts, schemaTypes/plant.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
     ])
   })
 
@@ -438,7 +438,7 @@ describe('the @sanity/icons package', () => {
     const workDir = project({peerDependencies: {'@sanity/icons': '^3.8.0'}})
 
     await expect(upgrade(workDir, [], [{files: ['plant.ts'], package: ''}])).resolves.toEqual([
-      'Version 5 of `@sanity/icons` has no icons at its root, so upgrading to it breaks the imports in plant.ts. It has each icon at its own path, such as `@sanity/icons/Image`: run this codemod again after the upgrade to move them.',
+      "Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in plant.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
     ])
   })
 })
@@ -461,7 +461,7 @@ describe('the files that read root icons', () => {
 
     await expect(upgrade(workDir, [], rootIcons)).resolves.toEqual([
       expect.stringContaining('breaks the imports in plant.ts.'),
-      'Kept `@sanity/icons` at the version packages/older/package.json declares. Version 5 of `@sanity/icons` has no icons at its root, so upgrading to it breaks the imports in packages/older/a.ts, packages/older/b.ts. It has each icon at its own path, such as `@sanity/icons/Image`: run this codemod again after the upgrade to move them.',
+      "Kept `@sanity/icons` at the version packages/older/package.json declares. Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in packages/older/a.ts, packages/older/b.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
     ])
   })
 
