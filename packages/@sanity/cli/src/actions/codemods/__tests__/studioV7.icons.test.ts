@@ -72,9 +72,9 @@ beforeEach(() => {
 const upgrade = (workDir: string, required: string[], rootIcons: RootIcons[] = []) =>
   upgradePackages(required, {dry: false, output, pinned, rootIcons, workDir})
 
-const finalize = (workDir: string, reportPath: string) =>
+const finalize = (workDir: string, reportPath: string, {dry = false} = {}) =>
   studioV7.finalize!({
-    dry: false,
+    dry,
     interactive: false,
     json: true,
     options: {reportPath, scheduledPublishing: 'no'},
@@ -597,20 +597,12 @@ describe('the files that read root icons', () => {
   test('are listed in the package note, not among the findings', async () => {
     vi.mocked(getLocalPackageVersion).mockResolvedValue('3.8.0')
     const workDir = project({dependencies: {'@sanity/icons': '^3.8.0'}})
-    const file = path.join(workDir, 'plant.ts')
     const {reportPath} = run(`export {ImageIcon} from '@sanity/icons'\n`, {
-      file,
+      file: path.join(workDir, 'plant.ts'),
       iconPaths: {[workDir]: false},
     })
 
-    const finalized = await studioV7.finalize!({
-      dry: true,
-      interactive: false,
-      json: true,
-      options: {reportPath, scheduledPublishing: 'no'},
-      output,
-      workDir,
-    })
+    const finalized = await finalize(workDir, reportPath, {dry: true})
 
     expect(finalized).toMatchObject({
       result: {
