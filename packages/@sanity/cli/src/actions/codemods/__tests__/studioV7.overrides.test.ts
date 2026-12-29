@@ -117,6 +117,13 @@ describe('overrideNotes', () => {
     expect(await notesFor()).toEqual([])
   })
 
+  test("reads the project's own package manager when the codemod falls back to another", async () => {
+    vi.mocked(getPackageManagerChoice).mockResolvedValue({chosen: 'npm', mostOptimal: 'yarn'})
+    write('package.json', {resolutions: {sanity: '6.12.0'}})
+
+    expect(await notesFor()).toEqual([expect.stringContaining('then run `yarn install`')])
+  })
+
   test('ignores package.json overrides that pnpm left out of its lockfile', async () => {
     usePackageManager('pnpm')
     write('package.json', {pnpm: {overrides: {'@sanity/types': '5.31.2', sanity: '6.12.0'}}})

@@ -96,8 +96,8 @@ export const studioV7: CodeMod = {
     // Only an install that went through upgraded them
     packageNotes = [
       ...untried.map((upgrade) => untriedUpgradeNote(upgrade, !upgradeError)),
-      ...packageNotes,
       ...overridden,
+      ...packageNotes,
     ]
     output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
     // Written before rethrowing a failed install, which is when the notes matter most
