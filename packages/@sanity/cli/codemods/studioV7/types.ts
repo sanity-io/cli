@@ -145,11 +145,13 @@ export interface ConfigFinding {
 }
 
 /**
- * A file that reads icons from the root of `@sanity/icons`, in a project whose version has them
+ * A file that reads icons from the root of `@sanity/icons`, in a package whose version has them
  * nowhere else. `finalize` lists these files in its note on the package, not as findings.
  */
 export interface RootIconsFinding {
   file: string
+  /** The directory of the package that declares that version. */
+  package: string
   type: 'root-icons'
 }
 

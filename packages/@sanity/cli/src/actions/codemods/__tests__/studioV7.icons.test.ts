@@ -11,6 +11,7 @@ import {type Finding} from '../../../../codemods/studioV7/types.js'
 import {installNewPackages} from '../../../util/packageManager/installPackages.js'
 import {getPackageManagerChoice} from '../../../util/packageManager/packageManagerChoice.js'
 import {studioV7} from '../studioV7.js'
+import {type RootIcons, splitRootIcons} from '../studioV7/findings.js'
 import {iconPathsByPackage, upgradePackages} from '../studioV7/packages.js'
 import {renderReport} from '../studioV7/report.js'
 
@@ -68,7 +69,7 @@ beforeEach(() => {
   vi.mocked(getPackageManagerChoice).mockResolvedValue({chosen: 'npm'})
 })
 
-const upgrade = (workDir: string, required: string[], rootIcons: string[] = []) =>
+const upgrade = (workDir: string, required: string[], rootIcons: RootIcons[] = []) =>
   upgradePackages(required, {dry: false, output, pinned, rootIcons, workDir})
 
 const importsOf = (code: string | undefined) =>
@@ -128,6 +129,21 @@ export const plant = defineType({icon: ImageIcon, name: 'plant', type: 'document
       expect(migrated).toBe(`import {ImageIcon} from '@sanity/icons/Image'\nuse(ImageIcon)\n`)
     },
   )
+
+  test('adds to a default import of the icon, unless it only imports the type', () => {
+    const {migrated} = run(`import Img from '@sanity/icons/Image'
+import type Add from '@sanity/icons/Add'
+import {ImageIcon} from '@sanity/icons'
+import type {AddIcon} from '@sanity/icons'
+use<typeof Add | typeof AddIcon>(Img, ImageIcon)
+`)
+
+    expect(importsOf(migrated)).toEqual([
+      `import Img, {ImageIcon} from '@sanity/icons/Image'`,
+      `import type Add from '@sanity/icons/Add'`,
+      `import type {AddIcon} from '@sanity/icons/Add'`,
+    ])
+  })
 
   test('leaves the names that are still on the root', () => {
     const {findings, migrated} = run(`import {
@@ -247,7 +263,9 @@ describe('root icon imports in a project whose icons version only has them on th
     const {findings, migrated} = run(source, {iconPaths: {'/project': false}})
 
     expect(migrated).toBeUndefined()
-    expect(findings).toEqual([{file: '/project/plant.tsx', type: 'root-icons'}])
+    expect(findings).toEqual([
+      {file: '/project/plant.tsx', package: '/project', type: 'root-icons'},
+    ])
   })
 
   test.each([
@@ -281,7 +299,11 @@ use<StructureBuilder>(ImageIcon)
     )
 
     expect(migrated).toContain(`import {ImageIcon} from '@sanity/icons'\n`)
-    expect(findings).toContainEqual({file: '/project/plant.tsx', type: 'root-icons'})
+    expect(findings).toContainEqual({
+      file: '/project/plant.tsx',
+      package: '/project',
+      type: 'root-icons',
+    })
   })
 })
 
@@ -393,7 +415,7 @@ describe('the @sanity/icons package', () => {
     const workDir = project({dependencies: {'@sanity/icons': '^3.8.0'}})
 
     await expect(
-      upgrade(workDir, [], ['schemaTypes/fern.ts', 'schemaTypes/plant.ts']),
+      upgrade(workDir, [], [{files: ['schemaTypes/fern.ts', 'schemaTypes/plant.ts'], package: ''}]),
     ).resolves.toEqual([
       "Kept `@sanity/icons` at the version this project uses (3.8.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy. Version 5 of `@sanity/icons` has no icons at its root, so upgrading to it breaks the imports in schemaTypes/fern.ts, schemaTypes/plant.ts. It has each icon at its own path, such as `@sanity/icons/Image`: run this codemod again after the upgrade to move them.",
     ])
@@ -402,13 +424,34 @@ describe('the @sanity/icons package', () => {
   test('says so when only a peer range declares it', async () => {
     const workDir = project({peerDependencies: {'@sanity/icons': '^3.8.0'}})
 
-    await expect(upgrade(workDir, [], ['plant.ts'])).resolves.toEqual([
+    await expect(upgrade(workDir, [], [{files: ['plant.ts'], package: ''}])).resolves.toEqual([
       'Version 5 of `@sanity/icons` has no icons at its root, so upgrading to it breaks the imports in plant.ts. It has each icon at its own path, such as `@sanity/icons/Image`: run this codemod again after the upgrade to move them.',
     ])
   })
 })
 
 describe('the files that read root icons', () => {
+  test('are listed for the package that declares the version they use', async () => {
+    vi.mocked(getLocalPackageVersion).mockResolvedValue('3.8.0')
+    const workDir = project({dependencies: {'@sanity/icons': '^3.8.0'}})
+    const older = path.join(workDir, 'packages', 'older')
+    const rootIcon = (dir: string, name: string): Finding => ({
+      file: path.join(dir, name),
+      package: dir,
+      type: 'root-icons',
+    })
+
+    const {rootIcons} = splitRootIcons(
+      [rootIcon(older, 'b.ts'), rootIcon(workDir, 'plant.ts'), rootIcon(older, 'a.ts')],
+      workDir,
+    )
+
+    await expect(upgrade(workDir, [], rootIcons)).resolves.toEqual([
+      expect.stringContaining('breaks the imports in plant.ts.'),
+      'Kept `@sanity/icons` at the version packages/older/package.json declares. Version 5 of `@sanity/icons` has no icons at its root, so upgrading to it breaks the imports in packages/older/a.ts, packages/older/b.ts. It has each icon at its own path, such as `@sanity/icons/Image`: run this codemod again after the upgrade to move them.',
+    ])
+  })
+
   test('are listed in the package note, not among the findings', async () => {
     vi.mocked(getLocalPackageVersion).mockResolvedValue('3.8.0')
     const workDir = project({dependencies: {'@sanity/icons': '^3.8.0'}})

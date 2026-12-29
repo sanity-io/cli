@@ -23,7 +23,7 @@ import {
   resolveCatalog,
   updateCatalogs,
 } from './catalog.js'
-import {projectPath} from './findings.js'
+import {projectPath, type RootIcons} from './findings.js'
 import {latestVersion} from './registry.js'
 import {installedPackageDir, installedStudioNotes, workspaceStudioNotes} from './studioCopies.js'
 
@@ -328,7 +328,7 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
   return packages
 }
 
-/** What upgrading `@sanity/icons` breaks, when the project's files read icons from its root. */
+/** What upgrading `@sanity/icons` breaks, when a package's files read icons from its root. */
 function rootIconsNote(files: string[]): string {
   return `Version 5 of \`${ICONS}\` has no icons at its root, so upgrading to it breaks the imports in ${files.join(', ')}. It has each icon at its own path, such as \`${ICONS}/Image\`: run this codemod again after the upgrade to move them.`
 }
@@ -336,14 +336,15 @@ function rootIconsNote(files: string[]): string {
 /**
  * Notes on the kept packages the project declares: the version it stays on, whether the migrated
  * code now imports from it, in which case that version has to have what it imports, and which
- * files (`rootIcons`) a newer `@sanity/icons` would break.
+ * files a newer `@sanity/icons` would break, there and in packages inside the project.
  */
 async function keptPackageNotes(
   manifest: Manifest,
   required: string[],
-  rootIcons: string[],
+  rootIcons: RootIcons[],
   workDir: string,
 ): Promise<string[]> {
+  const ownRootIcons = rootIcons.find((icons) => icons.package === '')
   const declared = {...manifest.devDependencies, ...manifest.dependencies}
   const notes: string[] = []
   const studio = Object.keys(STUDIO_DEPENDENCIES).some((name) => declared[name] !== undefined)
@@ -367,11 +368,17 @@ async function keptPackageNotes(
     if (required.includes(name)) {
       note += ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
     }
-    if (name === ICONS && rootIcons.length > 0) note += ` ${rootIconsNote(rootIcons)}`
+    if (name === ICONS && ownRootIcons) note += ` ${rootIconsNote(ownRootIcons.files)}`
     // Nothing to do about a current version, such as the one an earlier run added
     if (note !== kept) notes.push(note)
   }
-  if (rootIcons.length > 0 && declared[ICONS] === undefined) notes.push(rootIconsNote(rootIcons))
+  if (ownRootIcons && declared[ICONS] === undefined) notes.push(rootIconsNote(ownRootIcons.files))
+  for (const {files, package: dir} of rootIcons) {
+    if (dir === '') continue
+    notes.push(
+      `Kept \`${ICONS}\` at the version ${dir}/package.json declares. ${rootIconsNote(files)}`,
+    )
+  }
   return notes
 }
 
@@ -592,8 +599,7 @@ export async function upgradePackages(
     dry: boolean
     output: Output
     pinned?: Readonly<Record<string, string>>
-    /** Files that read icons from the root of an `@sanity/icons` that has them nowhere else. */
-    rootIcons?: string[]
+    rootIcons?: RootIcons[]
     workDir: string
   },
 ): Promise<string[]> {

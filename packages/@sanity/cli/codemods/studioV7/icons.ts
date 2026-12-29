@@ -20,16 +20,20 @@ const NO_ROOT_ICONS =
   'Since version 5, each icon has its own path, such as `@sanity/icons/Image`, and the root has none.'
 
 /**
- * Whether the package `file` is in has a path for each icon. `option` is what `prepare` found, as
- * JSON: by directory, whether each package that has its own `@sanity/icons` does.
+ * The package whose `@sanity/icons` `file` uses, and whether that has a path for each icon.
+ * `option` is what `prepare` found, as JSON: the answer by directory, for each package that has
+ * its own `@sanity/icons`.
  */
-export function hasIconPaths(option: unknown, file: string): boolean {
-  if (typeof option !== 'string') return false
+export function iconsPackageOf(
+  option: unknown,
+  file: string,
+): {dir: string; hasPaths: boolean} | undefined {
+  if (typeof option !== 'string') return undefined
   const packages: Record<string, boolean> = JSON.parse(option)
-  const [closest] = Object.keys(packages)
-    .filter((dir) => !path.relative(dir, file).startsWith('..'))
-    .toSorted((a, b) => b.length - a.length)
-  return closest !== undefined && packages[closest] === true
+  const [closest] = Object.entries(packages)
+    .filter(([dir]) => !path.relative(dir, file).startsWith('..'))
+    .toSorted(([a], [b]) => b.length - a.length)
+  return closest && {dir: closest[0], hasPaths: closest[1]}
 }
 
 /** An index of the moves of the icons `source` names. */

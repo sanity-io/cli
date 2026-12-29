@@ -38,18 +38,29 @@ export function withoutCoveredPluginFindings(findings: Finding[]): Finding[] {
   )
 }
 
-/** The findings to report, and the files that read icons from the root of `@sanity/icons`. */
+/** Files that read icons from the root of an `@sanity/icons` that has them nowhere else. */
+export interface RootIcons {
+  files: string[]
+  /** The package that declares that version, relative to the project: empty for the project. */
+  package: string
+}
+
+/** The findings to report, and by package, the files that read icons from the root. */
 export function splitRootIcons(
   findings: Finding[],
   workDir: string,
-): {findings: Finding[]; rootIcons: string[]} {
+): {findings: Finding[]; rootIcons: RootIcons[]} {
+  const byPackage = new Map<string, string[]>()
+  for (const finding of findings) {
+    if (finding.type !== 'root-icons') continue
+    const dir = projectPath(workDir, finding.package)
+    byPackage.set(dir, [...(byPackage.get(dir) ?? []), projectPath(workDir, finding.file)])
+  }
   return {
     findings: findings.filter((finding) => finding.type !== 'root-icons'),
-    rootIcons: findings
-      .flatMap((finding) =>
-        finding.type === 'root-icons' ? [projectPath(workDir, finding.file)] : [],
-      )
-      .toSorted(),
+    rootIcons: [...byPackage]
+      .map(([dir, files]) => ({files: files.toSorted(), package: dir}))
+      .toSorted((a, b) => a.package.localeCompare(b.package)),
   }
 }
 
