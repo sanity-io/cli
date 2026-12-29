@@ -11,7 +11,10 @@ import {projectPath} from '../studioV7/findings.js'
 import {upgradePackages} from '../studioV7/packages.js'
 import {GENERAL_STEPS, renderReport, REPORT_FILE, writeReportFile} from '../studioV7/report.js'
 
-vi.mock('../studioV7/packages.js', () => ({upgradePackages: vi.fn()}))
+vi.mock('../studioV7/packages.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../studioV7/packages.js')>()),
+  upgradePackages: vi.fn(),
+}))
 
 const LAZY = 'sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy'
 const LAZY_NOTE = `Moved to \`${LAZY}\`. Import it only from code that is loaded lazily.`

@@ -34,7 +34,7 @@ const DATA_PATH = path.resolve(
 )
 
 /** Versions the studio needs on v7, rather than whatever `latest` points at. */
-function pinnedVersions(): Readonly<Record<string, string>> {
+export function pinnedVersions(): Readonly<Record<string, string>> {
   const data: Pick<StudioV7Data, 'packages'> = JSON.parse(readFileSync(DATA_PATH, 'utf8'))
   return data.packages.pinned
 }
@@ -91,7 +91,7 @@ function catalogOf(uses: CatalogUses, section: Section, name: string): string | 
 }
 
 /** Dependency ranges in Studio 7.0.0. Keep the project's own versions and flag older copies. */
-const STUDIO_DEPENDENCIES = {'@sanity/icons': '^5.4.1', '@sanity/ui': '^4.4.16'}
+export const STUDIO_DEPENDENCIES = {'@sanity/icons': '^5.4.1', '@sanity/ui': '^4.4.16'}
 
 /** Whether Studio v7 upgrades `name`: the `@sanity` scope and anything with `sanity` in its name. */
 function isSanityPackage(name: string): boolean {
@@ -303,7 +303,7 @@ async function keptPackageNotes(
 }
 
 /** Whether a peer range admits a version in `range`, prereleases included. */
-function admits(peer: string, range: string): boolean {
+export function admits(peer: string, range: string): boolean {
   if (!validRange(peer) || !validRange(range)) return true
   return intersects(peer, range, {includePrerelease: true})
 }
