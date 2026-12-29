@@ -38,6 +38,71 @@ test.each(['npm', 'pnpm'])(
   },
 )
 
+test('names a peer the lockfile kept at a version that excludes Studio v7', async () => {
+  await write('package.json', {dependencies: {'i18n-plugin': '^7', sanity: '^7'}})
+  await write('node_modules/sanity/package.json', {name: 'sanity', version: '7.1.0'})
+  await write('node_modules/i18n-plugin/package.json', {
+    name: 'i18n-plugin',
+    peerDependencies: {'array-plugin': '^6', 'language-plugin': '^6', sanity: '^7'},
+    version: '7.0.3',
+  })
+  await write('node_modules/i18n-plugin/node_modules/array-plugin/package.json', {
+    name: 'array-plugin',
+    peerDependencies: {'language-plugin': '^5', sanity: '^5 || ^6.0.0-0'},
+    version: '5.3.12',
+  })
+  await write(
+    'node_modules/i18n-plugin/node_modules/array-plugin/node_modules/language-plugin/package.json',
+    {name: 'language-plugin', peerDependencies: {sanity: '^5 || ^6.0.0-0'}, version: '5.0.25'},
+  )
+  await write('node_modules/i18n-plugin/node_modules/language-plugin/package.json', {
+    name: 'language-plugin',
+    peerDependencies: {sanity: '^5 || ^6.0.0-0'},
+    version: '5.0.25',
+  })
+
+  expect(await installedStudioNotes(root, '^7')).toEqual([
+    expect.stringMatching(
+      /^Studio v7 blocker: the installed `array-plugin@5\.3\.12` requires `sanity@\^5 \|\| \^6\.0\.0-0` as a peer/,
+    ),
+    expect.stringContaining('`language-plugin@5.0.25`'),
+  ])
+})
+
+test('leaves packages the project declares, and peer ranges that admit Studio v7, out', async () => {
+  await write('package.json', {dependencies: {'declared-plugin': '^1', sanity: '^7'}})
+  await write('node_modules/sanity/package.json', {name: 'sanity', version: '7.1.0'})
+  await write('node_modules/declared-plugin/package.json', {
+    dependencies: {'any-plugin': '^1', 'next-plugin': '^1', 'odd-plugin': '^1'},
+    name: 'declared-plugin',
+    peerDependencies: {sanity: '^6'},
+    version: '1.0.0',
+  })
+  await write('node_modules/any-plugin/package.json', {
+    name: 'any-plugin',
+    peerDependencies: {sanity: '*'},
+    version: '1.0.0',
+  })
+  await write('node_modules/next-plugin/package.json', {
+    name: 'next-plugin',
+    peerDependencies: {'declared-plugin': '^1', sanity: '^6 || ^7.0.0-0'},
+    version: '1.0.0',
+  })
+  await write('node_modules/odd-plugin/package.json', {
+    name: 'odd-plugin',
+    peerDependencies: {sanity: 'workspace:*'},
+    version: '1.0.0',
+  })
+
+  await write('node_modules/next-plugin/node_modules/declared-plugin/package.json', {
+    name: 'declared-plugin',
+    peerDependencies: {sanity: '^6'},
+    version: '1.0.0',
+  })
+
+  expect(await installedStudioNotes(root, '^7')).toEqual([])
+})
+
 test('finds both nested and hoisted copies reached by installed packages', async () => {
   await write('package.json', {workspaces: ['apps/*']})
   await write('apps/studio/package.json', {

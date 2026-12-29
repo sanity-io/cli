@@ -104,14 +104,21 @@ export async function installedPackageDir(name: string, from: string): Promise<s
   }
 }
 
-/** Check copies the project can actually resolve, including hoisted peers and nested dependencies. */
-export async function installedStudioNotes(workDir: string): Promise<string[]> {
+/**
+ * Check what the project can actually resolve, including hoisted peers and nested dependencies, for
+ * older Studio copies and for packages whose `sanity` peer range excludes `studioRange`. A lockfile
+ * can keep such a package after the upgrade, when only another package's peers ask for it.
+ */
+export async function installedStudioNotes(workDir: string, studioRange = '^7'): Promise<string[]> {
   const rootFile = path.join(workDir, 'package.json')
   const project = await readManifest(rootFile)
   if (!project) return []
 
   const visited = new Set<string>([workDir])
   const copies = new Map<string, string>()
+  const direct = new Set<string | undefined>([workDir])
+  const declared = new Set<string>()
+  const outdated = new Map<string, string>()
   const queue = [workDir]
   while (queue.length > 0) {
     const next = await Promise.all(
@@ -123,13 +130,28 @@ export async function installedStudioNotes(workDir: string): Promise<string[]> {
         if (manifest.name === 'sanity' && version && lt(version, '7.0.0-0')) {
           copies.set(dir, version)
         }
+        const peer = manifest.peerDependencies?.sanity
+        const installedAs = [manifest.name, manifest.version].filter(Boolean).join('@')
+        // The upgrade has its own notes on the packages the project declares
+        if (direct.has(dir)) declared.add(installedAs)
+        else if (
+          peer &&
+          validRange(peer) &&
+          !intersects(peer, studioRange, {includePrerelease: true})
+        ) {
+          outdated.set(installedAs, peer)
+        }
         const dependencies = {
           ...(dir === workDir ? manifest.devDependencies : {}),
           ...manifest.dependencies,
           ...manifest.optionalDependencies,
           ...manifest.peerDependencies,
         }
-        return Promise.all(Object.keys(dependencies).map((name) => installedPackageDir(name, dir)))
+        const installed = await Promise.all(
+          Object.keys(dependencies).map((name) => installedPackageDir(name, dir)),
+        )
+        if (dir === workDir) for (const found of installed) direct.add(found)
+        return installed
       }),
     )
     for (const dir of next.flat()) {
@@ -139,10 +161,18 @@ export async function installedStudioNotes(workDir: string): Promise<string[]> {
     }
   }
 
-  return [...copies]
+  const copyNotes = [...copies]
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(
       ([dir, version]) =>
         `Installed \`sanity@${version}\` at \`${projectPath(workDir, dir)}\` is still reachable. Check which dependency or workspace uses it and align its Sanity version before shipping.`,
     )
+  const peerNotes = [...outdated]
+    .filter(([installedAs]) => !declared.has(installedAs))
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(
+      ([installedAs, peer]) =>
+        `Studio v7 blocker: the installed \`${installedAs}\` requires \`sanity@${peer}\` as a peer. It comes from another package, and the codemod only upgrades packages listed in \`package.json\`. If it's a peer of that package, add a version that supports Studio v7 to \`package.json\`: updating the lockfile alone can keep the old one. Otherwise, upgrade or replace the package that depends on it.`,
+    )
+  return [...copyNotes, ...peerNotes]
 }
