@@ -491,8 +491,11 @@ const installPackage = (dir: string, name: string, version: string, dependencies
   mkdirSync(installed, {recursive: true})
   writeFileSync(path.join(installed, 'package.json'), JSON.stringify({dependencies, name, version}))
 }
-const projectWithWeb = (manifest: Record<string, unknown>) => {
-  const workDir = realpathSync(project({dependencies: {sanity: '^6.3.0'}}))
+const projectWithWeb = (
+  manifest: Record<string, unknown>,
+  dependencies: Record<string, string> = {},
+) => {
+  const workDir = realpathSync(project({dependencies: {sanity: '^6.3.0', ...dependencies}}))
   const dir = path.join(workDir, 'web')
   mkdirSync(dir)
   writeFileSync(path.join(dir, 'package.json'), JSON.stringify(manifest))
@@ -519,16 +522,50 @@ describe('a package inside the studio whose dependencies bring older icons', () 
     })
   })
 
-  test.each(['dependencies', 'devDependencies', 'optionalDependencies'])(
-    'keeps the root imports when one of its %s needs older icons than the studio gets',
-    async (section) => {
-      const {dir, workDir} = projectWithWeb({[section]: {'@sanity/ui': '2.16.2'}})
-      installPackage(workDir, '@sanity/icons', '3.8.0')
-      installPackage(dir, '@sanity/ui', '2.16.2', {'@sanity/icons': '^3.7.0'})
+  test.each([
+    ['needs them', {'@sanity/ui': '2.16.2'}],
+    ['came with another one', {'@example/fields': '1.0.0'}],
+  ])('keeps its root imports when a dependency installed inside it %s', async (_, dependencies) => {
+    const {dir, workDir} = projectWithWeb({dependencies})
+    installPackage(workDir, '@sanity/icons', '3.8.0')
+    installPackage(dir, '@sanity/ui', '2.16.2', {'@sanity/icons': '^3.7.0'})
 
-      await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
+  })
+
+  test.each([
+    ['the studio declares too', {'@sanity/ui': '^2.16.2'}, {'@sanity/ui': '^2.16.2'}],
+    ['only the package declares', {}, {'@sanity/vision': '6.3.0'}],
+    ['both pin the same version', {'@sanity/vision': '6.3.0'}, {'@sanity/vision': '6.3.0'}],
+    ['is the studio itself', {}, {sanity: '^6.3.0'}],
+  ])(
+    'moves its imports when the dependency that needs them is next to the studio and %s',
+    async (_, studio, dependencies) => {
+      const {workDir} = projectWithWeb({dependencies}, studio)
+      const older = {'@sanity/icons': '^3.7.0'}
+      installPackage(workDir, '@sanity/icons', '3.8.0')
+      installPackage(workDir, '@sanity/ui', '2.16.2', older)
+      installPackage(workDir, '@sanity/vision', '6.3.0', older)
+      installPackage(workDir, 'sanity', '6.3.0', older)
+
+      await expect(iconPathsByPackage(workDir)).resolves.toEqual({[workDir]: true})
     },
   )
+
+  test('moves its imports when the dependency that needs older icons is only linked into it', async () => {
+    const {dir, workDir} = projectWithWeb({dependencies: {'@sanity/ui': '2.16.2'}})
+    const store = path.join(workDir, 'node_modules/.pnpm/@sanity+ui@2.16.2')
+    installPackage(workDir, '@sanity/icons', '3.8.0')
+    installPackage(store, '@sanity/ui', '2.16.2', {'@sanity/icons': '^3.7.0'})
+    mkdirSync(path.join(dir, 'node_modules/@sanity'), {recursive: true})
+    symlinkSync(
+      path.join(store, 'node_modules/@sanity/ui'),
+      path.join(dir, 'node_modules/@sanity/ui'),
+      'junction',
+    )
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[workDir]: true})
+  })
 
   test.each([
     ['has no dependencies', {}],
