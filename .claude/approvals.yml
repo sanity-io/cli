@@ -18,7 +18,8 @@ locals:
     - sanity-io/studio
     - sanity-io/sdk
   review_openers: ["@reviewers", bot:renovate]
-  review_authors: ["@review_openers", bot:squiggler-app]
+  review_authors: ["@reviewers", bot:squiggler-app]
+  renovate_authors: [bot:renovate, bot:squiggler-app]
 
 rules:
   - purpose: "Allow Claude approval only when the opener and authors are trusted."
@@ -27,7 +28,9 @@ rules:
     findings:
       resolution: {claude/code_review: ["@reviewers", "!pr/opened_by", "!pr/authors"]}
     override:
-      - if: "pr/opened_by = @review_openers AND ANY pr/authors = pr/opened_by AND ALL pr/authors = @review_authors"
+      - if: "pr/opened_by = @reviewers AND ANY pr/authors = @reviewers AND ALL pr/authors = @review_authors"
+        verdict: {claude: approves, seats: 0}
+      - if: "pr/opened_by = bot:renovate AND ANY pr/authors = bot:renovate AND ALL pr/authors = @renovate_authors AND ALL pr/authors != humans"
         verdict: {claude: approves, seats: 0}
 
   - purpose: "Require a passing Code Review for team and Renovate changes."
@@ -62,7 +65,6 @@ rules:
       - "**/{CODEOWNERS,.gitattributes,.gitmodules,.mcp.json}"
       - "**/{.agents,.claude,.codex,.cursor}/**"
       - ".github/**"
-      - ".circleci/**"
     verdict: "@adx"
     findings: {resolution: nobody}
 
@@ -94,7 +96,7 @@ rules:
       - "pnpm-{lock,workspace}.yaml"
     verdict: "@adx"
     override:
-      - if: "pr/opened_by = bot:renovate AND ANY pr/authors = pr/opened_by AND ALL pr/authors = [bot:renovate, bot:squiggler-app] AND claude/code_review = pass AND repo/dependency_update = eligible"
+      - if: "pr/opened_by = bot:renovate AND ANY pr/authors = bot:renovate AND ALL pr/authors = @renovate_authors AND ALL pr/authors != humans AND claude/code_review = pass AND repo/dependency_update = eligible"
         verdict: {claude: approves, seats: 0}
 
   - purpose: "Review new changesets with their code changes. Require ADX for standalone changesets and edits to existing ones."
