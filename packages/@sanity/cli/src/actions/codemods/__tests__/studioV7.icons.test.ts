@@ -1,4 +1,4 @@
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
@@ -386,6 +386,21 @@ describe('whether the icons version has a path per icon', () => {
       [workDir]: true,
     })
   })
+
+  test.each([
+    ['a dot folder', '.preview', (dir: string) => mkdirSync(dir)],
+    ['a symlinked folder', 'shared', (dir: string) => symlinkSync(project({}), dir, 'junction')],
+  ])('is a question for a package in %s too', async (_, name, create) => {
+    const workDir = project({dependencies: {sanity: '^6.3.0'}})
+    const dir = path.join(workDir, name)
+    create(dir)
+    writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({dependencies: {'@sanity/icons': '3.8.0'}}),
+    )
+
+    await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
+  })
 })
 
 describe('the @sanity/icons package', () => {
@@ -462,6 +477,30 @@ describe('the files that read root icons', () => {
     await expect(upgrade(workDir, [], rootIcons)).resolves.toEqual([
       expect.stringContaining('breaks the imports in plant.ts.'),
       "Kept `@sanity/icons` at the version packages/older/package.json declares. Version 5 of `@sanity/icons` has no icons at its root, which breaks the imports in packages/older/a.ts, packages/older/b.ts. Since version 4.1.0, each icon has its own path, such as `@sanity/icons/Image`: to move them, run this codemod again once every `@sanity/icons` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.",
+    ])
+  })
+
+  test('are left alone and listed for a package in a dot folder', async () => {
+    const workDir = project({dependencies: {sanity: '^6.3.0'}})
+    const preview = path.join(workDir, '.preview')
+    mkdirSync(preview)
+    writeFileSync(
+      path.join(preview, 'package.json'),
+      JSON.stringify({dependencies: {'@sanity/icons': '^3.8.0'}}),
+    )
+
+    const {findings, migrated} = run(`export {ImageIcon} from '@sanity/icons'\n`, {
+      file: path.join(preview, 'icons.ts'),
+      iconPaths: await iconPathsByPackage(workDir),
+    })
+
+    expect(migrated).toBeUndefined()
+    await expect(
+      upgrade(workDir, [], splitRootIcons(findings, workDir).rootIcons),
+    ).resolves.toEqual([
+      expect.stringMatching(
+        /^Kept `@sanity\/icons` at the version \.preview\/package\.json declares\..* breaks the imports in \.preview\/icons\.ts\./,
+      ),
     ])
   })
 
