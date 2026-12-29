@@ -59,6 +59,12 @@ function project(files: Record<string, string>): string {
   return dir
 }
 
+function installed(workDir: string, name: string, version: string) {
+  const dir = path.join(workDir, 'node_modules', name)
+  mkdirSync(dir, {recursive: true})
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name, version}))
+}
+
 const pinned = {sanity: '^7'}
 
 const manifest = (dependencies: Record<string, string>, devDependencies = {}) =>
@@ -459,6 +465,85 @@ catalogs:
     })
 
     expect(await upgradePackages([], {dry: false, output, pinned, workDir})).toEqual([])
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['pnpm-workspace.yaml', 'catalog:\n  sanity: ^7\n', manifest({sanity: 'catalog:'})],
+    ['.yarnrc.yml', 'catalogs:\n  studio:\n    sanity: ^7\n', manifest({sanity: 'catalog:studio'})],
+    ['.yarnrc.yml', 'catalog:\n  sanity: ^7\n', manifest({}, {sanity: 'catalog:'})],
+  ])('installs again when a failed run left %s updated', async (file, catalog, packageJson) => {
+    const workDir = project({[file]: catalog, 'package.json': packageJson})
+    installed(workDir, 'sanity', '6.28.2')
+
+    await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, file), 'utf8')).toBe(catalog)
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).toHaveBeenCalledExactlyOnceWith(workDir, 'pnpm', {
+      output,
+      workDir,
+    })
+  })
+
+  test.each([
+    ['the installed version is in range', {sanity: '^7'}, {sanity: '7.1.0'}],
+    ['a prerelease in range is installed', {sanity: '^7'}, {sanity: '7.0.0-next.1'}],
+    [
+      'only a package the codemod leaves alone is out of range',
+      {'@sanity/ui': '^4.4.16', lodash: '^4.0.0', sanity: '^7'},
+      {'@sanity/ui': '3.0.0', lodash: '3.0.0', sanity: '7.1.0'},
+    ],
+  ])('does not install a catalog again when %s', async (_, catalog, versions) => {
+    const names = Object.keys(catalog)
+    const workDir = project({
+      'package.json': manifest(Object.fromEntries(names.map((name) => [name, 'catalog:']))),
+      'pnpm-workspace.yaml': JSON.stringify({catalog}),
+    })
+    for (const [name, version] of Object.entries(versions)) installed(workDir, name, version)
+
+    await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('does not install a catalog again for a kept package whose entry is a tag', async () => {
+    vi.mocked(getPeerDependencies).mockResolvedValueOnce(['sanity@^6'])
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:', 'sanity-plugin-media': 'catalog:'}),
+      'pnpm-workspace.yaml': 'catalog:\n  sanity: ^7\n  sanity-plugin-media: next\n',
+    })
+    installed(workDir, 'sanity', '7.1.0')
+    installed(workDir, 'sanity-plugin-media', '4.0.0')
+
+    await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('does not install a catalog again for a devDependencies entry it reports as extra', async () => {
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:'}, {sanity: 'catalog:old'}),
+      'pnpm-workspace.yaml': 'catalog:\n  sanity: ^7\ncatalogs:\n  old:\n    sanity: ^6\n',
+    })
+    installed(workDir, 'sanity', '7.1.0')
+
+    await upgradePackages([], {dry: false, output, pinned, workDir})
+
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('lists the install a failed run left to do on a dry run', async () => {
+    const workDir = project({
+      'package.json': manifest({sanity: 'catalog:'}),
+      'pnpm-workspace.yaml': 'catalog:\n  sanity: ^7\n',
+    })
+    installed(workDir, 'sanity', '6.28.2')
+
+    const notes = await upgradePackages([], {dry: true, output, pinned, workDir})
+
+    expect(notes).toEqual(["Run `pnpm install` to install the catalog's new versions."])
     expect(installDeclaredPackages).not.toHaveBeenCalled()
   })
 

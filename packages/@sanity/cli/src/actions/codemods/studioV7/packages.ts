@@ -491,6 +491,32 @@ async function localPackagesToUpdate(
   return notes
 }
 
+/**
+ * Whether a catalog already has a range for one of the packages v7 upgrades that the installed
+ * version isn't in. The catalog is written before its install runs, so a failed install leaves
+ * the project like this, with nothing left to plan.
+ */
+async function catalogNeedsInstall(
+  manifest: Manifest,
+  inCatalog: CatalogUses,
+  pinned: Readonly<Record<string, string>>,
+  workDir: string,
+): Promise<boolean> {
+  const declared = {...manifest.devDependencies, ...manifest.dependencies}
+  const outdated = await Promise.all(
+    Object.entries(declared).map(async ([name, range]) => {
+      const upgraded = isSanityPackage(name) || pinned[name] !== undefined
+      if (!upgraded || Object.hasOwn(STUDIO_DEPENDENCIES, name)) return false
+      const section =
+        manifest.dependencies?.[name] === undefined ? 'devDependencies' : 'dependencies'
+      if (catalogOf(inCatalog, section, name) === undefined || !validRange(range)) return false
+      const version = (await installedManifest(name, workDir))?.version
+      return version !== undefined && !satisfies(version, range, {includePrerelease: true})
+    }),
+  )
+  return outdated.includes(true)
+}
+
 /** Whether `workDir` is the root of a pnpm workspace, where pnpm only adds packages with `-w`. */
 async function isPnpmWorkspaceRoot(workDir: string): Promise<boolean> {
   return access(path.join(workDir, 'pnpm-workspace.yaml')).then(
@@ -543,7 +569,9 @@ export async function upgradePackages(
   }
   const checkInstall = async () =>
     dry ? notes : [...notes, ...(await installedStudioNotes(workDir))]
-  if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return checkInstall()
+  const installCatalog =
+    catalog.changed || (await catalogNeedsInstall(manifest, inCatalog, pinned, workDir))
+  if (plan.prod.length === 0 && plan.dev.length === 0 && !installCatalog) return checkInstall()
 
   const {chosen} = await getPackageManagerChoice(workDir, {interactive: false})
   const workspaceRoot = chosen === 'pnpm' && (await isPnpmWorkspaceRoot(workDir))
@@ -556,7 +584,7 @@ export async function upgradePackages(
     for (const {dev, packages} of groups) {
       output.log(`Run \`${getAddCommand(chosen, packages, {dev, workspaceRoot})}\``)
     }
-    if (groups.length === 0 && catalog.changed) {
+    if (groups.length === 0 && installCatalog) {
       notes.push(`Run \`${getInstallCommand(chosen)}\` to install the catalog's new versions.`)
     }
     return notes
