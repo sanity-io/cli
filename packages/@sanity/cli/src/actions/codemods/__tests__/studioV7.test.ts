@@ -1101,6 +1101,7 @@ describe('major upgrades', () => {
 
     expect(stop).toContain('@sanity/image-url 1.0.0 → 3.0.1')
     expect(stop).not.toContain('@sanity/context 2.0.0 → 3.0.1')
+    expect(stop).toContain('Update it first, following its changelog')
     const suggested = stop?.match(/--option major-upgrades=(\S+)/)?.[1]
     expect(suggested).toBe('@sanity/context,@sanity/image-url')
     expect((await prepare(suggested!)).stop).toBeUndefined()
