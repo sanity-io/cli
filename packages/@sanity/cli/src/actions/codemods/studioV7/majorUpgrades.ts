@@ -99,12 +99,16 @@ export function majorUpgradesList(packages: MajorUpgrade[]): string {
   ].join('\n')
 }
 
-/** What the user reads when the run stops for these, with what to do. */
-export function majorUpgradesMessage(packages: MajorUpgrade[]): string {
-  const one = packages.length === 1
+/**
+ * What the user reads when the run stops for `blocking`, with what to do. The option it suggests
+ * names every package in `all`: the answer replaces the last one, so naming only the blocking ones
+ * would stop the next run for those accepted before.
+ */
+export function majorUpgradesMessage(blocking: MajorUpgrade[], all: MajorUpgrade[]): string {
+  const one = blocking.length === 1
   return [
-    majorUpgradesList(packages),
+    majorUpgradesList(blocking),
     `Update ${one ? 'it' : 'each one'} first, following ${one ? 'its' : 'their'} changelog, and install. Then run the codemod again.`,
-    `If a new version needs Studio v7, so it can't be installed first, make the changes its changelog describes, then pass --option ${MAJOR_UPGRADES_OPTION}=${packages.map(({name}) => name).join(',')} to let the codemod upgrade it with the rest.`,
+    `If a new version needs Studio v7, so it can't be installed first, make the changes its changelog describes, then pass --option ${MAJOR_UPGRADES_OPTION}=${all.map(({name}) => name).join(',')} to let the codemod upgrade it with the rest.`,
   ].join('\n')
 }
