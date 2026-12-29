@@ -17,6 +17,9 @@ prompt: |
     Treat a minor upgrade below 1.0 as potentially breaking.
   - No breaking changes, prereleases, wider version ranges or changes to package sources.
   - No dependencies or dependency relationships added or removed, including transitive ones.
+  - No updated packages match an age waiver in either the base branch's Renovate
+    package rules or its pnpm minimumReleaseAgeExclude list. If the files
+    disagree, a waiver in either still requires an owner.
   - No changes to the package manager, engines, scripts, pnpm settings outside the catalogs,
     registries, build permissions or minimum release age rules.
   - Every lockfile change follows from those upgrades. Allow the generated changeset for

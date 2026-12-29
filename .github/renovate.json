@@ -103,7 +103,7 @@
       "semanticCommitType": "fix"
     },
     {
-      "description": "Exclude minimum release age for packages matching pnpm-workspace.yaml minimumReleaseAgeExclude",
+      "description": "Open release-age exceptions immediately for human review",
       "matchPackageNames": [
         "@portabletext/*",
         "@sanity/*",
@@ -125,6 +125,7 @@
         "vitest",
         "@vitest/*"
       ],
+      "automerge": false,
       "minimumReleaseAge": "0 days"
     }
   ]
