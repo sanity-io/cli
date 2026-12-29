@@ -399,6 +399,31 @@ describe('whether the icons version has a path per icon', () => {
     await expect(iconPathsByPackage(workDir)).resolves.toEqual({[workDir]: true})
   })
 
+  test.each([
+    ['peerDependencies', 'catalog:', '^3 || ^5', '5.4.1', false],
+    ['peerDependencies', 'catalog:plugin', '^3 || ^5', '5.4.1', false],
+    ['optionalDependencies', 'catalog:', '^5.4.1', null, true],
+    ['optionalDependencies', 'catalog:plugin', '^5.4.1', null, true],
+  ])(
+    'is the same for %s from %s as for the range written out',
+    async (section, specifier, range, installed, expected) => {
+      vi.mocked(getLocalPackageVersion).mockResolvedValue(installed)
+      const icons = {'@sanity/icons': range}
+      const catalogs: Record<string, object> = {
+        'catalog:': {catalog: icons},
+        'catalog:plugin': {catalogs: {plugin: icons}},
+      }
+      const writtenOut = project({[section]: icons})
+      const fromCatalog = project(
+        {[section]: {'@sanity/icons': specifier}},
+        {'pnpm-workspace.yaml': JSON.stringify({packages: ['.'], ...catalogs[specifier]})},
+      )
+
+      await expect(iconPathsByPackage(writtenOut)).resolves.toEqual({[writtenOut]: expected})
+      await expect(iconPathsByPackage(fromCatalog)).resolves.toEqual({[fromCatalog]: expected})
+    },
+  )
+
   test('is a question for each package inside the studio that declares it', async () => {
     const workDir = project({dependencies: {sanity: '^6.3.0'}})
     const nested = (name: string, manifest: string) => {
