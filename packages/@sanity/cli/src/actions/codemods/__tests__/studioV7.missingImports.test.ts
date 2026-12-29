@@ -19,7 +19,10 @@ const data = {
       to: 'sanity/_singletons',
     },
   ],
-  removed: [{...entry, from: 'sanity', name: 'Removed'}],
+  removed: [
+    {...entry, from: 'sanity', name: 'Removed'},
+    {from: 'sanity', kind: 'type', name: 'RemovedType', note: ''} as const,
+  ],
   removedEntries: ['sanity/desk'],
 }
 
@@ -97,7 +100,9 @@ describe('missingImports', () => {
       {main: 'index.ts'},
       {
         'index.ts': `import type {Removed} from 'sanity'; import {type useMoved} from 'sanity'
-          export type {Removed as Kept} from 'sanity'; import {RouterMoved} from 'sanity/router'`,
+          export type {Removed as Kept} from 'sanity'; import {RouterMoved} from 'sanity/router'
+          import {RemovedType} from 'sanity'; import type {Pane} from 'sanity/desk'
+          import {type PaneNode} from 'sanity/desk'`,
       },
     )
 
