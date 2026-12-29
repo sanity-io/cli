@@ -276,39 +276,70 @@ async function upgradeCatalog(
   return {changed: !dry && made.length > 0, notes}
 }
 
-/** Every range the project declares `@sanity/icons` with. */
-function iconsSpecifiers(manifest: Manifest): string[] {
-  return [
-    manifest.dependencies,
-    manifest.devDependencies,
-    manifest.optionalDependencies,
-    manifest.peerDependencies,
-  ].flatMap((dependencies) => dependencies?.[ICONS] ?? [])
-}
+const SECTIONS = [
+  'dependencies',
+  'devDependencies',
+  'optionalDependencies',
+  'peerDependencies',
+] as const satisfies Section[]
 
-/**
- * Whether the `@sanity/icons` the package in `dir` declares has a path for each icon, or
- * `undefined` when it declares none.
- */
-async function declaresIconPaths(dir: string): Promise<boolean | undefined> {
-  const {manifest} = await readManifest(dir)
-  const specifiers = iconsSpecifiers(manifest)
-  if (specifiers.length === 0) return undefined
+const declaresIcons = (manifest: Manifest) =>
+  SECTIONS.some((section) => manifest[section]?.[ICONS] !== undefined)
+
+/** The ranges the package in `dir` declares that let `@sanity/icons` be a version without icon paths. */
+async function olderIconRanges(
+  dir: string,
+  {inCatalog, manifest}: {inCatalog: CatalogUses; manifest: Manifest},
+): Promise<string[]> {
   const installed = await getLocalPackageVersion(ICONS, dir)
   const installedHasPaths = installed !== null && gte(installed, FIRST_ICON_PATHS)
-  return specifiers.every((specifier) => {
-    if (!validRange(specifier)) return installedHasPaths
-    if (gte(minVersion(specifier)!, FIRST_ICON_PATHS)) return true
+  const hasPaths = (section: Section, range: string) => {
+    if (!validRange(range)) return installedHasPaths
+    if (gte(minVersion(range)!, FIRST_ICON_PATHS)) return true
     // A peer range is a promise about every version in it, not only the one installed here
-    if (specifier === manifest.peerDependencies?.[ICONS]) return false
-    return installedHasPaths && satisfies(installed, specifier)
+    return section !== 'peerDependencies' && installedHasPaths && satisfies(installed, range)
+  }
+  return SECTIONS.flatMap((section) => {
+    const range = manifest[section]?.[ICONS]
+    if (range === undefined || hasPaths(section, range)) return []
+    const catalog = catalogOf(inCatalog, section, ICONS)
+    return [`\`${range}\` in ${section}${catalog ? ` (from the \`${catalog}\` catalog)` : ''}`]
   })
 }
 
 /**
+ * Whether a package inside the studio that doesn't declare `@sanity/icons` gets a version with
+ * icon paths, or `undefined` when it uses the studio's copy.
+ */
+async function inheritsIconPaths(
+  dir: string,
+  manifest: Manifest,
+  workDir: string,
+): Promise<boolean | undefined> {
+  const [installed, copy, studioCopy] = await Promise.all([
+    getLocalPackageVersion(ICONS, dir),
+    installedPackageDir(ICONS, dir),
+    installedPackageDir(ICONS, workDir),
+  ])
+  if (installed === null) return undefined
+  const hasPaths = gte(installed, FIRST_ICON_PATHS)
+  if (copy !== studioCopy) return hasPaths
+  if (hasPaths) return undefined
+  // Installing version 5 for the studio moves the older copy next to the packages that need it
+  const {dependencies, devDependencies, optionalDependencies} = manifest
+  const names = Object.keys({...dependencies, ...devDependencies, ...optionalDependencies})
+  const installs = await Promise.all(names.map((name) => installedManifest(name, dir)))
+  const needsOlder = installs.some((dependency) => {
+    const range = dependency?.dependencies?.[ICONS]
+    return range !== undefined && !admits(range, STUDIO_DEPENDENCIES[ICONS])
+  })
+  return needsOlder ? false : undefined
+}
+
+/**
  * Whether each icon has a path once the packages are upgraded, by directory: the studio's, and
- * those of the packages inside it that declare `@sanity/icons` themselves. The upgrade keeps the
- * version a package declares, and adds a current one to a studio that declares none.
+ * those of the packages inside it that don't use the studio's `@sanity/icons`. The upgrade keeps
+ * the version a package declares, and adds a current one to a studio that declares none.
  */
 export async function iconPathsByPackage(workDir: string): Promise<Record<string, boolean>> {
   // The transform also rewrites files in dot folders and symlinked folders, so look in both
@@ -317,12 +348,17 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
     dot: true,
     ignore: ['**/node_modules/**'],
   })
-  const packages: Record<string, boolean> = {[workDir]: (await declaresIconPaths(workDir)) ?? true}
+  const hasIconPaths = async (dir: string) => {
+    const project = await readManifest(dir)
+    if (declaresIcons(project.manifest)) return (await olderIconRanges(dir, project)).length === 0
+    return dir === workDir ? true : inheritsIconPaths(dir, project.manifest, workDir)
+  }
+  const packages: Record<string, boolean> = {[workDir]: (await hasIconPaths(workDir)) ?? true}
   for (const file of manifests) {
     const dir = path.join(workDir, path.dirname(file))
     if (path.relative(workDir, dir) === '') continue
     try {
-      const hasPaths = await declaresIconPaths(dir)
+      const hasPaths = await hasIconPaths(dir)
       if (hasPaths !== undefined) packages[dir] = hasPaths
     } catch (error) {
       debug('Could not read %s: %o', file, error)
@@ -331,9 +367,24 @@ export async function iconPathsByPackage(workDir: string): Promise<Record<string
   return packages
 }
 
-/** What version 5 of `@sanity/icons` breaks, when a package's files read icons from its root. */
-function rootIconsNote(files: string[]): string {
-  return `Version 5 of \`${ICONS}\` has no icons at its root, which breaks the imports in ${files.join(', ')}. Since version 4.1.0, each icon has its own path, such as \`${ICONS}/Image\`: to move them, run this codemod again once every \`${ICONS}\` range in that package's package.json, peer ranges included, starts at 4.1.0 or later.`
+/**
+ * What version 5 of `@sanity/icons` breaks in the package in `dir`, whose `files` read icons from
+ * its root, and what to do before another run can move those imports.
+ */
+async function rootIconsNote(files: string[], dir: string, workDir: string): Promise<string> {
+  const file = projectPath(workDir, path.join(dir, 'package.json'))
+  const older = await olderIconRanges(dir, await readManifest(dir))
+  const [reason, fix] =
+    older.length > 0
+      ? [
+          `${file} allows older versions: ${older.join(', ')}`,
+          `raise ${older.length === 1 ? 'that range' : 'each of those ranges'} to start at ${FIRST_ICON_PATHS} or later and install`,
+        ]
+      : [
+          `${file} doesn't declare it, which leaves ${path.dirname(file)} on an older version`,
+          `add \`${ICONS}@${STUDIO_DEPENDENCIES[ICONS]}\` to ${file} and install it`,
+        ]
+  return `Version 5 has no icons at its root, which breaks the imports in ${files.join(', ')}. Each icon has its own path, such as \`${ICONS}/Image\`, only since version ${FIRST_ICON_PATHS}, and ${reason}. To move the imports, first ${fix}, then run this codemod again.`
 }
 
 /**
@@ -348,6 +399,7 @@ async function keptPackageNotes(
   workDir: string,
 ): Promise<string[]> {
   const ownRootIcons = rootIcons.find((icons) => icons.package === '')
+  const rootNote = ownRootIcons && (await rootIconsNote(ownRootIcons.files, workDir, workDir))
   const declared = {...manifest.devDependencies, ...manifest.dependencies}
   const notes: string[] = []
   const studio = Object.keys(STUDIO_DEPENDENCIES).some((name) => declared[name] !== undefined)
@@ -371,16 +423,17 @@ async function keptPackageNotes(
     if (required.includes(name)) {
       note += ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
     }
-    if (name === ICONS && ownRootIcons) note += ` ${rootIconsNote(ownRootIcons.files)}`
+    if (name === ICONS && rootNote) note += ` ${rootNote}`
     // Nothing to do about a current version, such as the one an earlier run added
     if (note !== kept) notes.push(note)
   }
-  if (ownRootIcons && declared[ICONS] === undefined) notes.push(rootIconsNote(ownRootIcons.files))
+  if (rootNote && declared[ICONS] === undefined) {
+    notes.push(`Kept the \`${ICONS}\` this project uses. ${rootNote}`)
+  }
   for (const {files, package: dir} of rootIcons) {
     if (dir === '') continue
-    notes.push(
-      `Kept \`${ICONS}\` at the version ${dir}/package.json declares. ${rootIconsNote(files)}`,
-    )
+    const note = await rootIconsNote(files, path.join(workDir, dir), workDir)
+    notes.push(`Kept the \`${ICONS}\` that ${dir} uses. ${note}`)
   }
   return notes
 }
@@ -608,8 +661,7 @@ export async function upgradePackages(
 ): Promise<string[]> {
   const {catalogs, inCatalog, manifest} = await readManifest(workDir)
   // The transform only imports icon paths when the version the project declares has them
-  const missing =
-    iconsSpecifiers(manifest).length > 0 ? required.filter((name) => name !== ICONS) : required
+  const missing = declaresIcons(manifest) ? required.filter((name) => name !== ICONS) : required
   const checked = await checkPeers(planPackages(manifest, missing, pinned, inCatalog), manifest, {
     pinned,
     required: missing,
