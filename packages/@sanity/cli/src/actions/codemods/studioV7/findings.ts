@@ -46,8 +46,8 @@ export interface RootIcons {
 }
 
 /**
- * The findings to report, by package the files that read icons from the root, and whether the
- * project's own files, not those of a package with its own `@sanity/icons`, had icon paths already.
+ * Takes the findings about icons that `finalize` uses itself out of the ones to report.
+ * `hadIconPaths` leaves out files that use the `@sanity/icons` of a package inside the project.
  */
 export function splitRootIcons(
   findings: Finding[],

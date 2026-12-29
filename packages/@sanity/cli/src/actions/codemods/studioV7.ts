@@ -38,7 +38,8 @@ exports that have a direct replacement, and drops imports of removed exports the
 Removed exports still in use are listed at the end, with what to do instead.
 
 Imports each icon from its own path (@sanity/icons/Image) rather than the @sanity/icons root, unless
-the project stays on a version below 4.1.0, which has no such paths. It lists those files instead.
+the project uses a version below 4.1.0, or has a peer range that allows one. Those versions have no
+such paths, so it lists the files instead.
 
 Decides, per workspace, whether it keeps legacy scheduled publishing, which v7 moves into the
 ${SCHEDULED_PUBLISHING_PACKAGE} plugin: yes when the workspace switched it on, or its dataset has
