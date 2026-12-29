@@ -229,6 +229,13 @@ export async function overrideNotes(
   const inStudio = ({name, range}: Target) =>
     needs[name] !== undefined && (range === undefined || admits(range, needs[name]))
 
+  const install = getInstallCommand(manager)
+  // npm fails with EOVERRIDE unless the override of a direct dependency repeats its range exactly
+  const fix = (needed: string) =>
+    manager === 'npm'
+      ? `Remove the override, then run \`${install}\` and the codemod again.`
+      : `Remove the override or change it to \`${needed}\`, then run \`${install}\`.`
+
   return fields.flatMap(({field, file, overrides}) =>
     overrides.flatMap((override) => {
       const {parents, selector, target, value} = override
@@ -239,7 +246,7 @@ export async function overrideNotes(
       const resolved =
         value.startsWith('$') || value.startsWith('catalog:') ? ` (\`${range}\`)` : ''
       return [
-        `\`${field}\` in ${projectPath(workDir, file)} sets \`${selector}\` to \`${value}\`${resolved}, but Studio v7 needs \`${target.name}@${needed}\`. ${manager} can install that version now or on a later install, or fail to install. Remove the override or change it to \`${needed}\`, then run \`${getInstallCommand(manager)}\`.`,
+        `\`${field}\` in ${projectPath(workDir, file)} sets \`${selector}\` to \`${value}\`${resolved}, but Studio v7 needs \`${target.name}@${needed}\`. ${manager} can install that version now or on a later install, or fail to install. ${fix(needed)}`,
       ]
     }),
   )
