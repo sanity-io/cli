@@ -26,6 +26,7 @@ import {scheduledPublishing} from './scheduledPublishing'
 import {structureToolSource} from './structureToolSource'
 import {type ConfigMigration, type ConfigMigrationContext, type StudioWorkspace} from './types'
 import {unstableTasks} from './unstableTasks'
+import {validationStatusPublishedReferences} from './validationStatusPublishedReferences'
 import {visionBeta} from './visionBeta'
 import {workspaceSources} from './workspaceSources'
 
@@ -45,6 +46,7 @@ export const configMigrations: ConfigMigration[] = [
   presentationPreviewUrl,
   graphqlSource,
   createAuthStore,
+  validationStatusPublishedReferences,
 ]
 
 /**

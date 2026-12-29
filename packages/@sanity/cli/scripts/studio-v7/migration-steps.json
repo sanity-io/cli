@@ -368,7 +368,8 @@
       "classification": "manual",
       "notesHash": "350b8961c7a6cde9cffc9a3c16eeb3c035cb26c1961145e933189e185342f365",
       "summary": "`useValidationStatus`, `useSetImmediateValidation` and `documentStore.pair.validation()` now validate through the shared global listener, so results only update after a change is saved. Custom actions or inputs that need validation as fast as before must pass `{listener: 'document'}` (and use the same listener in both hooks); the boolean third argument of `useValidationStatus` always uses the global listener.",
-      "title": "feat(core)!: validate documents through the global listener by default"
+      "title": "feat(core)!: validate documents through the global listener by default",
+      "migrations": ["validation-status-published-references"]
     },
     "16073": {
       "classification": "no-user-impact",
