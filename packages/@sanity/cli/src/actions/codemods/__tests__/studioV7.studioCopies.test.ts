@@ -50,6 +50,7 @@ test('names a peer the lockfile kept at a version that excludes Studio v7', asyn
     version: '7.0.3',
   })
   await write('node_modules/i18n-plugin/node_modules/array-plugin/package.json', {
+    dependencies: {'unversioned-plugin': '*'},
     name: 'array-plugin',
     peerDependencies: {'language-plugin': '^5', sanity: '^5 || ^6.0.0-0'},
     version: '5.3.12',
@@ -73,7 +74,9 @@ test('names a peer the lockfile kept at a version that excludes Studio v7', asyn
     expect.stringMatching(
       /^Studio v7 blocker: the installed `language-plugin@5\.0\.25` .+ installed for `array-plugin`, `i18n-plugin`, .+ upgrade or replace `array-plugin`, `i18n-plugin`\.$/,
     ),
-    expect.stringMatching(/`unversioned-plugin` requires .+ installed for `i18n-plugin`,/),
+    expect.stringMatching(
+      /`unversioned-plugin` requires .+ installed for `array-plugin`, `i18n-plugin`,/,
+    ),
   ])
 })
 
@@ -112,11 +115,20 @@ test('leaves workspace packages out, but not other linked or installed packages'
   ])
 })
 
-test('leaves packages the project declares, and peer ranges that admit Studio v7, out', async () => {
-  await write('package.json', {dependencies: {'declared-plugin': '^1', sanity: '^7'}})
+test('leaves the project, packages it declares, and peer ranges that admit Studio v7, out', async () => {
+  await write('package.json', {
+    dependencies: {'declared-plugin': '^1', sanity: '^7'},
+    name: 'project-plugin',
+    peerDependencies: {sanity: '^6'},
+  })
   await write('node_modules/sanity/package.json', {name: 'sanity', version: '7.1.0'})
   await write('node_modules/declared-plugin/package.json', {
-    dependencies: {'any-plugin': '^1', 'next-plugin': '^1', 'odd-plugin': '^1'},
+    dependencies: {
+      'any-plugin': '^1',
+      'beta-plugin': '^1',
+      'next-plugin': '^1',
+      'odd-plugin': '^1',
+    },
     name: 'declared-plugin',
     peerDependencies: {sanity: '^6'},
     version: '1.0.0',
@@ -124,6 +136,11 @@ test('leaves packages the project declares, and peer ranges that admit Studio v7
   await write('node_modules/any-plugin/package.json', {
     name: 'any-plugin',
     peerDependencies: {sanity: '*'},
+    version: '1.0.0',
+  })
+  await write('node_modules/beta-plugin/package.json', {
+    name: 'beta-plugin',
+    peerDependencies: {sanity: '7.0.0-beta.1'},
     version: '1.0.0',
   })
   await write('node_modules/next-plugin/package.json', {
