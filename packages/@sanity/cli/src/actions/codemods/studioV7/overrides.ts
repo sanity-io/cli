@@ -270,7 +270,7 @@ export async function overrideNotes(
         ]
       }
       return [
-        `${sets}, but Studio v7 needs \`${target.name}@${needed}\`. ${manager} can install that version now or on a later install, or fail to install. ${fix(needed)}`,
+        `${sets}, but Studio v7 needs \`${target.name}@${needed}\`. ${manager} can still install \`${range}\`, now or later, such as in a fresh checkout, or fail to install. ${fix(needed)}`,
       ]
     }),
   )

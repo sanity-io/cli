@@ -102,7 +102,7 @@ describe('overrideNotes', () => {
 
     expect(await notesFor()).toEqual([
       expect.stringContaining(
-        `\`${field}\` in ${file} sets \`@sanity/types\` to \`5.31.2\`, but Studio v7 needs \`@sanity/types@^7\`. ${manager} can install that version now or on a later install, or fail to install. Remove the override`,
+        `\`${field}\` in ${file} sets \`@sanity/types\` to \`5.31.2\`, but Studio v7 needs \`@sanity/types@^7\`. ${manager} can still install \`5.31.2\`, now or later, such as in a fresh checkout, or fail to install. Remove the override`,
       ),
     ])
   })
@@ -176,7 +176,9 @@ describe('overrideNotes', () => {
     write('pnpm-lock.yaml', "overrides:\n  '@sanity/types': ^5.31.2\n  sanity: ^6\n")
 
     expect(await notesFor()).toEqual([
-      expect.stringContaining('`@sanity/types` to `$types-version` (`^5.31.2`)'),
+      expect.stringMatching(
+        /`@sanity\/types` to `\$types-version` \(`\^5\.31\.2`\).* can still install `\^5\.31\.2`/,
+      ),
       expect.stringContaining('`sanity` to `catalog:` (`^6`)'),
     ])
   })
