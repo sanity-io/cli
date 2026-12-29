@@ -79,7 +79,7 @@ export interface PackagePlan {
   inBoth?: {devCatalog?: string; devSpecifier: string; name: string}[]
 }
 
-type Section = 'dependencies' | 'devDependencies'
+type Section = keyof Manifest
 
 /** Which catalog each `catalog:` dependency comes from, by section and name. */
 export type CatalogUses = ReadonlyMap<string, string>
@@ -177,10 +177,10 @@ function withCatalogRanges(
   catalogs: Catalogs | undefined,
 ): {inCatalog: Map<string, string>; manifest: Manifest} {
   const inCatalog = new Map<string, string>()
-  const resolve = (section: Section, dependencies: Record<string, string> | undefined) =>
-    dependencies &&
+  const resolve = (section: Section) =>
+    manifest[section] &&
     Object.fromEntries(
-      Object.entries(dependencies).map(([name, specifier]) => {
+      Object.entries(manifest[section]).map(([name, specifier]) => {
         const catalog = catalogName(specifier)
         if (catalog === undefined) return [name, specifier]
         inCatalog.set(useKey(section, name), catalog)
@@ -191,8 +191,10 @@ function withCatalogRanges(
     inCatalog,
     manifest: {
       ...manifest,
-      dependencies: resolve('dependencies', manifest.dependencies),
-      devDependencies: resolve('devDependencies', manifest.devDependencies),
+      dependencies: resolve('dependencies'),
+      devDependencies: resolve('devDependencies'),
+      optionalDependencies: resolve('optionalDependencies'),
+      peerDependencies: resolve('peerDependencies'),
     },
   }
 }
