@@ -67,11 +67,11 @@ test('names a peer the lockfile kept at a version that excludes Studio v7', asyn
   })
 
   expect(await installedStudioNotes(root, '^7')).toEqual([
+    "Studio v7 blocker: the installed `array-plugin@5.3.12` requires `sanity@^5 || ^6.0.0-0` as a peer. It's installed for `i18n-plugin`, and the codemod only upgrades packages listed in `package.json`. If it's a peer dependency there, add a version that supports Studio v7 to `package.json`: updating the lockfile alone can keep the old one. If it isn't, or no version supports Studio v7, upgrade or replace `i18n-plugin`.",
     expect.stringMatching(
-      /^Studio v7 blocker: the installed `array-plugin@5\.3\.12` requires `sanity@\^5 \|\| \^6\.0\.0-0` as a peer/,
+      /^Studio v7 blocker: the installed `language-plugin@5\.0\.25` .+ installed for `array-plugin`, `i18n-plugin`, .+ upgrade or replace `array-plugin`, `i18n-plugin`\.$/,
     ),
-    expect.stringContaining('`language-plugin@5.0.25`'),
-    expect.stringContaining('`unversioned-plugin` requires'),
+    expect.stringMatching(/`unversioned-plugin` requires .+ installed for `i18n-plugin`,/),
   ])
 })
 
