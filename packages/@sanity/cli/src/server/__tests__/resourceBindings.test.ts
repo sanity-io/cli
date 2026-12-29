@@ -346,6 +346,19 @@ describe('readResourceBindings', () => {
     })
   })
 
+  test('reports the exact Stack used for discovery before reading its resources', async () => {
+    vi.mocked(inspectCheckoutBlueprint).mockReturnValueOnce(link)
+    vi.mocked(getDeployedStack).mockResolvedValue(
+      deployedStack([{externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'}]),
+    )
+    const onStackResolved = vi.fn()
+
+    await readResourceBindings('/repo', onStackResolved)
+
+    expect(onStackResolved).toHaveBeenCalledExactlyOnceWith(link)
+    expect(onStackResolved).toHaveBeenCalledBefore(vi.mocked(getDeployedStack))
+  })
+
   test('says a deploy is needed when no resource has an ID', async () => {
     vi.mocked(inspectCheckoutBlueprint).mockReturnValue(link)
     vi.mocked(getDeployedStack).mockResolvedValue(

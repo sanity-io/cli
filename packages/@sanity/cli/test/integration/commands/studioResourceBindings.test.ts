@@ -350,22 +350,10 @@ console.log(projectId + '/' + dataset)
     }
   })
 
-  test('runs a script that does not use discovery without reading the Stack', async () => {
-    await writeFile(join(cwd, 'report.ts'), "console.log('ready')")
+  describe('exec in a nested Studio', () => {
+    const studioLink = {projectId: 'wxyz6789', stackId: 'ST-nested'}
 
-    const {error, stdout} = await testCommand(ExecCommand, ['report.ts'])
-
-    if (error) throw error
-    expect(stdout.trim()).toBe('ready')
-    expect(getDeployedStack).not.toHaveBeenCalled()
-  })
-
-  test.each([
-    {label: 'its own Stack link', linkStudio: true},
-    {label: 'no Stack link', linkStudio: false},
-  ])(
-    'runs exec in a nested Studio with $label against the Blueprint Stack',
-    async ({linkStudio}) => {
+    beforeEach(async () => {
       const studio = join(cwd, 'nested-studio')
       await mkdir(join(studio, '.sanity'), {recursive: true})
       await Promise.all([
@@ -380,19 +368,10 @@ console.log(projectId + '/' + dataset)
           "import {dataset, projectId} from './bindings'\nconsole.log(projectId + '/' + dataset)",
         ),
       ])
-      if (linkStudio) {
-        await writeFile(
-          join(studio, linkFile),
-          JSON.stringify({projectId: 'wxyz6789', stackId: 'ST-nested'}),
-        )
-      }
-      getDeployedStack.mockImplementation(async ({stackId: requestedStackId}) =>
-        requestedStackId === 'ST-nested'
-          ? deployedStack('wxyz6789', 'staging')
-          : deployedStack(projectId, dataset),
-      )
       process.chdir(studio)
+    })
 
+    async function runReport() {
       const {error, stderr, stdout} = await testCommand(ExecCommand, ['report.ts'])
 
       expect(error, stderr).toBeUndefined()
@@ -400,8 +379,68 @@ console.log(projectId + '/' + dataset)
       expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({scopeId: projectId, stackId: 'ST-first'}),
       )
-    },
-  )
+      return stderr.replaceAll(/\s*\n\s*[›»]?\s*/g, ' ')
+    }
+
+    test('warns once about the ignored Studio Stack and uses the Blueprint Stack', async () => {
+      await writeFile(linkFile, JSON.stringify(studioLink))
+
+      const warning = await runReport()
+
+      expect(warning.match(/Warning: `sanity exec`/g)).toHaveLength(1)
+      expect(warning).toContain("uses the Blueprint's Stack ST-first (project abcd1234)")
+      expect(warning).toContain('ignores Stack ST-nested (project wxyz6789)')
+      expect(warning).toContain('sanity dev')
+      expect(warning).toContain('`sanity blueprints config --edit` in `..`')
+    })
+
+    test.each([
+      {label: 'no local link', link: undefined},
+      {label: 'a matching link', link: {projectId, stackId: 'ST-first'}},
+    ])('uses the Blueprint Stack without warning for $label', async ({link}) => {
+      if (link) await writeFile(linkFile, JSON.stringify(link))
+
+      expect(await runReport()).not.toContain('sanity exec')
+    })
+
+    test('warns when the Stack ID matches but the scope differs', async () => {
+      await writeFile(linkFile, JSON.stringify({organizationId: 'org-123', stackId: 'ST-first'}))
+
+      expect(await runReport()).toContain('ST-first (organization org-123)')
+    })
+
+    test('warns about a broken Studio link without printing its contents', async () => {
+      await writeFile(linkFile, 'invalid-json-private-content')
+
+      const warning = await runReport()
+
+      expect(warning).toContain('invalid Stack link')
+      expect(warning).not.toContain('invalid-json-private-content')
+    })
+
+    test('never falls back to the Studio link when the Blueprint is unlinked', async () => {
+      await rm(join(cwd, linkFile))
+      await writeFile(linkFile, JSON.stringify(studioLink))
+
+      const {error, stderr} = await testCommand(ExecCommand, ['report.ts'])
+
+      expect(error).toBeDefined()
+      expect(stderr).toContain('No Stack is linked')
+      expect(getDeployedStack).not.toHaveBeenCalled()
+    })
+
+    test('skips the warning and Stack read when the script does not use discovery', async () => {
+      await writeFile(linkFile, JSON.stringify(studioLink))
+      await writeFile('report.ts', "console.log('ready')")
+
+      const {error, stderr, stdout} = await testCommand(ExecCommand, ['report.ts'])
+
+      expect(error, stderr).toBeUndefined()
+      expect(stdout.trim()).toBe('ready')
+      expect(stderr).not.toContain('ST-nested')
+      expect(getDeployedStack).not.toHaveBeenCalled()
+    })
+  })
 
   test('resolves each Studio against its own Stack during concurrent reads', async () => {
     const otherCwd = await createStudio('ST-second')
