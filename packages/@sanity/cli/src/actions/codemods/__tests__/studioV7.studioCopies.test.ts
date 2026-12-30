@@ -24,6 +24,9 @@ async function write(relative: string, contents: unknown) {
 
 const outdated = (name: string) => ({name, peerDependencies: {sanity: '^6'}, version: '1.0.0'})
 
+const link = (target: string, from: string) =>
+  symlink(path.join(root, target), path.join(root, from), 'junction')
+
 test.each(['npm', 'pnpm'])(
   'finds an older Studio in a %s workspace declared in package.json',
   async (manager) => {
@@ -97,21 +100,81 @@ test('leaves workspace packages out, but not other linked or installed packages'
   await write('repo/packages/linked-input/package.json', outdated('linked-input'))
   await write('outside-input/package.json', outdated('outside-input'))
   await write('repo/node_modules/copied-input/package.json', outdated('copied-input'))
-  await write('repo/node_modules/registry-input/package.json', {
-    ...outdated('registry-input'),
-    peerDependencies: {'misdeclared-input': 'workspace:*', sanity: '^6'},
-  })
-  await write('repo/node_modules/misdeclared-input/package.json', outdated('misdeclared-input'))
-  const link = (target: string, name: string) =>
-    symlink(path.join(root, target), path.join(root, 'repo/node_modules', name), 'junction')
-  await link('repo/packages/kit', 'kit')
-  await link('repo/packages/linked-input', 'linked-input')
-  await link('outside-input', 'outside-input')
+  await write('repo/node_modules/registry-input/package.json', outdated('registry-input'))
+  await link('repo/packages/kit', 'repo/node_modules/kit')
+  await link('repo/packages/linked-input', 'repo/node_modules/linked-input')
+  await link('outside-input', 'repo/node_modules/outside-input')
 
   expect(await installedStudioNotes(path.join(root, 'repo/apps/studio'), '^7')).toEqual([
-    expect.stringContaining('the installed `misdeclared-input@1.0.0` requires `sanity@^6`'),
     expect.stringContaining('the installed `outside-input@1.0.0` requires `sanity@^6`'),
     expect.stringContaining('the installed `registry-input@1.0.0` requires `sanity@^6`'),
+  ])
+})
+
+test.each(['workspace:*', '^1'])(
+  'leaves out a copy of a workspace package asked for as %s, even if a registry package reaches it first',
+  async (specifier) => {
+    await write('package.json', {workspaces: ['apps/*', 'packages/*']})
+    await write('apps/studio/package.json', {
+      dependencies: {first: '*', 'registry-plugin': '^1', sanity: '^7'},
+    })
+    await write('packages/first/package.json', {dependencies: {second: '*'}, name: 'first'})
+    await write('packages/second/package.json', {dependencies: {third: '*'}, name: 'second'})
+    await write('packages/third/package.json', {
+      dependencies: {'copied-input': specifier, 'registry-input': '^1'},
+      name: 'third',
+    })
+    await write('packages/copied-input/package.json', outdated('copied-input'))
+    await write('node_modules/copied-input/package.json', outdated('copied-input'))
+    await write('node_modules/registry-input/package.json', outdated('registry-input'))
+    await write('node_modules/registry-plugin/package.json', {
+      name: 'registry-plugin',
+      peerDependencies: {'copied-input': '^1'},
+    })
+    await link('packages/first', 'node_modules/first')
+    await link('packages/second', 'node_modules/second')
+    await link('packages/third', 'node_modules/third')
+
+    expect(await installedStudioNotes(path.join(root, 'apps/studio'), '^7')).toEqual([
+      expect.stringContaining('the installed `registry-input@1.0.0` requires `sanity@^6`'),
+    ])
+  },
+)
+
+test('names an installed package that the note about its workspace does not cover', async () => {
+  await write('package.json', {workspaces: ['apps/*', 'packages/*']})
+  await write('apps/studio/package.json', {dependencies: {kit: '*', sanity: '^7'}})
+  await write('packages/kit/package.json', {
+    dependencies: {
+      'built-input': 'workspace:*',
+      'replaced-input': 'workspace:*',
+      'symlinked-input': 'workspace:*',
+    },
+    name: 'kit',
+  })
+  await write('packages/built-input/package.json', {
+    ...outdated('built-input'),
+    peerDependencies: {sanity: '^6 || ^7'},
+  })
+  await write('node_modules/built-input/package.json', outdated('built-input'))
+  await write('packages/replaced-input/package.json', {
+    ...outdated('replaced-input'),
+    version: '2.0.0',
+  })
+  await write('node_modules/replaced-input/package.json', outdated('replaced-input'))
+  await write('elsewhere/symlinked-input/package.json', outdated('symlinked-input'))
+  await link('elsewhere/symlinked-input', 'packages/symlinked-input')
+  await link('elsewhere/symlinked-input', 'node_modules/symlinked-input')
+  await link('packages/kit', 'node_modules/kit')
+
+  const studio = path.join(root, 'apps/studio')
+  expect(await workspaceStudioNotes(studio, '^7', undefined)).toEqual([
+    expect.stringContaining('Workspace `packages/replaced-input/package.json`'),
+  ])
+  expect(await installedStudioNotes(studio, '^7')).toEqual([
+    expect.stringContaining('the installed `built-input@1.0.0` requires `sanity@^6`'),
+    expect.stringContaining('the installed `replaced-input@1.0.0` requires `sanity@^6`'),
+    expect.stringContaining('the installed `symlinked-input@1.0.0` requires `sanity@^6`'),
   ])
 })
 
