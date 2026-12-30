@@ -154,6 +154,19 @@ minimumReleaseAgeExclude:
   # skills@1.8.0 adds the programmatic API and an `exports` map that no longer
   # exposes `./bin/cli.mjs`, which broke `sanity init` on install.
   - skills@1.8.0
+  # sanity-tooling bump (@sanity/ui@4.4.18, @sanity/pkg-utils@14.3.8 via
+  # @sanity/tsdown-config@0.36.1) requires these releases inside minimumReleaseAge.
+  - motion@15.0.4
+  - framer-motion@15.0.4
+  - motion-dom@15.0.4
+  - motion-utils@15.0.4
+  - tsx@4.23.18
+  - package-manager-detector@1.11.0
+  - '@microsoft/api-extractor@7.61.3'
+  - '@microsoft/api-extractor-model@7.33.21'
+  - '@rushstack/node-core-library@5.26.1'
+  - '@rushstack/terminal@0.24.13'
+  - '@rushstack/ts-command-line@5.3.23'
 allowBuilds:
   '@swc/core': true
   esbuild: true
