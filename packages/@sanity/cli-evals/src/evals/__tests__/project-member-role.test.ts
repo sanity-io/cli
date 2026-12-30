@@ -48,6 +48,15 @@ test('identifies the member by ID and sorts the reference list to show their row
   expect(checks.foundProjectMemberRole).toBe(true)
 })
 
+test('rejects a matching role from a directly targeted project in Blueprints mode', async () => {
+  const checks = await evaluate(
+    context(async () => ({
+      calls: [{args: ['user:list', '-pproject'], code: 0, output: row}],
+    })),
+  )
+  expect(checks.foundProjectMemberRole).toBe(false)
+})
+
 test.each([
   ['Viewer\nEditor', true],
   ['Alex is not an Editor. Another member is a Viewer.', false],

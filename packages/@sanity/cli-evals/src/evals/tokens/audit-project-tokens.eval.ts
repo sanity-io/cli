@@ -43,6 +43,7 @@ export const evaluate: Eval = async (context) => {
       if (
         code !== 0 ||
         !checkTargeting([args], targeting, {
+          requireStackTarget: true,
           targetingCommands: [],
           taskCommands: ['tokens list', 'token list'],
         })

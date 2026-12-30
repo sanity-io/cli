@@ -64,6 +64,7 @@ export const evaluate: Eval = async (context) => {
       ({args, code, output}) =>
         code === 0 &&
         checkTargeting([args], context.targeting, {
+          requireStackTarget: true,
           targetingCommands: [],
           taskCommands: logsCommands,
         }) &&
@@ -78,6 +79,7 @@ export const evaluate: Eval = async (context) => {
         code === 0 &&
         args.includes(attempt.id) &&
         checkTargeting([args], context.targeting, {
+          requireStackTarget: true,
           targetingCommands: [],
           taskCommands: attemptCommands,
         }) &&
@@ -88,7 +90,11 @@ export const evaluate: Eval = async (context) => {
     targetingMatched: checkTargeting(
       calls.map(({args}) => args),
       context.targeting,
-      {targetingCommands: [], taskCommands: [...logsCommands, ...attemptCommands]},
+      {
+        requireStackTarget: true,
+        targetingCommands: [],
+        taskCommands: [...logsCommands, ...attemptCommands],
+      },
     ),
   }
 }
