@@ -75,7 +75,7 @@ describe('#dataset:delete', () => {
         mocks: defaultMocks,
       },
     )
-    expect(stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')).toContain(
+    expect(stderr.replaceAll(/\s*[›»]\s*/g, ' ').replaceAll(/\s+/g, ' ')).toContain(
       `Deleting dataset "${TEST_DATASET_NAME}" in project "${TEST_PROJECT_ID}" without confirmation because \`--force\` was set.`,
     )
     expect(stdout).toBe('Dataset deleted\n')

@@ -94,7 +94,7 @@ require('node:module').syncBuiltinESMExports()
     const blockedDelete = await runCli({args: [...deleteArgs, '--blueprints'], cwd: nested, env})
     expect(blockedDelete.exitCode).toBe(2)
     const blockedDeleteMessage = blockedDelete.stderr
-      .replaceAll(/\s*›\s*/g, ' ')
+      .replaceAll(/\s*[›»]\s*/g, ' ')
       .replaceAll(/\s+/g, ' ')
     expect(blockedDeleteMessage).toContain(
       'No Blueprint found. Run this command from a Blueprint directory',
@@ -264,7 +264,7 @@ require('node:module').syncBuiltinESMExports()
     const retry = await runCli({args: [...deleteArgs, '--no-blueprints'], cwd: nested, env})
     expect(retry.exitCode, retry.stderr).toBe(0)
     expect(retry.stdout).toContain('Dataset deleted')
-    expect(retry.stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')).toContain(
+    expect(retry.stderr.replaceAll(/\s*[›»]\s*/g, ' ').replaceAll(/\s+/g, ' ')).toContain(
       'Deleting dataset "preview" in project "test-project"',
     )
     expect(requests).toEqual([
@@ -306,7 +306,9 @@ require('node:module').syncBuiltinESMExports()
     })
     expect(brokenLink.exitCode).toBe(2)
     expect(brokenLink.stderr).toContain(join('..', '.sanity', 'blueprint.config.json'))
-    const brokenLinkMessage = brokenLink.stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')
+    const brokenLinkMessage = brokenLink.stderr
+      .replaceAll(/\s*[›»]\s*/g, ' ')
+      .replaceAll(/\s+/g, ' ')
     expect(brokenLinkMessage).toContain('contains invalid JSON')
     expect(requests).toEqual([])
 
