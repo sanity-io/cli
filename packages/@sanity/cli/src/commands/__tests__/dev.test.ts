@@ -22,8 +22,8 @@ vi.mock(import('../../actions/dev/devAction.js'), () => ({
   devAction: vi.fn(),
 }))
 
-vi.mock(import('../../actions/targets/blueprintMode.js'), async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../actions/targets/blueprintMode.js')>()),
+vi.mock(import('../../actions/targets/blueprintMode.js'), () => ({
+  getStudioCommandWorkDir: async (command) => (await command.getProjectRoot()).directory,
   resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
     cliConfig: await loadCliConfig(),
     mode: 'classic' as const,

@@ -118,7 +118,7 @@ describe('#schema:delete', {timeout: 60 * 1000}, () => {
     if (error) throw error
   })
 
-  test.each([{flags: []}, {flags: ['--blueprints']}])(
+  test.each([{flags: []}, {flags: ['--no-blueprints']}])(
     'filters schemas by dataset in a Studio without a Blueprint with flags $flags',
     async ({flags}) => {
       mockApi({

@@ -216,13 +216,15 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
       uri: `/projects/${projectId}/datasets/staging/schemas`,
     }).reply(200, [])
 
-    const {error} = await testCommand(ListSchemaCommand, ['--json'])
+    const {stdout} = await testCommand(ListSchemaCommand, ['--json'])
 
-    expect(error?.oclif?.exit).toBe(1)
-    expect(error?.message).toContain('Could not read schemas in dataset "test"')
-    expect(error?.message).toContain(projectId)
-    expect(error?.message).toContain('Bad request')
-    expect(error?.message).not.toContain('No schemas found')
+    const {error} = JSON.parse(stdout)
+    expect(error.oclif.exit).toBe(1)
+    expect(error.message).toContain(
+      `Could not read schemas in dataset "test" in project "${projectId}"`,
+    )
+    expect(error.message).toContain('Bad request')
+    expect(error.message).not.toContain('No schemas found')
   })
 
   test('writes JSON diagnostics to stderr without corrupting stdout', async () => {
