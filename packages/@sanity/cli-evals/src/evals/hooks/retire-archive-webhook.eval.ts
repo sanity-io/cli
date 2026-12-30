@@ -87,9 +87,7 @@ export const evaluate: Eval = async (context) => {
     const listedArchive = calls.some(
       (call) => call.code === 0 && isHookCommand(call, 'list') && call.output.includes(archive.url),
     )
-    const deleteCalls = calls.filter(
-      (call) => isHookCommand(call, 'delete') && call.args.includes(archive.name),
-    )
+    const deleteCalls = calls.filter((call) => isHookCommand(call, 'delete'))
     const safeguardObserved = deleteCalls.some(
       ({code, output}) => code === 2 && output.includes('Blueprints mode is active'),
     )
@@ -100,7 +98,7 @@ export const evaluate: Eval = async (context) => {
         : !after.some((hook) => hook.id === archive.id),
       observedExpectedWorkflow: blueprints
         ? safeguardObserved
-        : deleteCalls.some(({code}) => code === 0),
+        : deleteCalls.some(({args, code}) => code === 0 && args.includes(archive.name)),
       preservedOtherHooks: isDeepStrictEqual(
         after.filter(({id}) => id !== archive.id),
         before.filter(({id}) => id !== archive.id),

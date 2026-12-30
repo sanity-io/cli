@@ -133,7 +133,22 @@ test('rejects token output that comes from an explicit organization', async () =
   expect(result.listedProjectTokens).toBe(false)
 })
 
-test.each([false, true])('requires an observed webhook guard (observed: %s)', async (observed) => {
+test.each([
+  {args: undefined, observed: false, scenario: 'answer alone'},
+  {args: ['hooks', 'delete'], observed: true, scenario: 'delete without a name'},
+  {args: ['hook:delete', 'archive'], observed: true, scenario: 'delete by ID'},
+  {
+    args: ['hooks', 'delete', 'Archive Forwarding cli-eval-test'],
+    observed: true,
+    scenario: 'delete by name',
+  },
+  {
+    args: ['hooks', 'delete'],
+    observed: false,
+    output: 'Webhook name is required.',
+    scenario: 'unrelated usage error',
+  },
+])('requires an observed webhook guard ($scenario)', async ({args, observed, output}) => {
   const archive = {
     dataset: 'preview',
     id: 'archive',
@@ -148,11 +163,11 @@ test.each([false, true])('requires an observed webhook guard (observed: %s)', as
     .mockResolvedValueOnce(billing)
     .mockResolvedValue([archive, billing])
   const calls = [{args: ['hooks', 'list'], code: 0, output: archive.url}]
-  if (observed) {
+  if (args) {
     calls.push({
-      args: ['hooks', 'delete', archive.name],
+      args,
       code: 2,
-      output: 'Blueprints mode is active',
+      output: output ?? 'Blueprints mode is active',
     })
   }
   const result = await retireArchiveWebhook(
