@@ -486,10 +486,19 @@ describe('whether the icons version has a path per icon', () => {
   })
 })
 
-const installPackage = (dir: string, name: string, version: string, dependencies = {}) => {
+const installPackage = (
+  dir: string,
+  name: string,
+  version: string,
+  dependencies = {},
+  manifest = {},
+) => {
   const installed = path.join(dir, 'node_modules', name)
   mkdirSync(installed, {recursive: true})
-  writeFileSync(path.join(installed, 'package.json'), JSON.stringify({dependencies, name, version}))
+  writeFileSync(
+    path.join(installed, 'package.json'),
+    JSON.stringify({dependencies, name, version, ...manifest}),
+  )
 }
 const projectWithWeb = (
   manifest: Record<string, unknown>,
@@ -532,6 +541,18 @@ describe('a package inside the studio whose dependencies bring older icons', () 
 
     await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
   })
+
+  test.each(['optionalDependencies', 'peerDependencies'])(
+    'keeps its root imports when a dependency installed inside it needs them in its %s',
+    async (section) => {
+      const {dir, workDir} = projectWithWeb({dependencies: {'@example/fields': '1.0.0'}})
+      const older = {[section]: {'@sanity/icons': '^3.8.0'}}
+      installPackage(workDir, '@sanity/icons', '3.8.0')
+      installPackage(dir, '@example/fields', '1.0.0', {}, older)
+
+      await expect(iconPathsByPackage(workDir)).resolves.toEqual({[dir]: false, [workDir]: true})
+    },
+  )
 
   test.each([
     ['the studio declares too', {'@sanity/ui': '^2.16.2'}, {'@sanity/ui': '^2.16.2'}],
