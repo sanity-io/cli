@@ -330,10 +330,12 @@ async function inheritsIconPaths(dir: string, workDir: string): Promise<boolean 
   const installs = await Promise.all(
     inside.map((file) => installedManifest(path.posix.dirname(file), dir)),
   )
-  const needsOlder = installs.some((dependency) => {
-    const range = dependency?.dependencies?.[ICONS]
-    return range !== undefined && !admits(range, STUDIO_DEPENDENCIES[ICONS])
-  })
+  const needsOlder = installs.some((dependency) =>
+    (['dependencies', 'optionalDependencies', 'peerDependencies'] as const).some((section) => {
+      const range = dependency?.[section]?.[ICONS]
+      return range !== undefined && !admits(range, STUDIO_DEPENDENCIES[ICONS])
+    }),
+  )
   return needsOlder ? false : undefined
 }
 
