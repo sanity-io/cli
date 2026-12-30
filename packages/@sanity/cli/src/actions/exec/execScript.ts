@@ -2,10 +2,12 @@ import {spawn} from 'node:child_process'
 import path from 'node:path'
 
 import {CLIError} from '@oclif/core/errors'
+import {ux} from '@oclif/core/ux'
 import {getCliToken} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {readResourceBindings} from '../../server/resourceBindings.js'
+import {type CheckoutStack, inspectCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {resolveStudioBlueprintMode} from '../targets/blueprintMode.js'
 import {SCRIPT_BINDINGS_REQUEST, type ScriptBindingsResponse} from './scriptBindings.js'
 
@@ -57,7 +59,8 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
     path.extname(resolvedScriptPath) !== '.cjs' && !getCliExecutionContext()
       ? await resolveStudioBlueprintMode(flags.blueprints, workDir)
       : undefined
-  const useResourceBindings = studioMode?.mode === 'blueprints'
+  const blueprintDir =
+    studioMode?.mode === 'blueprints' ? path.dirname(studioMode.blueprintPath) : undefined
 
   const proc = spawn(process.argv[0], nodeArgs, {
     env: {
@@ -65,16 +68,19 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
       SANITY_BASE_PATH: workDir,
       ...tokenEnv,
     },
-    stdio: useResourceBindings ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit',
+    stdio: blueprintDir ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit',
   })
 
-  if (useResourceBindings) {
-    async function respondToBindingRequest(message: unknown) {
+  if (blueprintDir) {
+    const respondToBindingRequest = async (message: unknown) => {
       if (message !== SCRIPT_BINDINGS_REQUEST) return
       proc.off('message', respondToBindingRequest)
       let response: ScriptBindingsResponse
       try {
-        response = {bindings: await readResourceBindings(workDir)}
+        const bindings = await readResourceBindings(blueprintDir, (stack) =>
+          warnIfStudioStackDiffers(workDir, stack),
+        )
+        response = {bindings}
       } catch (error) {
         response = {error: error instanceof Error ? error.message : String(error)}
       }
@@ -122,4 +128,33 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
       reject(err)
     })
   })
+}
+
+function warnIfStudioStackDiffers(workDir: string, blueprint: CheckoutStack) {
+  if (workDir === blueprint.directory) return
+
+  const studio = inspectCheckoutBlueprint(workDir)
+  if (!studio || studio.directory === blueprint.directory || 'unlinked' in studio) return
+
+  if (
+    'stackId' in studio &&
+    studio.stackId === blueprint.stackId &&
+    studio.scopeType === blueprint.scopeType &&
+    studio.scopeId === blueprint.scopeId
+  ) {
+    return
+  }
+
+  const ignored = 'stackId' in studio ? formatStack(studio) : 'an invalid Stack link'
+  const studioDir = path.relative(process.cwd(), studio.directory) || '.'
+  const blueprintDir = path.relative(process.cwd(), blueprint.directory) || '.'
+  ux.warn(
+    `\`sanity exec\` uses the Blueprint's ${formatStack(blueprint)} and ignores ${ignored} in \`${studioDir}\`. ` +
+      'Your script may read or write a different project or dataset than you see in `sanity dev`. ' +
+      `To change the Stack, run \`sanity blueprints config --edit\` in \`${blueprintDir}\`.`,
+  )
+}
+
+function formatStack({scopeId, scopeType, stackId}: CheckoutStack) {
+  return `Stack ${stackId} (${scopeType} ${scopeId})`
 }

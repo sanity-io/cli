@@ -14,7 +14,7 @@ import {spinner} from '@sanity/cli-core/ux'
 import {parseAst, type Plugin} from 'vite'
 
 import {getDeployedStack} from '../services/blueprints.js'
-import {inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
+import {type CheckoutStack, inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 import {describeStackLinkProblem} from '../util/stackLinkError.js'
 
 const debug = subdebug('resourceBindings')
@@ -204,7 +204,10 @@ export function createResourceBindingsResolver(
  *
  * @internal
  */
-export async function readResourceBindings(workDir: string): Promise<ResourceBinding[]> {
+export async function readResourceBindings(
+  workDir: string,
+  onStackResolved?: (stack: CheckoutStack) => void,
+): Promise<ResourceBinding[]> {
   const link = inspectCheckoutBlueprint(workDir)
   if (!link || 'unlinked' in link) {
     throw new Error(
@@ -218,6 +221,7 @@ export async function readResourceBindings(workDir: string): Promise<ResourceBin
     })
   }
 
+  onStackResolved?.(link)
   const {scopeId, scopeType, stackId} = link
   let resources: {externalId?: string | null; name: string; type: string}[]
   try {
