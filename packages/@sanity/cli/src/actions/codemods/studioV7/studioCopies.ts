@@ -110,6 +110,9 @@ export async function installedPackageDir(name: string, from: string): Promise<s
   }
 }
 
+const peerKey = (manifest?: PackageManifest) =>
+  JSON.stringify([manifest?.name, manifest?.version, manifest?.peerDependencies?.sanity])
+
 /**
  * Check what the project can actually resolve, including hoisted peers and nested dependencies, for
  * older Studio copies and for packages whose `sanity` peer range excludes `studioRange`. A lockfile
@@ -120,12 +123,12 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
   const project = await readManifest(rootFile)
   if (!project) return []
 
-  // No peer note for these: `workspaceStudioNotes` already says to update them
-  const workspaces = new Set(
-    await workspaceManifests(workDir)
-      .then(({files}) => Promise.all(files.map((file) => realpath(path.dirname(file)))))
-      .catch(() => []),
-  )
+  // `workspaceStudioNotes` already says to update these. Not compared by path, as package managers
+  // can install a copy of a workspace, or another build or version of it
+  const manifests = await workspaceManifests(workDir)
+    .then(({files}) => Promise.all(files.map((file) => readManifest(file))))
+    .catch(() => [])
+  const workspaces = new Set(manifests.map((manifest) => peerKey(manifest)))
   const visited = new Set<string>([workDir])
   const copies = new Map<string, string>()
   const direct = new Set<string | undefined>([workDir])
@@ -149,7 +152,7 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
         if (direct.has(dir)) declared.add(installedAs)
         else if (
           peer &&
-          !workspaces.has(dir) &&
+          !workspaces.has(peerKey(manifest)) &&
           validRange(peer) &&
           !intersects(peer, studioRange, {includePrerelease: true})
         ) {
@@ -163,13 +166,7 @@ export async function installedStudioNotes(workDir: string, studioRange = '^7'):
           ...manifest.peerDependencies,
         }
         const installed = await Promise.all(
-          Object.entries(dependencies).map(async ([name, specifier]) => {
-            const found = await installedPackageDir(name, dir)
-            // pnpm can install a copy of a workspace package instead of linking to it
-            if (found && workspaces.has(dir) && specifier.startsWith('workspace:'))
-              workspaces.add(found)
-            return found
-          }),
+          Object.keys(dependencies).map((name) => installedPackageDir(name, dir)),
         )
         for (const found of installed) {
           if (dir === workDir) direct.add(found)
