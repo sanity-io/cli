@@ -57,7 +57,10 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
     const {args, flags} = await this.parse(DeleteDatasetCommand)
     const {force} = flags
     const mode = resolveBlueprintMode(flags.blueprints)
-    assertDirectResourceWriteAllowed(mode)
+    assertDirectResourceWriteAllowed(mode, {
+      blueprintResource: 'dataset resources',
+      operation: 'delete a dataset',
+    })
 
     const projectId = await resolveProjectForCommand(
       this,
@@ -74,7 +77,9 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
     }
 
     if (force) {
-      this.warn(`'--force' used: skipping confirmation, deleting dataset "${datasetName}"`)
+      this.warn(
+        `Deleting dataset "${datasetName}" in project "${projectId}" without confirmation because \`--force\` was set.`,
+      )
     } else {
       try {
         const project = await getProjectById(projectId)
@@ -104,7 +109,7 @@ export class DeleteDatasetCommand extends SanityCommand<typeof DeleteDatasetComm
 
     try {
       await deleteDataset({datasetName, projectId})
-      this.log('Dataset deleted successfully')
+      this.log('Dataset deleted')
     } catch (error) {
       const err = error instanceof Error ? error : new Error(`${error}`)
       deleteDatasetDebug(`Error deleting dataset ${datasetName}`, err)

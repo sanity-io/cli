@@ -6,7 +6,10 @@ import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
-import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
+import {
+  getStudioCommandWorkDir,
+  resolveStudioCommandConfig,
+} from '../actions/targets/blueprintMode.js'
 import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
@@ -53,7 +56,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   public async run(): Promise<void> {
     const {flags} = await this.parse(BuildCommand)
 
-    const workDir = (await this.getProjectRoot()).directory
+    const workDir = await getStudioCommandWorkDir(this)
 
     const {cliConfig, mode, studio} = await resolveStudioCommandConfig({
       blueprints: flags.blueprints,

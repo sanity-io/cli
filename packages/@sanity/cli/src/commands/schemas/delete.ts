@@ -23,12 +23,12 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
 
   static override examples = [
     {
-      command: '<%= config.bin %> <%= command.id %> --ids sanity.workspace.schema.workspaceName',
+      command: '<%= config.bin %> <%= command.id %> --ids _.schemas.workspaceName',
       description: 'Delete a single schema',
     },
     {
       command:
-        '<%= config.bin %> <%= command.id %> --ids sanity.workspace.schema.workspaceName,prefix.sanity.workspace.schema.otherWorkspace',
+        '<%= config.bin %> <%= command.id %> --ids _.schemas.workspaceName,_.schemas.otherWorkspace.tag.preview',
       description: 'Delete multiple schemas',
     },
   ]
@@ -65,7 +65,8 @@ export class DeleteSchemaCommand extends SanityCommand<typeof DeleteSchemaComman
     yes: requiredWhenUnattended(
       Flags.boolean({
         char: 'y',
-        description: 'Delete schemas without prompting for confirmation',
+        description:
+          'Delete schemas without prompting for confirmation. Required in unattended runs.',
       }),
     ),
   }

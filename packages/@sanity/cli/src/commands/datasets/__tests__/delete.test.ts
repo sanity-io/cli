@@ -75,8 +75,10 @@ describe('#dataset:delete', () => {
         mocks: defaultMocks,
       },
     )
-    expect(stderr).toContain(`--force' used: skipping confirmation, deleting dataset`)
-    expect(stdout).toBe('Dataset deleted successfully\n')
+    expect(stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')).toContain(
+      `Deleting dataset "${TEST_DATASET_NAME}" in project "${TEST_PROJECT_ID}" without confirmation because \`--force\` was set.`,
+    )
+    expect(stdout).toBe('Dataset deleted\n')
   })
 
   test('refuses direct deletion in Blueprints mode even with --force', async () => {
@@ -89,7 +91,7 @@ describe('#dataset:delete', () => {
 
     expect(error?.message).toContain('`--no-blueprints`')
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
-    expect(stderr).not.toContain('skipping confirmation')
+    expect(stderr).not.toContain('without confirmation')
     expect(mockGetProjectById).not.toHaveBeenCalled()
     expect(mockInput).not.toHaveBeenCalled()
     expect(mockDeleteDataset).not.toHaveBeenCalled()
@@ -126,7 +128,7 @@ describe('#dataset:delete', () => {
     expect(stdout).toContain(
       `Deleting dataset "${TEST_DATASET_NAME}" from project "${TEST_PROJECT_NAME} (${TEST_PROJECT_ID})"`,
     )
-    expect(stdout).toContain('Dataset deleted successfully\n')
+    expect(stdout).toContain('Dataset deleted\n')
     expect(mockInput).toHaveBeenCalledWith({
       message: `Delete dataset "${TEST_DATASET_NAME}"?\n  Type the dataset name to confirm:`,
       validate: expect.any(Function),

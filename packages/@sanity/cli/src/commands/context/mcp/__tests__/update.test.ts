@@ -3,6 +3,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {httpError} from '../../../../../test/helpers/httpError.js'
 import {parseArguments} from '../../../../util/parseArguments.js'
+import {StackLinkReadError} from '../../../../util/stackLinkError.js'
 import {contextRoutes} from '../../__tests__/contextRoutes.js'
 import {UpdateMcpEndpointCommand} from '../update.js'
 import {mcpDoc, mcpEndpoint, withConfig} from './fixtures.js'
@@ -137,7 +138,10 @@ describe('context mcp update', () => {
   test('reports an unreadable link before looking up the endpoint', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(UpdateMcpEndpointCommand, [
@@ -147,7 +151,7 @@ describe('context mcp update', () => {
       'Updated',
     ])
 
-    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('contains invalid JSON')
     expect(error?.message).toContain('--organization')
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockEdit).not.toHaveBeenCalled()

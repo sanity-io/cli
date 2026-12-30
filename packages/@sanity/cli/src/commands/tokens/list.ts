@@ -15,6 +15,7 @@ import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
 import {resolveTokenScope} from '../../util/resolveTokenScope.js'
 import {Table} from '../../util/responsiveTable.js'
 import {getBlueprintsFlag, getOrganizationFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {describeStackLinkProblem, StackLinkReadError} from '../../util/stackLinkError.js'
 
 const listTokenDebug = subdebug('tokens:list')
 
@@ -64,18 +65,22 @@ export class TokensListCommand extends SanityCommand<typeof TokensListCommand> {
     let {organization} = flags
     const directProject = organization ? undefined : readProjectTarget(flags.project)
     if (mode === 'blueprints' && !organization && !directProject) {
+      const override = 'Or pass `--project <id>` or `--organization <id>`.'
+      let checkout
       try {
-        const checkout = getCheckoutBlueprint()
-        if (checkout && 'scopeId' in checkout && checkout.scopeType === 'organization') {
-          organization = checkout.scopeId
-        }
+        checkout = getCheckoutBlueprint()
       } catch (cause) {
+        if (!(cause instanceof StackLinkReadError)) throw cause
         listTokenDebug('Error reading the local Blueprint Stack link', cause)
-        this.error(
-          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--project` or `--organization`.',
-          {exit: exitCodes.USAGE_ERROR},
-        )
+        this.error(`${cause.message} ${override}`, {exit: exitCodes.USAGE_ERROR})
       }
+
+      if (checkout && 'incompleteLink' in checkout) {
+        this.error(`${describeStackLinkProblem(checkout, process.cwd())} ${override}`, {
+          exit: exitCodes.USAGE_ERROR,
+        })
+      }
+      if (checkout?.scopeType === 'organization') organization = checkout.scopeId
     }
 
     const scope = await resolveTokenScope({

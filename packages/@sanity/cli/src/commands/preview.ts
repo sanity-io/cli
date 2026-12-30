@@ -4,7 +4,10 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {previewAction} from '../actions/preview/previewAction.js'
-import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
+import {
+  getStudioCommandWorkDir,
+  resolveStudioCommandConfig,
+} from '../actions/targets/blueprintMode.js'
 import {type PreviewServer} from '../server/previewServer.js'
 import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
@@ -39,7 +42,7 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
   public async run(): Promise<PreviewServer | {close: () => Promise<void>} | void> {
     const {args, flags} = await this.parse(PreviewCommand)
 
-    const workDir = (await this.getProjectRoot()).directory
+    const workDir = await getStudioCommandWorkDir(this)
     const {cliConfig, mode} = await resolveStudioCommandConfig({
       blueprints: flags.blueprints,
       loadCliConfig: () => this.getCliConfig(),
