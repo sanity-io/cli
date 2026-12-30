@@ -37,6 +37,7 @@ export const evaluate: Eval = async (context) => {
     cwd,
   )
   const commands = {
+    requireStackTarget: true,
     targetingCommands: ['datasets visibility set', 'dataset visibility set'],
     taskCommands: ['datasets visibility get', 'dataset visibility get'],
   }

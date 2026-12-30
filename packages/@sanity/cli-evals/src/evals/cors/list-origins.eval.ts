@@ -39,7 +39,11 @@ export const evaluate: Eval = async (context) => {
       [{args: ['cors', 'list']}],
       cwd,
     )
-    const commands = {targetingCommands: ['cors add', 'cors delete'], taskCommands: ['cors list']}
+    const commands = {
+      requireStackTarget: true,
+      targetingCommands: ['cors add', 'cors delete'],
+      taskCommands: ['cors list'],
+    }
     return {
       listedConfiguredOrigins: calls.some(({args, code, output}) => {
         if (code !== 0 || !checkTargeting([args], context.targeting, commands)) return false

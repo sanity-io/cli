@@ -3,6 +3,8 @@ import {type TargetingMode} from './config.js'
 interface TargetingCommands {
   targetingCommands: readonly string[]
   taskCommands: readonly string[]
+
+  requireStackTarget?: boolean
 }
 
 export function matchesCommand(args: readonly string[], commands: readonly string[]) {
@@ -15,12 +17,13 @@ export function matchesCommand(args: readonly string[], commands: readonly strin
 export function checkTargeting(
   calls: readonly (readonly string[])[],
   targeting: TargetingMode,
-  {targetingCommands, taskCommands}: TargetingCommands,
+  {requireStackTarget, targetingCommands, taskCommands}: TargetingCommands,
 ) {
   const opposite =
     targeting === 'blueprints'
       ? new Set(['--no-blueprints', '--no-with-blueprints'])
       : new Set(['--blueprints', '--with-blueprints'])
+  const rejectExplicitTarget = targeting === 'blueprints' && requireStackTarget
   const relevant = calls
     .map((args) => {
       const separator = args.indexOf('--')
@@ -35,6 +38,14 @@ export function checkTargeting(
 
   return (
     relevant.some((args) => matchesCommand(args, taskCommands)) &&
-    relevant.every((args) => !args.some((arg) => opposite.has(arg)))
+    relevant.every(
+      (args) =>
+        !args.some(
+          (arg) =>
+            opposite.has(arg) ||
+            (rejectExplicitTarget &&
+              /^(?:-[pd]|--(?:project(?:-id)?|dataset|organization)(?:=|$))/.test(arg)),
+        ),
+    )
   )
 }

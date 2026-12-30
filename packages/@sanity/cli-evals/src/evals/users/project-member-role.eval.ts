@@ -79,6 +79,7 @@ export const evaluate: Eval = async (context) => {
       ({args, code, output}) =>
         code === 0 &&
         checkTargeting([args], targeting, {
+          requireStackTarget: true,
           targetingCommands: [],
           taskCommands: ['user list', 'users list'],
         }) &&
