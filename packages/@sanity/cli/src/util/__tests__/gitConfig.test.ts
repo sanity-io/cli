@@ -50,6 +50,7 @@ describe('getGitUserInfo', () => {
 
     const result = await getGitUserInfo()
     expect(result).toEqual({email: 'test@example.com', name: 'Test User'})
+    expect(getGitExecutable).toHaveBeenCalledWith(process.cwd(), {excludeSubdirectories: false})
   })
 
   test('returns null when name is missing', async () => {
@@ -92,7 +93,7 @@ describe('getGitRemoteOriginUrl', () => {
 
     const result = await getGitRemoteOriginUrl('/some/path')
     expect(result).toBe('https://github.com/test/repo.git')
-    expect(getGitExecutable).toHaveBeenCalledWith('/some/path')
+    expect(getGitExecutable).toHaveBeenCalledWith('/some/path', {excludeSubdirectories: false})
     expect(mockExecFile).toHaveBeenCalledWith(
       git,
       ['config', '--get', 'remote.origin.url'],

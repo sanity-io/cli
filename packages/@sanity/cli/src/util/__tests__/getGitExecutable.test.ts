@@ -72,6 +72,34 @@ describe('getGitExecutable', () => {
     })
   })
 
+  test.each(['C:/Users/me', 'C:/'])(
+    'finds user-installed Git when reading config from %s',
+    (cwd) => {
+      const userGitDir = 'C:/Users/me/AppData/Local/Programs/Git/cmd'
+      const userGit = win32.join(userGitDir, 'git.exe')
+      vi.stubEnv('PATH', `${cwd};${userGitDir}`)
+      mockWhich.mockReturnValueOnce([userGit])
+
+      expect(getGitExecutable(cwd, {excludeSubdirectories: false})).toBe(userGit)
+      expect(mockWhich).toHaveBeenCalledExactlyOnceWith(win32.join(userGitDir, 'git'), {
+        all: true,
+        nothrow: true,
+        pathExt: '.com;.exe',
+      })
+    },
+  )
+
+  test('still skips a config lookup that resolves to Git directly in the working directory', () => {
+    const redirectedGit = win32.join(gitDir, 'git.com')
+    vi.stubEnv('PATH', gitDir)
+    mockWhich.mockReturnValueOnce([redirectedGit, git])
+    vi.mocked(realpathSync.native).mockImplementation((path) =>
+      path === redirectedGit ? win32.join(projectDir, 'git.com') : path.toString(),
+    )
+
+    expect(getGitExecutable(projectDir, {excludeSubdirectories: false})).toBe(git)
+  })
+
   test('skips a candidate that resolves to a batch wrapper', () => {
     const nextGit = win32.join(gitDir, 'git.com')
     vi.stubEnv('PATH', gitDir)
@@ -91,6 +119,18 @@ describe('getGitExecutable', () => {
 
     expect(getGitExecutable(projectDir)).toBeUndefined()
     expect(mockWhich).not.toHaveBeenCalled()
+  })
+
+  test('skips an executable whose native path cannot be resolved', () => {
+    const unavailableGit = win32.join(gitDir, 'git.com')
+    vi.stubEnv('PATH', gitDir)
+    mockWhich.mockReturnValueOnce([unavailableGit, git])
+    vi.mocked(realpathSync.native).mockImplementation((path) => {
+      if (path === unavailableGit) throw new Error('Native path is unavailable')
+      return path.toString()
+    })
+
+    expect(getGitExecutable(projectDir)).toBe(git)
   })
 
   test.each(['', '.CMD;.BAT'])(

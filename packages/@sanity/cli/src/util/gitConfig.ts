@@ -27,7 +27,8 @@ export async function getGitRemoteOriginUrl(cwd: string): Promise<string | undef
 }
 
 async function gitConfigGet(key: string, options?: {cwd?: string}): Promise<string | undefined> {
-  const git = getGitExecutable(options?.cwd ?? process.cwd())
+  // The launch directory can contain a user-installed Git, such as under AppData.
+  const git = getGitExecutable(options?.cwd ?? process.cwd(), {excludeSubdirectories: false})
   if (!git) return
 
   return new Promise((resolve) => {
