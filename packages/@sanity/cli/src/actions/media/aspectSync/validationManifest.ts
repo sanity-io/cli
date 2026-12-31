@@ -18,6 +18,8 @@
  * - `Rule.either`/`Rule.all` groups with a member that does not serialize
  *   (a regex, or a custom rule), which readers would otherwise rebuild as a
  *   group that accepts everything.
+ * - Rules comparing against another field (`Rule.valueOfField`), which the
+ *   manifest would otherwise drop.
  */
 
 import {Schema} from '@sanity/schema'
@@ -26,6 +28,8 @@ import {
   type Schema as CompiledSchema,
   type CustomValidatorResult,
   type Rule,
+  type RuleSpec,
+  type SchemaType,
   type SchemaValidationValue,
 } from '@sanity/types'
 import {hasValidationContext, inferFromSchema} from '@sanity/validation/_internal'
@@ -79,6 +83,8 @@ export function extractValidationManifest(definition: unknown): ExtractedValidat
     types: [{fields: [deferContextCallbacks(definition)], name: WRAPPER_TYPE_NAME, type: 'object'}],
   }) as CompiledSchema
   inferFromSchema(compiled)
+  const wrapperType = compiled.get(WRAPPER_TYPE_NAME)
+  if (wrapperType) deferFieldReferences(wrapperType, new Set())
 
   const wrapper = extractManifestSchemaTypes(compiled).find(
     (type) => type.name === WRAPPER_TYPE_NAME,
@@ -142,6 +148,51 @@ function deferValidation(validation: unknown): unknown {
 
 function notEvaluated(): CustomValidatorResult {
   return true
+}
+
+/**
+ * A rule comparing against another field holds a symbol-typed constraint,
+ * which the manifest drops along with the rule. Replace such rules, including
+ * `either`/`all` groups containing one, with a custom rule so the field
+ * reports its validation as not evaluated.
+ */
+function deferFieldReferences(type: SchemaType, visited: Set<SchemaType>): void {
+  if (visited.has(type)) return
+  visited.add(type)
+
+  if (Array.isArray(type.validation)) {
+    // Compiled and inferred, the validation is an array of rules.
+    type.validation = (type.validation as Rule[]).map((rule): Rule => {
+      if (!isRule(rule) || !rule._rules.some((spec) => referencesField(spec))) return rule
+      // `cloneWithRules` appends and `reset` mutates in place, so replace the
+      // specs on a plain clone, which keeps the rule's level and message.
+      const next = rule.clone()
+      next._rules = rule._rules.map((spec) =>
+        referencesField(spec) ? {constraint: notEvaluated, flag: 'custom'} : spec,
+      )
+      return next
+    })
+  }
+
+  if ('fields' in type) {
+    for (const field of type.fields) deferFieldReferences(field.type, visited)
+  }
+  if ('of' in type) {
+    for (const member of type.of) deferFieldReferences(member, visited)
+  }
+}
+
+function referencesField(spec: RuleSpec): boolean {
+  const {constraint} = spec as {constraint?: unknown}
+  if (isRecord(constraint) && typeof constraint.type === 'symbol') return true
+  if ((spec.flag === 'either' || spec.flag === 'all') && Array.isArray(constraint)) {
+    return constraint.some((member) => isRule(member) && member._rules.some(referencesField))
+  }
+  return false
+}
+
+function isRule(value: unknown): value is Rule {
+  return isRecord(value) && Array.isArray(value._rules) && typeof value.clone === 'function'
 }
 
 /** Store `either`/`all` groups whose members did not serialize as "not evaluated" markers. */
