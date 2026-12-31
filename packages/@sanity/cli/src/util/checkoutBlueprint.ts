@@ -1,5 +1,5 @@
-import {existsSync} from 'node:fs'
-import {dirname, join, resolve} from 'node:path'
+import {existsSync, realpathSync} from 'node:fs'
+import {dirname, isAbsolute, join, relative, resolve, sep} from 'node:path'
 
 import {
   BLUEPRINT_FILE_NAMES,
@@ -43,12 +43,15 @@ type CheckoutBlueprintDiagnostic =
 export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnostic | undefined {
   if (getCliExecutionContext()) return
 
-  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
+  const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
+  for (const directory of directories) {
     let link: ReturnType<typeof readStackConfigFile>
-    try {
-      link = readStackConfigFile(directory)
-    } catch (error) {
-      return {directory, error}
+    if (resolveCheckoutFile(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE), root)) {
+      try {
+        link = readStackConfigFile(directory)
+      } catch (error) {
+        return {directory, error}
+      }
     }
     if (link?.stackId && link.projectId) {
       return {directory, scopeId: link.projectId, scopeType: 'project', stackId: link.stackId}
@@ -70,17 +73,18 @@ export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnos
     }
 
     // An unlinked Blueprint must not inherit a parent's Stack.
-    if (hasBlueprintManifest(directory)) return {directory, unlinked: true}
+    if (findBlueprintManifest(directory, root)) return {directory, unlinked: true}
   }
 }
 
 export function hasBlueprintConfig(cwd?: string): boolean {
   if (getCliExecutionContext()) return false
 
-  for (const directory of checkoutDirectories(cwd ?? process.cwd())) {
+  const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
+  for (const directory of directories) {
     if (
-      hasBlueprintManifest(directory) ||
-      existsSync(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE))
+      findBlueprintManifest(directory, root) ||
+      resolveCheckoutFile(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE), root)
     ) {
       return true
     }
@@ -88,45 +92,71 @@ export function hasBlueprintConfig(cwd?: string): boolean {
   return false
 }
 
+interface CheckoutBlueprintFile {
+  path: string
+  realPath: string
+}
+
 /**
  * The nearest Blueprint file within the Git checkout or local project containing `cwd`.
  */
-export function findCheckoutBlueprintFile(cwd = process.cwd()): string | undefined {
-  if (getCliExecutionContext()) return undefined
+export function findCheckoutBlueprintFile(cwd?: string): CheckoutBlueprintFile | undefined {
+  if (getCliExecutionContext()) return
 
-  for (const directory of checkoutDirectories(cwd)) {
-    const name = BLUEPRINT_FILE_NAMES.find((candidate) => existsSync(join(directory, candidate)))
-    if (name) return join(directory, name)
+  const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
+  for (const directory of directories) {
+    const manifest = findBlueprintManifest(directory, root)
+    if (manifest) return manifest
   }
-  return undefined
 }
 
-function hasBlueprintManifest(directory: string): boolean {
-  return BLUEPRINT_FILE_NAMES.some((name) => existsSync(join(directory, name)))
+function findBlueprintManifest(directory: string, root: string | undefined) {
+  for (const name of BLUEPRINT_FILE_NAMES) {
+    const path = join(directory, name)
+    const realPath = resolveCheckoutFile(path, root)
+    if (realPath) return {path, realPath}
+  }
+}
+
+function resolveCheckoutFile(path: string, root: string | undefined) {
+  if (!root || !existsSync(path)) return
+  const realPath = tryRealPath(path)
+  if (!realPath) return
+  const relativePath = relative(root, realPath)
+  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
+    return
+  return realPath
+}
+
+function tryRealPath(path: string): string | undefined {
+  try {
+    return realpathSync(path)
+  } catch {
+    return undefined
+  }
 }
 
 const projectMarkers = ['package.json', 'sanity.cli.ts', 'sanity.cli.js']
 
-function* checkoutDirectories(cwd: string) {
-  const start = resolve(cwd)
-  yield start
-  if (existsSync(join(start, '.git'))) return
+function getCheckoutScope(cwd: string) {
+  const directories = checkoutDirectories(cwd)
+  return {directories, root: tryRealPath(directories.at(-1) ?? cwd)}
+}
 
-  const ancestors: string[] = []
-  let projectDepth = hasProjectMarker(start) ? 0 : undefined
-  for (let directory = dirname(start); directory !== start; directory = dirname(directory)) {
-    ancestors.push(directory)
-    if (existsSync(join(directory, '.git'))) {
-      // A repository can declare Studios in workspace packages below its root.
-      yield* ancestors
-      return
-    }
-    if (directory === dirname(directory)) break
-    if (projectDepth === undefined && hasProjectMarker(directory)) projectDepth = ancestors.length
+function checkoutDirectories(cwd: string): string[] {
+  const start = resolve(cwd)
+  const directories: string[] = []
+  let projectDepth: number | undefined
+  for (let directory = start; ; directory = dirname(directory)) {
+    directories.push(directory)
+    if (existsSync(join(directory, '.git'))) return directories
+    const parent = dirname(directory)
+    if (directory === parent) break
+    if (projectDepth === undefined && hasProjectMarker(directory)) projectDepth = directories.length
   }
 
   // Without a repository, only search as far as the nearest identifiable project root.
-  yield* ancestors.slice(0, projectDepth ?? 0)
+  return directories.slice(0, projectDepth ?? 1)
 }
 
 function hasProjectMarker(directory: string): boolean {

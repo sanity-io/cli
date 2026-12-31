@@ -1,4 +1,4 @@
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
@@ -169,7 +169,9 @@ test('finds the nearest blueprint file, but never one above the git root', () =>
     expect(findCheckoutBlueprintFile(studio)).toBeUndefined()
 
     writeFileSync(join(root, 'sanity.blueprint.ts'), 'export default () => ({})')
-    expect(findCheckoutBlueprintFile(studio)).toBe(join(root, 'sanity.blueprint.ts'))
+    expect(findCheckoutBlueprintFile(studio)).toMatchObject({
+      path: join(root, 'sanity.blueprint.ts'),
+    })
   } finally {
     rmSync(outer, {force: true, recursive: true})
   }
@@ -196,7 +198,7 @@ test.each(['package.json', 'sanity.cli.ts', 'sanity.cli.js'])(
       writeFileSync(blueprintPath, '{"resources":[]}')
       writeStackLink(project, {projectId: 'local-project', stackId: 'ST-local'})
 
-      expect(findCheckoutBlueprintFile(cwd)).toBe(blueprintPath)
+      expect(findCheckoutBlueprintFile(cwd)).toMatchObject({path: blueprintPath})
       expect(hasBlueprintConfig(cwd)).toBe(true)
       expect(getCheckoutBlueprint(cwd)).toMatchObject({directory: project, stackId: 'ST-local'})
     } finally {
@@ -219,7 +221,46 @@ test('checks only the working directory without a project marker', () => {
 
     const blueprintPath = join(cwd, 'sanity.blueprint.json')
     writeFileSync(blueprintPath, '{"resources":[]}')
-    expect(findCheckoutBlueprintFile(cwd)).toBe(blueprintPath)
+    expect(findCheckoutBlueprintFile(cwd)).toMatchObject({path: blueprintPath})
+  } finally {
+    rmSync(outer, {force: true, recursive: true})
+  }
+})
+
+test.skipIf(process.platform === 'win32')('keeps linked files inside the checkout', () => {
+  const outer = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-outer-'))
+  try {
+    const root = join(outer, 'repo')
+    const local = join(root, 'local')
+    mkdirSync(join(root, '.git'), {recursive: true})
+    mkdirSync(local)
+
+    const manifest = join(root, 'sanity.blueprint.json')
+    const stackDirectory = join(root, '.sanity')
+    const outsideManifest = join(outer, 'sanity.blueprint.json')
+    writeFileSync(outsideManifest, '{"resources":[]}')
+    writeStackLink(outer, {projectId: 'outer-project', stackId: 'ST-outer'})
+    symlinkSync(outsideManifest, manifest, 'file')
+    symlinkSync(join(outer, '.sanity'), stackDirectory, 'dir')
+
+    expect(findCheckoutBlueprintFile(root)).toBeUndefined()
+    expect(hasBlueprintConfig(root)).toBe(false)
+    expect(getCheckoutBlueprint(root)).toBeUndefined()
+
+    rmSync(manifest)
+    rmSync(stackDirectory)
+    const localManifest = join(local, 'sanity.blueprint.json')
+    writeFileSync(localManifest, '{"resources":[]}')
+    writeStackLink(local, {projectId: 'local-project', stackId: 'ST-local'})
+    symlinkSync(localManifest, manifest, 'file')
+    symlinkSync(join(local, '.sanity'), stackDirectory, 'dir')
+
+    expect(findCheckoutBlueprintFile(root)).toEqual({
+      path: manifest,
+      realPath: realpathSync(localManifest),
+    })
+    expect(hasBlueprintConfig(root)).toBe(true)
+    expect(getCheckoutBlueprint(root)).toMatchObject({directory: root, stackId: 'ST-local'})
   } finally {
     rmSync(outer, {force: true, recursive: true})
   }

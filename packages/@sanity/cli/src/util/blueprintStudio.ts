@@ -1,7 +1,7 @@
 import {dirname, resolve} from 'node:path'
 
 import {type BlueprintStudioResource} from '@sanity/blueprints'
-import {readBlueprint} from '@sanity/blueprints/resolve'
+import {loadBlueprintFile} from '@sanity/blueprints/resolve'
 import {importModule, subdebug} from '@sanity/cli-core'
 
 import {findCheckoutBlueprintFile} from './checkoutBlueprint.js'
@@ -25,16 +25,19 @@ export type BlueprintStudioLookup =
  * @internal
  */
 export async function findBlueprintStudio(workDir: string): Promise<BlueprintStudioLookup> {
-  const blueprintPath = findCheckoutBlueprintFile(workDir)
-  if (!blueprintPath) return {status: 'missing'}
+  const file = findCheckoutBlueprintFile(workDir)
+  if (!file) return {status: 'missing'}
 
+  const {path: blueprintPath, realPath} = file
   let resources: unknown[]
   try {
-    ;({resources} = await readBlueprint({
-      env: null,
-      loader: (path) => importModule(path),
-      path: blueprintPath,
-    }))
+    const {blueprint} = await loadBlueprintFile(blueprintPath, {
+      loader: () => importModule(realPath),
+    })
+    resources = blueprint.resources ?? []
+    if (!Array.isArray(resources)) {
+      throw new TypeError(`Invalid blueprint in ${blueprintPath}: \`resources\` must be an array`)
+    }
   } catch (error) {
     debug('Could not load %s: %s', blueprintPath, error)
     return {
