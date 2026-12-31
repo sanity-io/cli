@@ -1,13 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import {type Readable} from 'node:stream'
 
 import {Args, Flags} from '@oclif/core'
 import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/cli-core'
 import {createRequester, nodeReadableFromWeb} from '@sanity/cli-core/request'
 import {spinner} from '@sanity/cli-core/ux'
-import {sanityImport} from '@sanity/import'
 import prettyMs from 'pretty-ms'
 
+import {importDatasetSafely} from '../../actions/datasets/importDatasetSafely.js'
 import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
@@ -28,21 +29,7 @@ interface ProgressEvent {
   update?: string
 }
 
-function getAssetsBase(source: string): string | undefined {
-  if (/^https?:\/\//i.test(source) || source === '-') {
-    return undefined
-  }
-
-  try {
-    const fileStats = fs.statSync(source)
-    const sourceIsFolder = fileStats.isDirectory()
-    return sourceIsFolder ? source : path.dirname(source)
-  } catch {
-    return undefined
-  }
-}
-
-async function getUriStream(uri: string): Promise<NodeJS.ReadableStream> {
+async function getUriStream(uri: string): Promise<Readable> {
   const request = createRequester()
 
   try {
@@ -108,6 +95,16 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
       default: false,
       description: 'Skip assets that cannot be fetched/uploaded',
     }),
+    'allow-local-assets': Flags.boolean({
+      default: false,
+      description:
+        'Allow a trusted local import to use assets outside the input directory or archive',
+    }),
+    'allow-private-asset-urls': Flags.boolean({
+      default: false,
+      description:
+        'Use the default network transport for trusted import data, including private addresses',
+    }),
     'allow-replacement-characters': Flags.boolean({
       default: false,
       description: 'Allow unicode replacement characters in imported documents',
@@ -162,7 +159,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
   private spinInterval?: NodeJS.Timeout | null
   private stepStart?: number
 
-  private static async getStream(source: string): Promise<NodeJS.ReadableStream> {
+  private static async getStream(source: string): Promise<Readable> {
     if (/^https?:\/\//i.test(source)) {
       return getUriStream(source)
     }
@@ -176,6 +173,8 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
     const {
       'allow-assets-in-different-dataset': allowAssetsInDifferentDataset,
       'allow-failing-assets': allowFailingAssets,
+      'allow-local-assets': allowOutsideLocalDirectory,
+      'allow-private-asset-urls': allowPrivateAssetUrls,
       'allow-replacement-characters': allowReplacementCharacters,
       'allow-system-documents': allowSystemDocuments,
       'asset-concurrency': assetConcurrency,
@@ -188,6 +187,13 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
     } = flags
 
     const {source, targetDataset: targetDatasetArg} = args
+    const localDirectory =
+      source === '-' || /^https?:\/\//i.test(source) ? undefined : path.dirname(source)
+    if (allowOutsideLocalDirectory && !localDirectory) {
+      return this.output.error('--allow-local-assets requires a local import file.', {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
     const suppliedDataset = datasetFlag ?? targetDatasetArg
     const mode = resolveBlueprintMode(flags.blueprints)
     const blueprintTarget =
@@ -256,7 +262,6 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
 
     try {
       const stream = await ImportDatasetCommand.getStream(source)
-      const assetsBase = getAssetsBase(source)
 
       const importOptions = {
         allowAssetsInDifferentDataset,
@@ -272,11 +277,14 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
         tag: 'sanity.import',
         targetDataset: dataset,
         targetProjectId: projectId,
-        ...(assetsBase ? {assetsBase} : {}),
         ...(assetConcurrency === undefined ? {} : {assetConcurrency}),
       }
 
-      const {numDocs, warnings} = await sanityImport(stream, importOptions)
+      const {numDocs, warnings} = await importDatasetSafely(stream, importOptions, {
+        allowOutsideLocalDirectory,
+        allowPrivateAssetUrls,
+        localDirectory,
+      })
 
       if (this.stepStart) {
         const timeSpent = prettyMs(Date.now() - this.stepStart, {secondsDecimalDigits: 2})
