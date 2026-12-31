@@ -163,12 +163,63 @@ test('finds the nearest blueprint file, but never one above the git root', () =>
     const studio = join(root, 'studio')
     mkdirSync(join(root, '.git'), {recursive: true})
     mkdirSync(studio)
+    writeFileSync(join(studio, 'package.json'), '{}')
     writeFileSync(join(outer, 'sanity.blueprint.ts'), 'export default () => ({})')
 
     expect(findCheckoutBlueprintFile(studio)).toBeUndefined()
 
     writeFileSync(join(root, 'sanity.blueprint.ts'), 'export default () => ({})')
     expect(findCheckoutBlueprintFile(studio)).toBe(join(root, 'sanity.blueprint.ts'))
+  } finally {
+    rmSync(outer, {force: true, recursive: true})
+  }
+})
+
+test.each(['package.json', 'sanity.cli.ts', 'sanity.cli.js'])(
+  'uses %s as the nearest project boundary without Git',
+  (marker) => {
+    const outer = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-outer-'))
+    try {
+      const project = join(outer, 'project')
+      const cwd = join(project, 'src')
+      mkdirSync(cwd, {recursive: true})
+      writeFileSync(join(outer, 'package.json'), '{"workspaces":["project"]}')
+      writeFileSync(join(project, marker), '{}')
+      writeFileSync(join(outer, 'sanity.blueprint.json'), '{"resources":[]}')
+      writeStackLink(outer, {projectId: 'outer-project', stackId: 'ST-outer'})
+
+      expect(findCheckoutBlueprintFile(cwd)).toBeUndefined()
+      expect(hasBlueprintConfig(cwd)).toBe(false)
+      expect(getCheckoutBlueprint(cwd)).toBeUndefined()
+
+      const blueprintPath = join(project, 'sanity.blueprint.json')
+      writeFileSync(blueprintPath, '{"resources":[]}')
+      writeStackLink(project, {projectId: 'local-project', stackId: 'ST-local'})
+
+      expect(findCheckoutBlueprintFile(cwd)).toBe(blueprintPath)
+      expect(hasBlueprintConfig(cwd)).toBe(true)
+      expect(getCheckoutBlueprint(cwd)).toMatchObject({directory: project, stackId: 'ST-local'})
+    } finally {
+      rmSync(outer, {force: true, recursive: true})
+    }
+  },
+)
+
+test('checks only the working directory without a project marker', () => {
+  const outer = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-outer-'))
+  try {
+    const cwd = join(outer, 'unmarked')
+    mkdirSync(cwd)
+    writeFileSync(join(outer, 'sanity.blueprint.json'), '{"resources":[]}')
+    writeStackLink(outer, {projectId: 'outer-project', stackId: 'ST-outer'})
+
+    expect(findCheckoutBlueprintFile(cwd)).toBeUndefined()
+    expect(hasBlueprintConfig(cwd)).toBe(false)
+    expect(getCheckoutBlueprint(cwd)).toBeUndefined()
+
+    const blueprintPath = join(cwd, 'sanity.blueprint.json')
+    writeFileSync(blueprintPath, '{"resources":[]}')
+    expect(findCheckoutBlueprintFile(cwd)).toBe(blueprintPath)
   } finally {
     rmSync(outer, {force: true, recursive: true})
   }

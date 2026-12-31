@@ -89,8 +89,7 @@ export function hasBlueprintConfig(cwd?: string): boolean {
 }
 
 /**
- * The nearest blueprint file above `cwd`, searching no higher than the git root, like
- * `hasBlueprintConfig`. A file above the repository is never returned.
+ * The nearest Blueprint file within the Git checkout or local project containing `cwd`.
  */
 export function findCheckoutBlueprintFile(cwd = process.cwd()): string | undefined {
   if (getCliExecutionContext()) return undefined
@@ -106,12 +105,30 @@ function hasBlueprintManifest(directory: string): boolean {
   return BLUEPRINT_FILE_NAMES.some((name) => existsSync(join(directory, name)))
 }
 
+const projectMarkers = ['package.json', 'sanity.cli.ts', 'sanity.cli.js']
+
 function* checkoutDirectories(cwd: string) {
-  let directory = resolve(cwd)
-  while (true) {
-    yield directory
-    const parent = dirname(directory)
-    if (directory === parent || existsSync(join(directory, '.git'))) return
-    directory = parent
+  const start = resolve(cwd)
+  yield start
+  if (existsSync(join(start, '.git'))) return
+
+  const ancestors: string[] = []
+  let projectDepth = hasProjectMarker(start) ? 0 : undefined
+  for (let directory = dirname(start); directory !== start; directory = dirname(directory)) {
+    ancestors.push(directory)
+    if (existsSync(join(directory, '.git'))) {
+      // A repository can declare Studios in workspace packages below its root.
+      yield* ancestors
+      return
+    }
+    if (directory === dirname(directory)) break
+    if (projectDepth === undefined && hasProjectMarker(directory)) projectDepth = ancestors.length
   }
+
+  // Without a repository, only search as far as the nearest identifiable project root.
+  yield* ancestors.slice(0, projectDepth ?? 0)
+}
+
+function hasProjectMarker(directory: string): boolean {
+  return projectMarkers.some((name) => existsSync(join(directory, name)))
 }

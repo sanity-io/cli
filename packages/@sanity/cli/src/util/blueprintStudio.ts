@@ -19,8 +19,8 @@ export type BlueprintStudioLookup =
   | {status: 'missing'}
 
 /**
- * Loads the nearest blueprint file above `workDir`, no higher than the git root, and finds the
- * `defineStudio` whose `root` is `workDir`.
+ * Loads the nearest Blueprint file within the checkout or project and finds the `defineStudio`
+ * whose `root` is `workDir`.
  *
  * @internal
  */
