@@ -1,29 +1,30 @@
-import {execFileSync, execSync, type ExecSyncOptions} from 'node:child_process'
+import {execFileSync, type ExecFileSyncOptions} from 'node:child_process'
 import {rmSync} from 'node:fs'
 import path from 'node:path'
+
+import {getVcsExecutable} from '../../util/getVcsExecutable.js'
 
 const defaultCommitMessage = 'feat: bootstrap sanity studio'
 
 export function tryGitInit(rootDir: string, commitMessage?: string): boolean {
-  const execOptions: ExecSyncOptions = {cwd: rootDir, stdio: 'ignore'}
+  const execOptions: ExecFileSyncOptions = {cwd: rootDir, stdio: 'ignore'}
 
   let didInit = false
   try {
-    execSync('git --version', execOptions)
-    if (isInGitRepository(rootDir) || isInMercurialRepository(rootDir)) {
+    const git = getVcsExecutable('git', rootDir)
+    if (!git) return false
+    execFileSync(git, ['--version'], execOptions)
+    if (isInGitRepository(rootDir, git) || isInMercurialRepository(rootDir)) {
       return false
     }
 
-    execSync('git init', execOptions)
+    execFileSync(git, ['init'], execOptions)
     didInit = true
 
-    execSync('git checkout -b main', execOptions)
+    execFileSync(git, ['checkout', '-b', 'main'], execOptions)
 
-    execSync('git add -A', execOptions)
-    execFileSync('git', ['commit', '-m', commitMessage || defaultCommitMessage], {
-      cwd: rootDir,
-      stdio: 'ignore',
-    })
+    execFileSync(git, ['add', '-A'], execOptions)
+    execFileSync(git, ['commit', '-m', commitMessage || defaultCommitMessage], execOptions)
     return true
   } catch {
     if (didInit) {
@@ -37,9 +38,9 @@ export function tryGitInit(rootDir: string, commitMessage?: string): boolean {
   }
 }
 
-function isInGitRepository(rootDir: string): boolean {
+function isInGitRepository(rootDir: string, git: string): boolean {
   try {
-    execSync('git rev-parse --is-inside-work-tree', {cwd: rootDir, stdio: 'ignore'})
+    execFileSync(git, ['rev-parse', '--is-inside-work-tree'], {cwd: rootDir, stdio: 'ignore'})
     return true
   } catch {
     // intentional noop
@@ -49,7 +50,9 @@ function isInGitRepository(rootDir: string): boolean {
 
 function isInMercurialRepository(rootDir: string): boolean {
   try {
-    execSync('hg --cwd . root', {cwd: rootDir, stdio: 'ignore'})
+    const hg = getVcsExecutable('hg', rootDir)
+    if (!hg) return false
+    execFileSync(hg, ['--cwd', '.', 'root'], {cwd: rootDir, stdio: 'ignore'})
     return true
   } catch {
     // intentional noop
