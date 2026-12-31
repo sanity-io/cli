@@ -1,5 +1,15 @@
 # Change Log
 
+## 8.46.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.46.0...cli-v8.46.1)
+
+_2026-12-31_
+
+### Bug Fixes
+
+- **cli:** clarify the studio blueprint mode warning ([#2703](https://github.com/sanity-io/cli/pull/2703)) ([57b9044](https://github.com/sanity-io/cli/commit/57b9044779fae22415152512d4b59bf071cd6053))
+
 ## 8.46.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.4...cli-v8.46.0)
