@@ -17,6 +17,7 @@ beforeEach(async () => {
   vi.clearAllMocks()
   vi.stubEnv('SANITY_STUDIO_SELECTOR_PROJECT', undefined)
   vi.stubEnv('SANITY_ACTIVE_ENV', undefined)
+  vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', undefined)
   repo = await mkdtemp(join(tmpdir(), 'sanity-studio-selector-'))
   process.chdir(repo)
   repo = process.cwd()
@@ -112,10 +113,31 @@ test('rejects the selector in Classic mode', async () => {
   })
 })
 
+test.each([undefined, true])(
+  'respects a selected Studio env opt-out with explicit --blueprints %s',
+  async (blueprints) => {
+    const studio = join(repo, 'apps', 'blog')
+    await mkdir(studio, {recursive: true})
+    await Promise.all([
+      writeFile(join(studio, 'sanity.config.js'), 'export default {}'),
+      writeFile(join(studio, '.env.production'), 'SANITY_CLI_BLUEPRINTS_ENABLED=false'),
+    ])
+
+    if (blueprints) {
+      await expect(select('editorial', blueprints)).resolves.toMatchObject({mode: 'blueprints'})
+      return
+    }
+    await expect(select('editorial', blueprints)).rejects.toMatchObject({
+      message: expect.stringContaining('requires Blueprints mode'),
+      oclif: {exit: exitCodes.USAGE_ERROR},
+    })
+  },
+)
+
 test('reports a Studio root without a Studio config', async () => {
   await expect(select('editorial')).rejects.toMatchObject({
     message: expect.stringContaining('No Studio config found'),
-    oclif: {exit: exitCodes.USAGE_ERROR},
+    oclif: {exit: exitCodes.RUNTIME_ERROR},
   })
 })
 
@@ -145,7 +167,7 @@ test('reports an unreadable Blueprint', async () => {
   await writeFile(blueprintPath, '{')
   await expect(select('editorial')).rejects.toMatchObject({
     message: expect.stringContaining('Could not load Blueprint'),
-    oclif: {exit: exitCodes.USAGE_ERROR},
+    oclif: {exit: exitCodes.RUNTIME_ERROR},
   })
 })
 

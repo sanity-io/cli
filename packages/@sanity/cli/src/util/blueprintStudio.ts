@@ -5,6 +5,7 @@ import {readBlueprint} from '@sanity/blueprints/resolve'
 import {importModule, subdebug} from '@sanity/cli-core'
 
 import {findCheckoutBlueprintFile} from './checkoutBlueprint.js'
+import {withProjectEnv} from './projectEnv.js'
 
 const debug = subdebug('blueprintStudio')
 
@@ -13,13 +14,13 @@ const debug = subdebug('blueprintStudio')
  *
  * @internal
  */
-export type BlueprintStudioLookup =
+export type BlueprintStudioLookup<Studio = BlueprintStudioResource> =
   | {blueprintPath: string; error: string; status: 'unreadable'}
-  | {blueprintPath: string; status: 'loaded'; studio: BlueprintStudioResource | undefined}
+  | {blueprintPath: string; status: 'loaded'; studio: Studio | undefined}
   | {status: 'missing'}
 
-type NamedBlueprintStudioLookup =
-  | BlueprintStudioLookup
+export type NamedBlueprintStudioLookup<Studio = BlueprintStudioResource> =
+  | BlueprintStudioLookup<Studio>
   | {blueprintPath: string; status: 'ambiguous'}
 
 /**
@@ -28,25 +29,35 @@ type NamedBlueprintStudioLookup =
  *
  * @internal
  */
-export function findBlueprintStudio(workDir: string): Promise<BlueprintStudioLookup>
+export function findBlueprintStudio(
+  workDir: string,
+  name?: undefined,
+  envMode?: string,
+): Promise<BlueprintStudioLookup>
 export function findBlueprintStudio(
   workDir: string,
   name: string,
+  envMode?: string,
 ): Promise<NamedBlueprintStudioLookup>
 export async function findBlueprintStudio(
   workDir: string,
   name?: string,
+  envMode?: string,
 ): Promise<NamedBlueprintStudioLookup> {
   const blueprintPath = findCheckoutBlueprintFile(workDir)
   if (!blueprintPath) return {status: 'missing'}
 
   let resources: unknown[]
   try {
-    ;({resources} = await readBlueprint({
-      env: null,
-      loader: (path) => importModule(path),
-      path: blueprintPath,
-    }))
+    const read = () =>
+      readBlueprint({
+        env: null,
+        loader: (path) => importModule(path),
+        path: blueprintPath,
+      })
+    ;({resources} = await (envMode
+      ? withProjectEnv(envMode, dirname(blueprintPath), read)
+      : read()))
   } catch (error) {
     debug('Could not load %s: %s', blueprintPath, error)
     return {

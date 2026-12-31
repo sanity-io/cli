@@ -34,7 +34,7 @@ export function injectProjectEnv(
   }
 }
 
-export function loadProjectEnv(mode: string, directory: string): Record<string, string> {
+function loadProjectEnv(mode: string, directory: string): Record<string, string> {
   try {
     // The empty prefix loads all variables for CLI config evaluation.
     // Vite's envPrefix controls which variables reach the client bundle.
@@ -44,6 +44,30 @@ export function loadProjectEnv(mode: string, directory: string): Record<string, 
     throw new EnvLoadError(`Failed to load environment files in ${directory}: ${message}`, {
       cause: error,
     })
+  }
+}
+
+export async function withProjectEnv<T>(
+  mode: string,
+  directory: string,
+  run: () => T,
+): Promise<Awaited<T>> {
+  const previousEnv = {...process.env}
+  let candidateEnv: Record<string, string> = {}
+  try {
+    candidateEnv = loadProjectEnv(mode, directory)
+    Object.assign(process.env, candidateEnv)
+    return await run()
+  } finally {
+    // Vite can set these directly before it returns the environment.
+    const keys = [...Object.keys(candidateEnv), 'VITE_USER_NODE_ENV', 'BROWSER', 'BROWSER_ARGS']
+    for (const key of keys) {
+      if (previousEnv[key] === undefined) {
+        delete process.env[key]
+      } else {
+        process.env[key] = previousEnv[key]
+      }
+    }
   }
 }
 
