@@ -12,6 +12,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {getDeployedStack} from '../../services/blueprints.js'
 import {inspectCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {createStudioStackWarning} from '../../util/studioStackWarning.js'
 import {
   createResourceBindingsResolver,
   prepareResourceBindings,
@@ -114,6 +115,24 @@ async function writeStudioFile(relativePath: string, source: string) {
 }
 
 describe('prepareResourceBindings', () => {
+  test('uses the declaring Blueprint Stack when the Studio directory has its own link', async () => {
+    const blueprintDirectory = path.dirname(studioDir)
+    vi.mocked(inspectCheckoutBlueprint).mockImplementation((directory) =>
+      directory === blueprintDirectory ? LINK : {...LINK, stackId: 'st-decoy'},
+    )
+    vi.mocked(getDeployedStack).mockResolvedValue(
+      deployedStack(BINDINGS.map(({id, name, type}) => ({externalId: id, name, type}))),
+    )
+    await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
+
+    await prepareResourceBindings(studioDir, {blueprintDirectory})
+
+    expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({stackId: LINK.stackId}),
+    )
+    expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toEqual(BINDINGS)
+  })
+
   test('says to deploy when a blueprint without a Stack link uses discovery', async () => {
     vi.mocked(inspectCheckoutBlueprint).mockReturnValue(undefined)
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
@@ -193,6 +212,35 @@ describe('prepareResourceBindings', () => {
     expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toStrictEqual([
       {id: 'abcd1234', name: 'demo-project', type: 'sanity.project'},
     ])
+  })
+
+  test('warns once for a conflicting Studio link when a lazy read retries', async () => {
+    const blueprintDirectory = path.dirname(studioDir)
+    const link = {...LINK, directory: blueprintDirectory}
+    vi.mocked(inspectCheckoutBlueprint).mockImplementation((directory) =>
+      directory === blueprintDirectory
+        ? link
+        : {...link, directory: studioDir, stackId: 'st-decoy'},
+    )
+    vi.mocked(getDeployedStack)
+      .mockRejectedValueOnce(new Error('network unavailable'))
+      .mockResolvedValueOnce(
+        deployedStack([{externalId: 'abcd1234', name: 'demo-project', type: 'sanity.project'}]),
+      )
+    await writeStudioFile('sanity.config.ts', 'export default {projectId: "abc123"}')
+    const warn = vi.fn()
+    const plugin = await prepareResourceBindings(studioDir, {
+      blueprintDirectory,
+      onStackResolved: createStudioStackWarning({commandId: 'dev', warn, workDir: studioDir}),
+    })
+
+    expect(warn).not.toHaveBeenCalled()
+    const load = plugin.load as (id: string) => Promise<string | null>
+    const discoveryId = '\0sanity-resource-bindings:@sanity/blueprints/discovery'
+    await expect(load(discoveryId)).rejects.toThrow('network unavailable')
+    await load(discoveryId)
+    expect(getDeployedStack).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('ignores Stack st-decoy'))
   })
 
   test('reads the Stack up front and hands the bindings to studio workers when discovery is used', async () => {

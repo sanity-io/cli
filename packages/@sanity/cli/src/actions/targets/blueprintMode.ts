@@ -80,6 +80,7 @@ export async function resolveStudioBlueprintMode(
   blueprints: boolean | undefined,
   workDir: string,
   configPath?: string,
+  envMode?: string,
 ): Promise<StudioBlueprintMode> {
   const hasLocalBlueprint = hasBlueprintConfig(workDir)
   const hasParentBlueprint = !hasLocalBlueprint && hasBlueprintConfigOutsideProject(workDir)
@@ -91,7 +92,7 @@ export async function resolveStudioBlueprintMode(
   if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
   if (hasParentBlueprint) return {mode: 'classic', reason: 'blueprint-outside-project'}
 
-  const lookup = await findBlueprintStudio(workDir)
+  const lookup = await findBlueprintStudio(workDir, undefined, envMode)
   switch (lookup.status) {
     case 'loaded': {
       const {blueprintPath, studio} = lookup
@@ -153,12 +154,18 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
  */
 export async function resolveStudioCommandConfig(options: {
   blueprints: boolean | undefined
+  envMode?: string
   loadCliConfig: () => Promise<CliConfig>
   warn: (message: string) => void
   workDir: string
-}): Promise<{cliConfig: CliConfig; mode: BlueprintMode; studio?: BlueprintStudioResource}> {
-  const {blueprints, loadCliConfig, warn, workDir} = options
-  const studioMode = await resolveStudioBlueprintMode(blueprints, workDir)
+}): Promise<{
+  blueprintDirectory?: string
+  cliConfig: CliConfig
+  mode: BlueprintMode
+  studio?: BlueprintStudioResource
+}> {
+  const {blueprints, envMode, loadCliConfig, warn, workDir} = options
+  const studioMode = await resolveStudioBlueprintMode(blueprints, workDir, undefined, envMode)
 
   switch (studioMode.reason) {
     case 'blueprint-outside-project': {
@@ -178,9 +185,9 @@ export async function resolveStudioCommandConfig(options: {
       return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
     }
     case 'declared': {
-      const {studio} = studioMode
+      const {blueprintPath, studio} = studioMode
       const cliConfig = await getBlueprintStudioCliConfig({loadCliConfig, studio, warn})
-      return {cliConfig, mode: 'blueprints', studio}
+      return {blueprintDirectory: dirname(blueprintPath), cliConfig, mode: 'blueprints', studio}
     }
     case 'no-blueprint': {
       if (blueprints === true) {

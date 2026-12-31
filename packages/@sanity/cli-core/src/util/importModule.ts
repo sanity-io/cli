@@ -44,6 +44,8 @@ export async function importModule<T = unknown>(
 
   const jiti = createJiti(import.meta.url, {
     debug: debug.enabled,
+    // Jiti can load compiled code from a shared temporary directory by default.
+    fsCache: false,
     jsx,
     tsconfigPaths: typeof tsconfigPath === 'string' ? tsconfigPath : true,
   })

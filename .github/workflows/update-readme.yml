@@ -16,9 +16,6 @@ permissions:
 jobs:
   update-readme:
     runs-on: ubuntu-latest
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     steps:
       - name: Generate GitHub App Token
         id: generate_token
@@ -37,7 +34,7 @@ jobs:
           node-version: 22
 
       - name: Build CLI
-        run: pnpm build:cli
+        run: pnpm build:cli --cache=local:rw
 
       - name: Generate README
         run: pnpm --filter @sanity/cli readme

@@ -60,7 +60,7 @@ After the run, the temp dir and tarballs are cleaned up.
 
 ### Skipping the pack step
 
-If `E2E_BINARY_PATH` is already set, `globalSetup` skips the pack and uses the provided binary. The scheduled workflow uses this to run e2e against `sanity@latest` from the npm registry instead of the working tree.
+If `E2E_BINARY_PATH` is already set, `globalSetup` skips the pack and uses the provided binary.
 
 To run against a custom binary locally:
 
@@ -163,15 +163,15 @@ describe('sanity --help', () => {
 Two workflows run e2e tests:
 
 - **`.github/workflows/e2e.yml`** — runs on PRs that touch `packages/@sanity/cli*`, `packages/create-sanity`, `fixtures/`, or `pnpm-lock.yaml`, and on every push to `main`. Matrix: Node 22/24/26 × 2 vitest shards. Uses the working-tree CLI (packed by `globalSetup`).
-- **`.github/workflows/e2e-scheduled.yml`** — runs hourly (and on manual dispatch) against `sanity@latest` from npm. It also runs registry-only coverage such as the `sanity new` mint, claim, and cleanup lifecycle. Catches regressions in the published artifact and posts to Slack on failure.
+- **`.github/workflows/e2e-scheduled.yml`** — runs hourly and on manual dispatch. A job without credentials checks `sanity --version`, `create-sanity --help`, and the npm, pnpm, and Yarn create commands with install scripts disabled. Authenticated E2E uses the binaries built from the checkout and includes the `sanity new` mint, claim, and cleanup lifecycle on Node 22. Failures in either job post to Slack.
 
-To trigger the scheduled workflow manually, use **Run workflow** on the Actions tab. Select the branch, supply a `cli_version` (e.g. `5.20.0`), and optionally target one Vitest suite with the `suite` input (e.g. `new.test.ts`). The default `all` runs the full suite.
+To trigger the scheduled workflow manually, use **Run workflow** on the Actions tab. Select the branch to build for E2E, supply a `cli_version` for the npm smoke test (e.g. `5.20.0`), and optionally target one E2E suite with `suite` (e.g. `new.test.ts`). The default `all` runs the full source E2E suite.
 
 To re-run a failed PR run, click **Re-run failed jobs** on the workflow run. Logs include each test's stdout/stderr; failures from the PTY session also dump the captured output, which is usually enough to diagnose.
 
 ### CI environment
 
-Both workflows inject the same `SANITY_E2E_*` env vars from GitHub Actions secrets — there is no `.env` file in CI. Currently injected:
+Both workflows inject the same `SANITY_E2E_*` env vars from GitHub Actions secrets into the **Run E2E tests** step:
 
 - `SANITY_E2E_TOKEN`
 - `SANITY_E2E_PROJECT_ID`

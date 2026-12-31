@@ -123,7 +123,7 @@ describe('resolveStudioBlueprintMode', () => {
       mode: 'blueprints',
       reason: 'declared',
     })
-    expect(findBlueprintStudio).toHaveBeenCalledWith('/repo/studio')
+    expect(findBlueprintStudio).toHaveBeenCalledWith('/repo/studio', undefined, undefined)
   })
 
   test('uses classic mode outside a Blueprint, without reading anything', async () => {
@@ -320,6 +320,7 @@ describe('resolveStudioCommandConfig', () => {
         workDir: '/repo/studio',
       }),
     ).resolves.toStrictEqual({
+      blueprintDirectory: path.dirname('/repo/sanity.blueprint.ts'),
       cliConfig: {deployment: {autoUpdates: true}},
       mode: 'blueprints',
       studio: STUDIO,

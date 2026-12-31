@@ -7,12 +7,10 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
-import {
-  getStudioCommandWorkDir,
-  resolveStudioCommandConfig,
-} from '../actions/targets/blueprintMode.js'
+import {resolveStudioCommand} from '../actions/targets/resolveStudioCommand.js'
 import {determineIsApp} from '../util/determineIsApp.js'
-import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
+import {getStudioCommandFlags} from '../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 import {toStderrOutput} from '../util/toStderrOutput.js'
 
 /**
@@ -59,20 +57,23 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
-    ...getStudioBlueprintsFlag(),
+    ...getStudioCommandFlags(),
   }
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['studio']})
 
   public async run(): Promise<{close?: () => Promise<void>; summary?: DevSummary}> {
     const {flags} = await this.parse(DevCommand)
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
-    const workDir = await getStudioCommandWorkDir(this)
-    const {cliConfig, mode} = await resolveStudioCommandConfig({
-      blueprints: flags.blueprints,
-      loadCliConfig: () => this.getCliConfig(),
-      warn: (message) => this.output.warn(message),
-      workDir,
-    })
+    const {blueprintDirectory, cliConfig, mode, onStackResolved, workDir} =
+      await resolveStudioCommand({
+        blueprints: flags.blueprints,
+        command: this,
+        commandId: 'dev',
+        studioName: flags.studio,
+        warn: (message) => output.warn(message),
+      })
     const isApp = determineIsApp(cliConfig)
 
     if (shouldWarnDashboardFlagIgnored(cliConfig, flags['load-in-dashboard'])) {
@@ -91,10 +92,12 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
 
     try {
       const result = await devAction({
+        blueprintDirectory,
         blueprintMode: mode,
         cliConfig,
         flags,
         isApp,
+        onStackResolved,
         output,
         workDir,
       })

@@ -7,7 +7,7 @@ import {getCliToken} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {readResourceBindings} from '../../server/resourceBindings.js'
-import {type CheckoutStack, inspectCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {createStudioStackWarning} from '../../util/studioStackWarning.js'
 import {resolveStudioBlueprintMode} from '../targets/blueprintMode.js'
 import {SCRIPT_BINDINGS_REQUEST, type ScriptBindingsResponse} from './scriptBindings.js'
 
@@ -72,14 +72,17 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
   })
 
   if (blueprintDir) {
+    const onStackResolved = createStudioStackWarning({
+      commandId: 'exec',
+      warn: (message) => ux.warn(message),
+      workDir,
+    })
     const respondToBindingRequest = async (message: unknown) => {
       if (message !== SCRIPT_BINDINGS_REQUEST) return
       proc.off('message', respondToBindingRequest)
       let response: ScriptBindingsResponse
       try {
-        const bindings = await readResourceBindings(blueprintDir, (stack) =>
-          warnIfStudioStackDiffers(workDir, stack),
-        )
+        const bindings = await readResourceBindings(blueprintDir, onStackResolved)
         response = {bindings}
       } catch (error) {
         response = {error: error instanceof Error ? error.message : String(error)}
@@ -128,33 +131,4 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
       reject(err)
     })
   })
-}
-
-function warnIfStudioStackDiffers(workDir: string, blueprint: CheckoutStack) {
-  if (workDir === blueprint.directory) return
-
-  const studio = inspectCheckoutBlueprint(workDir)
-  if (!studio || studio.directory === blueprint.directory || 'unlinked' in studio) return
-
-  if (
-    'stackId' in studio &&
-    studio.stackId === blueprint.stackId &&
-    studio.scopeType === blueprint.scopeType &&
-    studio.scopeId === blueprint.scopeId
-  ) {
-    return
-  }
-
-  const ignored = 'stackId' in studio ? formatStack(studio) : 'an invalid Stack link'
-  const studioDir = path.relative(process.cwd(), studio.directory) || '.'
-  const blueprintDir = path.relative(process.cwd(), blueprint.directory) || '.'
-  ux.warn(
-    `\`sanity exec\` uses the Blueprint's ${formatStack(blueprint)} and ignores ${ignored} in \`${studioDir}\`. ` +
-      'Your script may read or write a different project or dataset than you see in `sanity dev`. ' +
-      `To change the Stack, run \`sanity blueprints config --edit\` in \`${blueprintDir}\`.`,
-  )
-}
-
-function formatStack({scopeId, scopeType, stackId}: CheckoutStack) {
-  return `Stack ${stackId} (${scopeType} ${scopeId})`
 }

@@ -5,6 +5,7 @@ import {loadBlueprintFile} from '@sanity/blueprints/resolve'
 import {importModule, subdebug} from '@sanity/cli-core'
 
 import {findCheckoutBlueprintFile} from './checkoutBlueprint.js'
+import {withProjectEnv} from './projectEnv.js'
 
 const debug = subdebug('blueprintStudio')
 
@@ -13,27 +14,46 @@ const debug = subdebug('blueprintStudio')
  *
  * @internal
  */
-export type BlueprintStudioLookup =
+export type BlueprintStudioLookup<Studio = BlueprintStudioResource> =
   | {blueprintPath: string; error: string; status: 'unreadable'}
-  | {blueprintPath: string; status: 'loaded'; studio: BlueprintStudioResource | undefined}
+  | {blueprintPath: string; status: 'loaded'; studio: Studio | undefined}
   | {status: 'missing'}
+
+export type NamedBlueprintStudioLookup<Studio = BlueprintStudioResource> =
+  | BlueprintStudioLookup<Studio>
+  | {blueprintPath: string; status: 'ambiguous'}
 
 /**
  * Loads the nearest Blueprint file within the checkout or project and finds the `defineStudio`
- * whose `root` is `workDir`.
+ * with the requested name or whose `root` is `workDir`.
  *
  * @internal
  */
-export async function findBlueprintStudio(workDir: string): Promise<BlueprintStudioLookup> {
+export function findBlueprintStudio(
+  workDir: string,
+  name?: undefined,
+  envMode?: string,
+): Promise<BlueprintStudioLookup>
+export function findBlueprintStudio(
+  workDir: string,
+  name: string,
+  envMode?: string,
+): Promise<NamedBlueprintStudioLookup>
+export async function findBlueprintStudio(
+  workDir: string,
+  name?: string,
+  envMode?: string,
+): Promise<NamedBlueprintStudioLookup> {
   const file = findCheckoutBlueprintFile(workDir)
   if (!file) return {status: 'missing'}
 
   const {path: blueprintPath, realPath} = file
   let resources: unknown[]
   try {
-    const {blueprint} = await loadBlueprintFile(blueprintPath, {
-      loader: () => importModule(realPath),
-    })
+    const load = () => loadBlueprintFile(blueprintPath, {loader: () => importModule(realPath)})
+    const {blueprint} = await (envMode
+      ? withProjectEnv(envMode, dirname(blueprintPath), load)
+      : load())
     resources = blueprint.resources ?? []
     if (!Array.isArray(resources)) {
       throw new TypeError(`Invalid blueprint in ${blueprintPath}: \`resources\` must be an array`)
@@ -47,14 +67,30 @@ export async function findBlueprintStudio(workDir: string): Promise<BlueprintStu
     }
   }
 
+  const candidates =
+    name === undefined
+      ? resources
+      : resources.filter(
+          (resource) =>
+            typeof resource === 'object' &&
+            resource !== null &&
+            'name' in resource &&
+            resource.name === name,
+        )
+
+  if (name !== undefined && candidates.length > 1) {
+    return {blueprintPath, status: 'ambiguous'}
+  }
+
   const blueprintDir = dirname(blueprintPath)
   const studioRoot = resolve(workDir)
-  const studio = resources.find(
+  const studio = candidates.find(
     (resource): resource is BlueprintStudioResource =>
-      isStudioResource(resource) && resolve(blueprintDir, resource.root) === studioRoot,
+      isStudioResource(resource) &&
+      (name !== undefined || resolve(blueprintDir, resource.root) === studioRoot),
   )
   debug(
-    studio ? 'Found defineStudio(%s) in %s' : 'No defineStudio for this folder in %s',
+    studio ? 'Found defineStudio(%s) in %s' : 'No matching defineStudio in %s',
     studio?.name ?? blueprintPath,
     blueprintPath,
   )

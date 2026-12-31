@@ -1,32 +1,7 @@
 import {constants} from 'node:fs'
-import {type FileHandle, lstat, open} from 'node:fs/promises'
 import {join} from 'node:path'
 
-async function openRegularTemplateFile(
-  path: string,
-  flags: number,
-  mode?: number,
-): Promise<FileHandle> {
-  const existing = await lstat(path).catch((error: unknown) => {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return
-    throw error
-  })
-  if (existing && (!existing.isFile() || existing.nlink > 1)) {
-    throw new Error(`Cannot use a linked or non-regular template file at ${path}`)
-  }
-
-  const file = await open(path, flags | (constants.O_NOFOLLOW ?? 0), mode)
-  try {
-    const stat = await file.stat()
-    if (!stat.isFile() || stat.nlink > 1) {
-      throw new Error(`Cannot use a linked or non-regular template file at ${path}`)
-    }
-    return file
-  } catch (error) {
-    await file.close()
-    throw error
-  }
-}
+import {openRegularTemplateFile} from './templateFiles.js'
 
 async function ignoreGeneratedEnvFile(root: string, filename: string): Promise<void> {
   const file = await openRegularTemplateFile(

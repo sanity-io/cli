@@ -960,6 +960,9 @@ importers:
       tinyglobby:
         specifier: 'catalog:'
         version: 0.2.17
+      undici:
+        specifier: ^7.30.5
+        version: 7.30.5
       valibot:
         specifier: ^1.6.0
         version: 1.6.0(typescript@6.0.3)

@@ -44,9 +44,6 @@ jobs:
     if: needs.changes.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
     outputs:
       stats: ${{ steps.measure.outputs.stats }}
     steps:
@@ -59,6 +56,9 @@ jobs:
 
       # The launcher bundles init and its other dependencies, so it is the only package to serve.
       - name: Pack launcher
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
         run: |
           pnpm build:cli
           pnpm --filter create-sanity pack --pack-destination "$RUNNER_TEMP/packs"
