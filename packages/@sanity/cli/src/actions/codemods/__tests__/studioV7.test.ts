@@ -187,6 +187,31 @@ describe('planPackages', () => {
     expect(planPackages({dependencies: {sanity: 'next'}}, [], pinned).prod).toEqual(['sanity@^7'])
   })
 
+  test.each(['npm:^6.0.0', 'npm:sanity@^6.0.0', 'npm:sanity'])(
+    'upgrades a registry range for the same package (%s)',
+    (specifier) => {
+      expect(planPackages({dependencies: {sanity: specifier}}, [], pinned).prod).toEqual([
+        'sanity@^7',
+      ])
+    },
+  )
+
+  test.each(['npm:other@^6.0.0', 'npm:next', 'npm:6.0.0'])(
+    'keeps alternate or ambiguous npm package sources (%s)',
+    (specifier) => {
+      expect(planPackages({dependencies: {sanity: specifier}}, [], pinned)).toEqual({
+        catalog: [],
+        dev: [],
+        keptSources: ['sanity'],
+        prod: [],
+      })
+    },
+  )
+
+  test('keeps the version when the same-name npm selector already meets the pin', () => {
+    expect(planPackages({dependencies: {sanity: 'npm:sanity@^7'}}, [], pinned).prod).toEqual([])
+  })
+
   test('adds a required registry package listed only as a peer dependency', () => {
     const name = '@sanity/types'
     const plan = planPackages({peerDependencies: {[name]: '^6'}}, [name], pinned)

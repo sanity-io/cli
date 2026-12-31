@@ -51,8 +51,19 @@ function meets(specifier: string, range: string): boolean {
 }
 
 /** A registry version, range, or simple dist-tag that can be upgraded under the same name. */
-function isRegistrySpecifier(specifier: string): boolean {
-  return validRange(specifier) !== null || /^[a-z0-9_-]+$/i.test(specifier)
+function registrySelector(name: string, specifier: string): string | undefined {
+  const namedNpm = `npm:${name}`
+  if (specifier === namedNpm) return '*'
+  const namedNpmPrefix = `${namedNpm}@`
+  if (specifier.startsWith('npm:') && !specifier.startsWith(namedNpmPrefix)) {
+    const range = specifier.slice('npm:'.length)
+    // Package managers can read an unnamed npm selector as an alias unless it is clearly a range.
+    return /[<>=~^*|\s]/.test(range) && validRange(range) !== null ? range : undefined
+  }
+  const range = specifier.startsWith(namedNpmPrefix)
+    ? specifier.slice(namedNpmPrefix.length)
+    : specifier
+  return validRange(range) !== null || /^[a-z0-9_-]+$/i.test(range) ? range : undefined
 }
 
 interface Manifest {
@@ -124,7 +135,7 @@ export function planPackages(
   const keptSources = new Set<string>()
   for (const section of SECTIONS) {
     for (const [name, specifier] of Object.entries(manifest[section] ?? {})) {
-      if (!isRegistrySpecifier(specifier)) {
+      if (registrySelector(name, specifier) === undefined) {
         keptSources.add(name)
       }
     }
@@ -143,18 +154,19 @@ export function planPackages(
       const pin = pinned[name]
       const upgraded = isSanityPackage(name) || pin !== undefined
       if (!upgraded || keptSources.has(name) || Object.hasOwn(STUDIO_DEPENDENCIES, name)) continue
+      const range = registrySelector(name, specifier) ?? specifier
       const catalog = catalogOf(inCatalog, section, name)
       const prodSpecifier = manifest.dependencies?.[name]
       if (section === 'devDependencies' && prodSpecifier !== undefined) {
         // The same catalog entry needs no second update; anything else would conflict
         const prodCatalog = catalogOf(inCatalog, 'dependencies', name)
         const sameEntry = catalog !== undefined && catalog === prodCatalog
-        if (!sameEntry && (pin === undefined || !meets(specifier, pin))) {
+        if (!sameEntry && (pin === undefined || !meets(range, pin))) {
           inBoth.push({devSpecifier: specifier, name, ...(catalog ? {devCatalog: catalog} : {})})
         }
         continue
       }
-      if (pin !== undefined && meets(specifier, pin)) continue
+      if (pin !== undefined && meets(range, pin)) continue
       if (catalog === undefined) {
         plan[group].push(target(name))
       } else if (!plannedEntries.has(`${catalog}\0${name}`)) {
@@ -769,5 +781,5 @@ export async function packagesGoingToLatest(
   return [...plan.prod, ...plan.dev, ...plan.catalog]
     .filter((spec) => spec.endsWith('@latest'))
     .map((spec) => spec.slice(0, -'@latest'.length))
-    .map((name) => ({name, specifier: declared[name] ?? ''}))
+    .map((name) => ({name, specifier: registrySelector(name, declared[name] ?? '') ?? ''}))
 }
