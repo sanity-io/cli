@@ -33,11 +33,12 @@ export class List extends SanityCommand<typeof List> {
 
   public async run() {
     const {flags} = await this.parse(List)
+    const mode = resolveBlueprintMode(flags.blueprints)
     const projectId = await resolveProjectForCommand(
       this,
       flags,
       [{grant: 'read', permission: 'sanity.project.webhooks'}],
-      resolveBlueprintMode(flags.blueprints),
+      mode,
     )
 
     let hooks: Hook[]
@@ -48,6 +49,16 @@ export class List extends SanityCommand<typeof List> {
 
       listHookDebug(`Error fetching hooks for project ${projectId}`, err)
       this.error(`Hook list retrieval failed:\n${err.message}`, {exit: exitCodes.RUNTIME_ERROR})
+    }
+
+    if (hooks.length === 0) {
+      this.log(`No webhooks found in project "${projectId}".`)
+      if (mode === 'blueprints') {
+        this.log('To add a webhook, update your Blueprint and run `sanity blueprints deploy`.')
+      } else {
+        this.log(`To add a webhook, run \`sanity hooks create --project ${projectId}\`.`)
+      }
+      return
     }
 
     for (const hook of hooks) {

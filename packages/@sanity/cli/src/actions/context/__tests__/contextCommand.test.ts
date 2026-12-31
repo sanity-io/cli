@@ -12,6 +12,7 @@ import {UpdateSourceCommand} from '../../../commands/context/sources/edit.js'
 import {ListSourcesCommand} from '../../../commands/context/sources/list.js'
 import {StartSyncCommand} from '../../../commands/context/sources/sync.js'
 import {UpdateKnowledgeBaseCommand} from '../../../commands/context/update.js'
+import {StackLinkReadError} from '../../../util/stackLinkError.js'
 
 const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   getCheckoutBlueprint: vi.fn(),
@@ -131,7 +132,10 @@ describe('generated context commands', () => {
   test('reports an unreadable link before requesting initial context', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(GetMcpEndpointInitialContextCommand, [
@@ -139,7 +143,7 @@ describe('generated context commands', () => {
       '--blueprints',
     ])
 
-    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('contains invalid JSON')
     expect(error?.oclif?.exit).toBe(2)
     expect(mockRequest).not.toHaveBeenCalled()
   })

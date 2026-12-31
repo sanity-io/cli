@@ -8,6 +8,7 @@ import {resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
 import {getCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 import {loadOptionalCliConfig} from '../util/loadOptionalCliConfig.js'
 import {getBlueprintsFlag} from '../util/sharedFlags.js'
+import {describeStackLinkProblem, StackLinkReadError} from '../util/stackLinkError.js'
 import {withBlueprintResourceBindings} from '../util/withBlueprintResourceBindings.js'
 
 export class ManageCommand extends SanityCommand<typeof ManageCommand> {
@@ -40,16 +41,21 @@ export class ManageCommand extends SanityCommand<typeof ManageCommand> {
     let link
     try {
       link = getCheckoutBlueprint()
-    } catch {
-      this.error('Could not read the local Stack link. Check `.sanity/blueprint.config.json`.', {
-        exit: exitCodes.USAGE_ERROR,
-      })
+    } catch (cause) {
+      if (!(cause instanceof StackLinkReadError)) throw cause
+      this.error(cause.message, {exit: exitCodes.USAGE_ERROR})
     }
 
-    if (!link || 'incompleteLink' in link) {
-      this.error('Run `sanity blueprints config --edit` to link a Stack first.', {
-        exit: exitCodes.USAGE_ERROR,
-      })
+    if (!link) {
+      this.error(
+        'This Blueprint has no linked Stack. Run `sanity blueprints config --edit` to link one.',
+        {
+          exit: exitCodes.USAGE_ERROR,
+        },
+      )
+    }
+    if ('incompleteLink' in link) {
+      this.error(describeStackLinkProblem(link, process.cwd()), {exit: exitCodes.USAGE_ERROR})
     }
 
     return link.scopeType === 'organization'

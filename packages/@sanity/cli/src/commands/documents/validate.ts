@@ -179,9 +179,12 @@ export class ValidateDocumentsCommand extends SanityCommand<typeof ValidateDocum
         )
       }
 
+      const datasetLabel = dataset ? `dataset "${dataset}"` : 'the selected dataset'
       const confirmed = await confirm({
         default: true,
-        message: `Are you sure you want to continue?`,
+        message: file
+          ? 'Validate documents from the input file?'
+          : `Validate documents in ${datasetLabel}?`,
       })
 
       if (!confirmed) {

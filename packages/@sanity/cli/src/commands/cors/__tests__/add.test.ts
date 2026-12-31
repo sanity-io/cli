@@ -375,7 +375,7 @@ describe('#cors:add', () => {
       expect(confirm).toHaveBeenCalledWith(
         expect.objectContaining({
           default: false,
-          message: expect.stringContaining('Allow credentials'),
+          message: 'Allow credentials from "https://example.com"?',
         }),
       )
       expect(stdout).toContain('CORS origin added')
@@ -391,9 +391,12 @@ describe('#cors:add', () => {
         mocks: defaultMocks,
       })
 
-      expect(stdout).toContain('HIGHLY')
-      expect(stdout).toContain('recommend NOT allowing credentials')
-      expect(stdout).toContain('on origins containing wildcards')
+      expect(stdout).toContain('Scripts from any matching origin')
+      expect(stdout).toContain('Only enable credentials for specific origins you trust.')
+      expect(confirm).toHaveBeenLastCalledWith({
+        default: false,
+        message: 'Allow credentials from "https://*.example.com"?',
+      })
     })
   })
 

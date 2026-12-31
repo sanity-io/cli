@@ -7,7 +7,10 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 
 import {devAction} from '../actions/dev/devAction.js'
 import {devDebug} from '../actions/dev/devDebug.js'
-import {resolveStudioCommandConfig} from '../actions/targets/blueprintMode.js'
+import {
+  getStudioCommandWorkDir,
+  resolveStudioCommandConfig,
+} from '../actions/targets/blueprintMode.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 import {toStderrOutput} from '../util/toStderrOutput.js'
@@ -63,7 +66,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const {flags} = await this.parse(DevCommand)
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
-    const workDir = (await this.getProjectRoot()).directory
+    const workDir = await getStudioCommandWorkDir(this)
     const {cliConfig, mode} = await resolveStudioCommandConfig({
       blueprints: flags.blueprints,
       loadCliConfig: () => this.getCliConfig(),

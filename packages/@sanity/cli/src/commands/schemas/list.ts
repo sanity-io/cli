@@ -12,7 +12,7 @@ import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
-List stored schemas in the Studio workspaces or in the dataset selected in Blueprint mode.
+List stored schemas in the Studio workspaces or in the dataset selected in Blueprints mode.
 
 Note: This command is experimental and subject to change.
 `.trim()
@@ -44,12 +44,12 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
   static override flags = {
     ...getBlueprintsFlag(),
     ...getDatasetFlag({
-      description: 'Dataset to list schemas from in Blueprint mode',
+      description: 'Dataset to list schemas from in Blueprints mode',
       hidden: true,
       semantics: 'specify',
     }),
     ...getProjectIdFlag({
-      description: 'Project to list schemas from in Blueprint mode',
+      description: 'Project to list schemas from in Blueprints mode',
       hidden: true,
       semantics: 'specify',
     }),
@@ -87,10 +87,10 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
 
     const mode = resolveBlueprintMode(flags.blueprints)
     if (mode === 'classic' && (flags.project || flags.dataset)) {
-      const message = flags.blueprints
-        ? 'No Blueprint found in this checkout. Run `sanity blueprints config --edit` to link a Stack before using `--project` or `--dataset`.'
-        : 'The `--project` and `--dataset` flags require Blueprint mode. In Classic mode, schemas are listed from the Studio workspaces.'
-      this.error(message, {exit: exitCodes.USAGE_ERROR})
+      this.error(
+        'To use `--project` or `--dataset`, run from a Blueprint directory with `--blueprints`. Omit those flags to list schemas from your Sanity Studio workspaces in Classic mode.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
     }
 
     const target =

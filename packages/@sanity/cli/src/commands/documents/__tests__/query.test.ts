@@ -63,7 +63,7 @@ describe('#documents:query', () => {
     },
     {dataset: testDataset, flags: [], hasConfig: true, projectId: testProjectId},
     {dataset: testDataset, flags: ['--no-blueprints'], hasConfig: true, projectId: testProjectId},
-    {dataset: testDataset, flags: ['--blueprints'], hasConfig: false, projectId: testProjectId},
+    {dataset: testDataset, flags: [], hasConfig: false, projectId: testProjectId},
   ])(
     'uses project $projectId and dataset $dataset in a linked checkout with $flags',
     async ({dataset, flags, hasConfig, projectId}) => {

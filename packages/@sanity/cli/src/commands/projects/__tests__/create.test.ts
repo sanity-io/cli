@@ -197,7 +197,7 @@ describe('#projects:create', () => {
 
       expect(mocks.SanityCmdOutput.error).not.toHaveBeenCalled()
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
-        expect.stringContaining('Project created successfully'),
+        expect.stringContaining('Project created'),
       )
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
         expect.stringContaining(mockProject.displayName),
@@ -219,7 +219,7 @@ describe('#projects:create', () => {
       expect(mockCreateDataset).not.toHaveBeenCalled()
       expect(mocks.SanityCmdOutput.error).not.toHaveBeenCalled()
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
-        expect.stringContaining('Project created successfully'),
+        expect.stringContaining('Project created'),
       )
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
         expect.stringContaining(mockProject.displayName),
@@ -244,7 +244,7 @@ describe('#projects:create', () => {
 
     expect(mocks.SanityCmdOutput.error).not.toHaveBeenCalled()
     expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
-      expect.stringContaining('Project created successfully'),
+      expect.stringContaining('Project created'),
     )
     expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
       expect.stringContaining(mockProject.displayName),
@@ -272,7 +272,7 @@ describe('#projects:create', () => {
 
     expect(mocks.SanityCmdOutput.error).not.toHaveBeenCalled()
     expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
-      expect.stringContaining('Project created successfully'),
+      expect.stringContaining('Project created'),
     )
     expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
       expect.stringContaining(mockProject.displayName),
@@ -294,7 +294,7 @@ describe('#projects:create', () => {
 
     expect(mocks.SanityCmdOutput.error).not.toHaveBeenCalled()
     expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
-      expect.stringContaining('Project created successfully'),
+      expect.stringContaining('Project created'),
     )
     expect(mocks.SanityCmdOutput.logDiagnostic).toHaveBeenCalledWith(
       expect.stringContaining('Project created but dataset creation failed'),
@@ -316,7 +316,7 @@ describe('#projects:create', () => {
     expect(mocks.SanityCmdOutput.error).not.toHaveBeenCalled()
     expect(mocks.SanityCmdOutput.logJson).toHaveBeenCalledWith(mockProject)
     expect(mocks.SanityCmdOutput.log).not.toHaveBeenCalledWith(
-      expect.stringContaining('Project created successfully'),
+      expect.stringContaining('Project created'),
     )
   })
 
@@ -386,7 +386,7 @@ describe('#projects:create', () => {
         `Warning: Project created but its logo wasn't set: The image could not be processed\nTo set it, go to ${mockManageUrl}`,
       )
       expect(mocks.SanityCmdOutput.log).toHaveBeenCalledWith(
-        expect.stringContaining('Project created successfully'),
+        expect.stringContaining('Project created'),
       )
       expect(mocks.SanityCmdOutput.log).not.toHaveBeenCalledWith(expect.stringContaining('Logo:'))
     })
