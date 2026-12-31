@@ -1,27 +1,19 @@
-import {styleText} from 'node:util'
-
 import {type Hook} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
 import {warn} from '@oclif/core/ux'
+import {exitCodes, findProjectRoot, getCliConfig, type ProjectRootResult} from '@sanity/cli-core'
+
 import {
-  debug,
-  exitCodes,
-  findProjectRoot,
-  getCliConfig,
-  type ProjectRootResult,
-} from '@sanity/cli-core'
-import {getSanityEnv} from '@sanity/cli-core/util'
-import {loadEnv} from 'vite'
+  EnvLoadError,
+  getProjectEnvMode,
+  injectProjectEnv,
+  loadProjectEnv,
+} from '../../util/projectEnv.js'
+import {hasStudioSelector} from './hasStudioSelector.js'
 
-class EnvLoadError extends Error {}
-
-export const injectEnvVariables: Hook.Prerun = async function ({Command}) {
-  // Use `production` for `sanity build` / `sanity deploy`,
-  // but default to `development` for everything else unless `SANITY_ACTIVE_ENV` is set
-  const isProdCmd = Command.id === 'build' || Command.id === 'deploy'
-  const defaultMode =
-    isProdCmd || process.env.NODE_ENV === 'production' ? 'production' : 'development'
-  const mode = process.env.SANITY_ACTIVE_ENV || defaultMode
+export const injectEnvVariables: Hook.Prerun = async function ({argv, Command}) {
+  if (await hasStudioSelector(Command, argv)) return
+  const mode = getProjectEnvMode(Command.id)
 
   let projectRoot: ProjectRootResult
   try {
@@ -52,29 +44,5 @@ export const injectEnvVariables: Hook.Prerun = async function ({Command}) {
     return
   }
 
-  if (mode === 'production' && !isProdCmd) {
-    warn(styleText('yellow', `Running in ${getSanityEnv()} environment mode\n`))
-  }
-
-  debug('Loading environment files using %s mode', mode)
-
-  try {
-    Object.assign(process.env, loadProjectEnv(mode, projectRoot.directory))
-  } catch (error) {
-    if (!(error instanceof EnvLoadError)) throw error
-    throw new CLIError(error, {exit: exitCodes.RUNTIME_ERROR})
-  }
-}
-
-function loadProjectEnv(mode: string, directory: string): Record<string, string> {
-  try {
-    // The empty prefix loads all variables for CLI config evaluation.
-    // Vite's envPrefix controls which variables reach the client bundle.
-    return loadEnv(mode, directory, '')
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    throw new EnvLoadError(`Failed to load environment files in ${directory}: ${message}`, {
-      cause: error,
-    })
-  }
+  injectProjectEnv(mode, Command.id, projectRoot.directory, warn)
 }

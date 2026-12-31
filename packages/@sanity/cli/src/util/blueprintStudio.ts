@@ -20,11 +20,14 @@ export type BlueprintStudioLookup =
 
 /**
  * Loads the nearest blueprint file above `workDir`, no higher than the git root, and finds the
- * `defineStudio` whose `root` is `workDir`.
+ * `defineStudio` with the requested name or whose `root` is `workDir`.
  *
  * @internal
  */
-export async function findBlueprintStudio(workDir: string): Promise<BlueprintStudioLookup> {
+export async function findBlueprintStudio(
+  workDir: string,
+  name?: string,
+): Promise<BlueprintStudioLookup> {
   const blueprintPath = findCheckoutBlueprintFile(workDir)
   if (!blueprintPath) return {status: 'missing'}
 
@@ -48,10 +51,13 @@ export async function findBlueprintStudio(workDir: string): Promise<BlueprintStu
   const studioRoot = resolve(workDir)
   const studio = resources.find(
     (resource): resource is BlueprintStudioResource =>
-      isStudioResource(resource) && resolve(blueprintDir, resource.root) === studioRoot,
+      isStudioResource(resource) &&
+      (name === undefined
+        ? resolve(blueprintDir, resource.root) === studioRoot
+        : resource.name === name),
   )
   debug(
-    studio ? 'Found defineStudio(%s) in %s' : 'No defineStudio for this folder in %s',
+    studio ? 'Found defineStudio(%s) in %s' : 'No matching defineStudio in %s',
     studio?.name ?? blueprintPath,
     blueprintPath,
   )

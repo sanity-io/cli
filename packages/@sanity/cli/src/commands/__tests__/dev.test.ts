@@ -30,7 +30,13 @@ vi.mock(import('../../actions/targets/blueprintMode.js'), () => ({
   })),
 }))
 
+vi.mock(import('../../actions/targets/resolveStudioCommand.js'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {...actual, resolveStudioCommand: vi.fn(actual.resolveStudioCommand)}
+})
+
 // Finally, import the module under test: dev command
+const {resolveStudioCommand} = await import('../../actions/targets/resolveStudioCommand.js')
 const {DevCommand, shouldWarnDashboardFlagIgnored} = await import('../dev.js')
 
 describe('#dev', () => {
@@ -72,6 +78,24 @@ describe('#dev', () => {
 })
 
 describe('#dev in Blueprints mode', () => {
+  test('starts the dev server for a Studio selected by resource name', async () => {
+    vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      cliConfig: {},
+      mode: 'blueprints',
+      workDir: '/tmp/editorial',
+    })
+    vi.mocked(devAction).mockResolvedValue({close: vi.fn()})
+
+    await DevCommand.run(['--studio=editorial'])
+
+    expect(resolveStudioCommand).toHaveBeenCalledWith(
+      expect.objectContaining({studioName: 'editorial'}),
+    )
+    expect(devAction).toHaveBeenCalledWith(
+      expect.objectContaining({blueprintMode: 'blueprints', workDir: '/tmp/editorial'}),
+    )
+  })
+
   test('passes the mode and the CLI config the Blueprint resolved to the dev server', async () => {
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
     vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({

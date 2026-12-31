@@ -5,7 +5,9 @@ import {type ViteDevServer} from 'vite'
 import {type DevCommand} from '../../commands/dev.js'
 import {type BlueprintMode} from '../targets/blueprintMode.js'
 
-export type DevFlags = DevCommand['flags']
+export type DevFlags = {
+  [Flag in keyof DevCommand['flags'] as Exclude<Flag, 'studio'>]: DevCommand['flags'][Flag]
+}
 
 export interface DevActionOptions {
   cliConfig: CliConfig

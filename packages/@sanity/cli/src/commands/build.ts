@@ -6,13 +6,11 @@ import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
-import {
-  getStudioCommandWorkDir,
-  resolveStudioCommandConfig,
-} from '../actions/targets/blueprintMode.js'
+import {resolveStudioCommand} from '../actions/targets/resolveStudioCommand.js'
 import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {determineIsApp} from '../util/determineIsApp.js'
-import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
+import {getStudioCommandFlags} from '../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
@@ -50,19 +48,20 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       description:
         'Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults',
     }),
-    ...getStudioBlueprintsFlag(),
+    ...getStudioCommandFlags(),
   }
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['studio']})
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(BuildCommand)
 
-    const workDir = await getStudioCommandWorkDir(this)
-
-    const {cliConfig, mode, studio} = await resolveStudioCommandConfig({
+    const {cliConfig, mode, studio, workDir} = await resolveStudioCommand({
       blueprints: flags.blueprints,
-      loadCliConfig: () => this.getCliConfig(),
+      command: this,
+      commandId: 'build',
+      studioName: flags.studio,
       warn: (message) => this.output.warn(message),
-      workDir,
     })
     const buildFlags = {
       ...flags,
