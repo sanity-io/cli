@@ -2,6 +2,7 @@ import {testCommand} from '@sanity/cli-test'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {httpError} from '../../../../../test/helpers/httpError.js'
+import {StackLinkReadError} from '../../../../util/stackLinkError.js'
 import {contextRoutes} from '../../__tests__/contextRoutes.js'
 import {McpEndpointStatusCommand} from '../status.js'
 import {mcpDoc, withConfig} from './fixtures.js'
@@ -96,7 +97,7 @@ describe('context mcp status', () => {
       readsLink: false,
     },
     {flags: ['--no-blueprints'], hasConfig: true, organizationId: 'org-classic', readsLink: false},
-    {flags: ['--blueprints'], hasConfig: false, organizationId: 'org-classic', readsLink: false},
+    {flags: [], hasConfig: false, organizationId: 'org-classic', readsLink: false},
   ])('uses $organizationId with $flags', async ({flags, hasConfig, organizationId, readsLink}) => {
     hasBlueprintConfig.mockReturnValue(hasConfig)
     getCheckoutBlueprint.mockReturnValue({
@@ -135,7 +136,6 @@ describe('context mcp status', () => {
       },
       scope: 'a project-scoped Stack',
     },
-    {link: {incompleteLink: true}, scope: 'an incomplete link'},
     {link: undefined, scope: 'no link'},
   ])('requires an explicit organization for $scope in Blueprints mode', async ({link}) => {
     hasBlueprintConfig.mockReturnValue(true)
@@ -155,12 +155,15 @@ describe('context mcp status', () => {
   test('reports an unreadable Stack link before looking up the endpoint', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(McpEndpointStatusCommand, ['support', '--blueprints'])
 
-    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('contains invalid JSON')
     expect(error?.message).toContain('--organization')
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockStatus).not.toHaveBeenCalled()

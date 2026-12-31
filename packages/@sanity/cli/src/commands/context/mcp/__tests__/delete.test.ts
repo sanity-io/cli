@@ -2,6 +2,7 @@ import {testCommand} from '@sanity/cli-test'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {httpError} from '../../../../../test/helpers/httpError.js'
+import {StackLinkReadError} from '../../../../util/stackLinkError.js'
 import {contextRoutes} from '../../__tests__/contextRoutes.js'
 import {DeleteMcpEndpointCommand} from '../delete.js'
 import {mcpDoc, withConfig} from './fixtures.js'
@@ -120,7 +121,10 @@ describe('context mcp delete', () => {
   test('reports an unreadable link before looking up the endpoint', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(DeleteMcpEndpointCommand, [
@@ -129,7 +133,7 @@ describe('context mcp delete', () => {
       '--yes',
     ])
 
-    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('contains invalid JSON')
     expect(error?.message).toContain('--organization')
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockDelete).not.toHaveBeenCalled()

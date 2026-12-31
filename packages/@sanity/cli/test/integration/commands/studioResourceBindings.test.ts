@@ -257,7 +257,7 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
 
     const {error} = await testCommand(SchemaValidate, ['--format', 'json'])
 
-    expect(error?.message).toContain('Declare this studio')
+    expect(error?.message).toContain('Declare this Studio')
     expect(getDeployedStack).not.toHaveBeenCalled()
   })
 

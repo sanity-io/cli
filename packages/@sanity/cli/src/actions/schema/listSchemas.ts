@@ -2,6 +2,7 @@ import {styleText} from 'node:util'
 
 import {type StoredWorkspaceSchema} from '@sanity/cli-build/_internal/manifest'
 import {type Output} from '@sanity/cli-core'
+import {getErrorMessage} from '@sanity/cli-core/errors'
 import {logSymbols} from '@sanity/cli-core/ux'
 
 import {getSchemas} from '../../services/schemas.js'
@@ -27,23 +28,29 @@ interface FetchedSchema {
   target: SchemaListTarget
 }
 
-class DatasetError extends Error {
-  public dataset: string
-  public projectId: string
-  constructor(args: {dataset: string; options?: ErrorOptions; projectId: string}) {
-    super((args.options?.cause as {message?: string})?.message, args.options)
-    this.projectId = args.projectId
-    this.dataset = args.dataset
-    this.name = 'DatasetError'
-  }
+interface SchemaReadFailure {
+  error: unknown
+  target: SchemaListTarget
 }
 
 export async function listSchemas(options: ListSchemasOptions): Promise<void> {
   const {id, json, output, targets} = options
-  const schemas = await getDatasetSchemas(targets, id)
-  const parsedSchemas = parseSchemas(schemas, output, json)
+  const results = await Promise.all(targets.map((target) => readDatasetSchemas(target, id)))
+  const schemas: FetchedSchema[] = []
+  const failures: SchemaReadFailure[] = []
+  for (const result of results) {
+    if ('error' in result) {
+      failures.push(result)
+    } else {
+      schemas.push(...result.schemas)
+    }
+  }
 
-  if (parsedSchemas.length === 0) {
+  if (schemas.length === 0) {
+    if (failures.length > 0) {
+      throw new Error(failures.map((failure) => describeSchemaReadFailure(failure)).join('\n'))
+    }
+
     const datasetString = getDatasetsOutString(targets.map(({dataset}) => dataset))
 
     throw new Error(
@@ -53,67 +60,49 @@ export async function listSchemas(options: ListSchemasOptions): Promise<void> {
     )
   }
 
+  for (const failure of failures) {
+    const message = styleText(
+      'yellow',
+      `${logSymbols.warning} ${describeSchemaReadFailure(failure)}`,
+    )
+    if (json) {
+      output.logDiagnostic(message)
+    } else {
+      output.log(message)
+    }
+  }
+
   if (json) {
-    const documents = parsedSchemas.map(({schema}) => schema)
+    const documents = schemas.map(({schema}) => schema)
     output.logJson(id ? documents[0] : documents)
   } else {
-    printSchemas(output, parsedSchemas)
+    printSchemas(output, schemas)
   }
 }
 
-async function getDatasetSchemas(targets: SchemaListTarget[], id?: string) {
-  return Promise.allSettled(
-    targets.map(async (target) => {
-      const {dataset, projectId} = target
-      try {
-        const schemas = await getSchemas(dataset, projectId, id)
-        return schemas.map((schema) => ({schema, target}))
-      } catch (error) {
-        throw new DatasetError({dataset, options: {cause: error}, projectId})
-      }
-    }),
-  )
+async function readDatasetSchemas(
+  target: SchemaListTarget,
+  id?: string,
+): Promise<SchemaReadFailure | {schemas: FetchedSchema[]}> {
+  try {
+    const schemas = await getSchemas(target.dataset, target.projectId, id)
+    return {schemas: schemas.map((schema) => ({schema, target}))}
+  } catch (error) {
+    return {error, target}
+  }
 }
 
-function parseSchemas(
-  schemas: PromiseSettledResult<FetchedSchema[]>[],
-  output: Output,
-  json: boolean,
-) {
-  return schemas.flatMap((schema) => {
-    if (schema.status === 'fulfilled') return schema.value
+function describeSchemaReadFailure({error, target}: SchemaReadFailure): string {
+  const {dataset, projectId} = target
+  const details = getErrorMessage(error)
+  const destination = `dataset "${dataset}" in project "${projectId}"`
+  const unauthorized =
+    error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 401
+  if (unauthorized) {
+    return `No permission to read schemas in ${destination}. ${SCHEMA_PERMISSION_HELP_TEXT}\n  ${details}`
+  }
 
-    const error = schema.reason
-    const logDiagnostic = json ? output.logDiagnostic.bind(output) : output.log.bind(output)
-
-    if (error instanceof DatasetError) {
-      if (
-        'cause' in error &&
-        error.cause &&
-        typeof error.cause === 'object' &&
-        'statusCode' in error.cause &&
-        error.cause.statusCode === 401
-      ) {
-        logDiagnostic(
-          styleText(
-            'yellow',
-            `${logSymbols.warning} ↳ No permissions to read schema from "${error.dataset}". ${
-              SCHEMA_PERMISSION_HELP_TEXT
-            }:\n  ${styleText('red', `${error.message}`)}`,
-          ),
-        )
-        return []
-      }
-
-      logDiagnostic(
-        styleText('red', `↳ Failed to fetch schema from "${error.dataset}":\n  ${error.message}`),
-      )
-      return []
-    } else {
-      //hubris inc: given the try-catch wrapping all the full promise "this should never happen"
-      throw error
-    }
-  })
+  return `Could not read schemas in ${destination}.\n  ${details}`
 }
 
 function printSchemas(output: Output, schemas: FetchedSchema[]) {

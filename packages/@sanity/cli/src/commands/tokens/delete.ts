@@ -77,7 +77,9 @@ export class DeleteTokensCommand extends SanityCommand<typeof DeleteTokensComman
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DeleteTokensCommand)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      operation: 'delete a token',
+    })
 
     const skipConfirmation = flags.yes
     const unattended = this.isUnattended()

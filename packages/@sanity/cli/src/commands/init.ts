@@ -292,6 +292,8 @@ export class InitCommand extends SanityCommand<typeof InitCommand> {
     ],
   })
 
+  static override usage = '<%= command.id %> [flags]'
+
   public async run(): Promise<void> {
     if (this.flags.instructions) {
       if (this.jsonEnabled()) {

@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process'
 
-import {getVcsExecutable} from './getVcsExecutable.js'
+import {getGitExecutable} from './getGitExecutable.js'
 
 /**
  * Reads `user.name` and `user.email` from git config, resolving through
@@ -27,7 +27,7 @@ export async function getGitRemoteOriginUrl(cwd: string): Promise<string | undef
 }
 
 async function gitConfigGet(key: string, options?: {cwd?: string}): Promise<string | undefined> {
-  const git = getVcsExecutable('git', options?.cwd ?? process.cwd())
+  const git = getGitExecutable(options?.cwd ?? process.cwd())
   if (!git) return
 
   return new Promise((resolve) => {

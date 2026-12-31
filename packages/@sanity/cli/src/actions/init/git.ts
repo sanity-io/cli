@@ -1,8 +1,8 @@
 import {execFileSync, type ExecFileSyncOptions} from 'node:child_process'
-import {rmSync} from 'node:fs'
+import {realpathSync, rmSync, statSync} from 'node:fs'
 import path from 'node:path'
 
-import {getVcsExecutable} from '../../util/getVcsExecutable.js'
+import {getGitExecutable} from '../../util/getGitExecutable.js'
 
 const defaultCommitMessage = 'feat: bootstrap sanity studio'
 
@@ -11,7 +11,7 @@ export function tryGitInit(rootDir: string, commitMessage?: string): boolean {
 
   let didInit = false
   try {
-    const git = getVcsExecutable('git', rootDir)
+    const git = getGitExecutable(rootDir)
     if (!git) return false
     execFileSync(git, ['--version'], execOptions)
     if (isInGitRepository(rootDir, git) || isInMercurialRepository(rootDir)) {
@@ -50,12 +50,17 @@ function isInGitRepository(rootDir: string, git: string): boolean {
 
 function isInMercurialRepository(rootDir: string): boolean {
   try {
-    const hg = getVcsExecutable('hg', rootDir)
-    if (!hg) return false
-    execFileSync(hg, ['--cwd', '.', 'root'], {cwd: rootDir, stdio: 'ignore'})
-    return true
+    let directory = realpathSync(rootDir)
+    while (true) {
+      if (statSync(path.join(directory, '.hg'), {throwIfNoEntry: false})?.isDirectory()) {
+        return true
+      }
+      const parent = path.dirname(directory)
+      if (parent === directory) return false
+      directory = parent
+    }
   } catch {
-    // intentional noop
+    // Preserve Git initialization when the Mercurial workspace check is inconclusive.
+    return false
   }
-  return false
 }

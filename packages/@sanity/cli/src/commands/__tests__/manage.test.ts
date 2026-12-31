@@ -4,6 +4,7 @@ import {testCommand} from '@sanity/cli-test'
 import open from 'open'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {StackLinkReadError} from '../../util/stackLinkError.js'
 import {ManageCommand} from '../manage.js'
 
 const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
@@ -67,7 +68,10 @@ describe('#manage', () => {
 
   test.each([
     {args: ['--blueprints'], link: undefined},
-    {args: ['--blueprints', '--print-url'], link: {incompleteLink: true}},
+    {
+      args: ['--blueprints', '--print-url'],
+      link: {directory: process.cwd(), incompleteLink: true, missing: ['stackId']},
+    },
   ])('asks for a complete Stack link with $link', async ({args, link}) => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockReturnValueOnce(link)
@@ -84,12 +88,15 @@ describe('#manage', () => {
   test('reports an unreadable Stack link without opening Dashboard', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('Invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(ManageCommand, ['--blueprints'], {mocks: defaultMocks})
 
-    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('contains invalid JSON')
     expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
     expect(open).not.toHaveBeenCalled()
   })

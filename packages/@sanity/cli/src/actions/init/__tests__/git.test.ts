@@ -2,24 +2,23 @@ import {execFileSync} from 'node:child_process'
 
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
-import {getVcsExecutable} from '../../../util/getVcsExecutable.js'
+import {getGitExecutable} from '../../../util/getGitExecutable.js'
 import {tryGitInit} from '../git.js'
 
 vi.mock('node:child_process', () => ({execFileSync: vi.fn()}))
-vi.mock('node:fs', () => ({rmSync: vi.fn()}))
-vi.mock('../../../util/getVcsExecutable.js', () => ({getVcsExecutable: vi.fn()}))
+vi.mock('node:fs', () => ({realpathSync: vi.fn(), rmSync: vi.fn(), statSync: vi.fn()}))
+vi.mock('../../../util/getGitExecutable.js', () => ({getGitExecutable: vi.fn()}))
 
 const projectDir = 'C:\\projects\\studio'
 const git = 'C:\\Program Files\\Git\\bin\\git.exe'
-const hg = 'C:\\Mercurial\\hg.exe'
 
 afterEach(() => vi.resetAllMocks())
 
 describe('tryGitInit', () => {
-  test('uses resolved executables for repository detection and Git setup', () => {
-    vi.mocked(getVcsExecutable).mockImplementation((command) => (command === 'git' ? git : hg))
+  test('uses the resolved Git executable for repository detection and setup', () => {
+    vi.mocked(getGitExecutable).mockReturnValue(git)
     vi.mocked(execFileSync).mockImplementation((_exe, args) => {
-      if (args?.includes('rev-parse') || args?.includes('root')) throw new Error('No repository')
+      if (args?.includes('rev-parse')) throw new Error('No repository')
       return Buffer.from('')
     })
 
@@ -27,7 +26,6 @@ describe('tryGitInit', () => {
     expect(vi.mocked(execFileSync).mock.calls.map(([exe, args]) => [exe, args])).toEqual([
       [git, ['--version']],
       [git, ['rev-parse', '--is-inside-work-tree']],
-      [hg, ['--cwd', '.', 'root']],
       [git, ['init']],
       [git, ['checkout', '-b', 'main']],
       [git, ['add', '-A']],

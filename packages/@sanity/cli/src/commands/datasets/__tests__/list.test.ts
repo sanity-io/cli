@@ -98,7 +98,7 @@ describe('#dataset:list', () => {
   test.each([
     {args: [], hasConfig: true, project: 'test-project', readsLink: false},
     {args: ['--no-blueprints'], hasConfig: true, project: 'test-project', readsLink: false},
-    {args: ['--blueprints'], hasConfig: false, project: 'test-project', readsLink: false},
+    {args: [], hasConfig: false, project: 'test-project', readsLink: false},
     {args: ['--blueprints'], hasConfig: true, project: 'linked-project', readsLink: true},
     {
       args: ['--blueprints', '--project', 'explicit-project'],

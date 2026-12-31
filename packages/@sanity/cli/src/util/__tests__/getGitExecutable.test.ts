@@ -1,0 +1,113 @@
+import type which from 'which'
+
+import {realpathSync} from 'node:fs'
+import {win32} from 'node:path'
+
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
+
+import {getGitExecutable} from '../getGitExecutable.js'
+
+const mockWhich = vi.hoisted(() =>
+  vi.fn<(path: string, options: which.Options) => readonly string[] | null>(),
+)
+vi.mock('which', () => ({default: {sync: mockWhich}}))
+vi.mock('node:fs', () => ({realpathSync: {native: vi.fn()}}))
+
+const originalPlatform = process.platform
+const projectDir = 'C:/projects/studio'
+const gitDir = 'C:/Program Files/Git/bin'
+const git = win32.join(gitDir, 'git.exe')
+
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', {value: 'win32'})
+  vi.stubEnv('PATHEXT', '.COM;.EXE;.CMD')
+  vi.mocked(realpathSync.native).mockImplementation((path) => path.toString())
+  mockWhich.mockReturnValue(null)
+})
+
+afterEach(() => {
+  Object.defineProperty(process, 'platform', {value: originalPlatform})
+  vi.resetAllMocks()
+  vi.unstubAllEnvs()
+})
+
+describe('getGitExecutable', () => {
+  test('looks up a qualified name and restricts extensions to native executables', () => {
+    vi.stubEnv('PATH', ` "${gitDir}" `)
+    mockWhich.mockReturnValueOnce([git])
+
+    expect(getGitExecutable(projectDir)).toBe(git)
+    expect(mockWhich).toHaveBeenCalledExactlyOnceWith(win32.join(gitDir, 'git'), {
+      all: true,
+      nothrow: true,
+      pathExt: '.com;.exe',
+    })
+  })
+
+  test('ignores relative and drive-relative PATH entries', () => {
+    vi.stubEnv('PATH', '.;bin;C:bin;/bin;')
+
+    expect(getGitExecutable(projectDir)).toBeUndefined()
+    expect(mockWhich).not.toHaveBeenCalled()
+  })
+
+  test('checks later matches when an earlier result resolves inside the canonical workspace', () => {
+    const projectAlias = 'Q:/studio'
+    const redirectedDir = 'C:/Tools/redirected'
+    const redirectedGit = win32.join(redirectedDir, 'git.com')
+    const permittedGit = win32.join(redirectedDir, 'git.exe')
+    vi.stubEnv('PATH', `${projectAlias};${projectDir}/bin;${redirectedDir}`)
+    vi.mocked(realpathSync.native).mockImplementation((path) => {
+      if (path === projectAlias) return projectDir
+      if (path === redirectedGit) return win32.join(projectDir, 'bin/git.com')
+      return path.toString()
+    })
+    mockWhich.mockReturnValueOnce([redirectedGit, permittedGit])
+
+    expect(getGitExecutable(projectAlias)).toBe(permittedGit)
+    expect(mockWhich).toHaveBeenCalledExactlyOnceWith(win32.join(redirectedDir, 'git'), {
+      all: true,
+      nothrow: true,
+      pathExt: '.com;.exe',
+    })
+  })
+
+  test('skips a candidate that resolves to a batch wrapper', () => {
+    const nextGit = win32.join(gitDir, 'git.com')
+    vi.stubEnv('PATH', gitDir)
+    mockWhich.mockReturnValueOnce([git, nextGit])
+    vi.mocked(realpathSync.native).mockImplementation((path) =>
+      path === git ? win32.join(gitDir, 'git.cmd') : path.toString(),
+    )
+
+    expect(getGitExecutable(projectDir)).toBe(nextGit)
+  })
+
+  test('skips lookup when the working directory cannot be resolved', () => {
+    vi.stubEnv('PATH', gitDir)
+    vi.mocked(realpathSync.native).mockImplementationOnce(() => {
+      throw new Error('Directory is unavailable')
+    })
+
+    expect(getGitExecutable(projectDir)).toBeUndefined()
+    expect(mockWhich).not.toHaveBeenCalled()
+  })
+
+  test.each(['', '.CMD;.BAT'])(
+    'skips lookup without a native extension in PATHEXT (%s)',
+    (extensions) => {
+      vi.stubEnv('PATH', gitDir)
+      vi.stubEnv('PATHEXT', extensions)
+
+      expect(getGitExecutable(projectDir)).toBeUndefined()
+      expect(mockWhich).not.toHaveBeenCalled()
+    },
+  )
+
+  test('uses the command name on non-Windows platforms', () => {
+    Object.defineProperty(process, 'platform', {value: 'linux'})
+
+    expect(getGitExecutable('/project')).toBe('git')
+    expect(realpathSync.native).not.toHaveBeenCalled()
+  })
+})

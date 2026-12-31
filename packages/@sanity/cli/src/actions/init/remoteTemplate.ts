@@ -12,6 +12,8 @@ const DISALLOWED_PATHS = [
   '/.github/',
 ]
 
+const VCS_METADATA = new Set(['.git', '.hg', '.svn'])
+
 const ENV_VAR = {
   ...REQUIRED_ENV_VAR,
   READ_TOKEN: 'SANITY_API_READ_TOKEN',
@@ -178,6 +180,11 @@ export async function downloadAndExtractRepo(
         const pathSegments = posixPath.split(posix.sep)
         rootPath = pathSegments.length > 0 ? pathSegments[0] : null
       }
+      const containsVcsMetadata = posixPath.split(posix.sep).some((segment) => {
+        // Windows ignores trailing dots and spaces in filenames.
+        return VCS_METADATA.has(segment.toLowerCase().replace(/[ .]+$/, ''))
+      })
+      if (containsVcsMetadata) return false
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }

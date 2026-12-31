@@ -2,14 +2,14 @@ import {execFile} from 'node:child_process'
 
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
-import {getVcsExecutable} from '../getVcsExecutable.js'
+import {getGitExecutable} from '../getGitExecutable.js'
 import {getGitRemoteOriginUrl, getGitUserInfo} from '../gitConfig.js'
 
 vi.mock('node:child_process', () => ({
   execFile: vi.fn(),
 }))
 
-vi.mock('../getVcsExecutable.js', () => ({getVcsExecutable: vi.fn((command) => command)}))
+vi.mock('../getGitExecutable.js', () => ({getGitExecutable: vi.fn(() => 'git')}))
 
 const mockExecFile = vi.mocked(execFile)
 
@@ -85,14 +85,14 @@ describe('getGitRemoteOriginUrl', () => {
 
   test('reads the remote origin URL using the resolved Git executable', async () => {
     const git = 'C:\\Program Files\\Git\\bin\\git.exe'
-    vi.mocked(getVcsExecutable).mockReturnValueOnce(git)
+    vi.mocked(getGitExecutable).mockReturnValueOnce(git)
     mockGitConfig({
       'remote.origin.url': 'https://github.com/test/repo.git',
     })
 
     const result = await getGitRemoteOriginUrl('/some/path')
     expect(result).toBe('https://github.com/test/repo.git')
-    expect(getVcsExecutable).toHaveBeenCalledWith('git', '/some/path')
+    expect(getGitExecutable).toHaveBeenCalledWith('/some/path')
     expect(mockExecFile).toHaveBeenCalledWith(
       git,
       ['config', '--get', 'remote.origin.url'],
@@ -116,7 +116,7 @@ describe('getGitRemoteOriginUrl', () => {
   })
 
   test('skips Git config when no executable can be resolved', async () => {
-    vi.mocked(getVcsExecutable).mockReturnValueOnce(undefined)
+    vi.mocked(getGitExecutable).mockReturnValueOnce(undefined)
 
     const result = await getGitRemoteOriginUrl('/some/path')
     expect(result).toBeUndefined()

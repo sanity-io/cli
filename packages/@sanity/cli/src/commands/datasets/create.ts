@@ -71,7 +71,10 @@ export class CreateDatasetCommand extends SanityCommand<typeof CreateDatasetComm
     const {args, flags} = await this.parse(CreateDatasetCommand)
     const {visibility} = flags
     const mode = resolveBlueprintMode(flags.blueprints)
-    assertDirectResourceWriteAllowed(mode)
+    assertDirectResourceWriteAllowed(mode, {
+      blueprintResource: 'dataset resources',
+      operation: 'create a dataset',
+    })
 
     // Ensure we have project context
     const projectId = await resolveProjectForCommand(

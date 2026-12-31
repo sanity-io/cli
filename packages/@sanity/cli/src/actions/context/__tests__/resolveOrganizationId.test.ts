@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
+import {StackLinkReadError} from '../../../util/stackLinkError.js'
 import {MissingOrganizationError, resolveOrganizationId} from '../resolveOrganizationId.js'
 
 const mockPromptForOrganization = vi.hoisted(() => vi.fn())
@@ -68,12 +69,16 @@ describe('resolveOrganizationId', () => {
   })
 
   test('reports an incomplete link even when a configured fallback is allowed', async () => {
-    mockGetCheckoutBlueprint.mockReturnValueOnce({incompleteLink: true})
+    mockGetCheckoutBlueprint.mockReturnValueOnce({
+      directory: process.cwd(),
+      incompleteLink: true,
+      missing: ['stackId'],
+    })
 
     await expect(
       resolveOrganizationId({...blueprintOptions, allowConfiguredOrganizationFallback: true}),
     ).rejects.toMatchObject({
-      message: expect.stringContaining('The local Blueprint Stack link is incomplete'),
+      message: expect.stringContaining('needs a valid `stackId`'),
       oclif: {exit: 2},
     })
   })
@@ -87,11 +92,17 @@ describe('resolveOrganizationId', () => {
 
   test('reports an unreadable link even when a configured fallback is allowed', async () => {
     mockGetCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('private JSON excerpt')},
+        process.cwd(),
+      )
     })
     await expect(
       resolveOrganizationId({...blueprintOptions, allowConfiguredOrganizationFallback: true}),
-    ).rejects.toThrow('Could not read the local Blueprint Stack link')
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/contains invalid JSON.*--organization/),
+      oclif: {exit: 2},
+    })
   })
 
   test('throws MissingOrganizationError when unattended and unresolved', async () => {
