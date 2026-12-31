@@ -1,5 +1,16 @@
 # Change Log
 
+## 8.45.4
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.3...cli-v8.45.4)
+
+_2026-12-31_
+
+### Bug Fixes
+
+- **codemod:** import icons from their own paths in studio-v7 ([#2674](https://github.com/sanity-io/cli/pull/2674)) ([48fb0b2](https://github.com/sanity-io/cli/commit/48fb0b27957e2bb02a1224c1e71944b12f326524))
+- **codemod:** keep accepted packages in the major-upgrades option studio-v7 suggests ([#2675](https://github.com/sanity-io/cli/pull/2675)) ([a5446e4](https://github.com/sanity-io/cli/commit/a5446e45fb72a8bbc3822c7efa2b5fc2eb6a1519))
+
 ## 8.45.3
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.2...cli-v8.45.3)
