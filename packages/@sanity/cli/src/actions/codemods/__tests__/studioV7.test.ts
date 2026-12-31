@@ -1082,6 +1082,32 @@ describe('major upgrades', () => {
     expect(prepared.stop).toBeUndefined()
   })
 
+  test('suggests an option that keeps the packages already accepted', async () => {
+    workspaces({name: 'main', plugins: [], scheduledPublishing: {enabled: true}})
+    const workDir = project({
+      'package.json': manifest({'@sanity/context': '^2.0.0', '@sanity/image-url': '^1.0.0'}),
+    })
+    latestVersion.mockResolvedValue('3.0.1')
+    const prepare = (answer: string) =>
+      studioV7.prepare!({
+        answers: {'major-upgrades': answer},
+        dry: false,
+        interactive: false,
+        json: true,
+        output,
+        workDir,
+      })
+
+    const {stop} = await prepare('@sanity/context')
+
+    expect(stop).toContain('@sanity/image-url 1.0.0 → 3.0.1')
+    expect(stop).not.toContain('@sanity/context 2.0.0 → 3.0.1')
+    expect(stop).toContain('Update it first, following its changelog')
+    const suggested = stop?.match(/--option major-upgrades=(\S+)/)?.[1]
+    expect(suggested).toBe('@sanity/context,@sanity/image-url')
+    expect((await prepare(suggested!)).stop).toBeUndefined()
+  })
+
   test('accepts names, or all', () => {
     const packages = [
       {from: '2.0.0', name: 'a', to: '3.0.0', url: ''},

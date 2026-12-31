@@ -137,7 +137,8 @@ export const studioV7: CodeMod = {
     // A major release can break more than v7 compatibility, so the user takes those first
     const majorUpgrades = await findMajorUpgrades(workDir)
     const blocking = unaccepted(majorUpgrades.packages, answers[MAJOR_UPGRADES_OPTION])
-    const majorStop = blocking.length > 0 ? majorUpgradesMessage(blocking) : undefined
+    const majorStop =
+      blocking.length > 0 ? majorUpgradesMessage(blocking, majorUpgrades.packages) : undefined
     if (majorStop && dry) output.log(`\n${majorStop}\n`)
     if (majorUpgrades.unchecked.length > 0) {
       output.warn(
