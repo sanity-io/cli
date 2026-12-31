@@ -375,7 +375,11 @@ export async function initAction(options: InitOptions, context: InitContext) {
 
   const initFramework = initNext
 
-  const defaults = await getProjectDefaults({isPlugin: false, workDir})
+  const defaults = await getProjectDefaults({
+    isPlugin: false,
+    useGit: options.git !== false,
+    workDir,
+  })
 
   const outputPath = await getProjectOutputPath({
     initFramework,

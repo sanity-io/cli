@@ -5,6 +5,8 @@ import {readPackageJson, subdebug} from '@sanity/cli-core'
 import {ENV_TEMPLATE_FILES, REQUIRED_ENV_VAR} from '@sanity/template-validator'
 import {extract} from 'tar'
 
+import {writeEnvFileWithToken} from './writeEnvFileWithToken.js'
+
 const debug = subdebug('remoteTemplate')
 
 const DISALLOWED_PATHS = [
@@ -269,6 +271,14 @@ export async function applyEnvVariables(
       envContent = findAndReplaceVariable(envContent, pattern, value, useQuotes)
     }
 
+    const containsGeneratedToken = Boolean(
+      (readToken && templateContent.includes(ENV_VAR.READ_TOKEN)) ||
+      (writeToken && templateContent.includes(ENV_VAR.WRITE_TOKEN)),
+    )
+    if (containsGeneratedToken) {
+      await writeEnvFileWithToken(root, targetName, envContent)
+      return
+    }
     await writeFile(join(root, targetName), envContent)
   } catch (err) {
     debug(`Error setting environment variables: ${err}`)
