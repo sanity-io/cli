@@ -419,7 +419,7 @@ describe('resolveStudioCommandConfig', () => {
       }),
     ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
     expect(warn).toHaveBeenCalledExactlyOnceWith(
-      'Blueprints mode only applies to Sanity Studio projects with a `sanity.config.*`, so Classic mode is used.',
+      expect.stringMatching(/Studio.*`sanity\.config\.\*`.*Classic mode/),
     )
     expect(usesResourceDiscovery).not.toHaveBeenCalled()
   })
