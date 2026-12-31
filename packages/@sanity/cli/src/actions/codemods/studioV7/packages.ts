@@ -124,7 +124,7 @@ export function planPackages(
   const keptSources = new Set<string>()
   for (const section of SECTIONS) {
     for (const [name, specifier] of Object.entries(manifest[section] ?? {})) {
-      if (catalogName(specifier) === undefined && !isRegistrySpecifier(specifier)) {
+      if (!isRegistrySpecifier(specifier)) {
         keptSources.add(name)
       }
     }
@@ -132,9 +132,6 @@ export function planPackages(
   // The migrated code imports icon paths, which the range Studio v7 itself needs is known to have
   const ranges: Record<string, string> = {[ICONS]: STUDIO_DEPENDENCIES[ICONS], ...pinned}
   const target = (name: string) => `${name}@${ranges[name] ?? 'latest'}`
-  const catalogFor = (section: Section, name: string, specifier: string) =>
-    catalogOf(inCatalog, section, name) ??
-    (specifier.startsWith('catalog:') ? specifier.slice('catalog:'.length) || 'default' : undefined)
   // Each catalog entry once, however many sections use it
   const plannedEntries = new Set<string>()
 
@@ -146,11 +143,11 @@ export function planPackages(
       const pin = pinned[name]
       const upgraded = isSanityPackage(name) || pin !== undefined
       if (!upgraded || keptSources.has(name) || Object.hasOwn(STUDIO_DEPENDENCIES, name)) continue
-      const catalog = catalogFor(section, name, specifier)
+      const catalog = catalogOf(inCatalog, section, name)
       const prodSpecifier = manifest.dependencies?.[name]
       if (section === 'devDependencies' && prodSpecifier !== undefined) {
         // The same catalog entry needs no second update; anything else would conflict
-        const prodCatalog = catalogFor('dependencies', name, prodSpecifier)
+        const prodCatalog = catalogOf(inCatalog, 'dependencies', name)
         const sameEntry = catalog !== undefined && catalog === prodCatalog
         if (!sameEntry && (pin === undefined || !meets(specifier, pin))) {
           inBoth.push({devSpecifier: specifier, name, ...(catalog ? {devCatalog: catalog} : {})})

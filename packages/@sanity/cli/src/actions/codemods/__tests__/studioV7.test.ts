@@ -139,13 +139,17 @@ describe('planPackages', () => {
         {
           dependencies: {
             '@sanity/local': 'workspace:*',
-            '@sanity/vision': 'catalog:',
+            '@sanity/vision': '^6.0.0',
             'my-sanity-plugin': 'file:../plugin',
-            sanity: 'catalog:studio',
+            sanity: '^6.0.0',
           },
         },
         [],
         pinned,
+        new Map([
+          ['dependencies\0@sanity/vision', 'default'],
+          ['dependencies\0sanity', 'studio'],
+        ]),
       ),
     ).toEqual({
       catalog: ['@sanity/vision@latest', 'sanity@^7'],
@@ -201,7 +205,7 @@ describe('the packages a project keeps', () => {
         [],
         pinned,
       ),
-    ).toEqual({catalog: [], dev: [], prod: ['sanity@^7']})
+    ).toEqual({catalog: [], dev: [], keptSources: ['@sanity/ui'], prod: ['sanity@^7']})
   })
 
   test('still adds @sanity/ui when the migrated code needs it and the project lacks it', () => {
@@ -534,14 +538,18 @@ catalogs:
     expect(installDeclaredPackages).not.toHaveBeenCalled()
   })
 
-  test('lists catalog entries it cannot find, for the user to update', async () => {
-    const workDir = project({'package.json': manifest({sanity: 'catalog:'})})
+  test.each([
+    manifest({sanity: 'catalog:'}),
+    manifest({sanity: '^6'}, {sanity: 'catalog:unknown'}),
+  ])('preserves declarations when a catalog entry cannot be resolved', async (pkg) => {
+    const workDir = project({'package.json': pkg})
 
     const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
     expect(notes).toEqual([
-      "Update these in your package manager's catalog, then run its install command: sanity@^7",
+      'Kept the declared source for `sanity`. Check that it supports Studio v7.',
     ])
   })
 })
