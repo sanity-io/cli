@@ -163,7 +163,7 @@ describe('sanity --help', () => {
 Two workflows run e2e tests:
 
 - **`.github/workflows/e2e.yml`** — runs on PRs that touch `packages/@sanity/cli*`, `packages/create-sanity`, `fixtures/`, or `pnpm-lock.yaml`, and on every push to `main`. Matrix: Node 22/24/26 × 2 vitest shards. Uses the working-tree CLI (packed by `globalSetup`).
-- **`.github/workflows/e2e-scheduled.yml`** — runs hourly and on manual dispatch. A job without credentials installs `sanity@latest` and `create-sanity@latest` with npm install scripts disabled, then checks `sanity --version` and `create-sanity --help`. Authenticated E2E builds the CLI from the checkout and includes the `sanity new` mint, claim, and cleanup lifecycle on Node 22. Failures in either job post to Slack.
+- **`.github/workflows/e2e-scheduled.yml`** — runs hourly and on manual dispatch. A job without credentials checks `sanity --version`, `create-sanity --help`, and the npm, pnpm, and Yarn create commands with install scripts disabled. Authenticated E2E uses the binaries built from the checkout and includes the `sanity new` mint, claim, and cleanup lifecycle on Node 22. Failures in either job post to Slack.
 
 To trigger the scheduled workflow manually, use **Run workflow** on the Actions tab. Select the branch to build for E2E, supply a `cli_version` for the npm smoke test (e.g. `5.20.0`), and optionally target one E2E suite with `suite` (e.g. `new.test.ts`). The default `all` runs the full source E2E suite.
 

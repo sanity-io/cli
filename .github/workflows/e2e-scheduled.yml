@@ -38,9 +38,25 @@ jobs:
           docker run --rm --user node --cap-drop ALL --security-opt no-new-privileges \
             --env CLI_VERSION "node:${NODE_VERSION}-bookworm-slim" bash -euc '
               cd "$(mktemp -d)"
-              npm install --ignore-scripts --no-audit --no-fund "sanity@$CLI_VERSION" create-sanity@latest
+              export npm_config_ignore_scripts=true pnpm_config_ignore_scripts=true
+              npm install --ignore-scripts --no-audit --no-fund "sanity@$CLI_VERSION" create-sanity@latest \
+                @pnpm/exe.linux-x64@12.29.0 yarn@1.22.22
               ./node_modules/.bin/sanity --version
               ./node_modules/.bin/create-sanity --help > /dev/null
+
+              check_create_help() (
+                cd "$(mktemp -d)"
+                printf "Checking %s\n" "$*"
+                help_output=$("$@")
+                if [[ "$help_output" != *"Initialize a new Sanity Studio"* ]]; then
+                  printf "%s\n" "$help_output" >&2
+                  return 1
+                fi
+              )
+              tools="$PWD/node_modules"
+              check_create_help npm create --yes sanity@latest -- --help
+              check_create_help "$tools/@pnpm/exe.linux-x64/pnpm" create sanity@latest --help
+              check_create_help "$tools/.bin/yarn" --ignore-scripts create sanity --help
             '
 
   e2e:
@@ -82,9 +98,13 @@ jobs:
 
       - name: Run E2E tests
         env:
+          E2E_BINARY_PATH: ${{ github.workspace }}/packages/@sanity/cli/bin/run.js
+          E2E_CREATE_SANITY_BINARY_PATH: ${{ github.workspace }}/packages/create-sanity/index.js
           E2E_NODE_VERSION: ${{ matrix.node-version }}
           E2E_RUN_NEW_LIFECYCLE: 'true'
           E2E_TEST_SUITE: ${{ inputs.suite || 'all' }}
+          npm_config_ignore_scripts: 'true'
+          pnpm_config_ignore_scripts: 'true'
           SHARD_INDEX: ${{ matrix.shardIndex }}
           SHARD_TOTAL: ${{ matrix.shardTotal }}
           SANITY_E2E_TOKEN: ${{ secrets.SANITY_E2E_TOKEN }}
