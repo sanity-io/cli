@@ -4,7 +4,7 @@ import startCase from 'lodash-es/startCase.js'
 
 import {type StoredAspectDocument} from '../../services/mediaLibraries.js'
 import {VALID_ASPECT_NAME} from './aspectName.js'
-import {storedValidationRulePaths} from './aspectSync/validationManifest.js'
+import {quote, SourceCode, withStoredValidation} from './validationCode.js'
 
 /** Keys whose object members are schema definitions, printed wrapped in a definer call. */
 const DEFINER_BY_PARENT_KEY: Record<string, string> = {
@@ -116,8 +116,9 @@ export function convertAspectDocuments(documents: PullableAspectDocument[]): {
  *   The old document (keyed `_id`) is reported for manual deletion.
  * - `assetType` has no equivalent in the config model; a document carrying it
  *   generates with a warning that the scoping is lost.
- * - Stored `validationManifest` rules are not generated into code; a document
- *   carrying any generates with a warning naming the fields.
+ * - Stored `validationManifest` rules are generated back into `validation`
+ *   callbacks. Custom rules, stored as markers only, cannot be: the module
+ *   gets a TODO in their place, with a warning naming the fields.
  * - Definitions failing current schema validation are skipped with the
  *   validation errors, mirroring `sanity media deploy-aspect`.
  *
@@ -172,15 +173,6 @@ export function aspectDocumentToFieldModule(doc: PullableAspectDocument): PullAs
     )
   }
 
-  const ruleFields = storedValidationRulePaths(doc.validationManifest)
-  if (ruleFields.length > 0) {
-    warnings.push(
-      `The stored document has validation rules on ${ruleFields.join(', ')}, which the ` +
-        `generated module does not include — add them back to its validation before ` +
-        `deploying, or the deploy removes them.`,
-    )
-  }
-
   // Normalize the name in before validating, so a document that only carries
   // its name as `_id` isn't rejected for the missing property.
   const definition: Record<string, unknown> = definitionName
@@ -197,6 +189,18 @@ export function aspectDocumentToFieldModule(doc: PullableAspectDocument): PullAs
     }
   }
 
+  const {definition: withValidation, incompletePaths} = withStoredValidation(
+    definition,
+    doc.validationManifest,
+  )
+  if (incompletePaths.length > 0) {
+    warnings.push(
+      `Custom validation on ${incompletePaths.join(', ')} cannot be restored from the stored ` +
+        `document — the generated module marks it with a TODO. Add it back before deploying, ` +
+        `or the deploy removes it.`,
+    )
+  }
+
   return {
     // .tsx although the generated content has no JSX: field modules are
     // expected to grow custom input components (the one thing the stored
@@ -205,7 +209,7 @@ export function aspectDocumentToFieldModule(doc: PullableAspectDocument): PullAs
     filename: `${name}.tsx`,
     name,
     ...(typeof doc.public === 'boolean' ? {public: doc.public} : {}),
-    source: printFieldModule(definition),
+    source: printFieldModule(withValidation),
     status: 'generated',
     title: typeof definition.title === 'string' ? definition.title : startCase(name),
     warnings,
@@ -251,16 +255,6 @@ function printFieldModule(definition: Record<string, unknown>): string {
   const imports = state.usesDefineArrayMember ? 'defineArrayMember, defineField' : 'defineField'
 
   return `import {${imports}} from 'sanity'\n\nexport default defineField(${literal})\n`
-}
-
-function quote(value: string): string {
-  const escaped = value
-    .replaceAll('\\', String.raw`\\`)
-    .replaceAll("'", String.raw`\'`)
-    .replaceAll('\n', String.raw`\n`)
-    .replaceAll('\r', String.raw`\r`)
-    .replaceAll('\t', String.raw`\t`)
-  return `'${escaped}'`
 }
 
 function printKey(key: string): string {
@@ -315,9 +309,14 @@ function printObject(obj: Record<string, unknown>, indent: string, state: Printe
   if (entries.length === 0) return '{}'
 
   const innerIndent = `${indent}  `
-  const lines = entries.map(
-    ([key, value]) =>
-      `${innerIndent}${printKey(key)}: ${printValue(value, innerIndent, key, state)},`,
-  )
+  const lines = entries.flatMap(([key, value]) => {
+    if (!(value instanceof SourceCode)) {
+      return [`${innerIndent}${printKey(key)}: ${printValue(value, innerIndent, key, state)},`]
+    }
+    return [
+      ...(value.todo === undefined ? [] : [`${innerIndent}// TODO: ${value.todo}`]),
+      ...(value.code === null ? [] : [`${innerIndent}${printKey(key)}: ${value.code},`]),
+    ]
+  })
   return `{\n${lines.join('\n')}\n${indent}}`
 }
