@@ -26,7 +26,7 @@ export interface ExportIndex {
   sources: Set<string>
 }
 
-const key = (from: string, name: string) => `${from}\0${name}`
+export const key = (from: string, name: string) => `${from}\0${name}`
 
 export function indexExports(data: StudioV7Data): ExportIndex {
   return {
@@ -243,7 +243,12 @@ function addImports(j: JSCodeshift, root: Collection, additions: Addition[]) {
       .filter(
         (path) =>
           (path.node.importKind === 'type') === typeOnly &&
-          !path.node.specifiers?.some((specifier) => j.ImportNamespaceSpecifier.check(specifier)),
+          !path.node.specifiers?.some(
+            (specifier) =>
+              j.ImportNamespaceSpecifier.check(specifier) ||
+              // `import type A, {B}` is TS1363
+              (typeOnly && j.ImportDefaultSpecifier.check(specifier)),
+          ),
       )
       .paths()[0]
 

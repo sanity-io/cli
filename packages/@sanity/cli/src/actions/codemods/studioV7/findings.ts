@@ -38,6 +38,40 @@ export function withoutCoveredPluginFindings(findings: Finding[]): Finding[] {
   )
 }
 
+/** Files that read icons from the root of an `@sanity/icons` that has them nowhere else. */
+export interface RootIcons {
+  files: string[]
+  /** The package that declares that version, relative to the project: empty for the project. */
+  package: string
+}
+
+/**
+ * Takes the findings about icons that `finalize` uses itself out of the ones to report.
+ * `hadIconPaths` leaves out files that use the `@sanity/icons` of a package inside the project.
+ */
+export function splitRootIcons(
+  findings: Finding[],
+  workDir: string,
+): {findings: Finding[]; hadIconPaths: boolean; rootIcons: RootIcons[]} {
+  const byPackage = new Map<string, string[]>()
+  for (const finding of findings) {
+    if (finding.type !== 'root-icons') continue
+    const dir = projectPath(workDir, finding.package)
+    byPackage.set(dir, [...(byPackage.get(dir) ?? []), projectPath(workDir, finding.file)])
+  }
+  return {
+    findings: findings.filter(
+      (finding) => finding.type !== 'root-icons' && finding.type !== 'icon-paths',
+    ),
+    hadIconPaths: findings.some(
+      (finding) => finding.type === 'icon-paths' && projectPath(workDir, finding.package) === '',
+    ),
+    rootIcons: [...byPackage]
+      .map(([dir, files]) => ({files: files.toSorted(), package: dir}))
+      .toSorted((a, b) => a.package.localeCompare(b.package)),
+  }
+}
+
 /**
  * A file's path relative to the project, with forward slashes on every platform, as the report
  * and `sanity-v7-migration.json` show it. `paths` is `node:path`, or `path.win32` in tests.

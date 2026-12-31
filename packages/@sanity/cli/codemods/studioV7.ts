@@ -7,10 +7,17 @@ import {runConfigMigrations} from './studioV7/configMigrations/index'
 // jscodeshift loads transforms through `@babel/register` as CommonJS, which resolves extensionless
 // paths to `.ts` and `.json` files but not `.js` paths to `.ts` files
 import data from './studioV7/data.generated.json'
+import {
+  iconsPackageOf,
+  readsRootIcons,
+  usesIconPaths,
+  withIconNotes,
+  withIconPaths,
+} from './studioV7/icons'
 import {dropNowUnused, indexExports, rewriteImports} from './studioV7/imports'
 import {printLikeSource} from './studioV7/print'
 import {writeFindings} from './studioV7/report'
-import {type StudioV7Data} from './studioV7/types'
+import {type Finding, type StudioV7Data} from './studioV7/types'
 
 const index = indexExports(data as StudioV7Data)
 
@@ -36,10 +43,26 @@ export function migrate(
   const j = api.jscodeshift.withParser(/\.[cm]?ts$/.test(file.path) ? 'ts' : 'tsx')
   const root = j(file.source)
 
-  const imports = rewriteImports(j, root, file.path, exportIndex)
+  const icons = iconsPackageOf(options.iconPaths, file.path)
+  // Before the rewrite, which adds icon paths of its own
+  const hadIconPaths = usesIconPaths(j, root)
+  const imports = withIconNotes(
+    rewriteImports(
+      j,
+      root,
+      file.path,
+      icons?.hasPaths ? withIconPaths(exportIndex, file.source) : exportIndex,
+    ),
+  )
   const config = runConfigMigrations(j, root, file.path, options)
   // A config migration can take the last use of a removed export, such as `createAuthStore`
-  const findings = [...dropNowUnused(j, root, imports), ...config]
+  const findings: Finding[] = [...dropNowUnused(j, root, imports), ...config]
+  if (icons && !icons.hasPaths && readsRootIcons(j, file)) {
+    findings.push({file: file.path, package: icons.dir, type: 'root-icons'})
+  }
+  if (icons?.hasPaths && hadIconPaths) {
+    findings.push({file: file.path, package: icons.dir, type: 'icon-paths'})
+  }
   writeFindings(options.reportPath, findings)
 
   const changed = findings.some(

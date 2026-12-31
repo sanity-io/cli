@@ -826,6 +826,7 @@ describe('studio-v7 codemod', () => {
 
     expect(prepared).toEqual({
       options: {
+        iconPaths: JSON.stringify({[workDir]: true}),
         reportPath: expect.stringMatching(/report\.jsonl$/),
         studioWorkspacesPath: expect.stringMatching(/workspaces\.json$/),
       },

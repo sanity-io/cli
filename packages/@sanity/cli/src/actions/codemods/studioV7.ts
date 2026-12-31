@@ -5,7 +5,12 @@ import path from 'node:path'
 import {getLocalPackageVersion} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 
-import {packagesImportedFrom, projectPath, readFindings} from './studioV7/findings.js'
+import {
+  packagesImportedFrom,
+  projectPath,
+  readFindings,
+  splitRootIcons,
+} from './studioV7/findings.js'
 import {
   findMajorUpgrades,
   MAJOR_UPGRADES_OPTION,
@@ -15,7 +20,7 @@ import {
   unaccepted,
   untriedUpgradeNote,
 } from './studioV7/majorUpgrades.js'
-import {upgradePackages} from './studioV7/packages.js'
+import {iconPathsByPackage, upgradePackages} from './studioV7/packages.js'
 import {hasReport, renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
 import {
   decideScheduledPublishing,
@@ -31,6 +36,10 @@ const description = `
 Moves imports of exports that Studio v7 moved, renames the ones it renamed, replaces removed
 exports that have a direct replacement, and drops imports of removed exports the code doesn't use.
 Removed exports still in use are listed at the end, with what to do instead.
+
+Imports each icon from its own path (@sanity/icons/Image) rather than the @sanity/icons root, unless
+the project uses a version below 4.1.0, or has a peer range that allows one. Those versions have no
+such paths, so it lists the files instead.
 
 Decides, per workspace, whether it keeps legacy scheduled publishing, which v7 moves into the
 ${SCHEDULED_PUBLISHING_PACKAGE} plugin: yes when the workspace switched it on, or its dataset has
@@ -58,10 +67,16 @@ export const studioV7: CodeMod = {
   extensions: ['cjs', 'cts', 'js', 'jsx', 'mjs', 'mts', 'ts', 'tsx'],
   filename: 'studioV7.ts',
   finalize: async ({dry, options, output, workDir}) => {
-    const findings = await readFindings(options.reportPath)
+    const {findings, hadIconPaths, rootIcons} = splitRootIcons(
+      await readFindings(options.reportPath),
+      workDir,
+    )
+    const imported = new Set(packagesImportedFrom(findings))
+    // An earlier run may have moved the imports and stopped before it installed the package
+    if (hadIconPaths) imported.add('@sanity/icons')
     const required = [
       ...((await needsPlugin(options)) ? [SCHEDULED_PUBLISHING_PACKAGE] : []),
-      ...packagesImportedFrom(findings),
+      ...imported,
     ]
     // The report says what's left to do, so print it even when the upgrade fails
     let upgradeError: unknown
@@ -71,7 +86,7 @@ export const studioV7: CodeMod = {
       ? JSON.parse(options.untriedUpgrades)
       : []
     try {
-      packageNotes = (await upgradePackages(required, {dry, output, workDir})) ?? []
+      packageNotes = (await upgradePackages(required, {dry, output, rootIcons, workDir})) ?? []
     } catch (error) {
       upgradeError = error
     }
@@ -149,6 +164,7 @@ export const studioV7: CodeMod = {
 
     return {
       options: {
+        iconPaths: JSON.stringify(await iconPathsByPackage(workDir)),
         reportPath: path.join(reportDir, 'report.jsonl'),
         ...rest,
         ...(studioWorkspaces ? {studioWorkspacesPath: workspacesPath} : {}),
