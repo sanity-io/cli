@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.2.1
+
+[Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.2.0...create-sanity-v6.2.1)
+
+_2026-12-31_
+
+### Bug Fixes
+
+- **cli:** stop silent Classic fallback in Blueprints mode ([#2687](https://github.com/sanity-io/cli/pull/2687)) ([bc0d2ff](https://github.com/sanity-io/cli/commit/bc0d2ffc73db1a599168bd5a5eccdfd2b6d8ae6c))
+
 ## 6.2.0
 
 [Compare changes](https://github.com/sanity-io/cli/compare/create-sanity-v6.1.1...create-sanity-v6.2.0)

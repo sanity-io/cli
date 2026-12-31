@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.21.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.21.1...cli-core-v3.21.2)
+
+_2026-12-31_
+
+### Bug Fixes
+
+- **cli-core:** disable the filesystem transpile cache ([#2692](https://github.com/sanity-io/cli/pull/2692)) ([178be9d](https://github.com/sanity-io/cli/commit/178be9dceca611666fe8113959567801dfd597ae))
+
 ## 3.21.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-core-v3.21.0...cli-core-v3.21.1)
