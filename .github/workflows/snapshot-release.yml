@@ -32,10 +32,6 @@ jobs:
     name: Snapshot Release
     runs-on: ubuntu-latest
 
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-
     steps:
       - name: Generate GitHub App Token
         id: generate_token
@@ -98,7 +94,7 @@ jobs:
           GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
 
       - name: Build packages
-        run: pnpm run build:cli
+        run: pnpm run build:cli --cache=local:rw
 
       - name: Publish snapshot packages
         if: ${{ inputs.forceBump == 'false' }}
