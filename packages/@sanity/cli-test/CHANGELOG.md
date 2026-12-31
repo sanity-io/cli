@@ -1,5 +1,17 @@
 # Changelog
 
+## 31.0.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v31.0.1...cli-test-v31.0.2)
+
+_2026-12-31_
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.21.2
+
 ## 31.0.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-test-v31.0.0...cli-test-v31.0.1)

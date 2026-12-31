@@ -1,5 +1,32 @@
 # Change Log
 
+## 8.46.0
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.4...cli-v8.46.0)
+
+_2026-12-31_
+
+### Features
+
+- **cli:** select a Blueprint Studio by name ([#2705](https://github.com/sanity-io/cli/pull/2705)) ([91d9b56](https://github.com/sanity-io/cli/commit/91d9b56659ff0de16f4f692c2de125438a023a8e))
+
+### Bug Fixes
+
+- **cli:** stop silent Classic fallback in Blueprints mode ([#2687](https://github.com/sanity-io/cli/pull/2687)) ([bc0d2ff](https://github.com/sanity-io/cli/commit/bc0d2ffc73db1a599168bd5a5eccdfd2b6d8ae6c))
+- **cli:** require users to delete datasets outside MCP ([#2689](https://github.com/sanity-io/cli/pull/2689)) ([e3624c1](https://github.com/sanity-io/cli/commit/e3624c147e7327429864c409bee46c50f07e220f))
+- **cli:** restrict MCP API access changes ([#2694](https://github.com/sanity-io/cli/pull/2694)) ([72059f5](https://github.com/sanity-io/cli/commit/72059f5c370820151c96d4a5c86ba07bbc634356))
+- **init:** detect mercurial workspaces without starting hg ([#2696](https://github.com/sanity-io/cli/pull/2696)) ([ebce14c](https://github.com/sanity-io/cli/commit/ebce14c9cf3f84d4dabd70a02ceb573df63dc626))
+- **init:** resolve git from path on windows ([#2697](https://github.com/sanity-io/cli/pull/2697)) ([221c52e](https://github.com/sanity-io/cli/commit/221c52ef253019708267dc93a3ea411581044d3a))
+- **cli:** confine dataset import asset reads and downloads ([#2699](https://github.com/sanity-io/cli/pull/2699)) ([26a603d](https://github.com/sanity-io/cli/commit/26a603d3efee46ad5e2d7db80dcd1a1964ca1c57))
+- **init:** keep remote template writes inside the project ([#2700](https://github.com/sanity-io/cli/pull/2700)) ([0c5a089](https://github.com/sanity-io/cli/commit/0c5a089c308303ff6348d34f245f6c7f2fe0231b))
+- **init:** keep generated env files out of remote template commits ([#2701](https://github.com/sanity-io/cli/pull/2701)) ([990c459](https://github.com/sanity-io/cli/commit/990c459e045c10b9d2088f57d2672cc865e25400))
+
+### Dependencies
+
+- The following workspace dependencies were updated
+  - dependencies
+    - @sanity/cli-core bumped to 3.21.2
+
 ## 8.45.4
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.3...cli-v8.45.4)
