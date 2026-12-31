@@ -53,11 +53,14 @@ const OUTSIDE_CONFIG_MESSAGE =
 export async function prepareResourceBindings(
   workDir: string,
   options: {
+    /** Find the Stack link here when a Blueprint explicitly selected the Studio. */
+    blueprintDirectory?: string
     /** Show a spinner while the Stack is read. Leave off where another spinner is running. */
     showProgress?: boolean
   } = {},
 ): Promise<Plugin> {
-  const resolveBindings = createResourceBindingsResolver(workDir)
+  const stackDirectory = options.blueprintDirectory ?? workDir
+  const resolveBindings = createResourceBindingsResolver(stackDirectory)
 
   if (!(await usesResourceDiscovery(workDir))) {
     debug('No discovery import in %s, not reading the Stack', workDir)
@@ -68,7 +71,7 @@ export async function prepareResourceBindings(
     return sanityResourceBindingsPlugin({resolveBindings})
   }
 
-  const checkout = inspectCheckoutBlueprint(workDir)
+  const checkout = inspectCheckoutBlueprint(stackDirectory)
   const stackName =
     checkout && 'stackId' in checkout ? `Blueprint Stack ${checkout.stackId}` : 'Blueprint Stack'
   const progress = options.showProgress ? spinner(`Reading ${stackName}`).start() : undefined

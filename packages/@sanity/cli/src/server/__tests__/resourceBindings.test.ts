@@ -114,6 +114,24 @@ async function writeStudioFile(relativePath: string, source: string) {
 }
 
 describe('prepareResourceBindings', () => {
+  test('uses the declaring Blueprint Stack when the Studio directory has its own link', async () => {
+    const blueprintDirectory = path.dirname(studioDir)
+    vi.mocked(inspectCheckoutBlueprint).mockImplementation((directory) =>
+      directory === blueprintDirectory ? LINK : {...LINK, stackId: 'st-decoy'},
+    )
+    vi.mocked(getDeployedStack).mockResolvedValue(
+      deployedStack(BINDINGS.map(({id, name, type}) => ({externalId: id, name, type}))),
+    )
+    await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)
+
+    await prepareResourceBindings(studioDir, {blueprintDirectory})
+
+    expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({stackId: LINK.stackId}),
+    )
+    expect(JSON.parse(process.env[RESOURCE_BINDINGS_ENV] ?? '')).toEqual(BINDINGS)
+  })
+
   test('says to deploy when a blueprint without a Stack link uses discovery', async () => {
     vi.mocked(inspectCheckoutBlueprint).mockReturnValue(undefined)
     await writeStudioFile('sanity.config.ts', DISCOVERY_CONFIG)

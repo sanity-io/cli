@@ -56,7 +56,7 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   public async run(): Promise<void> {
     const {flags} = await this.parse(BuildCommand)
 
-    const {cliConfig, mode, studio, workDir} = await resolveStudioCommand({
+    const {blueprintDirectory, cliConfig, mode, studio, workDir} = await resolveStudioCommand({
       blueprints: flags.blueprints,
       command: this,
       commandId: 'build',
@@ -80,7 +80,9 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     const buildFunc = isApp ? buildApp : buildStudio
     // Bakes the bindings into the bundle. Deploy builds leave this out: Brett fills them in.
     const additionalPlugins =
-      mode === 'blueprints' ? [await prepareResourceBindings(workDir, {showProgress: true})] : []
+      mode === 'blueprints'
+        ? [await prepareResourceBindings(workDir, {blueprintDirectory, showProgress: true})]
+        : []
     const {mfManifest} = await buildFunc({
       additionalPlugins,
       autoUpdatesEnabled,

@@ -68,6 +68,7 @@ test.each([
 
   process.chdir(join(repo, data.from))
   await expect(select(data.name)).resolves.toMatchObject({
+    blueprintDirectory: repo,
     cliConfig: {api: {projectId: data.project}},
     mode: 'blueprints',
     studio: {minify: data.minify, name: data.name},

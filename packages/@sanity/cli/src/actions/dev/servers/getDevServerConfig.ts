@@ -14,6 +14,7 @@ import {type BlueprintMode} from '../../targets/blueprintMode.js'
 import {type DevFlags} from '../types.js'
 
 export function getDevServerConfig({
+  blueprintDirectory,
   blueprintMode = 'classic',
   cliConfig,
   flags,
@@ -21,6 +22,7 @@ export function getDevServerConfig({
   output,
   workDir,
 }: {
+  blueprintDirectory?: string
   blueprintMode?: BlueprintMode
   cliConfig?: CliConfig
   flags: DevFlags
@@ -65,6 +67,7 @@ export function getDevServerConfig({
 
   return {
     ...baseConfig,
+    blueprintDirectory,
     bundledDev,
     documentComponent: cliConfig?.unstable_documentComponent,
     // The app's navigable entry. A branded app that omits `entry` has no app

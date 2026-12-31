@@ -42,7 +42,7 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
   public async run(): Promise<PreviewServer | {close: () => Promise<void>} | void> {
     const {args, flags} = await this.parse(PreviewCommand)
 
-    const {cliConfig, mode, workDir} = await resolveStudioCommand({
+    const {blueprintDirectory, cliConfig, mode, workDir} = await resolveStudioCommand({
       blueprints: flags.blueprints,
       command: this,
       commandId: 'preview',
@@ -57,6 +57,7 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
 
     try {
       return await previewAction({
+        blueprintDirectory,
         blueprintMode: mode,
         cliConfig,
         flags,

@@ -1,11 +1,11 @@
 import {type Command, Parser} from '@oclif/core'
 
 export async function hasStudioSelector(
-  command: typeof Command,
+  command: typeof Command | undefined,
   argv: string[] = [],
 ): Promise<boolean> {
   if (
-    !command.flags?.studio ||
+    !command?.flags?.studio ||
     !argv.some((arg) => arg === '--studio' || arg.startsWith('--studio='))
   ) {
     return false

@@ -52,8 +52,17 @@ describe('#preview', () => {
   test('previews the selected Studio output directory by default', async () => {
     const selectedWorkDir = path.resolve('/test/editorial')
     vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      blueprintDirectory: path.resolve('/test'),
       cliConfig: {},
       mode: 'blueprints',
+      studio: {
+        autoUpdates: {enabled: true},
+        name: 'editorial',
+        root: 'editorial',
+        slug: 'editorial',
+        title: 'Editorial',
+        type: 'sanity.studio',
+      },
       workDir: selectedWorkDir,
     })
     vi.mocked(previewAction).mockResolvedValue({close: vi.fn()})
@@ -68,6 +77,7 @@ describe('#preview', () => {
     )
     expect(previewAction).toHaveBeenCalledWith(
       expect.objectContaining({
+        blueprintDirectory: path.resolve('/test'),
         blueprintMode: 'blueprints',
         outDir: path.join(selectedWorkDir, 'dist'),
         workDir: selectedWorkDir,

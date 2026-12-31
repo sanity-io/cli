@@ -62,7 +62,8 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
     )
   }
 
-  const workDir = resolve(dirname(blueprintPath), studio.root)
+  const blueprintDirectory = dirname(blueprintPath)
+  const workDir = resolve(blueprintDirectory, studio.root)
   if (!(await tryFindStudioConfigPath(workDir))) {
     throw new CLIError(
       `No Studio config found at ${workDir}. Set the \`root\` of "${studioName}" to the directory containing its \`sanity.config.*\`.`,
@@ -83,5 +84,5 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
     studio,
     warn,
   })
-  return {cliConfig, mode: 'blueprints' as const, studio, workDir}
+  return {blueprintDirectory, cliConfig, mode: 'blueprints' as const, studio, workDir}
 }

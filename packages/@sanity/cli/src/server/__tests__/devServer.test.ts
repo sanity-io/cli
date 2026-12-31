@@ -69,7 +69,9 @@ describe('startDevServer', () => {
 
     await startDevServer(baseOptions())
 
-    expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project')
+    expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project', {
+      blueprintDirectory: undefined,
+    })
     expect(mockGetViteConfig).toHaveBeenCalledWith(
       expect.objectContaining({additionalPlugins: [plugin]}),
     )

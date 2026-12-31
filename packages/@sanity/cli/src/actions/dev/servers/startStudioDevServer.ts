@@ -114,6 +114,7 @@ export async function startStudioDevServer(
   }
 
   const config = getDevServerConfig({
+    blueprintDirectory: options.blueprintDirectory,
     blueprintMode: options.blueprintMode,
     cliConfig,
     flags,

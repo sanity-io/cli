@@ -81,6 +81,7 @@ describe('#build', () => {
   test('bakes the selected Studio resource bindings into the build', async () => {
     const workDir = path.resolve('/test/other-studio')
     vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      blueprintDirectory: '/test',
       cliConfig: mocks.cliConfig,
       mode: 'blueprints',
       studio: {...STUDIO, minify: false},
@@ -94,7 +95,10 @@ describe('#build', () => {
     expect(resolveStudioCommand).toHaveBeenCalledWith(
       expect.objectContaining({studioName: 'editorial'}),
     )
-    expect(prepareResourceBindings).toHaveBeenCalledWith(workDir, {showProgress: true})
+    expect(prepareResourceBindings).toHaveBeenCalledWith(workDir, {
+      blueprintDirectory: '/test',
+      showProgress: true,
+    })
     expect(buildStudio).toHaveBeenCalledWith(
       expect.objectContaining({
         additionalPlugins: [{name: 'sanity/resource-bindings'}],

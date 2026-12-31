@@ -143,7 +143,9 @@ describe('previewAction', () => {
   test('hands the resource bindings to the workbench manifest worker in Blueprints mode', async () => {
     await previewAction(options({blueprintMode: 'blueprints', cliConfig: workbenchCliConfig()}))
 
-    expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project')
+    expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project', {
+      blueprintDirectory: undefined,
+    })
     expect(mockStartWorkbenchPreview).toHaveBeenCalled()
   })
 

@@ -66,7 +66,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const {flags} = await this.parse(DevCommand)
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
-    const {cliConfig, mode, workDir} = await resolveStudioCommand({
+    const {blueprintDirectory, cliConfig, mode, workDir} = await resolveStudioCommand({
       blueprints: flags.blueprints,
       command: this,
       commandId: 'dev',
@@ -91,6 +91,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
 
     try {
       const result = await devAction({
+        blueprintDirectory,
         blueprintMode: mode,
         cliConfig,
         flags,

@@ -16,6 +16,7 @@ export interface DevActionOptions {
   output: Output
   workDir: string
 
+  blueprintDirectory?: string
   /** Blueprints mode resolves the resource bindings; classic mode ignores the blueprint. Defaults to classic. */
   blueprintMode?: BlueprintMode
 

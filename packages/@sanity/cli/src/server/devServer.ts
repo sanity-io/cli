@@ -31,6 +31,7 @@ export interface DevServerOptions {
   staticPath: string
 
   appTitle?: string
+  blueprintDirectory?: string
   /** Enable Vite's experimental bundled dev mode (`experimental.bundledDev`). */
   bundledDev?: boolean
   /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
@@ -63,6 +64,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   const {
     appTitle,
     basePath,
+    blueprintDirectory,
     bundledDev,
     cwd,
     documentComponent,
@@ -96,7 +98,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       reactStrictMode,
       watch: true,
     }),
-    resourceBindings ? prepareResourceBindings(cwd) : undefined,
+    resourceBindings ? prepareResourceBindings(cwd, {blueprintDirectory}) : undefined,
   ])
 
   debug('Resolving vite config')

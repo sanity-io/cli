@@ -80,8 +80,17 @@ describe('#dev', () => {
 describe('#dev in Blueprints mode', () => {
   test('starts the dev server for a Studio selected by resource name', async () => {
     vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      blueprintDirectory: '/tmp',
       cliConfig: {},
       mode: 'blueprints',
+      studio: {
+        autoUpdates: {enabled: true},
+        name: 'editorial',
+        root: 'editorial',
+        slug: 'editorial',
+        title: 'Editorial',
+        type: 'sanity.studio',
+      },
       workDir: '/tmp/editorial',
     })
     vi.mocked(devAction).mockResolvedValue({close: vi.fn()})
@@ -92,7 +101,11 @@ describe('#dev in Blueprints mode', () => {
       expect.objectContaining({studioName: 'editorial'}),
     )
     expect(devAction).toHaveBeenCalledWith(
-      expect.objectContaining({blueprintMode: 'blueprints', workDir: '/tmp/editorial'}),
+      expect.objectContaining({
+        blueprintDirectory: '/tmp',
+        blueprintMode: 'blueprints',
+        workDir: '/tmp/editorial',
+      }),
     )
   })
 

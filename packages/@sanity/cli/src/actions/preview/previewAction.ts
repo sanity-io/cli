@@ -22,6 +22,7 @@ interface PreviewActionOptions {
   output: Output
   workDir: string
 
+  blueprintDirectory?: string
   /** Blueprints mode hands the bindings to the manifest worker. Defaults to classic. */
   blueprintMode?: BlueprintMode
 }
@@ -38,7 +39,7 @@ export async function previewAction(
     // The built bundle already holds the bindings; this hands them to the manifest extraction
     // worker. Classic mode ignores the Blueprint.
     if (blueprintMode === 'blueprints') {
-      await prepareResourceBindings(workDir)
+      await prepareResourceBindings(workDir, {blueprintDirectory: options.blueprintDirectory})
     }
     // Lazy so a non-workbench `sanity start` never loads the package. `doImport`
     // is path-based and doesn't apply to a bare specifier.
