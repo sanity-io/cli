@@ -42,6 +42,7 @@ export async function withBlueprintResourceBindings<T>(
   }
 
   switch (mode.reason) {
+    case 'blueprint-outside-project':
     case 'blueprint-unreadable':
     case 'no-blueprint-file':
     case 'not-declared':

@@ -47,29 +47,32 @@ test('runs standalone Studios without installing a resolver or checking discover
   expect(assertNoResourceDiscoveryInClassicMode).not.toHaveBeenCalled()
 })
 
-test('checks the selected config for discovery when opted out', async () => {
-  const configPath = '/studio/custom.config.ts'
-  const mode = {mode: 'classic', reason: 'opted-out'} as const
-  vi.mocked(resolveStudioBlueprintMode).mockResolvedValue(mode)
-  vi.mocked(getClassicModeFix).mockReturnValue('Enable Blueprints')
-  vi.mocked(assertNoResourceDiscoveryInClassicMode).mockRejectedValue(
-    new Error('Enable Blueprints'),
-  )
-  const run = vi.fn()
+test.each(['opted-out', 'blueprint-outside-project'] as const)(
+  'checks the selected config for discovery when Studio mode is %s',
+  async (reason) => {
+    const configPath = '/studio/custom.config.ts'
+    const mode = {mode: 'classic', reason} as const
+    vi.mocked(resolveStudioBlueprintMode).mockResolvedValue(mode)
+    vi.mocked(getClassicModeFix).mockReturnValue('Enable Blueprints')
+    vi.mocked(assertNoResourceDiscoveryInClassicMode).mockRejectedValue(
+      new Error('Enable Blueprints'),
+    )
+    const run = vi.fn()
 
-  await expect(
-    withBlueprintResourceBindings({blueprints: false, configPath, workDir}, run),
-  ).rejects.toThrow('Enable Blueprints')
+    await expect(
+      withBlueprintResourceBindings({blueprints: false, configPath, workDir}, run),
+    ).rejects.toThrow('Enable Blueprints')
 
-  expect(resolveStudioBlueprintMode).toHaveBeenCalledExactlyOnceWith(false, workDir, configPath)
-  expect(assertNoResourceDiscoveryInClassicMode).toHaveBeenCalledExactlyOnceWith(
-    workDir,
-    'Enable Blueprints',
-    configPath,
-  )
-  expect(run).not.toHaveBeenCalled()
-  expect(withStudioWorkerBindings).not.toHaveBeenCalled()
-})
+    expect(resolveStudioBlueprintMode).toHaveBeenCalledExactlyOnceWith(false, workDir, configPath)
+    expect(assertNoResourceDiscoveryInClassicMode).toHaveBeenCalledExactlyOnceWith(
+      workDir,
+      'Enable Blueprints',
+      configPath,
+    )
+    expect(run).not.toHaveBeenCalled()
+    expect(withStudioWorkerBindings).not.toHaveBeenCalled()
+  },
+)
 
 test('lets diagnostic callers inspect classic configs themselves', async () => {
   vi.mocked(resolveStudioBlueprintMode).mockResolvedValue({mode: 'classic', reason: 'opted-out'})

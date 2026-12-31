@@ -61,14 +61,14 @@ export type StudioBlueprintMode =
   | {mode: 'classic'; reason: 'no-blueprint' | 'not-a-studio'}
 
 /**
- * Classic mode for a studio inside a Blueprint, where a discovery import has nothing to resolve it.
+ * Classic mode for a Studio whose Blueprint cannot provide resource bindings.
  *
  * @internal
  */
 export type StudioClassicModeInBlueprint =
   | {blueprintPath: string; error: string; mode: 'classic'; reason: 'blueprint-unreadable'}
   | {blueprintPath: string; mode: 'classic'; reason: 'not-declared'}
-  | {mode: 'classic'; reason: 'no-blueprint-file' | 'opted-out'}
+  | {mode: 'classic'; reason: 'blueprint-outside-project' | 'no-blueprint-file' | 'opted-out'}
 
 /**
  * The mode for `sanity dev`, `sanity build` and `sanity preview`. Unlike other commands, these
@@ -81,12 +81,15 @@ export async function resolveStudioBlueprintMode(
   workDir: string,
   configPath?: string,
 ): Promise<StudioBlueprintMode> {
-  if (!hasBlueprintConfig(workDir)) return {mode: 'classic', reason: 'no-blueprint'}
-  if (blueprints === false) return {mode: 'classic', reason: 'opted-out'}
+  const hasLocalBlueprint = hasBlueprintConfig(workDir)
+  const hasParentBlueprint = !hasLocalBlueprint && hasBlueprintConfigOutsideProject(workDir)
+  if (!hasLocalBlueprint && !hasParentBlueprint) return {mode: 'classic', reason: 'no-blueprint'}
+  if (hasLocalBlueprint && blueprints === false) return {mode: 'classic', reason: 'opted-out'}
 
   // A missing, duplicated or v2 config is reported by the command itself
   const studioConfig = configPath ?? (await tryFindStudioConfigPath(workDir).catch(() => null))
   if (!studioConfig) return {mode: 'classic', reason: 'not-a-studio'}
+  if (hasParentBlueprint) return {mode: 'classic', reason: 'blueprint-outside-project'}
 
   const lookup = await findBlueprintStudio(workDir)
   switch (lookup.status) {
@@ -110,11 +113,12 @@ export async function resolveStudioBlueprintMode(
   }
 }
 
-/**
- * What to tell a studio inside a Blueprint that runs in classic mode, for the reason it does.
- */
+/** Explains how a Studio can use its Blueprint when it runs in Classic mode. */
 export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: string): string {
   switch (mode.reason) {
+    case 'blueprint-outside-project': {
+      return 'Include the Git checkout to use Blueprints mode.'
+    }
     case 'blueprint-unreadable': {
       return `Fix ${mode.blueprintPath} so it loads, then rerun. Loading it failed: ${mode.error}`
     }
@@ -157,6 +161,13 @@ export async function resolveStudioCommandConfig(options: {
   const studioMode = await resolveStudioBlueprintMode(blueprints, workDir)
 
   switch (studioMode.reason) {
+    case 'blueprint-outside-project': {
+      const fix = getClassicModeFix(studioMode, workDir)
+      await assertNoResourceDiscoveryInClassicMode(workDir, fix)
+      if (blueprints !== false)
+        warn(`Running in Classic mode. A parent Blueprint is outside this project. ${fix}`)
+      return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
+    }
     case 'blueprint-unreadable':
     case 'no-blueprint-file':
     case 'not-declared': {
@@ -172,11 +183,7 @@ export async function resolveStudioCommandConfig(options: {
       return {cliConfig, mode: 'blueprints', studio}
     }
     case 'no-blueprint': {
-      if (blueprints !== false && hasBlueprintConfigOutsideProject(workDir)) {
-        warn(
-          'Running in Classic mode. A parent Blueprint is outside this project. Include the Git checkout to use it.',
-        )
-      } else if (blueprints === true) {
+      if (blueprints === true) {
         warn(
           'Running in Classic mode. Blueprints mode requires a Blueprint in the Studio project or its enclosing Git checkout.',
         )
@@ -219,8 +226,8 @@ async function loadClassicCliConfig(
 
 /**
  * Fails early when a project inside a Blueprint imports `@sanity/blueprints/discovery` in its
- * `sanity.config.*` in classic mode, where nothing provides the resource bindings. Projects
- * outside a Blueprint aren't checked.
+ * `sanity.config.*` in Classic mode, where nothing provides the resource bindings. This also
+ * checks projects whose parent Blueprint is outside their local project boundary.
  *
  * @param fix - What to do instead, shown after the explanation
  */
@@ -229,7 +236,8 @@ export async function assertNoResourceDiscoveryInClassicMode(
   fix: string,
   configPath?: string,
 ): Promise<void> {
-  if (!hasBlueprintConfig(workDir) || !(await usesResourceDiscovery(workDir, configPath))) return
+  if (!hasBlueprintConfig(workDir) && !hasBlueprintConfigOutsideProject(workDir)) return
+  if (!(await usesResourceDiscovery(workDir, configPath))) return
   throw new CLIError(
     `This project uses \`@sanity/blueprints/discovery\`, which only works with its Blueprint. ${fix}`,
     {exit: exitCodes.USAGE_ERROR},

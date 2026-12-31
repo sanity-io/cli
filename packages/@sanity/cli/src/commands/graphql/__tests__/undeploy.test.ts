@@ -13,7 +13,11 @@ const {getCheckoutBlueprint, getDeployedStack, hasBlueprintConfig} = vi.hoisted(
   getDeployedStack: vi.fn(),
   hasBlueprintConfig: vi.fn(),
 }))
-vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint,
+  hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject: vi.fn().mockReturnValue(false),
+}))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
 
 // Mock getGraphQLAPIs

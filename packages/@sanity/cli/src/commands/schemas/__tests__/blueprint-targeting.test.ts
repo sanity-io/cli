@@ -19,7 +19,11 @@ vi.mock('@sanity/cli-core/ux', async (importOriginal) => ({
   confirm,
 }))
 vi.mock('../../../services/blueprints.js', () => ({getDeployedStack}))
-vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint,
+  hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject: vi.fn().mockReturnValue(false),
+}))
 
 const schemaId = '_.schemas.catalog'
 const projectId = 'linked-project'
