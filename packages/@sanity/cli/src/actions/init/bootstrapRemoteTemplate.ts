@@ -88,7 +88,8 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
 
   debug('Create new directory "%s"', outputPath)
   await mkdir(outputPath, {recursive: true})
-  const root = await realpath(outputPath)
+  // On Windows, keep the chosen path so mapped and virtual drives remain usable.
+  const root = process.platform === 'win32' ? resolve(outputPath) : await realpath(outputPath)
 
   debug('Downloading and extracting repo to %s', outputPath)
   const skippedLinks = await downloadAndExtractRepo(root, repoInfo, bearerToken)

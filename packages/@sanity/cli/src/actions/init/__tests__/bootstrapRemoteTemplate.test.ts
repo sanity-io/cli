@@ -1,4 +1,5 @@
 import {type Stats} from 'node:fs'
+import {resolve} from 'node:path'
 
 import {type Output} from '@sanity/cli-core'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
@@ -178,6 +179,23 @@ describe('bootstrapRemoteTemplate', () => {
       const logCalls = vi.mocked(mockOutput.log).mock.calls.flat()
       expect(logCalls.some((msg) => msg.includes('CORS origins added'))).toBe(false)
     })
+  })
+
+  test('uses the requested output directory on Windows', async () => {
+    const platform = process.platform
+    Object.defineProperty(process, 'platform', {value: 'win32'})
+    try {
+      await bootstrapRemoteTemplate(baseOpts)
+    } finally {
+      Object.defineProperty(process, 'platform', {value: platform})
+    }
+
+    expect(mocks.realpath).not.toHaveBeenCalled()
+    expect(mocks.downloadAndExtractRepo).toHaveBeenCalledWith(
+      resolve(baseOpts.outputPath),
+      baseOpts.repoInfo,
+      undefined,
+    )
   })
 
   test('warns when the archive contains links that were skipped', async () => {
