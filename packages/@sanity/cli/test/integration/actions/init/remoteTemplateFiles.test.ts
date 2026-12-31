@@ -8,6 +8,7 @@ import {expect, test, vi} from 'vitest'
 import {
   applyEnvVariables,
   downloadAndExtractRepo,
+  getEnvTemplateTokenRequirements,
   tryApplyPackageName,
 } from '../../../../src/actions/init/remoteTemplate.js'
 
@@ -43,6 +44,32 @@ test.skipIf(process.platform === 'win32')(
     }
   },
 )
+
+test('checks the selected env destination only when the template provides an env file', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'sanity-template-env-'))
+  try {
+    const destination = join(directory, '.env.local')
+    await mkdir(destination)
+    await expect(getEnvTemplateTokenRequirements(directory, '.env.local')).resolves.toEqual({
+      read: false,
+      write: false,
+    })
+
+    await writeFile(
+      join(directory, '.env.template'),
+      'SANITY_API_READ_TOKEN=\nSANITY_API_WRITE_TOKEN=',
+    )
+    await expect(getEnvTemplateTokenRequirements(directory, '.env.local')).rejects.toThrow(
+      `Cannot use a linked or non-regular template file at ${destination}`,
+    )
+    await expect(getEnvTemplateTokenRequirements(directory, '.env')).resolves.toEqual({
+      read: true,
+      write: true,
+    })
+  } finally {
+    await rm(directory, {force: true, recursive: true})
+  }
+})
 
 test.skipIf(process.platform === 'win32')(
   'leaves existing environment and manifest links intact',

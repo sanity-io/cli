@@ -14,8 +14,8 @@ import {type GenerateConfigOptions} from './createStudioConfig.js'
 import {tryGitInit} from './git.js'
 import {
   applyEnvVariables,
-  checkIfNeedsApiToken,
   downloadAndExtractRepo,
+  getEnvTemplateTokenRequirements,
   getGitHubRawContentUrl,
   type RepoInfo,
   tryApplyPackageName,
@@ -98,13 +98,20 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
     await Promise.all((packages ?? ['']).map((pkg) => resolvePackageDirectory(root, pkg)))
   ).filter((directory) => directory !== undefined)
 
-  debug('Checking if template needs read token')
-  const needsReadToken = await Promise.all(
-    packagePaths.map((pkg) => checkIfNeedsApiToken(pkg, 'read')),
-  ).then((results) => results.some(Boolean))
-  const needsWriteToken = await Promise.all(
-    packagePaths.map((pkg) => checkIfNeedsApiToken(pkg, 'write')),
-  ).then((results) => results.some(Boolean))
+  const packagesToConfigure = []
+  for (const packagePath of packagePaths) {
+    const packageFramework = await detectFrameworkRecord({
+      frameworkList: frameworks as readonly Framework[],
+      rootPath: packagePath,
+    })
+    const port = getDefaultPortForFramework(packageFramework?.slug)
+    const envName: '.env' | '.env.local' =
+      packageFramework?.slug === 'nextjs' ? '.env.local' : '.env'
+    const tokens = await getEnvTemplateTokenRequirements(packagePath, envName)
+    packagesToConfigure.push({envName, packagePath, port, tokens})
+  }
+  const needsReadToken = packagesToConfigure.some(({tokens}) => tokens.read)
+  const needsWriteToken = packagesToConfigure.some(({tokens}) => tokens.write)
 
   debug('Applying environment variables')
   const readToken = needsReadToken
@@ -126,13 +133,7 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
       ).token
     : undefined
 
-  for (const packagePath of packagePaths) {
-    const packageFramework: Framework | null = await detectFrameworkRecord({
-      frameworkList: frameworks as readonly Framework[],
-      rootPath: packagePath,
-    })
-
-    const port = getDefaultPortForFramework(packageFramework?.slug)
+  for (const {envName, packagePath, port} of packagesToConfigure) {
     if (!corsAdded.includes(port)) {
       debug('Setting CORS origin to http://localhost:%d', port)
       await createCorsOrigin({
@@ -144,8 +145,6 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
     }
 
     debug('Applying environment variables to %s', packagePath)
-    // Next.js uses `.env.local` for local environment variables
-    const envName = packageFramework?.slug === 'nextjs' ? '.env.local' : '.env'
     await applyEnvVariables(packagePath, {...variables, readToken, writeToken}, envName)
   }
 

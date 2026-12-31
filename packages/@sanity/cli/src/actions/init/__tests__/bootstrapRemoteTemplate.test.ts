@@ -8,12 +8,12 @@ import {bootstrapRemoteTemplate} from '../bootstrapRemoteTemplate.js'
 
 const mocks = vi.hoisted(() => ({
   applyEnvVariables: vi.fn(),
-  checkIfNeedsApiToken: vi.fn(),
   createCorsOrigin: vi.fn(),
   createToken: vi.fn(),
   detectFrameworkRecord: vi.fn(),
   downloadAndExtractRepo: vi.fn(),
   getDefaultPortForFramework: vi.fn(),
+  getEnvTemplateTokenRequirements: vi.fn(),
   getGitHubRawContentUrl: vi.fn(),
   getMonoRepo: vi.fn(),
   lstat: vi.fn<() => Promise<Pick<Stats, 'isDirectory' | 'isSymbolicLink'>>>(async () => ({
@@ -43,9 +43,8 @@ vi.mock('@sanity/template-validator', () => ({
 
 vi.mock('@vercel/frameworks', () => ({frameworks: []}))
 
-vi.mock('@vercel/fs-detectors', () => ({
+vi.mock('../../../util/detectFramework.js', () => ({
   detectFrameworkRecord: mocks.detectFrameworkRecord,
-  LocalFileSystemDetector: vi.fn(),
 }))
 
 vi.mock('@sanity/cli-core/ux', () => ({
@@ -61,8 +60,8 @@ vi.mock('../../../util/frameworkPort.js', () => ({
 
 vi.mock('../remoteTemplate.js', () => ({
   applyEnvVariables: mocks.applyEnvVariables,
-  checkIfNeedsApiToken: mocks.checkIfNeedsApiToken,
   downloadAndExtractRepo: mocks.downloadAndExtractRepo,
+  getEnvTemplateTokenRequirements: mocks.getEnvTemplateTokenRequirements,
   getGitHubRawContentUrl: mocks.getGitHubRawContentUrl,
   tryApplyPackageName: mocks.tryApplyPackageName,
 }))
@@ -96,12 +95,12 @@ const baseOpts = {
 describe('bootstrapRemoteTemplate', () => {
   beforeEach(() => {
     mocks.applyEnvVariables.mockResolvedValue(undefined)
-    mocks.checkIfNeedsApiToken.mockResolvedValue(false)
     mocks.createCorsOrigin.mockResolvedValue({})
-    mocks.createToken.mockResolvedValue({key: 'test-token'})
+    mocks.createToken.mockResolvedValue({token: 'test-token'})
     mocks.detectFrameworkRecord.mockResolvedValue(null)
     mocks.downloadAndExtractRepo.mockResolvedValue(0)
     mocks.getDefaultPortForFramework.mockReturnValue(3000)
+    mocks.getEnvTemplateTokenRequirements.mockResolvedValue({read: false, write: false})
     mocks.getGitHubRawContentUrl.mockReturnValue(
       'https://raw.githubusercontent.com/sanity-io/test-template/main/',
     )
@@ -183,7 +182,7 @@ describe('bootstrapRemoteTemplate', () => {
 
   test('uses the requested output directory on Windows', async () => {
     const platform = process.platform
-    Object.defineProperty(process, 'platform', {value: 'win32'})
+    Object.defineProperty(process, 'platform', {configurable: true, value: 'win32'})
     try {
       await bootstrapRemoteTemplate(baseOpts)
     } finally {
@@ -224,7 +223,7 @@ describe('bootstrapRemoteTemplate', () => {
     await expect(bootstrapRemoteTemplate(baseOpts)).rejects.toThrow(
       'must be a directory without links',
     )
-    expect(mocks.checkIfNeedsApiToken).not.toHaveBeenCalled()
+    expect(mocks.getEnvTemplateTokenRequirements).not.toHaveBeenCalled()
   })
 
   test('rejects workspace packages outside the output directory', async () => {
@@ -262,10 +261,37 @@ describe('bootstrapRemoteTemplate', () => {
   })
 
   describe('API token creation', () => {
-    test('creates a read token when the template requires one', async () => {
-      mocks.checkIfNeedsApiToken.mockImplementation((_path: string, type: string) =>
-        Promise.resolve(type === 'read'),
+    test('checks every env destination before creating tokens or CORS origins', async () => {
+      mocks.getMonoRepo.mockResolvedValueOnce(['studio', 'app'])
+      mocks.detectFrameworkRecord
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({slug: 'nextjs'})
+      mocks.getEnvTemplateTokenRequirements
+        .mockResolvedValueOnce({read: true, write: false})
+        .mockRejectedValueOnce(new Error('Cannot use a linked or non-regular template file'))
+
+      await expect(bootstrapRemoteTemplate(baseOpts)).rejects.toThrow(
+        'Cannot use a linked or non-regular template file',
       )
+
+      expect(mocks.getEnvTemplateTokenRequirements).toHaveBeenNthCalledWith(
+        1,
+        resolve(baseOpts.outputPath, 'studio'),
+        '.env',
+      )
+      expect(mocks.getEnvTemplateTokenRequirements).toHaveBeenNthCalledWith(
+        2,
+        resolve(baseOpts.outputPath, 'app'),
+        '.env.local',
+      )
+      expect(mocks.createToken).not.toHaveBeenCalled()
+      expect(mocks.createCorsOrigin).not.toHaveBeenCalled()
+      expect(mocks.applyEnvVariables).not.toHaveBeenCalled()
+    })
+
+    test('creates a read token when the template requires one', async () => {
+      mocks.getEnvTemplateTokenRequirements.mockResolvedValueOnce({read: true, write: false})
+      mocks.detectFrameworkRecord.mockResolvedValueOnce({slug: 'nextjs'})
 
       await bootstrapRemoteTemplate(baseOpts)
 
@@ -273,12 +299,15 @@ describe('bootstrapRemoteTemplate', () => {
       expect(mocks.createToken).toHaveBeenCalledWith(
         expect.objectContaining({roleNames: ['viewer']}),
       )
+      expect(mocks.applyEnvVariables).toHaveBeenCalledWith(
+        resolve(baseOpts.outputPath),
+        expect.objectContaining({readToken: 'test-token'}),
+        '.env.local',
+      )
     })
 
     test('creates a write token when the template requires one', async () => {
-      mocks.checkIfNeedsApiToken.mockImplementation((_path: string, type: string) =>
-        Promise.resolve(type === 'write'),
-      )
+      mocks.getEnvTemplateTokenRequirements.mockResolvedValueOnce({read: false, write: true})
 
       await bootstrapRemoteTemplate(baseOpts)
 

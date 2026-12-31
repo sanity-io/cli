@@ -25,6 +25,7 @@ type EnvData = {
   readToken?: string
   writeToken?: string
 }
+type EnvFileName = '.env' | '.env.local'
 
 type GitHubUrlString =
   | `https://github.com/${string}/${string}`
@@ -237,18 +238,25 @@ async function findEnvTemplate(root: string): Promise<string | undefined> {
   return undefined
 }
 
-export async function checkIfNeedsApiToken(root: string, type: 'read' | 'write'): Promise<boolean> {
+export async function getEnvTemplateTokenRequirements(
+  root: string,
+  targetName: EnvFileName,
+): Promise<{read: boolean; write: boolean}> {
   const templatePath = await findEnvTemplate(root)
-  if (!templatePath) return false
+  if (!templatePath) return {read: false, write: false}
 
+  await regularFileExists(join(root, targetName))
   const templateContent = await readFile(templatePath, 'utf8')
-  return templateContent.includes(type === 'read' ? ENV_VAR.READ_TOKEN : ENV_VAR.WRITE_TOKEN)
+  return {
+    read: templateContent.includes(ENV_VAR.READ_TOKEN),
+    write: templateContent.includes(ENV_VAR.WRITE_TOKEN),
+  }
 }
 
 export async function applyEnvVariables(
   root: string,
   envData: EnvData,
-  targetName: '.env' | '.env.local' = '.env',
+  targetName: EnvFileName = '.env',
 ): Promise<void> {
   const templatePath = await findEnvTemplate(root)
 
