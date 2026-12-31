@@ -1,3 +1,5 @@
+import {type Stats} from 'node:fs'
+
 import {type Output} from '@sanity/cli-core'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
@@ -13,7 +15,10 @@ const mocks = vi.hoisted(() => ({
   getDefaultPortForFramework: vi.fn(),
   getGitHubRawContentUrl: vi.fn(),
   getMonoRepo: vi.fn(),
-  lstat: vi.fn(async () => ({isDirectory: () => true, isSymbolicLink: () => false})),
+  lstat: vi.fn<() => Promise<Pick<Stats, 'isDirectory' | 'isSymbolicLink'>>>(async () => ({
+    isDirectory: () => true,
+    isSymbolicLink: () => false,
+  })),
   mkdir: vi.fn(),
   realpath: vi.fn(async (path: string) => path),
   spinner: vi.fn(),
