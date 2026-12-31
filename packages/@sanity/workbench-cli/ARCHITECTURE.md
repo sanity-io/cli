@@ -11,8 +11,8 @@ doesn't graduate from `unstable_`.
 
 ## What lives here
 
-- The authoring API — `defineApplication`, the typed view and web worker helpers,
-  `unstable_defineView`, `unstable_defineService` and their types.
+- The authoring API — `defineApplication`, the typed view and web worker helpers
+  and their types.
 - The Vite module-federation stack — the `federation` plugin and the
   Sanity-specific plugins it composes (environment, extension artifacts,
   federation runtime), plus the remote render helper and artifact types.
@@ -31,8 +31,8 @@ deleting this package and reverting these three seams — nothing else.
 
 2. **The authoring API entry — `@sanity/workbench-cli` (`.`).**
    Browser-safe, zod-only. `@sanity/cli` re-exports it on `sanity/cli`
-   (`defineApplication`) and the `sanity` runtime entry (`unstable_defineView` /
-   `unstable_defineService`). App authors only ever import the `sanity` path.
+   (`defineApplication`) and the `sanity/dashboard` runtime entry
+   (`defineDashboardConfig`). App authors only ever import the `sanity` path.
 
 3. **The build entry — `@sanity/workbench-cli/vite`.**
    Node-only. `@sanity/cli-build`'s `getViteConfig` swaps in the `federation`

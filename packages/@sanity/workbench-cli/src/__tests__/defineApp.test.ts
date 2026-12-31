@@ -397,6 +397,34 @@ describe('DefineAppInputSchema (build-time validation)', () => {
     expect(dupes.error?.issues[0]?.message).toMatch(/unique/)
   })
 
+  test('requires a web worker title', () => {
+    const result = DefineAppInputSchema.safeParse(
+      validInput({webWorkers: [{name: 'unread', src: './src/worker.ts', type: 'worker'}]}),
+    )
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toBe('Web worker `title` is required')
+  })
+
+  test('rejects a web worker name with a space', () => {
+    const result = DefineAppInputSchema.safeParse(
+      validInput({
+        webWorkers: [{name: 'un read', src: './src/worker.ts', title: 'Unread', type: 'worker'}],
+      }),
+    )
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.message).toMatch(/^Web worker `name` must match/)
+  })
+
+  test('rejects an unknown web worker type', () => {
+    expect(
+      DefineAppInputSchema.safeParse(
+        validInput({
+          webWorkers: [{name: 'unread', src: './src/worker.ts', title: 'Unread', type: 'cron'}],
+        }),
+      ).success,
+    ).toBe(false)
+  })
+
   test('rejects a name shared by a view and web worker', () => {
     const result = DefineAppInputSchema.safeParse(
       validInput({

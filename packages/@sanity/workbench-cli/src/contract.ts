@@ -20,29 +20,6 @@ export const DASHBOARD_CONFIG_CONTRACT_VERSION = 1
 export const DASHBOARD_CONFIG_TYPE = 'dashboard_config'
 
 /**
- * A view component. The return is opaque so the runtime helpers carry no React
- * dependency — the generated artifact renders it with the app's own React.
- * @public
- */
-export type ViewComponent<TProps> = (props: TProps) => unknown
-
-/** @public */
-export interface ViewComponentBaseProps<TView> {
-  view: TView
-}
-
-/** Component slots per view surface; windows load outside the component artifact path. @internal */
-export const VIEW_COMPONENTS = {
-  asset_source: ['asset_source'],
-  panel: ['title', 'panel'],
-  tile: ['tile'],
-  window: [],
-} as const satisfies Record<string, readonly string[]>
-
-/** @public */
-export type ViewSurface = keyof typeof VIEW_COMPONENTS
-
-/**
  * A tile's footprint family — the shape it occupies on the dashboard. Modelled
  * on iOS WidgetKit families, not a linear scale: `banner` is full-width and
  * shallow, which a `small`→`large` magnitude can't express. The host maps a
@@ -56,12 +33,6 @@ export type TileSize = z.infer<typeof TileSizeSchema>
 
 /** @public */
 export type WebWorkerType = 'worker'
-
-/**
- * @deprecated Use `WebWorkerType`.
- * @public
- */
-export type ServiceType = WebWorkerType
 
 const DockGroupSchema = z.enum(['system', 'applications'])
 
@@ -247,6 +218,9 @@ export const InterfaceDeclarationSchema = z.discriminatedUnion('surface', [
 
 /** @public */
 export type ViewDeclaration = z.output<typeof InterfaceDeclarationSchema>
+
+/** @public */
+export type ViewSurface = ViewDeclaration['surface']
 
 const WebWorkerSchema = z.object({
   type: z.literal('worker'),
