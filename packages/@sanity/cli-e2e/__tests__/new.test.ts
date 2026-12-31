@@ -7,7 +7,8 @@ import {describe, onTestFinished, test} from 'vitest'
 import {readEnv} from '../helpers/readEnv.js'
 import {runCli} from '../helpers/runCli.js'
 
-const isRegistryMode = process.env.E2E_REGISTRY_MODE === 'true'
+const runNewLifecycle =
+  process.env.E2E_RUN_NEW_LIFECYCLE === 'true' || process.env.E2E_REGISTRY_MODE === 'true'
 const smokeTestTag = 'sanity.cli.smoketest'
 const projectsApiBase = 'https://api.sanity.io/v2025-09-22/projects'
 const organizationsApiBase = 'https://api.sanity.io/v2025-09-22/organizations'
@@ -351,7 +352,7 @@ function getProjectName(): string {
   return `CLI E2E sanity new ${runId} node ${nodeMajor}`
 }
 
-describe.skipIf(!isRegistryMode)('sanity new lifecycle', {timeout: 90_000}, () => {
+describe.skipIf(!runNewLifecycle)('sanity new lifecycle', {timeout: 90_000}, () => {
   test('mints, claims, and deletes a project', async () => {
     const e2eToken = readEnv('SANITY_E2E_TOKEN')
     const displayName = getProjectName()

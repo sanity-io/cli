@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       cli_version:
-        description: 'npm version/tag to test (e.g., latest, 5.20.0)'
+        description: 'sanity npm version or tag to smoke-test (e.g., latest, 5.20.0)'
         required: true
         default: 'latest'
       suite:
-        description: 'Vitest suite filter (e.g., new.test.ts; use all for the full suite)'
+        description: 'Source E2E suite filter (e.g., new.test.ts; use all for the full suite)'
         required: true
         default: 'all'
 
@@ -19,12 +19,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  smoke:
+    name: Published CLI smoke test (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node-version: [22, 24, 26]
+      fail-fast: false
+    steps:
+      - name: Install and start the published CLIs
+        env:
+          CLI_VERSION: ${{ inputs.cli_version || 'latest' }}
+          NODE_VERSION: ${{ matrix.node-version }}
+        run: |
+          # Pass only the package selector into the container. The npm cache stays inside it.
+          docker run --rm --user node --cap-drop ALL --security-opt no-new-privileges \
+            --env CLI_VERSION "node:${NODE_VERSION}-bookworm-slim" bash -euc '
+              cd "$(mktemp -d)"
+              export npm_config_ignore_scripts=true pnpm_config_ignore_scripts=true
+              npm install --ignore-scripts --no-audit --no-fund "sanity@$CLI_VERSION" create-sanity@latest \
+                @pnpm/exe.linux-x64@12.29.0 yarn@1.22.22
+              ./node_modules/.bin/sanity --version
+              ./node_modules/.bin/create-sanity --help > /dev/null
+
+              check_create_help() (
+                cd "$(mktemp -d)"
+                printf "Checking %s\n" "$*"
+                help_output=$("$@")
+                if [[ "$help_output" != *"Initialize a new Sanity Studio"* ]]; then
+                  printf "%s\n" "$help_output" >&2
+                  return 1
+                fi
+              )
+              tools="$PWD/node_modules"
+              check_create_help npm create --yes sanity@latest -- --help
+              check_create_help "$tools/@pnpm/exe.linux-x64/pnpm" create sanity@latest --help
+              check_create_help "$tools/.bin/yarn" --ignore-scripts create sanity --help
+            '
+
   e2e:
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     timeout-minutes: 20
     env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      npm_config_audit: 'false'
+      npm_config_fund: 'false'
     strategy:
       matrix:
         os: [ubuntu-latest]
@@ -35,6 +77,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Setup Environment
         uses: ./.github/actions/setup
@@ -49,24 +93,18 @@ jobs:
           restore-keys: |
             vitest-e2e-scheduled-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-
 
-      - name: Install CLI from npm
-        run: |
-          CLI_VERSION="${{ inputs.cli_version || 'latest' }}"
-          INSTALL_DIR=$(mktemp -d)
-          npm install --prefix "$INSTALL_DIR" "sanity@${CLI_VERSION}" "create-sanity@latest"
-          echo "E2E_BINARY_PATH=$INSTALL_DIR/node_modules/.bin/sanity" >> "$GITHUB_ENV"
-          echo "E2E_CREATE_SANITY_BINARY_PATH=$INSTALL_DIR/node_modules/.bin/create-sanity" >> "$GITHUB_ENV"
-          echo "E2E_REGISTRY_MODE=true" >> "$GITHUB_ENV"
-          "$INSTALL_DIR/node_modules/.bin/sanity" --version
-          "$INSTALL_DIR/node_modules/.bin/create-sanity" --help > /dev/null
-
-      - name: Build test infrastructure
-        run: pnpm --filter @sanity/cli-test build
+      - name: Build CLI
+        run: pnpm build:cli
 
       - name: Run E2E tests
         env:
+          E2E_BINARY_PATH: ${{ github.workspace }}/packages/@sanity/cli/bin/run.js
+          E2E_CREATE_SANITY_BINARY_PATH: ${{ github.workspace }}/packages/create-sanity/index.js
           E2E_NODE_VERSION: ${{ matrix.node-version }}
+          E2E_RUN_NEW_LIFECYCLE: 'true'
           E2E_TEST_SUITE: ${{ inputs.suite || 'all' }}
+          npm_config_ignore_scripts: 'true'
+          pnpm_config_ignore_scripts: 'true'
           SHARD_INDEX: ${{ matrix.shardIndex }}
           SHARD_TOTAL: ${{ matrix.shardTotal }}
           SANITY_E2E_TOKEN: ${{ secrets.SANITY_E2E_TOKEN }}
@@ -97,7 +135,7 @@ jobs:
 
   notify-failure:
     if: failure()
-    needs: [e2e]
+    needs: [smoke, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Notify Slack on failure
@@ -107,20 +145,20 @@ jobs:
           webhook-type: incoming-webhook
           payload: |
             {
-              "text": ${{ toJSON(format('Scheduled E2E failed for sanity@{0}', inputs.cli_version || 'latest')) }},
+              "text": "Scheduled CLI checks failed",
               "blocks": [
                 {
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": ":red_circle: *Scheduled E2E failed*"
+                    "text": ":red_circle: *Scheduled CLI checks failed*"
                   }
                 },
                 {
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": ${{ toJSON(format('*Package:* `sanity@{0}`', inputs.cli_version || 'latest')) }}
+                    "text": ${{ toJSON(format('*Published smoke (`sanity@{0}`):* {1} · *Source E2E:* {2}', inputs.cli_version || 'latest', needs.smoke.result, needs.e2e.result)) }}
                   }
                 },
                 {
