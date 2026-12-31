@@ -67,6 +67,7 @@ jobs:
     env:
       npm_config_audit: 'false'
       npm_config_fund: 'false'
+      TURBO_CACHE: local:rw
     strategy:
       matrix:
         os: [ubuntu-latest]
