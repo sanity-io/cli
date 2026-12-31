@@ -573,8 +573,9 @@ catalogs:
 
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(installDeclaredPackages).not.toHaveBeenCalled()
+    expect(readFileSync(path.join(workDir, 'package.json'), 'utf8')).toBe(pkg)
     expect(notes).toEqual([
-      'Kept the declared source for `sanity`. Check that it supports Studio v7.',
+      'Could not resolve the catalog source for `sanity`. Confirm the source and update the catalog manually to a Studio v7-compatible version (expected `sanity@^7`).',
     ])
   })
 })

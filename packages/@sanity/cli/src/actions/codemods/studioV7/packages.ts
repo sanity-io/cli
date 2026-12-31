@@ -706,9 +706,17 @@ export async function upgradePackages(
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
   const notes = [
     ...(await keptPackageNotes(manifest, missing, rootIcons, workDir)),
-    ...(plan.keptSources ?? []).map(
-      (name) => `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`,
-    ),
+    ...(plan.keptSources ?? []).map((name) => {
+      const unresolved = SECTIONS.some((section) =>
+        manifest[section]?.[name]?.startsWith('catalog:'),
+      )
+      if (!unresolved) {
+        return `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`
+      }
+      const range = pinned[name]
+      const expected = range === undefined ? '' : ` (expected \`${name}@${range}\`)`
+      return `Could not resolve the catalog source for \`${name}\`. Confirm the source and update the catalog manually to a Studio v7-compatible version${expected}.`
+    }),
     ...(plan.inBoth ?? []).map(
       ({devCatalog, devSpecifier, name}) =>
         `\`${name}\` is listed in both \`dependencies\` and \`devDependencies\`. The codemod upgraded the \`dependencies\` entry and left \`devDependencies\`, which still asks for \`${devSpecifier}\`${devCatalog ? ` from the \`${devCatalog}\` catalog` : ''}: remove it from \`devDependencies\`.`,
