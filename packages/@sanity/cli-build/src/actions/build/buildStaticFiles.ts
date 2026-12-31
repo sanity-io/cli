@@ -193,8 +193,12 @@ export async function buildStaticFiles(
 
   function getEnvironmentVariables() {
     return isApp
-      ? getAppEnvironmentVariables({jsonEncode: true, prefix: 'process.env.'})
-      : getStudioEnvironmentVariables({jsonEncode: true, prefix: 'process.env.'})
+      ? getAppEnvironmentVariables({jsonEncode: true, legacyAliases: true, prefix: 'process.env.'})
+      : getStudioEnvironmentVariables({
+          jsonEncode: true,
+          legacyAliases: true,
+          prefix: 'process.env.',
+        })
   }
 
   buildDebug('Resolving vite config')

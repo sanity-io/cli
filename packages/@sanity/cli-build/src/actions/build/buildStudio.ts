@@ -32,6 +32,7 @@ import {
   warnAboutSecretEnvironmentVariables,
   warnAboutSecretsInBuildOutput,
 } from './secretScan/scanForSecrets.js'
+import {warnAboutLegacyEnvironmentVariables} from './warnAboutLegacyEnvironmentVariables.js'
 
 export interface BuildStudioEventListener extends BuildEventListener {
   onBuildEnd: MessageFunc
@@ -223,6 +224,7 @@ export async function buildStudio(
 
   const envVars = getStudioEnvironmentVariables()
   logPublicEnvironmentVariables(output, Object.keys(envVars), 'studio')
+  warnAboutLegacyEnvironmentVariables(output, envVars, 'studio')
   const knownSecrets = warnAboutSecretEnvironmentVariables(output, envVars, 'studio', {
     allowedKeys: secretScan?.allowEnvironmentVariables,
     onDetect: secretScan?.onDetect,

@@ -27,4 +27,10 @@ describe('resolveReactStrictMode', () => {
     vi.stubEnv('SANITY_STUDIO_REACT_STRICT_MODE', 'false')
     expect(resolveReactStrictMode({reactStrictMode: true} as CliConfig)).toBe(false)
   })
+
+  test('SANITY_PUBLIC_REACT_STRICT_MODE wins over the deprecated SANITY_STUDIO_ name', () => {
+    vi.stubEnv('SANITY_STUDIO_REACT_STRICT_MODE', 'true')
+    vi.stubEnv('SANITY_PUBLIC_REACT_STRICT_MODE', 'false')
+    expect(resolveReactStrictMode({reactStrictMode: true} as CliConfig)).toBe(false)
+  })
 })

@@ -28,6 +28,7 @@ import {sanitySchemaExtractionPlugin} from '../schema/vite/plugin-schema-extract
 import {type AutoUpdatesBuildConfig} from './autoUpdates.js'
 import {getStudioBrowserTarget} from './browserTargets.js'
 import {buildDebug} from './buildDebug.js'
+import {legacyEnvPrefixes, publicEnvPrefix} from './getEnvironmentVariables.js'
 import {normalizeBasePath} from './normalizeBasePath.js'
 import {sanityBuildEntries} from './vite/plugin-sanity-build-entries.js'
 import {sanityFaviconsPlugin} from './vite/plugin-sanity-favicons.js'
@@ -248,7 +249,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
       'process.env.SC_DISABLE_SPEEDY': JSON.stringify('false'),
       ...envVars,
     },
-    envPrefix: isApp ? 'SANITY_APP_' : 'SANITY_STUDIO_',
+    envPrefix: [publicEnvPrefix, isApp ? legacyEnvPrefixes.app : legacyEnvPrefixes.studio],
     logLevel: mode === 'production' ? 'silent' : 'info',
     mode,
     plugins: [
