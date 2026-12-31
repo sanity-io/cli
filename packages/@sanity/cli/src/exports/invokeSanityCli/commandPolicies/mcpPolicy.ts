@@ -124,7 +124,15 @@ const TOKEN_ROUTE_MARKERS: Record<string, ReadonlySet<string>> = {
 }
 
 const ACCESS_COLLECTIONS = new Set(['invites', 'permissions', 'requests', 'roles', 'users'])
-const LEGACY_ACCESS_COLLECTIONS = new Set(['acl', 'grants', 'invites', 'roles', 'users'])
+const LEGACY_ACCESS_COLLECTIONS = new Set([
+  'acl',
+  'grants',
+  'invites',
+  'permissionresources',
+  'permissionresourceschemas',
+  'roles',
+  'users',
+])
 
 function containsAccessChangeRoute(segments: string[]): boolean {
   return segments.some((segment, index) => {

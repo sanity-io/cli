@@ -149,6 +149,8 @@ describe('mcpPolicy api access changes', () => {
     'https://api.sanity.io/v2025-07-11/access/project/abc123/users/u1/roles/editor',
     'access/project/abc123/requests/req1/accept',
     'projects/abc123/grants/u1',
+    'projects/abc123/permissionResources',
+    'projects/abc123/permissionResourceSchemas',
     'organizations/org1/acl/u1',
     'organizations/org1/invites',
     'projects/abc123/datasets/production/acl',
@@ -191,6 +193,13 @@ describe('mcpPolicy api access changes', () => {
   test('allows writes unrelated to access management', () => {
     const endpoint = 'data/mutate/production'
     const flags = {method: 'POST'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+    expect(denialReason(endpoint, flags)).toBeUndefined()
+  })
+
+  test('allows reading permission resources', () => {
+    const endpoint = 'projects/abc123/permissionResources'
+    const flags = {method: 'GET'}
     expect(validate('api', {args: {endpoint}, flags})).toBe(true)
     expect(denialReason(endpoint, flags)).toBeUndefined()
   })
