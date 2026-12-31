@@ -62,6 +62,10 @@ describe('#dev', () => {
     onTestFinished(() => stderr.mockRestore())
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/sanity-project'})
     mocks.SanityCmdGetCliConfig.mockResolvedValue({})
+    vi.mocked(resolveStudioCommand).mockImplementationOnce(async ({warn}) => {
+      warn('Using the Blueprint Stack')
+      return {cliConfig: {}, mode: 'classic', onStackResolved: undefined, workDir: '/tmp/studio'}
+    })
     vi.mocked(devAction).mockImplementation(async ({output}) => {
       output.log('Starting dev server')
       output.warn('Port 3333 is in use')
@@ -74,15 +78,21 @@ describe('#dev', () => {
     expect(mocks.SanityCmdOutputLog).not.toHaveBeenCalled()
     expect(stderr).toHaveBeenCalledWith('Starting dev server\n')
     expect(mocks.SanityCmdOutputLogDiagnostic).toHaveBeenCalledWith('Warning: Port 3333 is in use')
+    expect(mocks.SanityCmdOutputLogDiagnostic).toHaveBeenCalledWith(
+      'Warning: Using the Blueprint Stack',
+    )
+    expect(mocks.SanityCmdOutputWarn).not.toHaveBeenCalled()
   })
 })
 
 describe('#dev in Blueprints mode', () => {
   test('starts the dev server for a Studio selected by resource name', async () => {
+    const onStackResolved = vi.fn()
     vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
       blueprintDirectory: '/tmp',
       cliConfig: {},
       mode: 'blueprints',
+      onStackResolved,
       studio: {
         autoUpdates: {enabled: true},
         name: 'editorial',
@@ -104,6 +114,7 @@ describe('#dev in Blueprints mode', () => {
       expect.objectContaining({
         blueprintDirectory: '/tmp',
         blueprintMode: 'blueprints',
+        onStackResolved,
         workDir: '/tmp/editorial',
       }),
     )

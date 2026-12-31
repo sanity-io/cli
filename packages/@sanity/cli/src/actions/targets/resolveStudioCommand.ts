@@ -15,6 +15,7 @@ import {findBlueprintStudio, type NamedBlueprintStudioLookup} from '../../util/b
 import {findCheckoutBlueprintFile} from '../../util/checkoutBlueprint.js'
 import {getProjectEnvMode, injectProjectEnv, withProjectEnv} from '../../util/projectEnv.js'
 import {getStudioBlueprintsFlag} from '../../util/sharedFlags.js'
+import {createStudioStackWarning} from '../../util/studioStackWarning.js'
 import {getStudioCommandWorkDir, resolveStudioCommandConfig} from './blueprintMode.js'
 
 interface StudioCommandOptions {
@@ -41,7 +42,10 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
       warn,
       workDir,
     })
-    return {...config, workDir}
+    const onStackResolved = config.blueprintDirectory
+      ? createStudioStackWarning({commandId, warn, workDir})
+      : undefined
+    return {...config, onStackResolved, workDir}
   }
 
   checkBlueprintsMode(blueprints)
@@ -92,7 +96,15 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
     studio,
     warn,
   })
-  return {blueprintDirectory, cliConfig, mode: 'blueprints' as const, studio, workDir}
+  const onStackResolved = createStudioStackWarning({commandId, warn, workDir})
+  return {
+    blueprintDirectory,
+    cliConfig,
+    mode: 'blueprints' as const,
+    onStackResolved,
+    studio,
+    workDir,
+  }
 }
 
 async function findStudioRoot(

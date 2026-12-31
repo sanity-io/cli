@@ -66,13 +66,14 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
     const {flags} = await this.parse(DevCommand)
     const output = flags.json ? toStderrOutput(this.output) : this.output
 
-    const {blueprintDirectory, cliConfig, mode, workDir} = await resolveStudioCommand({
-      blueprints: flags.blueprints,
-      command: this,
-      commandId: 'dev',
-      studioName: flags.studio,
-      warn: (message) => this.output.warn(message),
-    })
+    const {blueprintDirectory, cliConfig, mode, onStackResolved, workDir} =
+      await resolveStudioCommand({
+        blueprints: flags.blueprints,
+        command: this,
+        commandId: 'dev',
+        studioName: flags.studio,
+        warn: (message) => output.warn(message),
+      })
     const isApp = determineIsApp(cliConfig)
 
     if (shouldWarnDashboardFlagIgnored(cliConfig, flags['load-in-dashboard'])) {
@@ -96,6 +97,7 @@ export class DevCommand extends SanityCommand<typeof DevCommand> {
         cliConfig,
         flags,
         isApp,
+        onStackResolved,
         output,
         workDir,
       })

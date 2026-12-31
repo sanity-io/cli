@@ -119,6 +119,7 @@ export async function startStudioDevServer(
     cliConfig,
     flags,
     httpPort,
+    onStackResolved: options.onStackResolved,
     output,
     workDir,
   })

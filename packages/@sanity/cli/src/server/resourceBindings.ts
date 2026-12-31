@@ -53,14 +53,17 @@ const OUTSIDE_CONFIG_MESSAGE =
 export async function prepareResourceBindings(
   workDir: string,
   options: {
-    /** Find the Stack link here when a Blueprint explicitly selected the Studio. */
+    /** Find the Stack link beside the Blueprint that declares the Studio. */
     blueprintDirectory?: string
+    onStackResolved?: (stack: CheckoutStack) => void
     /** Show a spinner while the Stack is read. Leave off where another spinner is running. */
     showProgress?: boolean
   } = {},
 ): Promise<Plugin> {
   const stackDirectory = options.blueprintDirectory ?? workDir
-  const resolveBindings = createResourceBindingsResolver(stackDirectory)
+  const resolveBindings = createResourceBindingsResolver(stackDirectory, (directory) =>
+    readResourceBindings(directory, options.onStackResolved),
+  )
 
   if (!(await usesResourceDiscovery(workDir))) {
     debug('No discovery import in %s, not reading the Stack', workDir)

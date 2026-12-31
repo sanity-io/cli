@@ -50,11 +50,13 @@ describe('#preview', () => {
   })
 
   test('previews the selected Studio output directory by default', async () => {
+    const onStackResolved = vi.fn()
     const selectedWorkDir = path.resolve('/test/editorial')
     vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
       blueprintDirectory: path.resolve('/test'),
       cliConfig: {},
       mode: 'blueprints',
+      onStackResolved,
       studio: {
         autoUpdates: {enabled: true},
         name: 'editorial',
@@ -79,6 +81,7 @@ describe('#preview', () => {
       expect.objectContaining({
         blueprintDirectory: path.resolve('/test'),
         blueprintMode: 'blueprints',
+        onStackResolved,
         outDir: path.join(selectedWorkDir, 'dist'),
         workDir: selectedWorkDir,
       }),

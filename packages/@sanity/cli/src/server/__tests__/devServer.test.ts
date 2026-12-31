@@ -67,10 +67,12 @@ describe('startDevServer', () => {
     const plugin = {name: 'sanity/resource-bindings'}
     vi.mocked(prepareResourceBindings).mockResolvedValueOnce(plugin)
 
-    await startDevServer(baseOptions())
+    const onStackResolved = vi.fn()
+    await startDevServer(baseOptions({onStackResolved}))
 
     expect(prepareResourceBindings).toHaveBeenCalledWith('/tmp/project', {
       blueprintDirectory: undefined,
+      onStackResolved,
     })
     expect(mockGetViteConfig).toHaveBeenCalledWith(
       expect.objectContaining({additionalPlugins: [plugin]}),

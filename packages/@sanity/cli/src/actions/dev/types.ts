@@ -3,6 +3,7 @@ import {type DevSummary} from '@sanity/workbench-cli/dev'
 import {type ViteDevServer} from 'vite'
 
 import {type DevCommand} from '../../commands/dev.js'
+import {type CheckoutStack} from '../../util/checkoutBlueprint.js'
 import {type BlueprintMode} from '../targets/blueprintMode.js'
 
 export type DevFlags = {
@@ -29,6 +30,7 @@ export interface DevActionOptions {
 
   /** Workbench is restarting this server after a view or web worker change; skip one-time startup checks and notices. */
   isRestarting?: boolean
+  onStackResolved?: (stack: CheckoutStack) => void
 
   /** Skip startup output; the workbench prints its own summary instead. */
   quiet?: boolean

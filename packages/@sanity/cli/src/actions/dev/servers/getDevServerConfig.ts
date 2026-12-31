@@ -7,6 +7,7 @@ import {isWorkbenchApp} from '@sanity/workbench-cli'
 import {resolveAppEntry, resolveWorkbenchConfig} from '@sanity/workbench-cli/build'
 
 import {type DevServerOptions} from '../../../server/devServer.js'
+import {type CheckoutStack} from '../../../util/checkoutBlueprint.js'
 import {determineIsApp} from '../../../util/determineIsApp.js'
 import {getSharedServerConfig} from '../../../util/getSharedServerConfig.js'
 import {resolveReactStrictMode} from '../../../util/resolveReactStrictMode.js'
@@ -19,6 +20,7 @@ export function getDevServerConfig({
   cliConfig,
   flags,
   httpPort,
+  onStackResolved,
   output,
   workDir,
 }: {
@@ -27,6 +29,7 @@ export function getDevServerConfig({
   cliConfig?: CliConfig
   flags: DevFlags
   httpPort?: number
+  onStackResolved?: (stack: CheckoutStack) => void
   output: Output
   workDir: string
 }): Omit<DevServerOptions, 'spinner'> {
@@ -83,6 +86,7 @@ export function getDevServerConfig({
     httpPort: httpPort ?? baseConfig.httpPort,
     isWorkbenchApp: isWorkbenchApp(app) || !!workbenchConfig,
     logger: flags.json ? new Console(process.stderr) : undefined,
+    onStackResolved,
     reactCompiler: cliConfig && 'reactCompiler' in cliConfig ? cliConfig.reactCompiler : undefined,
     reactStrictMode,
     resourceBindings: blueprintMode === 'blueprints',

@@ -14,6 +14,7 @@ import {type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {type FSWatcher} from 'chokidar'
 import {createLogger, createServer, type InlineConfig, type ViteDevServer} from 'vite'
 
+import {type CheckoutStack} from '../util/checkoutBlueprint.js'
 import {prepareResourceBindings} from './resourceBindings.js'
 import {serverDebug} from './serverDebug.js'
 import {sanityTypegenPlugin} from './vite/plugin-typegen.js'
@@ -42,6 +43,7 @@ export interface DevServerOptions {
   isApp?: boolean
   isWorkbenchApp?: boolean
   logger?: Console
+  onStackResolved?: (stack: CheckoutStack) => void
   projectName?: string
   /** Resolve Blueprint resource bindings (Blueprints mode). Off in classic mode. */
   resourceBindings?: boolean
@@ -75,6 +77,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     isApp,
     isWorkbenchApp,
     logger,
+    onStackResolved,
     reactCompiler,
     reactStrictMode,
     resourceBindings,
@@ -98,7 +101,9 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       reactStrictMode,
       watch: true,
     }),
-    resourceBindings ? prepareResourceBindings(cwd, {blueprintDirectory}) : undefined,
+    resourceBindings
+      ? prepareResourceBindings(cwd, {blueprintDirectory, onStackResolved})
+      : undefined,
   ])
 
   debug('Resolving vite config')

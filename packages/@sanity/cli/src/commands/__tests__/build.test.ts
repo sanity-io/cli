@@ -79,11 +79,13 @@ describe('#build', () => {
   })
 
   test('bakes the selected Studio resource bindings into the build', async () => {
+    const onStackResolved = vi.fn()
     const workDir = path.resolve('/test/other-studio')
     vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
       blueprintDirectory: '/test',
       cliConfig: mocks.cliConfig,
       mode: 'blueprints',
+      onStackResolved,
       studio: {...STUDIO, minify: false},
       workDir,
     })
@@ -97,6 +99,7 @@ describe('#build', () => {
     )
     expect(prepareResourceBindings).toHaveBeenCalledWith(workDir, {
       blueprintDirectory: '/test',
+      onStackResolved,
       showProgress: true,
     })
     expect(buildStudio).toHaveBeenCalledWith(

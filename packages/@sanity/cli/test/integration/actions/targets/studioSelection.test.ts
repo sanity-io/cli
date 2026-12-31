@@ -5,14 +5,28 @@ import {join} from 'node:path'
 import {exitCodes, getCliConfig} from '@sanity/cli-core'
 import {afterEach, beforeEach, expect, test, vi} from 'vitest'
 
-import {resolveStudioCommand} from '../../../src/actions/targets/resolveStudioCommand.js'
-import {injectProjectEnv} from '../../../src/util/projectEnv.js'
+import {resolveStudioCommand} from '../../../../src/actions/targets/resolveStudioCommand.js'
+import {prepareResourceBindings} from '../../../../src/server/resourceBindings.js'
+import {getDeployedStack} from '../../../../src/services/blueprints.js'
+import {injectProjectEnv} from '../../../../src/util/projectEnv.js'
+
+vi.mock('../../../../src/services/blueprints.js', () => ({getDeployedStack: vi.fn()}))
 
 const previousDir = process.cwd()
+const localLinkPath = '.sanity/blueprint.config.json'
 let blueprintDirectory: string
 let studioDir: string
 
 beforeEach(async () => {
+  vi.mocked(getDeployedStack)
+    .mockClear()
+    .mockResolvedValue({
+      id: 'ST-declaring',
+      name: 'declaring',
+      resources: [{externalId: 'aaaa1111', id: 'r-1', name: 'project', type: 'sanity.project'}],
+      scopeId: 'aaaa1111',
+      scopeType: 'project',
+    })
   for (const key of [
     'SANITY_ACTIVE_ENV',
     'STUDIO_SELECTOR_BOOTSTRAP',
@@ -34,16 +48,19 @@ beforeEach(async () => {
       'STUDIO_SELECTOR_BOOTSTRAP=studios/blog',
     ),
     writeFile(join(studioDir, '.env.production'), 'STUDIO_SELECTOR_MINIFY=true'),
-    writeFile(join(studioDir, 'sanity.config.js'), 'export default {}'),
+    writeFile(
+      join(studioDir, 'sanity.config.js'),
+      'import {resources} from "@sanity/blueprints/discovery"; export default {projectId: resources.project("project")}',
+    ),
     writeFile(join(studioDir, 'sanity.cli.ts'), 'export default {}'),
   ])
   await Promise.all([
     writeFile(
-      join(blueprintDirectory, '.sanity', 'blueprint.config.json'),
+      join(blueprintDirectory, localLinkPath),
       JSON.stringify({projectId: 'aaaa1111', stackId: 'ST-declaring'}),
     ),
     writeFile(
-      join(studioDir, '.sanity', 'blueprint.config.json'),
+      join(studioDir, localLinkPath),
       JSON.stringify({projectId: 'bbbb2222', stackId: 'ST-studio'}),
     ),
     writeFile(
@@ -59,7 +76,7 @@ afterEach(async () => {
   await rm(blueprintDirectory, {force: true, recursive: true})
 })
 
-function select(studioName?: string) {
+function select(studioName?: string, warn = vi.fn()) {
   return resolveStudioCommand({
     blueprints: undefined,
     command: {
@@ -68,13 +85,26 @@ function select(studioName?: string) {
     },
     commandId: 'build',
     studioName,
-    warn: vi.fn(),
+    warn,
   })
 }
 
-test.each(['name', 'folder'])(
-  'evaluates executable Blueprint settings selected by %s',
-  async (strategy) => {
+test.each([
+  {link: 'conflicting', strategy: 'name'},
+  {link: 'conflicting', strategy: 'folder'},
+  {link: 'matching', strategy: 'folder'},
+  {link: 'absent', strategy: 'name'},
+])(
+  'uses Blueprint settings and bindings selected by $strategy with a $link Studio link',
+  async ({link, strategy}) => {
+    if (link === 'absent') {
+      await rm(join(studioDir, localLinkPath))
+    } else if (link === 'matching') {
+      await writeFile(
+        join(studioDir, localLinkPath),
+        JSON.stringify({projectId: 'aaaa1111', stackId: 'ST-declaring'}),
+      )
+    }
     await writeFile(
       join(blueprintDirectory, 'sanity.blueprint.mjs'),
       `
@@ -91,7 +121,9 @@ test.each(['name', 'folder'])(
       injectProjectEnv('production', 'build', studioDir, vi.fn())
     }
 
-    await expect(select(studioName)).resolves.toMatchObject({
+    const warn = vi.fn()
+    const resolved = await select(studioName, warn)
+    expect(resolved).toMatchObject({
       blueprintDirectory,
       cliConfig: {vite: expect.any(Function)},
       mode: 'blueprints',
@@ -99,6 +131,24 @@ test.each(['name', 'folder'])(
       workDir: studioDir,
     })
     expect(process.env.STUDIO_SELECTOR_BOOTSTRAP).toBeUndefined()
+    expect(warn).not.toHaveBeenCalled()
+    await prepareResourceBindings(resolved.workDir, {
+      blueprintDirectory: resolved.blueprintDirectory,
+      onStackResolved: resolved.onStackResolved,
+    })
+    expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({scopeId: 'aaaa1111', stackId: 'ST-declaring'}),
+    )
+
+    if (link === 'conflicting') {
+      expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(
+          "uses the Blueprint's Stack ST-declaring (project aaaa1111) and ignores Stack ST-studio (project bbbb2222)",
+        ),
+      )
+      return
+    }
+    expect(warn).not.toHaveBeenCalled()
   },
 )
 
