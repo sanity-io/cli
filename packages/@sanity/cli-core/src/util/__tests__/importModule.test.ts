@@ -104,6 +104,17 @@ describe('importModule', () => {
   })
 
   describe('createJiti initialization', () => {
+    test('disables the filesystem transpile cache', async () => {
+      mockJitiImport.mockResolvedValue({})
+
+      await importModule('/module.ts')
+
+      expect(mockCreateJiti).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({fsCache: false}),
+      )
+    })
+
     test('passes debug.enabled as the debug option', async () => {
       mockJitiImport.mockResolvedValue({})
 
