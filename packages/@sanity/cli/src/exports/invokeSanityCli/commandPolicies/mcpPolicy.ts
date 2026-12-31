@@ -9,13 +9,12 @@ import {
 import {contextCommandTable} from '../../../actions/context/commandTable.js'
 import {isRemoteAssetSource} from '../../../util/isRemoteAssetSource.js'
 
-function apiValidator({
-  args,
-  flags,
-}: {
+type ApiInvocation = {
   args: Readonly<Record<string, unknown>>
   flags: Readonly<Record<string, unknown>>
-}): boolean {
+}
+
+function apiValidator({args, flags}: ApiInvocation): boolean {
   const fields: unknown[] = Array.isArray(flags.field) ? flags.field : []
 
   const fieldReadsFromHost = fields.some((field) => {
@@ -50,7 +49,7 @@ function apiValidator({
   )
   if (urlValuesAreUnsafe) return false
 
-  return !requestHandlesTokens({args, flags})
+  return !apiRouteDenial({args, flags})
 }
 
 /**
@@ -95,6 +94,25 @@ const TOKEN_ENDPOINT_DENIAL =
   'Ask the user to create the token in Manage (https://www.sanity.io/manage) ' +
   'or by running `sanity tokens create` in their own terminal, and to store it themselves.'
 
+const DATASET_DELETION_DENIAL =
+  'Deleting an entire dataset requires the user to confirm the deletion in Manage ' +
+  '(https://www.sanity.io/manage). Show them the project and dataset and help them verify a backup first.'
+
+function apiRouteDenial(invocation: ApiInvocation): string | undefined {
+  if (requestMatchesApiRoute(invocation, containsTokenRoute)) return TOKEN_ENDPOINT_DENIAL
+
+  const method = invocation.flags.method
+  if (
+    typeof method === 'string' &&
+    method.toUpperCase() === 'DELETE' &&
+    requestMatchesApiRoute(invocation, containsDatasetDeletionRoute)
+  ) {
+    return DATASET_DELETION_DENIAL
+  }
+
+  return undefined
+}
+
 /**
  * Token-handling routes, as a root segment and the segments that mark a token
  * route anywhere after it: `projects/{id}/tokens[/{tokenId}]`, the
@@ -111,20 +129,16 @@ const TOKEN_ROUTE_MARKERS: Record<string, ReadonlySet<string>> = {
 }
 
 /**
- * Whether a `sanity api` endpoint argument reaches a route that creates,
- * rotates, lists or reveals API tokens. Matched on every HTTP method, since
- * the `tokens` commands are denied outright as well.
- *
  * The path is normalized to see past spellings that resolve to the same
  * route: full URLs on any host, an API version prefix, query strings and
  * fragments, letter case, repeated or trailing slashes, backslashes,
  * (repeatedly) percent-encoded characters, `;` parameters and dot segments.
- * Both the raw and the dot-resolved segments are checked, and a marker
- * anywhere after its root counts, so ambiguous paths are refused.
+ * Both the raw and the dot-resolved segments are checked.
  */
-function endpointHandlesTokens(endpoint: unknown): boolean {
-  if (typeof endpoint !== 'string') return false
-
+function endpointMatchesApiRoute(
+  endpoint: string,
+  matches: (segments: string[]) => boolean,
+): boolean {
   // `resolveEndpoint` only splits off the query string, so a path that goes
   // on after a `#` is checked both with and without it.
   const paths = [endpoint.split(/[?#]/, 1)[0] ?? '', endpoint.split('?', 1)[0] ?? '']
@@ -141,27 +155,23 @@ function endpointHandlesTokens(endpoint: unknown): boolean {
       .split(/[/\\]/)
       .map((segment) => segment.split(';', 1)[0] ?? '')
       .filter((segment) => segment !== '' && segment !== '.')
-    return containsTokenRoute(segments) || containsTokenRoute(resolveDotSegments(segments))
+    return matches(segments) || matches(resolveDotSegments(segments))
   })
 }
 
 /**
- * Whether the request `sanity api` would send reaches a token route, checking
- * the endpoint both as written and with its placeholders filled in from
+ * Check the endpoint both as written and with its placeholders filled in from
  * `--project` and `--dataset`, the way `resolveEndpoint` fills them (MCP
  * invocations never read them from a CLI config). Placeholders are matched
  * in any letter case, `{name}` after any segment and full URLs too, so the
  * only difference from the command is extra refusals.
  */
-function requestHandlesTokens({
-  args,
-  flags,
-}: {
-  args: Readonly<Record<string, unknown>>
-  flags: Readonly<Record<string, unknown>>
-}): boolean {
+function requestMatchesApiRoute(
+  {args, flags}: ApiInvocation,
+  matches: (segments: string[]) => boolean,
+): boolean {
   if (typeof args.endpoint !== 'string') return false
-  if (endpointHandlesTokens(args.endpoint)) return true
+  if (endpointMatchesApiRoute(args.endpoint, matches)) return true
 
   const values: Record<string, unknown> = {
     dataset: flags.dataset,
@@ -179,7 +189,7 @@ function requestHandlesTokens({
     })
     .join('/')
 
-  return endpointHandlesTokens([filled, ...query].join('?'))
+  return endpointMatchesApiRoute([filled, ...query].join('?'), matches)
 }
 
 function containsTokenRoute(segments: string[]): boolean {
@@ -187,6 +197,11 @@ function containsTokenRoute(segments: string[]): boolean {
     const markers = TOKEN_ROUTE_MARKERS[segment]
     return markers !== undefined && segments.slice(index + 1).some((next) => markers.has(next))
   })
+}
+
+function containsDatasetDeletionRoute(segments: string[]): boolean {
+  // Both the global and project APIs end whole-dataset routes in datasets/{name}.
+  return segments.at(-2) === 'datasets'
 }
 
 function resolveDotSegments(segments: string[]): string[] {
@@ -248,8 +263,8 @@ const contextCommandPolicies: CommandPolicySet = Object.fromEntries(
 /**
  * MCP programmatic mode disables local project/config discovery (see the CLI
  * execution context). Missing project or dataset values may therefore produce
- * a usage error, but cannot cause local filesystem access. Destructive remote
- * operations are allowed and do not by themselves make a command unsafe.
+ * a usage error, but cannot cause local filesystem access. Users confirm
+ * whole-dataset deletion outside MCP.
  *
  * Every command this package contributes must have exactly one policy here:
  * - allow: every valid invocation is safe
@@ -269,9 +284,9 @@ export const mcpPolicy: CommandPolicySet = {
   // `-F key=@<file>` / `-F key=@-` field values do the same.
   // Token routes are refused like the `tokens` commands: a minted or rotated
   // secret would come back in the tool output.
+  // Whole-dataset deletion uses the same handoff as the dataset command.
   api: conditionalPolicy({
-    denialReason: (invocation) =>
-      requestHandlesTokens(invocation) ? TOKEN_ENDPOINT_DENIAL : undefined,
+    denialReason: apiRouteDenial,
     deniedFlags: ['input', 'token'],
     validate: apiValidator,
   }),
@@ -317,7 +332,8 @@ export const mcpPolicy: CommandPolicySet = {
   'datasets:alias:unlink': allow,
   'datasets:copy': allow,
   'datasets:create': allow,
-  'datasets:delete': allow,
+  // The user confirms whole-dataset deletion in Manage.
+  'datasets:delete': deny,
   'datasets:embeddings:disable': allow,
   'datasets:embeddings:enable': allow,
   'datasets:embeddings:status': allow,
