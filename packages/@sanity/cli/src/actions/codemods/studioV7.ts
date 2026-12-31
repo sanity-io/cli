@@ -15,6 +15,7 @@ import {
   unaccepted,
   untriedUpgradeNote,
 } from './studioV7/majorUpgrades.js'
+import {overrideNotes} from './studioV7/overrides.js'
 import {upgradePackages} from './studioV7/packages.js'
 import {hasReport, renderReport, reportDocument, writeReportFile} from './studioV7/report.js'
 import {
@@ -75,6 +76,8 @@ export const studioV7: CodeMod = {
     } catch (error) {
       upgradeError = error
     }
+    // Not part of the upgrade's own notes: npm refuses to install at all over some overrides
+    const overridden = await overrideNotes(workDir)
 
     // Without the loaded config, workspaces the codemod can't see in the source weren't checked
     const unparsed = await unparsedFiles(workDir)
@@ -93,6 +96,7 @@ export const studioV7: CodeMod = {
     // Only an install that went through upgraded them
     packageNotes = [
       ...untried.map((upgrade) => untriedUpgradeNote(upgrade, !upgradeError)),
+      ...overridden,
       ...packageNotes,
     ]
     output.log(`\n${renderReport(findings, workDir, {dry, notices, packages: packageNotes})}`)
