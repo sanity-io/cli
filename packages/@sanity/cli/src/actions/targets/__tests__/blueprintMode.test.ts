@@ -379,7 +379,7 @@ describe('resolveStudioCommandConfig', () => {
       }),
     ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
     expect(warn).toHaveBeenCalledWith(
-      'Blueprints mode only applies to Sanity Studio projects with a `sanity.config.*`, so Classic mode is used.',
+      'Blueprint mode for this command requires a Studio with a `sanity.config.*` file. Continuing in Classic mode.',
     )
   })
 

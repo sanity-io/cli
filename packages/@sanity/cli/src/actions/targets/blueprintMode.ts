@@ -173,7 +173,7 @@ export async function resolveStudioCommandConfig(options: {
     case 'not-a-studio': {
       if (blueprints === true) {
         warn(
-          'Blueprints mode only applies to Sanity Studio projects with a `sanity.config.*`, so Classic mode is used.',
+          'Blueprint mode for this command requires a Studio with a `sanity.config.*` file. Continuing in Classic mode.',
         )
       }
       return {cliConfig: await loadCliConfig(), mode: 'classic'}
