@@ -1,5 +1,5 @@
-import {mkdir} from 'node:fs/promises'
-import {join} from 'node:path'
+import {lstat, mkdir, realpath} from 'node:fs/promises'
+import {isAbsolute, join, relative, resolve, sep} from 'node:path'
 
 import {Output, subdebug} from '@sanity/cli-core'
 import {logSymbols, spinner} from '@sanity/cli-core/ux'
@@ -14,8 +14,8 @@ import {type GenerateConfigOptions} from './createStudioConfig.js'
 import {tryGitInit} from './git.js'
 import {
   applyEnvVariables,
-  checkIfNeedsApiToken,
   downloadAndExtractRepo,
+  getEnvTemplateTokenRequirements,
   getGitHubRawContentUrl,
   type RepoInfo,
   tryApplyPackageName,
@@ -32,6 +32,7 @@ interface BootstrapRemoteOptions {
   variables: GenerateConfigOptions['variables']
 
   bearerToken?: string
+  git?: boolean | string
 }
 
 const SANITY_DEFAULT_PORT = 3333
@@ -41,8 +42,34 @@ const INITIAL_COMMIT_MESSAGE = 'Initial commit from Sanity CLI'
 const API_READ_TOKEN_ROLE = 'viewer'
 const API_WRITE_TOKEN_ROLE = 'editor'
 
+async function resolvePackageDirectory(root: string, pkg: string): Promise<string | undefined> {
+  const pathFromRoot = relative(root, resolve(root, pkg))
+  if (
+    isAbsolute(pkg) ||
+    isAbsolute(pathFromRoot) ||
+    pathFromRoot === '..' ||
+    pathFromRoot.startsWith(`..${sep}`)
+  ) {
+    throw new Error(`Template package ${JSON.stringify(pkg)} must be inside the project directory`)
+  }
+
+  let directory = root
+  for (const component of pathFromRoot.split(sep).filter(Boolean)) {
+    directory = join(directory, component)
+    const stat = await lstat(directory).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+      throw error
+    })
+    if (stat?.isSymbolicLink()) {
+      throw new Error(`Template package ${JSON.stringify(pkg)} must be a directory without links`)
+    }
+    if (!stat?.isDirectory()) return undefined
+  }
+  return directory
+}
+
 export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Promise<void> {
-  const {bearerToken, output, outputPath, packageName, repoInfo, variables} = opts
+  const {bearerToken, git, output, outputPath, packageName, repoInfo, variables} = opts
   const name = [repoInfo.username, repoInfo.name, repoInfo.filePath].filter(Boolean).join('/')
   const contentsUrl = getGitHubRawContentUrl(repoInfo)
   const headers: Record<string, string> = {}
@@ -62,17 +89,30 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
 
   debug('Create new directory "%s"', outputPath)
   await mkdir(outputPath, {recursive: true})
+  // On Windows, keep the chosen path so mapped and virtual drives remain usable.
+  const root = process.platform === 'win32' ? resolve(outputPath) : await realpath(outputPath)
 
   debug('Downloading and extracting repo to %s', outputPath)
-  await downloadAndExtractRepo(outputPath, repoInfo, bearerToken)
+  const skippedLinks = await downloadAndExtractRepo(root, repoInfo, bearerToken)
+  if (skippedLinks > 0) output.warn('Skipped file links while extracting the remote template.')
+  const packagePaths = (
+    await Promise.all((packages ?? ['']).map((pkg) => resolvePackageDirectory(root, pkg)))
+  ).filter((directory) => directory !== undefined)
 
-  debug('Checking if template needs read token')
-  const needsReadToken = await Promise.all(
-    (packages ?? ['']).map((pkg) => checkIfNeedsApiToken(join(outputPath, pkg), 'read')),
-  ).then((results) => results.some(Boolean))
-  const needsWriteToken = await Promise.all(
-    (packages ?? ['']).map((pkg) => checkIfNeedsApiToken(join(outputPath, pkg), 'write')),
-  ).then((results) => results.some(Boolean))
+  const packagesToConfigure = []
+  for (const packagePath of packagePaths) {
+    const packageFramework = await detectFrameworkRecord({
+      frameworkList: frameworks as readonly Framework[],
+      rootPath: packagePath,
+    })
+    const port = getDefaultPortForFramework(packageFramework?.slug)
+    const envName: '.env' | '.env.local' =
+      packageFramework?.slug === 'nextjs' ? '.env.local' : '.env'
+    const tokens = await getEnvTemplateTokenRequirements(packagePath, envName)
+    packagesToConfigure.push({envName, packagePath, port, tokens})
+  }
+  const needsReadToken = packagesToConfigure.some(({tokens}) => tokens.read)
+  const needsWriteToken = packagesToConfigure.some(({tokens}) => tokens.write)
 
   debug('Applying environment variables')
   const readToken = needsReadToken
@@ -94,14 +134,7 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
       ).token
     : undefined
 
-  for (const pkg of packages ?? ['']) {
-    const packagePath = join(outputPath, pkg)
-    const packageFramework: Framework | null = await detectFrameworkRecord({
-      frameworkList: frameworks as readonly Framework[],
-      rootPath: packagePath,
-    })
-
-    const port = getDefaultPortForFramework(packageFramework?.slug)
+  for (const {envName, packagePath, port} of packagesToConfigure) {
     if (!corsAdded.includes(port)) {
       debug('Setting CORS origin to http://localhost:%d', port)
       await createCorsOrigin({
@@ -112,17 +145,18 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
       corsAdded.push(port)
     }
 
-    debug('Applying environment variables to %s', pkg)
-    // Next.js uses `.env.local` for local environment variables
-    const envName = packageFramework?.slug === 'nextjs' ? '.env.local' : '.env'
+    debug('Applying environment variables to %s', packagePath)
     await applyEnvVariables(packagePath, {...variables, readToken, writeToken}, envName)
   }
 
   debug('Setting package name to %s', packageName)
-  await tryApplyPackageName(outputPath, packageName)
+  await tryApplyPackageName(root, packageName)
 
-  debug('Initializing git repository')
-  tryGitInit(outputPath, INITIAL_COMMIT_MESSAGE)
+  if (git === undefined || git) {
+    debug('Initializing git repository')
+    const commitMessage = typeof git === 'string' ? git : INITIAL_COMMIT_MESSAGE
+    tryGitInit(outputPath, commitMessage)
+  }
 
   debug('Updating initial template metadata')
   await updateInitialTemplateMetadata(variables.projectId, `external-${name}`)

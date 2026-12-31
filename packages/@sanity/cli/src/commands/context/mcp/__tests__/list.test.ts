@@ -1,6 +1,7 @@
 import {testCommand} from '@sanity/cli-test'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
+import {StackLinkReadError} from '../../../../util/stackLinkError.js'
 import {ListMcpEndpointsCommand} from '../list.js'
 import {mcpDoc, mcpEndpoint, withConfig} from './fixtures.js'
 
@@ -84,12 +85,15 @@ describe('context mcp list', () => {
   test('reports an unreadable link before listing endpoints', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('Invalid link')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(ListMcpEndpointsCommand, ['--blueprints'])
 
-    expect(error?.message).toContain('.sanity/blueprint.config.json')
+    expect(error?.message).toContain('contains invalid JSON')
     expect(error?.oclif?.exit).toBe(2)
     expect(mockList).not.toHaveBeenCalled()
   })

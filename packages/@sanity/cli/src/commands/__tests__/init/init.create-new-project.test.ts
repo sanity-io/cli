@@ -7,6 +7,7 @@ import {setupMCP} from '../../../actions/mcp/setupMCP.js'
 import {PROJECT_FEATURES_API_VERSION} from '../../../services/getProjectFeatures.js'
 import {ORGANIZATIONS_API_VERSION} from '../../../services/organizations.js'
 import {CREATE_PROJECT_API_VERSION, PROJECTS_API_VERSION} from '../../../services/projects.js'
+import {getProjectDefaults} from '../../../util/getProjectDefaults.js'
 import {InitCommand} from '../../init.js'
 
 const mocks = vi.hoisted(() => ({
@@ -650,7 +651,7 @@ describe('#init: create new project', () => {
     expect(stdout).toContain('npx sanity help')
   })
 
-  test('--no-git skips git initialization', async () => {
+  test('--no-git skips git config and initialization', async () => {
     setupInitSuccessMocks('test')
 
     const {error} = await testCommand(
@@ -671,6 +672,7 @@ describe('#init: create new project', () => {
     )
 
     if (error) throw error
+    expect(getProjectDefaults).toHaveBeenCalledWith(expect.objectContaining({useGit: false}))
     expect(mocks.tryGitInit).not.toHaveBeenCalled()
   })
 

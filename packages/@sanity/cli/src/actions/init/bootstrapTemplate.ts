@@ -21,6 +21,7 @@ interface BootstrapTemplateOptions {
   useTypeScript: boolean
   workbench: boolean
 
+  git?: boolean | string
   overwriteFiles?: boolean
 }
 
@@ -28,6 +29,7 @@ export async function bootstrapTemplate({
   autoUpdates,
   bearerToken,
   dataset,
+  git,
   organizationId,
   output,
   outputPath,
@@ -52,6 +54,7 @@ export async function bootstrapTemplate({
   if (remoteTemplateInfo) {
     return bootstrapRemoteTemplate({
       bearerToken,
+      git,
       output,
       outputPath,
       packageName,

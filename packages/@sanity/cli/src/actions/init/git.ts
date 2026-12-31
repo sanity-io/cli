@@ -1,5 +1,5 @@
 import {execFileSync, execSync, type ExecSyncOptions} from 'node:child_process'
-import {rmSync} from 'node:fs'
+import {realpathSync, rmSync, statSync} from 'node:fs'
 import path from 'node:path'
 
 const defaultCommitMessage = 'feat: bootstrap sanity studio'
@@ -49,10 +49,17 @@ function isInGitRepository(rootDir: string): boolean {
 
 function isInMercurialRepository(rootDir: string): boolean {
   try {
-    execSync('hg --cwd . root', {cwd: rootDir, stdio: 'ignore'})
-    return true
+    let directory = realpathSync(rootDir)
+    while (true) {
+      if (statSync(path.join(directory, '.hg'), {throwIfNoEntry: false})?.isDirectory()) {
+        return true
+      }
+      const parent = path.dirname(directory)
+      if (parent === directory) return false
+      directory = parent
+    }
   } catch {
-    // intentional noop
+    // Preserve Git initialization when the Mercurial workspace check is inconclusive.
+    return false
   }
-  return false
 }

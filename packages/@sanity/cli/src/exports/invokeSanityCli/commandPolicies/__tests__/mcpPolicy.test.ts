@@ -127,6 +127,115 @@ describe('mcpPolicy project logos', () => {
   })
 })
 
+describe('mcpPolicy api access changes', () => {
+  test.each([
+    ['users:invite', 'invitations/project/abc123', 'POST'],
+    ['tokens:create', 'access/project/abc123/robots', 'POST'],
+    ['tokens:delete', 'access/project/abc123/robots/robot1', 'DELETE'],
+    ['tokens:list', 'access/project/abc123/robots', 'GET'],
+    ['tokens:rotate', 'access/robots/me/rotate', 'POST'],
+    ['telemetry:enable', 'users/me/consents/telemetry/status/granted', 'PUT'],
+    ['telemetry:disable', 'users/me/consents/telemetry/status/denied', 'PUT'],
+  ])('applies the %s policy to the equivalent API request', (command, endpoint, method) => {
+    expect(mcpPolicy[command]?.kind).toBe('deny')
+    expect(validate('api', {args: {endpoint}, flags: {method}})).toBe(false)
+  })
+
+  test.each([
+    'invitations/project/abc123',
+    'v1/invitations/project/abc123',
+    'https://api.sanity.io/v2021-06-07/invitations/project/abc123',
+    'vX/access/project/abc123/invites',
+    'v2025-07-11/access/project/abc123/invites',
+    'access/organization/org1/roles',
+    'access/organization/org1/users/roles/default',
+    'https://api.sanity.io/v2025-07-11/access/project/abc123/users/u1/roles/editor',
+    'access/project/abc123/requests/req1/accept',
+    'projects/abc123/grants/u1',
+    'projects/abc123/permissionResources',
+    'projects/abc123/permissionResourceSchemas',
+    'organizations/org1/acl/u1',
+    'organizations/org1/invites',
+    'projects/abc123/datasets/production/acl',
+  ])('refuses access changes through %s and directs users to Manage', (endpoint) => {
+    const flags = {method: 'PUT'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+    expect(denialReason(endpoint, flags)).toContain('https://www.sanity.io/manage')
+  })
+
+  test.each([{field: ['email=example@example.com']}, {'raw-field': ['role=viewer']}])(
+    'refuses an access mutation when fields imply POST',
+    (flags) => {
+      const endpoint = 'access/project/abc123/invites'
+      expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+      expect(denialReason(endpoint, flags)).toContain('sanity users invite')
+    },
+  )
+
+  test('checks access paths populated from CLI flags', () => {
+    const endpoint = 'access/project/{projectId}/{dataset}'
+    const flags = {dataset: 'invites', method: 'POST', project: 'abc123'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+  })
+
+  test('refuses method override headers on membership reads', () => {
+    const endpoint = 'access/project/abc123/roles'
+    const flags = {header: ['X-HTTP-Method-Override: POST'], method: 'GET'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+  })
+
+  test.each([{}, {method: 'head'}, {field: ['limit=10'], method: 'GET'}])(
+    'allows read-only membership queries',
+    (flags) => {
+      const endpoint = 'access/project/abc123/users'
+      expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+      expect(denialReason(endpoint, flags)).toBeUndefined()
+    },
+  )
+
+  test.each([
+    'data/mutate/production',
+    'data/mutate/invitations',
+    'v1/data/mutate/invitations',
+    'https://abc123.api.sanity.io/v1/data/mutate/invitations',
+    'projects/abc123/datasets/invitations',
+  ])('allows writes unrelated to access management through %s', (endpoint) => {
+    const flags = {method: 'POST'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+    expect(denialReason(endpoint, flags)).toBeUndefined()
+  })
+
+  test('allows reading permission resources', () => {
+    const endpoint = 'projects/abc123/permissionResources'
+    const flags = {method: 'GET'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+    expect(denialReason(endpoint, flags)).toBeUndefined()
+  })
+})
+
+describe('mcpPolicy dataset deletion', () => {
+  test.each([
+    'projects/{projectId}/datasets/{name}',
+    'v1/datasets/example',
+    'https://api.sanity.io/v2021-06-07/projects/abc123/datasets/example',
+  ])('refuses DELETE on %j and hands off to Manage', (endpoint) => {
+    const flags = {method: 'delete'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+    expect(denialReason(endpoint, flags)).toContain('https://www.sanity.io/manage')
+  })
+
+  test.each([
+    {endpoint: 'datasets/example', method: 'GET'},
+    {endpoint: 'projects/abc123/datasets', method: 'GET'},
+    {endpoint: 'projects/abc123/datasets/example', method: 'PUT'},
+    {endpoint: 'projects/abc123/datasets/example/tags/test-tag', method: 'DELETE'},
+  ])('allows $method on $endpoint', ({endpoint, method}) => {
+    const flags = {method}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+    expect(denialReason(endpoint, flags)).toBeUndefined()
+  })
+})
+
 describe('mcpPolicy api token routes', () => {
   test.each([
     'users/me',

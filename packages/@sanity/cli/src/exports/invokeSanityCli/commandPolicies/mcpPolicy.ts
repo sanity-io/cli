@@ -6,16 +6,16 @@ import {
   deny,
 } from '@sanity/cli-core/commandPolicy'
 
+import {API_VERSION_SEGMENT_RE} from '../../../actions/api/constants.js'
 import {contextCommandTable} from '../../../actions/context/commandTable.js'
 import {isRemoteAssetSource} from '../../../util/isRemoteAssetSource.js'
 
-function apiValidator({
-  args,
-  flags,
-}: {
+type ApiInvocation = {
   args: Readonly<Record<string, unknown>>
   flags: Readonly<Record<string, unknown>>
-}): boolean {
+}
+
+function apiValidator({args, flags}: ApiInvocation): boolean {
   const fields: unknown[] = Array.isArray(flags.field) ? flags.field : []
 
   const fieldReadsFromHost = fields.some((field) => {
@@ -25,18 +25,7 @@ function apiValidator({
   })
   if (fieldReadsFromHost) return false
 
-  const headers: unknown[] = Array.isArray(flags.header) ? flags.header : []
-
-  const headerOverridesAuthentication = headers.some((header) => {
-    if (typeof header !== 'string') return false
-    const separatorIndex = header.indexOf(':')
-    if (separatorIndex <= 0) return false
-
-    const name = header.slice(0, separatorIndex).trim().toLowerCase()
-    return name === 'authorization' || name === 'cookie'
-  })
-
-  if (headerOverridesAuthentication) return false
+  if (hasHeader(flags.header, AUTH_HEADERS)) return false
 
   const endpoint = typeof args.endpoint === 'string' ? URL.parse(args.endpoint) : null
   const urlEmbedsCredentials =
@@ -50,7 +39,23 @@ function apiValidator({
   )
   if (urlValuesAreUnsafe) return false
 
-  return !requestHandlesTokens({args, flags})
+  return !protectedApiDenial({args, flags})
+}
+
+const AUTH_HEADERS = new Set(['authorization', 'cookie'])
+const METHOD_OVERRIDE_HEADERS = new Set([
+  'x-http-method',
+  'x-http-method-override',
+  'x-method-override',
+])
+
+function hasHeader(headers: unknown, names: ReadonlySet<string>): boolean {
+  if (!Array.isArray(headers)) return false
+  return headers.some((header) => {
+    if (typeof header !== 'string') return false
+    const separatorIndex = header.indexOf(':')
+    return separatorIndex > 0 && names.has(header.slice(0, separatorIndex).trim().toLowerCase())
+  })
 }
 
 /**
@@ -95,6 +100,18 @@ const TOKEN_ENDPOINT_DENIAL =
   'Ask the user to create the token in Manage (https://www.sanity.io/manage) ' +
   'or by running `sanity tokens create` in their own terminal, and to store it themselves.'
 
+const DATASET_DELETION_DENIAL =
+  'Deleting an entire dataset requires the user to confirm the deletion in Manage ' +
+  '(https://www.sanity.io/manage). Show them the project and dataset and help them verify a backup first.'
+
+const ACCESS_CHANGE_DENIAL =
+  'The MCP API command cannot change invitations, membership, or access roles. ' +
+  'Ask the user to manage access in Manage (https://www.sanity.io/manage) ' +
+  'or run `sanity users invite` in their own terminal.'
+
+const TELEMETRY_CHANGE_DENIAL =
+  'Ask the user to run `sanity telemetry enable` or `sanity telemetry disable` in their own terminal.'
+
 /**
  * Token-handling routes, as a root segment and the segments that mark a token
  * route anywhere after it: `projects/{id}/tokens[/{tokenId}]`, the
@@ -110,21 +127,98 @@ const TOKEN_ROUTE_MARKERS: Record<string, ReadonlySet<string>> = {
   projects: new Set(['robots', 'tokens']),
 }
 
-/**
- * Whether a `sanity api` endpoint argument reaches a route that creates,
- * rotates, lists or reveals API tokens. Matched on every HTTP method, since
- * the `tokens` commands are denied outright as well.
- *
- * The path is normalized to see past spellings that resolve to the same
- * route: full URLs on any host, an API version prefix, query strings and
- * fragments, letter case, repeated or trailing slashes, backslashes,
- * (repeatedly) percent-encoded characters, `;` parameters and dot segments.
- * Both the raw and the dot-resolved segments are checked, and a marker
- * anywhere after its root counts, so ambiguous paths are refused.
- */
-function endpointHandlesTokens(endpoint: unknown): boolean {
-  if (typeof endpoint !== 'string') return false
+const ACCESS_COLLECTIONS = new Set(['invites', 'permissions', 'requests', 'roles', 'users'])
+const LEGACY_ACCESS_COLLECTIONS = new Set([
+  'acl',
+  'grants',
+  'invites',
+  'permissionresources',
+  'permissionresourceschemas',
+  'roles',
+  'users',
+])
 
+function getRouteSegments(segments: string[]): string[] {
+  const startsWithOrigin = segments[0] === 'https:' || segments[0] === 'http:'
+  const start = startsWithOrigin ? 2 : 0
+  const prefix = segments[start] ?? ''
+  const hasVersion =
+    prefix === 'vx' ||
+    prefix === '{apiversion}' ||
+    prefix === '{apiv}' ||
+    API_VERSION_SEGMENT_RE.test(prefix)
+  return segments.slice(start + Number(hasVersion))
+}
+
+function containsAccessChangeRoute(segments: string[]): boolean {
+  const [root, first, collection, accessCollection = '', datasetCollection = ''] =
+    getRouteSegments(segments)
+  if (root === 'access') {
+    return first === 'invites' || first === 'requests' || ACCESS_COLLECTIONS.has(accessCollection)
+  }
+  if (root === 'invitations') return true
+  if (root === 'projects' || root === 'organizations') {
+    return (
+      LEGACY_ACCESS_COLLECTIONS.has(collection ?? '') ||
+      (collection === 'datasets' && LEGACY_ACCESS_COLLECTIONS.has(datasetCollection))
+    )
+  }
+  return root === 'auth' && segments.includes('role-mappings')
+}
+
+function containsTelemetryConsentRoute(segments: string[]): boolean {
+  const [root, user, section, consent] = getRouteSegments(segments)
+  return root === 'users' && user === 'me' && section === 'consents' && consent === 'telemetry'
+}
+
+function isReadOnlyRequest(flags: Readonly<Record<string, unknown>>): boolean {
+  if (hasHeader(flags.header, METHOD_OVERRIDE_HEADERS)) return false
+
+  if (typeof flags.method === 'string') {
+    const method = flags.method.toUpperCase()
+    return method === 'GET' || method === 'HEAD'
+  }
+
+  // The API command defaults to POST when fields supply a body.
+  return (
+    flags.input === undefined &&
+    ![flags.field, flags['raw-field']].some((fields) => Array.isArray(fields) && fields.length > 0)
+  )
+}
+
+function protectedApiDenial({args, flags}: ApiInvocation): string | undefined {
+  const paths = requestPaths(args.endpoint, flags)
+  if (paths.some((segments) => containsTokenRoute(segments))) return TOKEN_ENDPOINT_DENIAL
+  if (
+    typeof flags.method === 'string' &&
+    flags.method.toUpperCase() === 'DELETE' &&
+    paths.some((segments) => containsDatasetDeletionRoute(segments))
+  ) {
+    return DATASET_DELETION_DENIAL
+  }
+  if (isReadOnlyRequest(flags)) return undefined
+  if (paths.some((segments) => containsAccessChangeRoute(segments))) {
+    return ACCESS_CHANGE_DENIAL
+  }
+  if (paths.some((segments) => containsTelemetryConsentRoute(segments))) {
+    return TELEMETRY_CHANGE_DENIAL
+  }
+  return undefined
+}
+
+/**
+ * Collect the path spellings the API command and URL parser may use, including
+ * paths with placeholders filled in from the project and dataset flags.
+ */
+function requestPaths(endpoint: unknown, flags: Readonly<Record<string, unknown>>): string[][] {
+  if (typeof endpoint !== 'string') return []
+
+  const filled = fillPathPlaceholders(endpoint, flags)
+  const paths = normalizedPaths(endpoint)
+  return endpoint === filled ? paths : [...paths, ...normalizedPaths(filled)]
+}
+
+function normalizedPaths(endpoint: string): string[][] {
   // `resolveEndpoint` only splits off the query string, so a path that goes
   // on after a `#` is checked both with and without it.
   const paths = [endpoint.split(/[?#]/, 1)[0] ?? '', endpoint.split('?', 1)[0] ?? '']
@@ -135,41 +229,24 @@ function endpointHandlesTokens(endpoint: unknown): boolean {
     : URL.parse(endpoint, 'https://api.sanity.io/')
   if (url) paths.push(url.pathname)
 
-  return paths.some((path) => {
+  return paths.flatMap((path) => {
     const segments = decodePercentEncoding(path)
       .toLowerCase()
       .split(/[/\\]/)
       .map((segment) => segment.split(';', 1)[0] ?? '')
       .filter((segment) => segment !== '' && segment !== '.')
-    return containsTokenRoute(segments) || containsTokenRoute(resolveDotSegments(segments))
+    return [segments, resolveDotSegments(segments)]
   })
 }
 
-/**
- * Whether the request `sanity api` would send reaches a token route, checking
- * the endpoint both as written and with its placeholders filled in from
- * `--project` and `--dataset`, the way `resolveEndpoint` fills them (MCP
- * invocations never read them from a CLI config). Placeholders are matched
- * in any letter case, `{name}` after any segment and full URLs too, so the
- * only difference from the command is extra refusals.
- */
-function requestHandlesTokens({
-  args,
-  flags,
-}: {
-  args: Readonly<Record<string, unknown>>
-  flags: Readonly<Record<string, unknown>>
-}): boolean {
-  if (typeof args.endpoint !== 'string') return false
-  if (endpointHandlesTokens(args.endpoint)) return true
-
+function fillPathPlaceholders(endpoint: string, flags: Readonly<Record<string, unknown>>): string {
   const values: Record<string, unknown> = {
     dataset: flags.dataset,
     datasetname: flags.dataset,
     name: flags.dataset,
     projectid: flags.project,
   }
-  const [path = '', ...query] = args.endpoint.split('?')
+  const [path = '', ...query] = endpoint.split('?')
   const filled = path
     .split('/')
     .map((segment) => {
@@ -179,14 +256,19 @@ function requestHandlesTokens({
     })
     .join('/')
 
-  return endpointHandlesTokens([filled, ...query].join('?'))
+  return [filled, ...query].join('?')
 }
 
 function containsTokenRoute(segments: string[]): boolean {
   return segments.some((segment, index) => {
-    const markers = TOKEN_ROUTE_MARKERS[segment]
-    return markers !== undefined && segments.slice(index + 1).some((next) => markers.has(next))
+    const markers = Object.hasOwn(TOKEN_ROUTE_MARKERS, segment) && TOKEN_ROUTE_MARKERS[segment]
+    return markers && segments.slice(index + 1).some((next) => markers.has(next))
   })
+}
+
+function containsDatasetDeletionRoute(segments: string[]): boolean {
+  // Both the global and project APIs end whole-dataset routes in datasets/{name}.
+  return segments.at(-2) === 'datasets'
 }
 
 function resolveDotSegments(segments: string[]): string[] {
@@ -248,8 +330,8 @@ const contextCommandPolicies: CommandPolicySet = Object.fromEntries(
 /**
  * MCP programmatic mode disables local project/config discovery (see the CLI
  * execution context). Missing project or dataset values may therefore produce
- * a usage error, but cannot cause local filesystem access. Destructive remote
- * operations are allowed and do not by themselves make a command unsafe.
+ * a usage error, but cannot cause local filesystem access. Users confirm
+ * whole-dataset deletion outside MCP.
  *
  * Every command this package contributes must have exactly one policy here:
  * - allow: every valid invocation is safe
@@ -267,11 +349,9 @@ export const mcpPolicy: CommandPolicySet = {
   // URL-embedded credentials replace it with Basic authentication,
   // `--input` reads the request body from the host's filesystem or stdin, and
   // `-F key=@<file>` / `-F key=@-` field values do the same.
-  // Token routes are refused like the `tokens` commands: a minted or rotated
-  // secret would come back in the tool output.
+  // Protect token and access operations and whole-dataset deletion as in their dedicated commands.
   api: conditionalPolicy({
-    denialReason: (invocation) =>
-      requestHandlesTokens(invocation) ? TOKEN_ENDPOINT_DENIAL : undefined,
+    denialReason: protectedApiDenial,
     deniedFlags: ['input', 'token'],
     validate: apiValidator,
   }),
@@ -317,7 +397,8 @@ export const mcpPolicy: CommandPolicySet = {
   'datasets:alias:unlink': allow,
   'datasets:copy': allow,
   'datasets:create': allow,
-  'datasets:delete': allow,
+  // The user confirms whole-dataset deletion in Manage.
+  'datasets:delete': deny,
   'datasets:embeddings:disable': allow,
   'datasets:embeddings:enable': allow,
   'datasets:embeddings:status': allow,

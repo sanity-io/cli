@@ -69,6 +69,10 @@ describe('getCliConfigSync', () => {
     >)
 
     expect(getCliConfigSync(mockRootPath)).toEqual(config)
+    expect(createJiti).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({fsCache: false}),
+    )
   })
 
   test('routes a branded app through the workbench loader', async () => {

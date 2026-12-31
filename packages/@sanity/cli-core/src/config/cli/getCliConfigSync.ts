@@ -34,6 +34,8 @@ export function getCliConfigSync(rootPath: string): CliConfig {
   const configPath = configPaths[0]
 
   const jiti = createJiti(import.meta.url, {
+    // Jiti can load compiled code from a shared temporary directory by default.
+    fsCache: false,
     // Vite uses import.meta.require, which must be evaluated by Node instead of Jiti's CJS transform
     // Sanity's dependency graph is large, so avoid transforming it as well
     nativeModules: ['sanity', 'vite'],

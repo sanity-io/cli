@@ -176,7 +176,7 @@ export class CreateProjectCommand extends SanityCommand<typeof CreateProjectComm
         },
         organizationId: chosenOrganization?.id,
       })
-      spin.succeed('Project created successfully')
+      spin.succeed('Project created')
     } catch (error) {
       spin.fail()
       debug(`Failed to create project: ${error}`)
@@ -272,7 +272,7 @@ export class CreateProjectCommand extends SanityCommand<typeof CreateProjectComm
       return
     }
 
-    this.output.log(`Project created successfully!`)
+    this.output.log('Project created')
     this.output.log(`ID: ${project.projectId}`)
     this.output.log(`Name: ${project.displayName}`)
     this.output.log(`Organization: ${organization?.name || 'Personal'}`)

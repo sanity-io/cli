@@ -142,7 +142,9 @@ export class CreateTokenCommand extends SanityCommand<typeof CreateTokenCommand>
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(CreateTokenCommand)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      operation: 'create a token',
+    })
     const description = this.parseDescriptionFlag(flags.description)
     const {label: givenLabel} = args
 
