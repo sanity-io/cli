@@ -143,6 +143,9 @@ describe('mcpPolicy api access changes', () => {
 
   test.each([
     'invitations/project/abc123',
+    'v1/invitations/project/abc123',
+    'https://api.sanity.io/v2021-06-07/invitations/project/abc123',
+    'vX/access/project/abc123/invites',
     'v2025-07-11/access/project/abc123/invites',
     'access/organization/org1/roles',
     'access/organization/org1/users/roles/default',
@@ -190,8 +193,13 @@ describe('mcpPolicy api access changes', () => {
     },
   )
 
-  test('allows writes unrelated to access management', () => {
-    const endpoint = 'data/mutate/production'
+  test.each([
+    'data/mutate/production',
+    'data/mutate/invitations',
+    'v1/data/mutate/invitations',
+    'https://abc123.api.sanity.io/v1/data/mutate/invitations',
+    'projects/abc123/datasets/invitations',
+  ])('allows writes unrelated to access management through %s', (endpoint) => {
     const flags = {method: 'POST'}
     expect(validate('api', {args: {endpoint}, flags})).toBe(true)
     expect(denialReason(endpoint, flags)).toBeUndefined()

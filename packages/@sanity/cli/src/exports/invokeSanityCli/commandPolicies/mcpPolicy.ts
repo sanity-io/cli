@@ -6,6 +6,7 @@ import {
   deny,
 } from '@sanity/cli-core/commandPolicy'
 
+import {API_VERSION_SEGMENT_RE} from '../../../actions/api/constants.js'
 import {contextCommandTable} from '../../../actions/context/commandTable.js'
 import {isRemoteAssetSource} from '../../../util/isRemoteAssetSource.js'
 
@@ -134,36 +135,37 @@ const LEGACY_ACCESS_COLLECTIONS = new Set([
   'users',
 ])
 
+function getRouteSegments(segments: string[]): string[] {
+  const startsWithOrigin = segments[0] === 'https:' || segments[0] === 'http:'
+  const start = startsWithOrigin ? 2 : 0
+  const prefix = segments[start] ?? ''
+  const hasVersion =
+    prefix === 'vx' ||
+    prefix === '{apiversion}' ||
+    prefix === '{apiv}' ||
+    API_VERSION_SEGMENT_RE.test(prefix)
+  return segments.slice(start + Number(hasVersion))
+}
+
 function containsAccessChangeRoute(segments: string[]): boolean {
-  return segments.some((segment, index) => {
-    const first = segments[index + 1] ?? ''
-    const collection = segments[index + 2] ?? ''
-    if (segment === 'access') {
-      return (
-        first === 'invites' ||
-        first === 'requests' ||
-        ACCESS_COLLECTIONS.has(segments[index + 3] ?? '')
-      )
-    }
-    if (segment === 'invitations') return true
-    if (segment === 'projects' || segment === 'organizations') {
-      return (
-        LEGACY_ACCESS_COLLECTIONS.has(collection) ||
-        (collection === 'datasets' && LEGACY_ACCESS_COLLECTIONS.has(segments[index + 4] ?? ''))
-      )
-    }
-    return segment === 'auth' && segments.slice(index + 1).includes('role-mappings')
-  })
+  const [root, first, collection, accessCollection = '', datasetCollection = ''] =
+    getRouteSegments(segments)
+  if (root === 'access') {
+    return first === 'invites' || first === 'requests' || ACCESS_COLLECTIONS.has(accessCollection)
+  }
+  if (root === 'invitations') return true
+  if (root === 'projects' || root === 'organizations') {
+    return (
+      LEGACY_ACCESS_COLLECTIONS.has(collection ?? '') ||
+      (collection === 'datasets' && LEGACY_ACCESS_COLLECTIONS.has(datasetCollection))
+    )
+  }
+  return root === 'auth' && segments.includes('role-mappings')
 }
 
 function containsTelemetryConsentRoute(segments: string[]): boolean {
-  return segments.some(
-    (segment, index) =>
-      segment === 'users' &&
-      segments[index + 1] === 'me' &&
-      segments[index + 2] === 'consents' &&
-      segments[index + 3] === 'telemetry',
-  )
+  const [root, user, section, consent] = getRouteSegments(segments)
+  return root === 'users' && user === 'me' && section === 'consents' && consent === 'telemetry'
 }
 
 function isReadOnlyRequest(flags: Readonly<Record<string, unknown>>): boolean {
