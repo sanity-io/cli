@@ -110,11 +110,22 @@ interface CheckoutBlueprintFile {
 
 /**
  * The nearest Blueprint file within the Git checkout or local project containing `cwd`.
+ * Named Studio selection can use the declaring Blueprint directory as the project root.
  */
-export function findCheckoutBlueprintFile(cwd?: string): CheckoutBlueprintFile | undefined {
+export function findCheckoutBlueprintFile(
+  cwd?: string,
+  projectRoot?: string,
+): CheckoutBlueprintFile | undefined {
   if (getCliExecutionContext()) return
 
-  const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
+  const workDir = cwd ?? process.cwd()
+  if (projectRoot !== undefined && !isWithin(projectRoot, workDir)) return
+
+  const {directories, root} = getCheckoutScope(workDir, projectRoot)
+  if (projectRoot !== undefined) {
+    const realWorkDir = tryRealPath(workDir)
+    if (!root || !realWorkDir || !isWithin(root, realWorkDir)) return
+  }
   for (const directory of directories) {
     const manifest = findBlueprintManifest(directory, root)
     if (manifest) {
@@ -140,12 +151,15 @@ function inspectStackConfig(directory: string, root: string | undefined) {
 function inspectCheckoutFile(path: string, root: string | undefined) {
   if (!existsSync(path)) return
   const realPath = tryRealPath(path)
-  if (!root || !realPath) return {path, realPath: undefined}
-  const relativePath = relative(root, realPath)
-  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+  if (!root || !realPath || !isWithin(root, realPath)) {
     return {path, realPath: undefined}
   }
   return {path, realPath}
+}
+
+function isWithin(root: string, path: string): boolean {
+  const relativePath = relative(root, path)
+  return relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
 }
 
 function tryRealPath(path: string): string | undefined {
@@ -158,12 +172,12 @@ function tryRealPath(path: string): string | undefined {
 
 const projectMarkers = ['package.json', 'sanity.cli.ts', 'sanity.cli.js']
 
-function getCheckoutScope(cwd: string) {
-  const {directories} = checkoutDirectories(cwd)
+function getCheckoutScope(cwd: string, projectRoot?: string) {
+  const {directories} = checkoutDirectories(cwd, projectRoot)
   return {directories, root: tryRealPath(directories.at(-1) ?? cwd)}
 }
 
-function checkoutDirectories(cwd: string) {
+function checkoutDirectories(cwd: string, projectRoot?: string) {
   const start = resolve(cwd)
   const directories: string[] = []
   let projectDepth: number | undefined
@@ -172,7 +186,11 @@ function checkoutDirectories(cwd: string) {
     if (existsSync(join(directory, '.git'))) return {directories, parentDirectories: []}
     const parent = dirname(directory)
     if (directory === parent) break
-    if (projectDepth === undefined && hasProjectMarker(directory)) projectDepth = directories.length
+    if (projectDepth === undefined) {
+      const isProjectRoot =
+        projectRoot === undefined ? hasProjectMarker(directory) : directory === projectRoot
+      if (isProjectRoot) projectDepth = directories.length
+    }
   }
 
   // Without a repository, only search as far as the nearest identifiable project root.

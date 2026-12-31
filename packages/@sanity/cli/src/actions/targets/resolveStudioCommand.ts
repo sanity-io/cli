@@ -64,7 +64,7 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
     )
   }
 
-  if (findCheckoutBlueprintFile(workDir)?.path !== blueprintPath) {
+  if (findCheckoutBlueprintFile(workDir, blueprintDirectory)?.path !== blueprintPath) {
     throw new CLIError(
       `The root of "${studioName}" is outside the scope of ${blueprintPath}. Set its \`root\` to a Studio in this Blueprint.`,
       {exit: exitCodes.USAGE_ERROR},
