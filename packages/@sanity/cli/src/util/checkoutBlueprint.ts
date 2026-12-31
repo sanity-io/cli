@@ -79,6 +79,18 @@ export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnos
   }
 }
 
+/** Checks for a parent Blueprint beyond a non-Git project boundary without loading it. */
+export function hasBlueprintConfigOutsideProject(cwd: string): boolean {
+  if (getCliExecutionContext()) return false
+
+  const {directories, parentDirectories} = checkoutDirectories(cwd)
+  return (
+    parentDirectories.length > 0 &&
+    !directories.some((directory) => hasBlueprintMarker(directory)) &&
+    parentDirectories.some((directory) => hasBlueprintMarker(directory))
+  )
+}
+
 export function hasBlueprintConfig(cwd?: string): boolean {
   if (getCliExecutionContext()) return false
 
@@ -147,26 +159,37 @@ function tryRealPath(path: string): string | undefined {
 const projectMarkers = ['package.json', 'sanity.cli.ts', 'sanity.cli.js']
 
 function getCheckoutScope(cwd: string) {
-  const directories = checkoutDirectories(cwd)
+  const {directories} = checkoutDirectories(cwd)
   return {directories, root: tryRealPath(directories.at(-1) ?? cwd)}
 }
 
-function checkoutDirectories(cwd: string): string[] {
+function checkoutDirectories(cwd: string) {
   const start = resolve(cwd)
   const directories: string[] = []
   let projectDepth: number | undefined
   for (let directory = start; ; directory = dirname(directory)) {
     directories.push(directory)
-    if (existsSync(join(directory, '.git'))) return directories
+    if (existsSync(join(directory, '.git'))) return {directories, parentDirectories: []}
     const parent = dirname(directory)
     if (directory === parent) break
     if (projectDepth === undefined && hasProjectMarker(directory)) projectDepth = directories.length
   }
 
   // Without a repository, only search as far as the nearest identifiable project root.
-  return directories.slice(0, projectDepth ?? 1)
+  const depth = projectDepth ?? 1
+  return {directories: directories.slice(0, depth), parentDirectories: directories.slice(depth)}
 }
 
 function hasProjectMarker(directory: string): boolean {
-  return projectMarkers.some((name) => existsSync(join(directory, name)))
+  return (
+    projectMarkers.some((name) => existsSync(join(directory, name))) ||
+    hasBlueprintMarker(directory)
+  )
+}
+
+function hasBlueprintMarker(directory: string): boolean {
+  return (
+    BLUEPRINT_FILE_NAMES.some((name) => existsSync(join(directory, name))) ||
+    existsSync(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE))
+  )
 }

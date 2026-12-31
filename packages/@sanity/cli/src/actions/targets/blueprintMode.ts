@@ -8,7 +8,7 @@ import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
 import {getBlueprintStudioCliConfig} from '../../util/blueprintCliConfig.js'
 import {findBlueprintStudio} from '../../util/blueprintStudio.js'
-import {hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
+import {hasBlueprintConfig, hasBlueprintConfigOutsideProject} from '../../util/checkoutBlueprint.js'
 
 export type BlueprintMode = 'blueprints' | 'classic'
 
@@ -113,8 +113,8 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
  * apply (see `getBlueprintStudioCliConfig`), and the declared `studio` is returned for the
  * settings that are command flags, like `minify`. In classic mode it is still required, and a
  * studio inside a Blueprint that imports discovery fails early with what to do instead. Why the
- * studio isn't in Blueprints mode is only reported when it matters: discovery is used,
- * `sanity.cli.*` is missing, or `--blueprints` asked for Blueprints mode.
+ * studio isn't in Blueprints mode is reported when discovery is used, `sanity.cli.*` is
+ * missing, a parent Blueprint is outside the project, or `--blueprints` asked for it.
  *
  * @internal
  */
@@ -143,7 +143,11 @@ export async function resolveStudioCommandConfig(options: {
       return {cliConfig, mode: 'blueprints', studio}
     }
     case 'no-blueprint': {
-      if (blueprints === true) {
+      if (blueprints !== false && hasBlueprintConfigOutsideProject(workDir)) {
+        warn(
+          'Running in Classic mode. A parent Blueprint is outside this project. Include the Git checkout to use it.',
+        )
+      } else if (blueprints === true) {
         warn(
           'Running in Classic mode. Blueprints mode requires a Blueprint in the Studio project or its enclosing Git checkout.',
         )
