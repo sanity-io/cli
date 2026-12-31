@@ -12,7 +12,7 @@ export function getVcsExecutable(command: 'git' | 'hg', cwd: string): string | u
 
   let realCwd: string
   try {
-    realCwd = realpathSync(cwd)
+    realCwd = realpathSync.native(cwd)
   } catch {
     return undefined
   }
@@ -32,7 +32,7 @@ export function getVcsExecutable(command: 'git' | 'hg', cwd: string): string | u
     for (const extension of extensions) {
       const candidate = win32.join(directory, `${command}${extension}`)
       try {
-        const realCandidate = realpathSync(candidate)
+        const realCandidate = realpathSync.native(candidate)
         if (!isInside(realCwd, realCandidate) && statSync(realCandidate).isFile())
           return realCandidate
       } catch {
