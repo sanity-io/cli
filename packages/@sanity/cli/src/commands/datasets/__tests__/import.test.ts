@@ -170,7 +170,7 @@ describe('#dataset:import', () => {
       async (source) => {
         await ImportDatasetCommand.run([source, ...BASE_FLAGS.slice(1), '--allow-local-assets'])
         expect(mocks.SanityCmdOutputError).toHaveBeenCalledWith(
-          '--allow-local-assets requires a local NDJSON file.',
+          '--allow-local-assets requires a local import file.',
           {exit: exitCodes.USAGE_ERROR},
         )
         expect(mockSanityImport).not.toHaveBeenCalled()

@@ -4,7 +4,7 @@ import path from 'node:path'
 import {Readable} from 'node:stream'
 import {text} from 'node:stream/consumers'
 import {pathToFileURL} from 'node:url'
-import {gzipSync} from 'node:zlib'
+import {deflateSync, gzipSync} from 'node:zlib'
 
 import {sanityImport} from '@sanity/import'
 import {c as createTar} from 'tar'
@@ -65,6 +65,27 @@ describe('importDatasetSafely', () => {
     )
   })
 
+  test.each([
+    'https://example.com/example.png\n',
+    'https://example.com/example\r.png',
+    'file://./example.png\u2028',
+    'file://./example.png\u2029',
+  ])('refuses line breaks in asset references before import', async (url) => {
+    const input = Readable.from([asset(url)])
+    await expect(importDatasetSafely(input, {}, {localDirectory: directory})).rejects.toThrow(
+      'Document on line 1, media[0]._sanityAsset. Asset URLs cannot contain control characters or line breaks.',
+    )
+  })
+
+  test.each(['https://./images/example.png', 'https://example.com/?source=file://./example.png'])(
+    'refuses relative path markers inside remote asset references',
+    async (url) => {
+      await expect(
+        importDatasetSafely(Readable.from([asset(url)]), {}, {localDirectory: directory}),
+      ).rejects.toThrow('Only local file URLs can use relative asset paths.')
+    },
+  )
+
   test('requires a local-directory opt-in for files elsewhere', async () => {
     const other = await mkdtemp(path.join(tmpdir(), 'sanity-import-other-test-'))
     try {
@@ -104,42 +125,98 @@ describe('importDatasetSafely', () => {
     }
   })
 
-  test('preserves the contents of compressed NDJSON from a non-file source', async () => {
-    const data = asset('https://example.com/example.png')
-    const zipped = gzipSync(data)
-    const input = Readable.from([zipped.subarray(0, 2), zipped.subarray(2)])
-    vi.mocked(sanityImport).mockImplementationOnce(async (checked) => {
-      expect(checked).toBeInstanceOf(Readable)
-      expect(await text(checked as Readable)).toBe(data.toString('utf8'))
-      return result
-    })
-    await expect(importDatasetSafely(input, {}, {})).resolves.toEqual(result)
+  test('lets the importer skip missing files under a confined directory', async () => {
+    const input = asset('file://./missing/example.png')
+    await expect(
+      importDatasetSafely(
+        Readable.from([input]),
+        {allowFailingAssets: true},
+        {localDirectory: directory},
+      ),
+    ).resolves.toEqual(result)
+    expect(sanityImport).toHaveBeenCalledWith(
+      expect.any(Readable),
+      expect.objectContaining({allowFailingAssets: true}),
+    )
   })
 
-  test('passes a staged export folder with its bundled assets and metadata to the importer', async () => {
-    const folder = path.join(directory, 'export')
-    await mkdir(path.join(folder, 'images'), {recursive: true})
-    await writeFile(path.join(folder, 'data.ndjson'), asset('file://./images/example.png'))
-    await writeFile(path.join(folder, 'images', 'example.png'), 'fixture')
-    await writeFile(path.join(folder, 'assets.json'), '{}')
-    const archive = path.join(directory, 'export.tar.gz')
-    await createTar({cwd: directory, file: archive, gzip: true}, ['export'])
-    let stagedFolder = ''
-    vi.mocked(sanityImport).mockImplementationOnce(async (input) => {
-      expect(typeof input).toBe('string')
-      stagedFolder = input as string
-      expect(await readFile(path.join(stagedFolder, 'images', 'example.png'), 'utf8')).toBe(
-        'fixture',
-      )
-      expect(await readFile(path.join(stagedFolder, 'assets.json'), 'utf8')).toBe('{}')
-      return result
-    })
+  test('keeps the directory boundary when missing files can be skipped', async () => {
+    const input = asset('file://./../example.png')
+    await expect(
+      importDatasetSafely(
+        Readable.from([input]),
+        {allowFailingAssets: true},
+        {localDirectory: directory},
+      ),
+    ).rejects.toThrow('must stay inside the import directory')
+  })
 
+  test.each([
+    ['gzip', (data: Buffer) => gzipSync(data)],
+    ['zlib', (data: Buffer) => deflateSync(data, {level: 2})],
+  ])(
+    'preserves the contents of %s-compressed NDJSON from a non-file source',
+    async (_format, compress) => {
+      const data = asset('https://example.com/example.png')
+      const zipped = compress(data)
+      const input = Readable.from([zipped.subarray(0, 2), zipped.subarray(2)])
+      vi.mocked(sanityImport).mockImplementationOnce(async (checked) => {
+        expect(checked).toBeInstanceOf(Readable)
+        expect(await text(checked as Readable)).toBe(data.toString('utf8'))
+        return result
+      })
+      await expect(importDatasetSafely(input, {}, {})).resolves.toEqual(result)
+    },
+  )
+
+  test.each([
+    ['export', true],
+    ['x^export', false],
+  ])(
+    'passes staged folder %s with bundled assets and metadata to the importer',
+    async (folderName, gzip) => {
+      const folder = path.join(directory, folderName)
+      await mkdir(path.join(folder, 'images'), {recursive: true})
+      await mkdir(path.join(folder, 'files'))
+      await writeFile(path.join(folder, 'data.ndjson'), asset('file://./images/example.png'))
+      await writeFile(path.join(folder, 'images', 'example.png'), 'fixture')
+      await writeFile(path.join(folder, 'files', 'attachment.ndjson'), 'attachment')
+      await writeFile(path.join(folder, 'assets.json'), '{}')
+      const archive = path.join(directory, gzip ? 'export.tar.gz' : 'export.tar')
+      await createTar({cwd: directory, file: archive, gzip}, [folderName])
+      let stagedFolder = ''
+      vi.mocked(sanityImport).mockImplementationOnce(async (input) => {
+        expect(typeof input).toBe('string')
+        stagedFolder = input as string
+        expect(await readFile(path.join(stagedFolder, 'images', 'example.png'), 'utf8')).toBe(
+          'fixture',
+        )
+        expect(await readFile(path.join(stagedFolder, 'assets.json'), 'utf8')).toBe('{}')
+        expect(await readFile(path.join(stagedFolder, 'files', 'attachment.ndjson'), 'utf8')).toBe(
+          'attachment',
+        )
+        return result
+      })
+
+      const input = Readable.from([await readFile(archive)])
+      await expect(importDatasetSafely(input, {}, {})).resolves.toEqual(result)
+      await expect(readFile(path.join(stagedFolder, 'data.ndjson'))).rejects.toMatchObject({
+        code: 'ENOENT',
+      })
+    },
+  )
+
+  test('lets an explicitly trusted local archive reference additional local files', async () => {
+    const filename = path.join(directory, 'example.png')
+    await writeFile(filename, 'fixture')
+    await writeFile(path.join(directory, 'data.ndjson'), asset(pathToFileURL(filename).href))
+    const archive = path.join(directory, 'export.tar')
+    await createTar({cwd: directory, file: archive}, ['data.ndjson'])
     const input = Readable.from([await readFile(archive)])
-    await expect(importDatasetSafely(input, {}, {})).resolves.toEqual(result)
-    await expect(readFile(path.join(stagedFolder, 'data.ndjson'))).rejects.toMatchObject({
-      code: 'ENOENT',
-    })
+
+    await expect(
+      importDatasetSafely(input, {}, {allowOutsideLocalDirectory: true, localDirectory: directory}),
+    ).resolves.toEqual(result)
   })
 
   test('leaves the existing fetch transport available when private URLs are authorized', async () => {

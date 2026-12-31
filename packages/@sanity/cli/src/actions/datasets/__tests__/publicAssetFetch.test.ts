@@ -5,8 +5,9 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {createPublicAssetFetch} from '../publicAssetFetch.js'
 
-const {connectSocket, lookupDns, setConnect, setLookup} = vi.hoisted(() => ({
+const {connectSocket, fetchAsset, lookupDns, setConnect, setLookup} = vi.hoisted(() => ({
   connectSocket: vi.fn(),
+  fetchAsset: vi.fn(),
   lookupDns: vi.fn(),
   setConnect: vi.fn<(connect: ReturnType<typeof buildConnector>) => void>(),
   setLookup: vi.fn<(lookup: LookupFunction) => void>(),
@@ -28,6 +29,7 @@ vi.mock('undici', () => ({
     setLookup(lookup)
     return connectSocket
   },
+  fetch: fetchAsset,
 }))
 
 afterEach(() => {
@@ -35,6 +37,22 @@ afterEach(() => {
 })
 
 describe('public asset fetch', () => {
+  test('returns the response from the same transport as the guarded connector', async () => {
+    fetchAsset.mockResolvedValueOnce(
+      new Response('fixture asset', {headers: {'content-type': 'text/plain'}}),
+    )
+    const asset = createPublicAssetFetch()
+    const response = await asset.fetch('https://example.com/asset')
+
+    expect(fetchAsset).toHaveBeenCalledWith(
+      'https://example.com/asset',
+      expect.objectContaining({dispatcher: expect.anything()}),
+    )
+    expect(response.headers.get('content-type')).toBe('text/plain')
+    expect(await response.text()).toBe('fixture asset')
+    await asset.close()
+  })
+
   test.each(['127.0.0.1', '10.0.0.1', '169.254.0.1', '[::1]', '[fc00::1]', '[fe80::1]'])(
     'rejects connections to %s before opening a socket',
     async (hostname) => {

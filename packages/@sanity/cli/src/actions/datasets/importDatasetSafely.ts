@@ -1,5 +1,5 @@
 import {createReadStream} from 'node:fs'
-import {mkdir, mkdtemp, realpath, rm, stat} from 'node:fs/promises'
+import {lstat, mkdir, mkdtemp, realpath, rm, stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {Readable} from 'node:stream'
@@ -21,13 +21,16 @@ interface AssetPolicy {
 }
 
 interface LocalAssets {
+  allowFailingAssets: boolean
+  canonicalDirectory: string | undefined
   directory: string
-
-  canonicalDirectory?: string
 }
 
-const ASSET_URL = /^(?:file|image)@((?:file|https?):\/\/.*)$/i
+const ASSET_URL = /^(?:file|image)@([a-z]+:\/\/[\s\S]*)$/i
 const RELATIVE_FILE_URL = /^file:\/\/\.\//i
+const RELATIVE_ASSET_URL = /(?:file|https?):\/\/\.\//i
+// eslint-disable-next-line no-control-regex -- Check characters URL parsers might discard.
+const ASSET_URL_CONTROL = /[\u0000-\u001F\u007F\u2028\u2029]/
 
 type ImportOptions = Parameters<typeof sanityImport>[1]
 type ImportResult = Awaited<ReturnType<typeof sanityImport>>
@@ -42,17 +45,11 @@ export async function importDatasetSafely(
 
   try {
     const {header, stream} = await openImportSource(source)
-    if (isTar(header)) return await importArchive(stream, importOptions)
-
     const directory = policy.localDirectory ? path.resolve(policy.localDirectory) : undefined
-    const checked = Readable.from(
-      validateNdjson(
-        stream,
-        importOptions.allowReplacementCharacters,
-        directory,
-        policy.allowOutsideLocalDirectory,
-      ),
-    )
+    const allowOutside = Boolean(directory && policy.allowOutsideLocalDirectory)
+    if (isTar(header)) return await importArchive(stream, importOptions, allowOutside)
+
+    const checked = Readable.from(validateNdjson(stream, importOptions, directory, allowOutside))
     try {
       return await sanityImport(checked, {
         ...importOptions,
@@ -93,7 +90,7 @@ async function openImportSource(source: Readable): Promise<{header: Buffer; stre
         }
       })(),
     )
-    if (!isCompressed(header)) return {header, stream}
+    if (isTar(header) || !isCompressed(header)) return {header, stream}
     if (layer === 3) {
       stream.destroy()
       throw new Error('Maximum recursion reached')
@@ -112,11 +109,15 @@ function toBuffer(chunk: unknown): Buffer {
 
 function isCompressed(header: Buffer): boolean {
   const gzip = header[0] === 0x1f && header[1] === 0x8b && header[2] === 0x08
-  const deflate = header[0] === 0x78 && [0x01, 0x9c, 0xda].includes(header[1] ?? 0)
+  const deflate = header[0] === 0x78 && [0x01, 0x5e, 0x9c, 0xda].includes(header[1] ?? 0)
   return gzip || deflate
 }
 
-async function importArchive(stream: Readable, options: ImportOptions): Promise<ImportResult> {
+async function importArchive(
+  stream: Readable,
+  options: ImportOptions,
+  allowOutside: boolean,
+): Promise<ImportResult> {
   const temporary = await mkdtemp(path.join(tmpdir(), 'sanity-dataset-import-'))
   const directory = path.join(temporary, 'archive')
   try {
@@ -134,17 +135,17 @@ async function importArchive(stream: Readable, options: ImportOptions): Promise<
       cwd: directory,
       followSymbolicLinks: false,
     })
-    const file = candidates[0]
+    // Export archives keep data above their bundled asset directories, whose files may also be NDJSON.
+    const depth = (file: string) => path.relative(directory, file).split(path.sep).length
+    const [file] = candidates.toSorted((left, right) => depth(left) - depth(right))
     if (!file) throw new Error('ndjson-file not found in tarball')
-    if (candidates.length > 1) throw new Error('Import archives must contain one NDJSON file.')
+    if (candidates.some((candidate) => candidate !== file && depth(candidate) === depth(file))) {
+      throw new Error('Import archives must contain one NDJSON document file.')
+    }
 
     const documentDirectory = path.dirname(file)
     const source = createReadStream(file)
-    for await (const _chunk of validateNdjson(
-      source,
-      options.allowReplacementCharacters,
-      documentDirectory,
-    )) {
+    for await (const _chunk of validateNdjson(source, options, documentDirectory, allowOutside)) {
       // Finish validation before the importer opens the staged archive.
     }
     return await sanityImport(documentDirectory, options)
@@ -156,16 +157,13 @@ async function importArchive(stream: Readable, options: ImportOptions): Promise<
 
 async function* validateNdjson(
   source: Readable,
-  allowReplacementCharacters = false,
+  {allowFailingAssets = false, allowReplacementCharacters = false}: ImportOptions,
   directory?: string,
   allowOutsideLocalDirectory = false,
 ): AsyncGenerator<Buffer> {
-  const localAssets: LocalAssets | undefined = directory
-    ? {
-        directory,
-        ...(allowOutsideLocalDirectory ? {} : {canonicalDirectory: await realpath(directory)}),
-      }
-    : undefined
+  const canonicalDirectory =
+    directory && !allowOutsideLocalDirectory ? await realpath(directory) : undefined
+  const localAssets = directory ? {allowFailingAssets, canonicalDirectory, directory} : undefined
   const decoder = new StringDecoder('utf8')
   let pending = ''
   let lineNumber = 0
@@ -233,6 +231,12 @@ async function findAssetProblem(
   asset: string,
   localAssets?: LocalAssets,
 ): Promise<string | undefined> {
+  if (ASSET_URL_CONTROL.test(asset))
+    return 'Asset URLs cannot contain control characters or line breaks.'
+  if (RELATIVE_ASSET_URL.test(asset.replace(RELATIVE_FILE_URL, ''))) {
+    return 'Only local file URLs can use relative asset paths.'
+  }
+
   if (!/^file:/i.test(asset)) {
     const url = URL.parse(asset)
     if (url?.username || url?.password) return 'Asset URLs cannot include login credentials.'
@@ -242,7 +246,7 @@ async function findAssetProblem(
     return 'Local asset files must be bundled in an archive when importing from a URL or stdin.'
   }
 
-  const {canonicalDirectory, directory} = localAssets
+  const {allowFailingAssets, canonicalDirectory, directory} = localAssets
   if (!canonicalDirectory) return undefined
 
   const directoryUrl = pathToFileURL(directory)
@@ -251,21 +255,60 @@ async function findAssetProblem(
   const outsideDirectory = 'Local asset files must stay inside the import directory.'
   if (url.hostname !== directoryUrl.hostname) return outsideDirectory
 
+  let filename: string
   try {
-    const filename = fileURLToPath(url)
-    if (
-      !isInsideDirectory(directory, filename) &&
-      !isInsideDirectory(canonicalDirectory, filename)
-    ) {
-      return outsideDirectory
-    }
+    filename = fileURLToPath(url)
+  } catch {
+    return 'Local asset URL is invalid.'
+  }
+  if (!isInsideDirectory(directory, filename) && !isInsideDirectory(canonicalDirectory, filename)) {
+    return outsideDirectory
+  }
+
+  try {
     const canonicalFilename = await realpath(filename)
     if (!isInsideDirectory(canonicalDirectory, canonicalFilename)) return outsideDirectory
     if (!(await stat(canonicalFilename)).isFile()) return 'Local assets must be regular files.'
-  } catch {
+  } catch (error) {
+    if (
+      allowFailingAssets &&
+      isMissing(error) &&
+      (await missingAssetIsConfined(filename, canonicalDirectory))
+    ) {
+      return undefined
+    }
     return 'Local asset file could not be resolved.'
   }
   return undefined
+}
+
+async function missingAssetIsConfined(filename: string, directory: string): Promise<boolean> {
+  try {
+    let candidate = filename
+    while (candidate !== path.dirname(candidate)) {
+      const entry = await lstat(candidate).catch((error: unknown) => {
+        if (isMissing(error)) return
+        throw error
+      })
+      if (entry) {
+        // A missing target can have an unresolved link at its original path.
+        if (candidate === filename) return false
+        const parent = await realpath(candidate)
+        return (
+          (parent === directory || isInsideDirectory(directory, parent)) &&
+          (await stat(parent)).isDirectory()
+        )
+      }
+      candidate = path.dirname(candidate)
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 function isInsideDirectory(directory: string, filename: string): boolean {

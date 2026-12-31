@@ -2,7 +2,7 @@ import {lookup} from 'node:dns'
 import {BlockList, isIP, type LookupFunction} from 'node:net'
 
 import {type FetchFunction} from 'get-it'
-import {Agent, buildConnector} from 'undici'
+import {Agent, buildConnector, fetch as fetchAsset} from 'undici'
 
 const nonPublicV4 = new BlockList()
 const specialV6 = new BlockList()
@@ -73,9 +73,26 @@ export function createPublicAssetFetch(): {close: () => Promise<void>; fetch: Fe
       connect(options, callback)
     },
   })
-  const fetch: FetchFunction = (url, init) => {
-    const options = {...init, dispatcher}
-    return globalThis.fetch(url, options)
+  const fetch: FetchFunction = async (url, {headers, method, redirect, signal} = {}) => {
+    const response = await fetchAsset(url, {
+      dispatcher,
+      headers: [...new Headers(headers)],
+      method,
+      redirect,
+      signal,
+    })
+    return {
+      arrayBuffer: () => response.arrayBuffer(),
+      // Undici exposes Node's types for the same web stream implementation.
+      body: response.body as unknown as ReadableStream<Uint8Array> | null,
+      headers: new Headers([...response.headers]),
+      ok: response.ok,
+      redirected: response.redirected,
+      status: response.status,
+      statusText: response.statusText,
+      text: () => response.text(),
+      url: response.url,
+    }
   }
   return {close: () => dispatcher.destroy(), fetch}
 }

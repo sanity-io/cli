@@ -97,7 +97,8 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
     }),
     'allow-local-assets': Flags.boolean({
       default: false,
-      description: 'Allow a trusted local NDJSON file to import assets outside its directory',
+      description:
+        'Allow a trusted local import to use assets outside the input directory or archive',
     }),
     'allow-private-asset-urls': Flags.boolean({
       default: false,
@@ -189,7 +190,7 @@ export class ImportDatasetCommand extends SanityCommand<typeof ImportDatasetComm
     const localDirectory =
       source === '-' || /^https?:\/\//i.test(source) ? undefined : path.dirname(source)
     if (allowOutsideLocalDirectory && !localDirectory) {
-      return this.output.error('--allow-local-assets requires a local NDJSON file.', {
+      return this.output.error('--allow-local-assets requires a local import file.', {
         exit: exitCodes.USAGE_ERROR,
       })
     }
