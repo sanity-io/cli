@@ -151,6 +151,27 @@ describe('importDatasetSafely', () => {
     ).rejects.toThrow('must stay inside the import directory')
   })
 
+  test('normalizes blank CRLF lines in streamed NDJSON', async () => {
+    const first = JSON.stringify({_id: 'first', _type: 'post', title: 'blåbær'})
+    const second = JSON.stringify({_id: 'second', _type: 'post'})
+    const input = Readable.from([Buffer.from(`${first}\r\n\r`), Buffer.from(`\n${second}\r\n\r\n`)])
+    vi.mocked(sanityImport).mockImplementationOnce(async (checked) => {
+      expect(checked).toBeInstanceOf(Readable)
+      expect(await text(checked as Readable)).toBe(`${first}\r\n\n${second}\r\n\n`)
+      return result
+    })
+
+    await expect(importDatasetSafely(input, {}, {})).resolves.toEqual(result)
+  })
+
+  test('keeps the original line number when checking assets after a blank CRLF line', async () => {
+    const input = Readable.from([Buffer.from('\r\n'), asset('file://./example.png')])
+
+    await expect(importDatasetSafely(input, {}, {})).rejects.toThrow(
+      'Document on line 2, media[0]._sanityAsset. Local asset files must be bundled in an archive',
+    )
+  })
+
   test.each([
     ['gzip', (data: Buffer) => gzipSync(data)],
     ['zlib', (data: Buffer) => deflateSync(data, {level: 2})],
@@ -216,6 +237,26 @@ describe('importDatasetSafely', () => {
 
     await expect(
       importDatasetSafely(input, {}, {allowOutsideLocalDirectory: true, localDirectory: directory}),
+    ).resolves.toEqual(result)
+  })
+
+  test('normalizes blank CRLF lines in the staged archive document file', async () => {
+    const document = asset('file://./images/example.png').toString('utf8')
+    await mkdir(path.join(directory, 'images'))
+    await writeFile(path.join(directory, 'images', 'example.png'), 'fixture')
+    await writeFile(path.join(directory, 'data.ndjson'), `\r\n${document}\r\n\r\n`)
+    const archive = path.join(directory, 'export.tar')
+    await createTar({cwd: directory, file: archive}, ['data.ndjson', 'images'])
+    vi.mocked(sanityImport).mockImplementationOnce(async (input) => {
+      expect(typeof input).toBe('string')
+      expect(await readFile(path.join(input as string, 'data.ndjson'), 'utf8')).toBe(
+        `\n${document}\r\n\n`,
+      )
+      return result
+    })
+
+    await expect(
+      importDatasetSafely(Readable.from([await readFile(archive)]), {}, {}),
     ).resolves.toEqual(result)
   })
 

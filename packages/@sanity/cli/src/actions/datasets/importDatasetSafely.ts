@@ -1,8 +1,9 @@
-import {createReadStream} from 'node:fs'
-import {lstat, mkdir, mkdtemp, realpath, rm, stat} from 'node:fs/promises'
+import {createReadStream, createWriteStream} from 'node:fs'
+import {lstat, mkdir, mkdtemp, realpath, rename, rm, stat} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {Readable} from 'node:stream'
+import {pipeline} from 'node:stream/promises'
 import {StringDecoder} from 'node:string_decoder'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {createUnzip} from 'node:zlib'
@@ -144,9 +145,16 @@ async function importArchive(
     }
 
     const documentDirectory = path.dirname(file)
-    const source = createReadStream(file)
-    for await (const _chunk of validateNdjson(source, options, documentDirectory, allowOutside)) {
+    const readDocuments = (onBlankCrlf?: () => void) =>
+      validateNdjson(createReadStream(file), options, documentDirectory, allowOutside, onBlankCrlf)
+    let hasBlankCrlf = false
+    for await (const _chunk of readDocuments(() => (hasBlankCrlf = true))) {
       // Finish validation before the importer opens the staged archive.
+    }
+    if (hasBlankCrlf) {
+      const normalized = path.join(temporary, 'normalized.ndjson')
+      await pipeline(readDocuments(), createWriteStream(normalized))
+      await rename(normalized, file)
     }
     return await sanityImport(documentDirectory, options)
   } finally {
@@ -160,6 +168,7 @@ async function* validateNdjson(
   {allowFailingAssets = false, allowReplacementCharacters = false}: ImportOptions,
   directory?: string,
   allowOutsideLocalDirectory = false,
+  onBlankCrlf?: () => void,
 ): AsyncGenerator<Buffer> {
   const canonicalDirectory =
     directory && !allowOutsideLocalDirectory ? await realpath(directory) : undefined
@@ -170,17 +179,21 @@ async function* validateNdjson(
   for await (const chunk of source) {
     const lines = (pending + decoder.write(chunk)).split('\n')
     pending = lines.pop() ?? ''
-    for (const line of lines) {
-      await validateLine(line, ++lineNumber, allowReplacementCharacters, localAssets)
+    for (const [index, line] of lines.entries()) {
+      lineNumber++
+      // The importer splits on LF and accepts empty lines. Keep the line number for later errors.
+      if (line === '\r') {
+        lines[index] = ''
+        onBlankCrlf?.()
+        continue
+      }
+      await validateLine(line, lineNumber, allowReplacementCharacters, localAssets)
     }
-    yield chunk
+    if (lines.length > 0) yield Buffer.from(`${lines.join('\n')}\n`)
   }
-  await validateLine(
-    pending + decoder.end(),
-    lineNumber + 1,
-    allowReplacementCharacters,
-    localAssets,
-  )
+  const lastLine = pending + decoder.end()
+  await validateLine(lastLine, lineNumber + 1, allowReplacementCharacters, localAssets)
+  if (lastLine) yield Buffer.from(lastLine)
 }
 
 async function validateLine(
