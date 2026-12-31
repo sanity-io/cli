@@ -221,7 +221,10 @@ test('checks only the working directory without a project marker', () => {
 
     const blueprintPath = join(cwd, 'sanity.blueprint.json')
     writeFileSync(blueprintPath, '{"resources":[]}')
+    writeStackLink(cwd, {projectId: 'local-project', stackId: 'ST-local'})
     expect(findCheckoutBlueprintFile(cwd)).toMatchObject({path: blueprintPath})
+    expect(hasBlueprintConfig(cwd)).toBe(true)
+    expect(getCheckoutBlueprint(cwd)).toMatchObject({directory: cwd, stackId: 'ST-local'})
   } finally {
     rmSync(outer, {force: true, recursive: true})
   }
@@ -265,3 +268,34 @@ test.skipIf(process.platform === 'win32')('keeps linked files inside the checkou
     rmSync(outer, {force: true, recursive: true})
   }
 })
+
+test.skipIf(process.platform === 'win32').each(['manifest', 'stack link'])(
+  'does not inherit a parent Blueprint or Stack past an out-of-checkout %s',
+  (file) => {
+    const outer = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-outer-'))
+    try {
+      const root = join(outer, 'repo')
+      const studio = join(root, 'studio')
+      mkdirSync(join(root, '.git'), {recursive: true})
+      mkdirSync(studio)
+      writeFileSync(join(root, 'sanity.blueprint.json'), '{"resources":[]}')
+      writeStackLink(root, {projectId: 'parent-project', stackId: 'ST-parent'})
+
+      if (file === 'manifest') {
+        const outside = join(outer, 'sanity.blueprint.json')
+        writeFileSync(outside, '{"resources":[]}')
+        symlinkSync(outside, join(studio, 'sanity.blueprint.json'), 'file')
+      } else {
+        writeStackLink(outer, {projectId: 'outside-project', stackId: 'ST-outside'})
+        symlinkSync(join(outer, '.sanity'), join(studio, '.sanity'), 'dir')
+      }
+
+      expect(findCheckoutBlueprintFile(studio)).toBeUndefined()
+      expect(hasBlueprintConfig(studio)).toBe(false)
+      expect(getCheckoutBlueprint(studio)).toBeUndefined()
+      expect(inspectCheckoutBlueprint(studio)).toEqual({directory: studio, unlinked: true})
+    } finally {
+      rmSync(outer, {force: true, recursive: true})
+    }
+  },
+)

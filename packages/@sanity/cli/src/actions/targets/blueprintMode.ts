@@ -143,6 +143,11 @@ export async function resolveStudioCommandConfig(options: {
       return {cliConfig, mode: 'blueprints', studio}
     }
     case 'no-blueprint': {
+      if (blueprints === true) {
+        warn(
+          'Running in Classic mode. Blueprints mode requires a Blueprint in the Studio project or its enclosing Git checkout.',
+        )
+      }
       return {cliConfig: await loadCliConfig(), mode: 'classic'}
     }
     case 'not-a-studio': {

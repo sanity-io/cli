@@ -46,7 +46,9 @@ export function inspectCheckoutBlueprint(cwd?: string): CheckoutBlueprintDiagnos
   const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
   for (const directory of directories) {
     let link: ReturnType<typeof readStackConfigFile>
-    if (resolveCheckoutFile(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE), root)) {
+    const config = inspectStackConfig(directory, root)
+    if (config && !config.realPath) return {directory, unlinked: true}
+    if (config) {
       try {
         link = readStackConfigFile(directory)
       } catch (error) {
@@ -82,12 +84,9 @@ export function hasBlueprintConfig(cwd?: string): boolean {
 
   const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
   for (const directory of directories) {
-    if (
-      findBlueprintManifest(directory, root) ||
-      resolveCheckoutFile(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE), root)
-    ) {
-      return true
-    }
+    const manifest = findBlueprintManifest(directory, root)
+    const config = inspectStackConfig(directory, root)
+    if (manifest || config) return Boolean(manifest?.realPath || config?.realPath)
   }
   return false
 }
@@ -106,26 +105,35 @@ export function findCheckoutBlueprintFile(cwd?: string): CheckoutBlueprintFile |
   const {directories, root} = getCheckoutScope(cwd ?? process.cwd())
   for (const directory of directories) {
     const manifest = findBlueprintManifest(directory, root)
-    if (manifest) return manifest
+    if (manifest) {
+      if (manifest.realPath) return {path: manifest.path, realPath: manifest.realPath}
+      return
+    }
+    const config = inspectStackConfig(directory, root)
+    if (config && !config.realPath) return
   }
 }
 
 function findBlueprintManifest(directory: string, root: string | undefined) {
   for (const name of BLUEPRINT_FILE_NAMES) {
-    const path = join(directory, name)
-    const realPath = resolveCheckoutFile(path, root)
-    if (realPath) return {path, realPath}
+    const candidate = inspectCheckoutFile(join(directory, name), root)
+    if (candidate) return candidate
   }
 }
 
-function resolveCheckoutFile(path: string, root: string | undefined) {
-  if (!root || !existsSync(path)) return
+function inspectStackConfig(directory: string, root: string | undefined) {
+  return inspectCheckoutFile(join(directory, STACK_CONFIG_DIR, STACK_CONFIG_FILE), root)
+}
+
+function inspectCheckoutFile(path: string, root: string | undefined) {
+  if (!existsSync(path)) return
   const realPath = tryRealPath(path)
-  if (!realPath) return
+  if (!root || !realPath) return {path, realPath: undefined}
   const relativePath = relative(root, realPath)
-  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath))
-    return
-  return realPath
+  if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+    return {path, realPath: undefined}
+  }
+  return {path, realPath}
 }
 
 function tryRealPath(path: string): string | undefined {

@@ -257,6 +257,23 @@ describe('resolveStudioCommandConfig', () => {
     usesResourceDiscovery.mockReset().mockResolvedValue(false)
   })
 
+  test('warns when explicitly requested Blueprint mode falls back outside a Blueprint', async () => {
+    hasBlueprintConfig.mockReturnValue(false)
+
+    await expect(
+      resolveStudioCommandConfig({
+        blueprints: true,
+        loadCliConfig: async () => ({}),
+        warn,
+        workDir: '/repo/studio',
+      }),
+    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'Running in Classic mode. Blueprints mode requires a Blueprint in the Studio project or its enclosing Git checkout.',
+    )
+    expect(findBlueprintStudio).not.toHaveBeenCalled()
+  })
+
   test('uses Blueprints mode and the defineStudio settings without sanity.cli for a declared studio', async () => {
     await expect(
       resolveStudioCommandConfig({
