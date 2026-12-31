@@ -64,6 +64,27 @@ const pinned = {sanity: '^7'}
 const manifest = (dependencies: Record<string, string>, devDependencies = {}) =>
   JSON.stringify({dependencies, devDependencies})
 
+/** A project whose plugin is held back for its React peer, with `code` as the plugin's ESM build. */
+const heldPlugin = (code: string) => {
+  vi.mocked(getPeerDependencies).mockResolvedValueOnce(['react@^18', 'sanity@>=3.23.0'])
+  const workDir = project({
+    'package.json': manifest({react: '^19', sanity: '^6', 'sanity-plugin-example': '^2'}),
+  })
+  const plugin = path.join(workDir, 'node_modules', 'sanity-plugin-example')
+  mkdirSync(plugin, {recursive: true})
+  writeFileSync(
+    path.join(plugin, 'package.json'),
+    JSON.stringify({
+      exports: {'.': {import: './index.mjs', require: './index.js'}},
+      name: 'sanity-plugin-example',
+      peerDependencies: {react: '^18', sanity: '>=3.23.0'},
+      version: '2.2.3',
+    }),
+  )
+  writeFileSync(path.join(plugin, 'index.mjs'), code)
+  return workDir
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getPackageManagerChoice).mockResolvedValue({chosen: 'pnpm'})
@@ -337,6 +358,51 @@ describe('upgradePackages', () => {
     ])
     expect(notes[0]).toContain('The installed version declares the same peer requirements')
     expect(installNewPackages).not.toHaveBeenCalled()
+  })
+
+  describe('a held plugin whose sanity range allows v7', () => {
+    test('is a blocker when its code imports exports v7 moved or removed', async () => {
+      const workDir = heldPlugin(
+        `import {ChangeList, definePlugin, useTranslation as t} from 'sanity'`,
+      )
+
+      const notes = await upgradePackages([], {dry: true, output, pinned, workDir})
+
+      expect(notes).toEqual([
+        expect.stringMatching(
+          /^Studio v7 blocker: the installed `sanity-plugin-example` .*`sanity build --no-auto-updates` fails .*`ChangeList`, `useTranslation` from `sanity`\. .*Kept `sanity-plugin-example`/,
+        ),
+      ])
+      expect(notes[0]).not.toContain('definePlugin')
+    })
+
+    test.each([
+      ['imports only what v7 still exports', `import {definePlugin} from 'sanity'`],
+      ['has code that does not parse', `import {`],
+    ])('keeps the note to verify it when it %s', async (_, code) => {
+      const notes = await upgradePackages([], {
+        dry: true,
+        output,
+        pinned,
+        workDir: heldPlugin(code),
+      })
+
+      expect(notes).toEqual([
+        expect.stringMatching(/^Kept `sanity-plugin-example` as it is: .* Verify that/),
+      ])
+    })
+
+    test('keeps the note to verify it when its entry is missing', async () => {
+      const workDir = heldPlugin('')
+      writeFileSync(
+        path.join(workDir, 'node_modules', 'sanity-plugin-example', 'package.json'),
+        JSON.stringify({exports: {'./other': './other.js'}, name: 'sanity-plugin-example'}),
+      )
+
+      const notes = await upgradePackages([], {dry: true, output, pinned, workDir})
+
+      expect(notes).toEqual([expect.stringMatching(/ Verify that/)])
+    })
   })
 
   test('adds packages at the root of a pnpm workspace', async () => {
