@@ -54,8 +54,8 @@ vi.mock('../../../services/datasets.js', () => ({
   listDatasets: mockListDatasets,
 }))
 
-vi.mock('@sanity/import', () => ({
-  sanityImport: mockSanityImport,
+vi.mock('../../../actions/datasets/importDatasetSafely.js', () => ({
+  importDatasetSafely: vi.fn((stream, options) => mockSanityImport(stream, options)),
 }))
 
 vi.mock('@sanity/cli-core/request', () => ({
@@ -71,7 +71,6 @@ vi.mock('node:fs', async (importOriginal) => {
     default: {
       ...actual,
       createReadStream: mockCreateReadStream,
-      statSync: vi.fn().mockReturnValue({isDirectory: () => false}),
     },
   }
 })
@@ -165,6 +164,18 @@ describe('#dataset:import', () => {
       )
       expect(mockSanityImport).toHaveBeenCalledWith(process.stdin, expect.any(Object))
     })
+
+    test.each(['https://example.com/data.ndjson', '-'])(
+      'refuses the local asset opt-in for %s',
+      async (source) => {
+        await ImportDatasetCommand.run([source, ...BASE_FLAGS.slice(1), '--allow-local-assets'])
+        expect(mocks.SanityCmdOutputError).toHaveBeenCalledWith(
+          '--allow-local-assets requires a local NDJSON file.',
+          {exit: exitCodes.USAGE_ERROR},
+        )
+        expect(mockSanityImport).not.toHaveBeenCalled()
+      },
+    )
   })
 
   describe('dataset resolution', () => {
