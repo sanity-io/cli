@@ -10,13 +10,12 @@ import {API_VERSION_SEGMENT_RE} from '../../../actions/api/constants.js'
 import {contextCommandTable} from '../../../actions/context/commandTable.js'
 import {isRemoteAssetSource} from '../../../util/isRemoteAssetSource.js'
 
-function apiValidator({
-  args,
-  flags,
-}: {
+type ApiInvocation = {
   args: Readonly<Record<string, unknown>>
   flags: Readonly<Record<string, unknown>>
-}): boolean {
+}
+
+function apiValidator({args, flags}: ApiInvocation): boolean {
   const fields: unknown[] = Array.isArray(flags.field) ? flags.field : []
 
   const fieldReadsFromHost = fields.some((field) => {
@@ -101,6 +100,10 @@ const TOKEN_ENDPOINT_DENIAL =
   'Ask the user to create the token in Manage (https://www.sanity.io/manage) ' +
   'or by running `sanity tokens create` in their own terminal, and to store it themselves.'
 
+const DATASET_DELETION_DENIAL =
+  'Deleting an entire dataset requires the user to confirm the deletion in Manage ' +
+  '(https://www.sanity.io/manage). Show them the project and dataset and help them verify a backup first.'
+
 const ACCESS_CHANGE_DENIAL =
   'The MCP API command cannot change invitations, membership, or access roles. ' +
   'Ask the user to manage access in Manage (https://www.sanity.io/manage) ' +
@@ -183,15 +186,16 @@ function isReadOnlyRequest(flags: Readonly<Record<string, unknown>>): boolean {
   )
 }
 
-function protectedApiDenial({
-  args,
-  flags,
-}: {
-  args: Readonly<Record<string, unknown>>
-  flags: Readonly<Record<string, unknown>>
-}): string | undefined {
+function protectedApiDenial({args, flags}: ApiInvocation): string | undefined {
   const paths = requestPaths(args.endpoint, flags)
   if (paths.some((segments) => containsTokenRoute(segments))) return TOKEN_ENDPOINT_DENIAL
+  if (
+    typeof flags.method === 'string' &&
+    flags.method.toUpperCase() === 'DELETE' &&
+    paths.some((segments) => containsDatasetDeletionRoute(segments))
+  ) {
+    return DATASET_DELETION_DENIAL
+  }
   if (isReadOnlyRequest(flags)) return undefined
   if (paths.some((segments) => containsAccessChangeRoute(segments))) {
     return ACCESS_CHANGE_DENIAL
@@ -262,6 +266,11 @@ function containsTokenRoute(segments: string[]): boolean {
   })
 }
 
+function containsDatasetDeletionRoute(segments: string[]): boolean {
+  // Both the global and project APIs end whole-dataset routes in datasets/{name}.
+  return segments.at(-2) === 'datasets'
+}
+
 function resolveDotSegments(segments: string[]): string[] {
   const resolved: string[] = []
   for (const segment of segments) {
@@ -321,8 +330,8 @@ const contextCommandPolicies: CommandPolicySet = Object.fromEntries(
 /**
  * MCP programmatic mode disables local project/config discovery (see the CLI
  * execution context). Missing project or dataset values may therefore produce
- * a usage error, but cannot cause local filesystem access. Destructive remote
- * operations are allowed and do not by themselves make a command unsafe.
+ * a usage error, but cannot cause local filesystem access. Users confirm
+ * whole-dataset deletion outside MCP.
  *
  * Every command this package contributes must have exactly one policy here:
  * - allow: every valid invocation is safe
@@ -340,7 +349,7 @@ export const mcpPolicy: CommandPolicySet = {
   // URL-embedded credentials replace it with Basic authentication,
   // `--input` reads the request body from the host's filesystem or stdin, and
   // `-F key=@<file>` / `-F key=@-` field values do the same.
-  // Protect the same token and access operations as their dedicated commands.
+  // Protect token and access operations and whole-dataset deletion as in their dedicated commands.
   api: conditionalPolicy({
     denialReason: protectedApiDenial,
     deniedFlags: ['input', 'token'],
@@ -388,7 +397,8 @@ export const mcpPolicy: CommandPolicySet = {
   'datasets:alias:unlink': allow,
   'datasets:copy': allow,
   'datasets:create': allow,
-  'datasets:delete': allow,
+  // The user confirms whole-dataset deletion in Manage.
+  'datasets:delete': deny,
   'datasets:embeddings:disable': allow,
   'datasets:embeddings:enable': allow,
   'datasets:embeddings:status': allow,

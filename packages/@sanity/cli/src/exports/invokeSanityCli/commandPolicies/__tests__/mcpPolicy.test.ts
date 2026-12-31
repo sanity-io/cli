@@ -213,6 +213,29 @@ describe('mcpPolicy api access changes', () => {
   })
 })
 
+describe('mcpPolicy dataset deletion', () => {
+  test.each([
+    'projects/{projectId}/datasets/{name}',
+    'v1/datasets/example',
+    'https://api.sanity.io/v2021-06-07/projects/abc123/datasets/example',
+  ])('refuses DELETE on %j and hands off to Manage', (endpoint) => {
+    const flags = {method: 'delete'}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(false)
+    expect(denialReason(endpoint, flags)).toContain('https://www.sanity.io/manage')
+  })
+
+  test.each([
+    {endpoint: 'datasets/example', method: 'GET'},
+    {endpoint: 'projects/abc123/datasets', method: 'GET'},
+    {endpoint: 'projects/abc123/datasets/example', method: 'PUT'},
+    {endpoint: 'projects/abc123/datasets/example/tags/test-tag', method: 'DELETE'},
+  ])('allows $method on $endpoint', ({endpoint, method}) => {
+    const flags = {method}
+    expect(validate('api', {args: {endpoint}, flags})).toBe(true)
+    expect(denialReason(endpoint, flags)).toBeUndefined()
+  })
+})
+
 describe('mcpPolicy api token routes', () => {
   test.each([
     'users/me',

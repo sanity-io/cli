@@ -825,6 +825,31 @@ describe('invokeSanityCli', () => {
     expect(result.output).toBe('This invocation of `api` is not supported here')
   })
 
+  test.each(['datasets delete example', 'dataset delete example'])(
+    'refuses %j in MCP',
+    async (args) => {
+      const result = await invoke({args, config, source: 'mcp', token: 'user-token'})
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Unknown or unsupported command')
+    },
+  )
+
+  test('refuses whole-dataset deletion through the API command before sending a request', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const result = await invoke({
+      args: 'api projects/test-project/datasets/example --method DELETE',
+      config,
+      fetch,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode).toBe(2)
+    expect(result.output).toContain('https://www.sanity.io/manage')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   test.each([
     ['a project token route', 'api projects/test-project/tokens -F label=agent -F roleName=editor'],
     ['an Access API robot route', 'api access/project/test-project/robots -X POST'],
