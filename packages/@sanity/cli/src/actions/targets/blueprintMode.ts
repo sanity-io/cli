@@ -107,7 +107,8 @@ export async function resolveStudioBlueprintMode(
 }
 
 const studioAttachmentGuidance =
-  'If this Studio is already deployed, keep its current `slug` and attach it to the Stack with `lifecycle: {ownershipAction: {type: "attach", id: "<app-id>", projectId: "<project-id>"}}`.\n' +
+  'If this Studio is already deployed to Sanity hosting, keep its current `slug` and attach it to the Stack with `lifecycle: {ownershipAction: {type: "attach", id: "<app-id>", projectId: "<project-id>"}}`.\n' +
+  'In an organization-scoped Blueprint, use the same project ID in `project`.\n' +
   'In Sanity Manage, open the Studio menu under Studios and select Copy App ID. From the Blueprint directory, run `sanity blueprints plan` to verify the attachment before deploying.'
 
 /**

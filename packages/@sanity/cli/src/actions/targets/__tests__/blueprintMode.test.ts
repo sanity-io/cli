@@ -202,7 +202,9 @@ describe('getClassicModeFix', () => {
     expect(guidance).toContain(
       `Declare this Studio in ${blueprintPath} with \`defineStudio\` and set its \`root\` to "studios/blog".`,
     )
-    expect(guidance).toContain('keep its current `slug`')
+    expect(guidance).toContain(
+      'If this Studio is already deployed to Sanity hosting, keep its current `slug`',
+    )
     expect(guidance).toContain(
       'ownershipAction: {type: "attach", id: "<app-id>", projectId: "<project-id>"}',
     )
