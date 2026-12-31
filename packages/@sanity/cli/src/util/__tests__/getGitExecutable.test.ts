@@ -12,6 +12,7 @@ const mockWhich = vi.hoisted(() =>
 )
 vi.mock('which', () => ({default: {sync: mockWhich}}))
 vi.mock('node:fs', () => ({realpathSync: {native: vi.fn()}}))
+vi.mock('node:os', () => ({homedir: () => 'C:/Users/me'}))
 
 const originalPlatform = process.platform
 const projectDir = 'C:/projects/studio'
@@ -77,10 +78,11 @@ describe('getGitExecutable', () => {
     (cwd) => {
       const userGitDir = 'C:/Users/me/AppData/Local/Programs/Git/cmd'
       const userGit = win32.join(userGitDir, 'git.exe')
-      vi.stubEnv('PATH', `${cwd};${userGitDir}`)
+      const packageBin = win32.join(cwd, 'project/Node_Modules/.bin')
+      vi.stubEnv('PATH', `${cwd};${packageBin};${userGitDir}`)
       mockWhich.mockReturnValueOnce([userGit])
 
-      expect(getGitExecutable(cwd, {excludeSubdirectories: false})).toBe(userGit)
+      expect(getGitExecutable(cwd, {forConfig: true})).toBe(userGit)
       expect(mockWhich).toHaveBeenCalledExactlyOnceWith(win32.join(userGitDir, 'git'), {
         all: true,
         nothrow: true,
@@ -88,6 +90,32 @@ describe('getGitExecutable', () => {
       })
     },
   )
+
+  test('excludes project subdirectories when reading Git config from a project', () => {
+    vi.stubEnv('PATH', `${projectDir}/node_modules/.bin;${projectDir}/tools;${gitDir}`)
+    mockWhich.mockReturnValueOnce([git])
+
+    expect(getGitExecutable(projectDir, {forConfig: true})).toBe(git)
+    expect(mockWhich).toHaveBeenCalledExactlyOnceWith(win32.join(gitDir, 'git'), {
+      all: true,
+      nothrow: true,
+      pathExt: '.com;.exe',
+    })
+  })
+
+  test('skips a Git config candidate resolving to a package-local executable under home', () => {
+    const home = 'C:/Users/me'
+    const redirectedGit = win32.join(gitDir, 'git.com')
+    vi.stubEnv('PATH', gitDir)
+    mockWhich.mockReturnValueOnce([redirectedGit, git])
+    vi.mocked(realpathSync.native).mockImplementation((path) =>
+      path === redirectedGit
+        ? win32.join(home, 'project/node_modules/.bin/git.com')
+        : path.toString(),
+    )
+
+    expect(getGitExecutable(home, {forConfig: true})).toBe(git)
+  })
 
   test('still skips a config lookup that resolves to Git directly in the working directory', () => {
     const redirectedGit = win32.join(gitDir, 'git.com')
@@ -97,7 +125,7 @@ describe('getGitExecutable', () => {
       path === redirectedGit ? win32.join(projectDir, 'git.com') : path.toString(),
     )
 
-    expect(getGitExecutable(projectDir, {excludeSubdirectories: false})).toBe(git)
+    expect(getGitExecutable(projectDir, {forConfig: true})).toBe(git)
   })
 
   test('skips a candidate that resolves to a batch wrapper', () => {

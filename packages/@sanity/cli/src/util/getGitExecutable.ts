@@ -1,23 +1,38 @@
 import {realpathSync} from 'node:fs'
+import {homedir} from 'node:os'
 import {win32} from 'node:path'
 
 import which from 'which'
 
-function isExcluded(directory: string, path: string, excludeSubdirectories: boolean): boolean {
-  const relative = win32.relative(win32.toNamespacedPath(directory), win32.toNamespacedPath(path))
+function relativePath(from: string, to: string): string {
+  return win32.relative(win32.toNamespacedPath(from), win32.toNamespacedPath(to))
+}
+
+function isExcluded(directory: string, path: string, allowUserSubdirectories: boolean): boolean {
+  const relative = relativePath(directory, path)
   if (relative === '') return true
+  if (relative === '..' || relative.startsWith(`..${win32.sep}`) || win32.isAbsolute(relative)) {
+    return false
+  }
+  // Package managers can add project-local executables to PATH.
   return (
-    excludeSubdirectories &&
-    relative !== '..' &&
-    !relative.startsWith(`..${win32.sep}`) &&
-    !win32.isAbsolute(relative)
+    !allowUserSubdirectories || relative.toLowerCase().split(win32.sep).includes('node_modules')
   )
 }
 
-/** Resolve Git without allowing executables directly in the Windows working directory. */
+function isHomeOrFilesystemRoot(directory: string): boolean {
+  if (win32.parse(directory).root === directory) return true
+  try {
+    return relativePath(directory, realpathSync.native(homedir())) === ''
+  } catch {
+    return false
+  }
+}
+
+/** Resolve Git from explicit PATH entries outside the Windows workspace. */
 export function getGitExecutable(
   cwd: string,
-  {excludeSubdirectories = true}: {excludeSubdirectories?: boolean} = {},
+  {forConfig = false}: {forConfig?: boolean} = {},
 ): string | undefined {
   if (process.platform !== 'win32') return 'git'
 
@@ -29,9 +44,10 @@ export function getGitExecutable(
     return undefined
   }
 
+  const allowUserSubdirectories = forConfig && isHomeOrFilesystemRoot(realCwd)
   const isExcludedDirectory = (directory: string) =>
-    isExcluded(cwd, directory, excludeSubdirectories) ||
-    isExcluded(realCwd, directory, excludeSubdirectories)
+    isExcluded(cwd, directory, allowUserSubdirectories) ||
+    isExcluded(realCwd, directory, allowUserSubdirectories)
 
   const searchPath = process.env.PATH ?? process.env.Path ?? ''
   // Batch files require a shell. Only look for executables we can launch directly.
