@@ -30,7 +30,13 @@ vi.mock(import('../../actions/targets/blueprintMode.js'), () => ({
   })),
 }))
 
+vi.mock(import('../../actions/targets/resolveStudioCommand.js'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {...actual, resolveStudioCommand: vi.fn(actual.resolveStudioCommand)}
+})
+
 // Finally, import the module under test: dev command
+const {resolveStudioCommand} = await import('../../actions/targets/resolveStudioCommand.js')
 const {DevCommand, shouldWarnDashboardFlagIgnored} = await import('../dev.js')
 
 describe('#dev', () => {
@@ -56,6 +62,10 @@ describe('#dev', () => {
     onTestFinished(() => stderr.mockRestore())
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/sanity-project'})
     mocks.SanityCmdGetCliConfig.mockResolvedValue({})
+    vi.mocked(resolveStudioCommand).mockImplementationOnce(async ({warn}) => {
+      warn('Using the Blueprint Stack')
+      return {cliConfig: {}, mode: 'classic', onStackResolved: undefined, workDir: '/tmp/studio'}
+    })
     vi.mocked(devAction).mockImplementation(async ({output}) => {
       output.log('Starting dev server')
       output.warn('Port 3333 is in use')
@@ -68,10 +78,48 @@ describe('#dev', () => {
     expect(mocks.SanityCmdOutputLog).not.toHaveBeenCalled()
     expect(stderr).toHaveBeenCalledWith('Starting dev server\n')
     expect(mocks.SanityCmdOutputLogDiagnostic).toHaveBeenCalledWith('Warning: Port 3333 is in use')
+    expect(mocks.SanityCmdOutputLogDiagnostic).toHaveBeenCalledWith(
+      'Warning: Using the Blueprint Stack',
+    )
+    expect(mocks.SanityCmdOutputWarn).not.toHaveBeenCalled()
   })
 })
 
 describe('#dev in Blueprints mode', () => {
+  test('starts the dev server for a Studio selected by resource name', async () => {
+    const onStackResolved = vi.fn()
+    vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      blueprintDirectory: '/tmp',
+      cliConfig: {},
+      mode: 'blueprints',
+      onStackResolved,
+      studio: {
+        autoUpdates: {enabled: true},
+        name: 'editorial',
+        root: 'editorial',
+        slug: 'editorial',
+        title: 'Editorial',
+        type: 'sanity.studio',
+      },
+      workDir: '/tmp/editorial',
+    })
+    vi.mocked(devAction).mockResolvedValue({close: vi.fn()})
+
+    await DevCommand.run(['--studio=editorial'])
+
+    expect(resolveStudioCommand).toHaveBeenCalledWith(
+      expect.objectContaining({studioName: 'editorial'}),
+    )
+    expect(devAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blueprintDirectory: '/tmp',
+        blueprintMode: 'blueprints',
+        onStackResolved,
+        workDir: '/tmp/editorial',
+      }),
+    )
+  })
+
   test('passes the mode and the CLI config the Blueprint resolved to the dev server', async () => {
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({directory: '/tmp/studio'})
     vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({

@@ -9,6 +9,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {buildApp} from '../../actions/build/buildApp.js'
 import {buildStudio} from '../../actions/build/buildStudio.js'
 import {resolveStudioCommandConfig} from '../../actions/targets/blueprintMode.js'
+import {resolveStudioCommand} from '../../actions/targets/resolveStudioCommand.js'
 import {prepareResourceBindings} from '../../server/resourceBindings.js'
 import {BuildCommand} from '../build.js'
 
@@ -24,6 +25,11 @@ vi.mock('../../actions/targets/blueprintMode.js', async (importOriginal) => ({
     mode: 'classic' as const,
   })),
 }))
+
+vi.mock(import('../../actions/targets/resolveStudioCommand.js'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {...actual, resolveStudioCommand: vi.fn(actual.resolveStudioCommand)}
+})
 
 const STUDIO: BlueprintStudioResource = {
   autoUpdates: {enabled: true},
@@ -72,21 +78,36 @@ describe('#build', () => {
     expect(stdout).toContain('Organization  Acme')
   })
 
-  test('bakes the resource bindings into a build in Blueprints mode', async () => {
-    vi.mocked(resolveStudioCommandConfig).mockResolvedValueOnce({
+  test('bakes the selected Studio resource bindings into the build', async () => {
+    const onStackResolved = vi.fn()
+    const workDir = path.resolve('/test/other-studio')
+    vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      blueprintDirectory: '/test',
       cliConfig: mocks.cliConfig,
       mode: 'blueprints',
+      onStackResolved,
+      studio: {...STUDIO, minify: false},
+      workDir,
     })
     vi.mocked(buildStudio).mockResolvedValue({mfManifest: undefined})
 
-    const {error} = await testCommand(BuildCommand, ['--yes'], {mocks})
+    const {error} = await testCommand(BuildCommand, ['--yes', '--studio', 'editorial'], {mocks})
 
     if (error) throw error
-    expect(prepareResourceBindings).toHaveBeenCalledWith(path.resolve('/test/path'), {
+    expect(resolveStudioCommand).toHaveBeenCalledWith(
+      expect.objectContaining({studioName: 'editorial'}),
+    )
+    expect(prepareResourceBindings).toHaveBeenCalledWith(workDir, {
+      blueprintDirectory: '/test',
+      onStackResolved,
       showProgress: true,
     })
     expect(buildStudio).toHaveBeenCalledWith(
-      expect.objectContaining({additionalPlugins: [{name: 'sanity/resource-bindings'}]}),
+      expect.objectContaining({
+        additionalPlugins: [{name: 'sanity/resource-bindings'}],
+        flags: expect.objectContaining({minify: false}),
+        workDir,
+      }),
     )
   })
 

@@ -4,12 +4,10 @@ import {Args, Flags} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {previewAction} from '../actions/preview/previewAction.js'
-import {
-  getStudioCommandWorkDir,
-  resolveStudioCommandConfig,
-} from '../actions/targets/blueprintMode.js'
+import {resolveStudioCommand} from '../actions/targets/resolveStudioCommand.js'
 import {type PreviewServer} from '../server/previewServer.js'
-import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
+import {getStudioCommandFlags} from '../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
 export const previewDebug = subdebug('preview')
 
@@ -35,20 +33,23 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
     port: Flags.string({
       description: 'TCP port to start server on (default: 3333)',
     }),
-    ...getStudioBlueprintsFlag(),
+    ...getStudioCommandFlags(),
   }
   static override hiddenAliases: string[] = ['start']
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['studio']})
 
   public async run(): Promise<PreviewServer | {close: () => Promise<void>} | void> {
     const {args, flags} = await this.parse(PreviewCommand)
 
-    const workDir = await getStudioCommandWorkDir(this)
-    const {cliConfig, mode} = await resolveStudioCommandConfig({
-      blueprints: flags.blueprints,
-      loadCliConfig: () => this.getCliConfig(),
-      warn: (message) => this.output.warn(message),
-      workDir,
-    })
+    const {blueprintDirectory, cliConfig, mode, onStackResolved, workDir} =
+      await resolveStudioCommand({
+        blueprints: flags.blueprints,
+        command: this,
+        commandId: 'preview',
+        studioName: flags.studio,
+        warn: (message) => this.output.warn(message),
+      })
 
     const {outputDir} = args
 
@@ -57,9 +58,11 @@ export class PreviewCommand extends SanityCommand<typeof PreviewCommand> {
 
     try {
       return await previewAction({
+        blueprintDirectory,
         blueprintMode: mode,
         cliConfig,
         flags,
+        onStackResolved,
         outDir,
         output: this.output,
         workDir,

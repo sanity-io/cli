@@ -157,3 +157,13 @@ export function getStudioBlueprintsFlag() {
     description: 'Use the Blueprint the studio is in (the default when one is found)',
   })
 }
+
+export function getStudioCommandFlags() {
+  return {
+    ...getStudioBlueprintsFlag(),
+    studio: Flags.string({
+      description: 'Select a Studio by its Blueprint resource name',
+      helpValue: '<resource-name>',
+    }),
+  }
+}

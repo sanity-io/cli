@@ -390,7 +390,7 @@ console.log(projectId + '/' + dataset)
       expect(warning.match(/Warning: `sanity exec`/g)).toHaveLength(1)
       expect(warning).toContain("uses the Blueprint's Stack ST-first (project abcd1234)")
       expect(warning).toContain('ignores Stack ST-nested (project wxyz6789)')
-      expect(warning).toContain('sanity dev')
+      expect(warning).not.toContain('different project or dataset')
       expect(warning).toContain('`sanity blueprints config --edit` in `..`')
     })
 

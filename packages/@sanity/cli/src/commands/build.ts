@@ -6,13 +6,11 @@ import {getUpgradeNotice} from '@sanity/workbench-cli/notices'
 import {buildApp} from '../actions/build/buildApp.js'
 import {buildStudio} from '../actions/build/buildStudio.js'
 import {shouldAutoUpdate} from '../actions/build/shouldAutoUpdate.js'
-import {
-  getStudioCommandWorkDir,
-  resolveStudioCommandConfig,
-} from '../actions/targets/blueprintMode.js'
+import {resolveStudioCommand} from '../actions/targets/resolveStudioCommand.js'
 import {prepareResourceBindings} from '../server/resourceBindings.js'
 import {determineIsApp} from '../util/determineIsApp.js'
-import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
+import {getStudioCommandFlags} from '../util/sharedFlags.js'
+import {defineCommandTelemetry} from '../util/telemetry/commandTelemetry.js'
 
 export class BuildCommand extends SanityCommand<typeof BuildCommand> {
   static override args = {
@@ -50,20 +48,22 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
       description:
         'Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults',
     }),
-    ...getStudioBlueprintsFlag(),
+    ...getStudioCommandFlags(),
   }
+
+  static telemetry = defineCommandTelemetry(this.flags, {redact: ['studio']})
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(BuildCommand)
 
-    const workDir = await getStudioCommandWorkDir(this)
-
-    const {cliConfig, mode, studio} = await resolveStudioCommandConfig({
-      blueprints: flags.blueprints,
-      loadCliConfig: () => this.getCliConfig(),
-      warn: (message) => this.output.warn(message),
-      workDir,
-    })
+    const {blueprintDirectory, cliConfig, mode, onStackResolved, studio, workDir} =
+      await resolveStudioCommand({
+        blueprints: flags.blueprints,
+        command: this,
+        commandId: 'build',
+        studioName: flags.studio,
+        warn: (message) => this.output.warn(message),
+      })
     const buildFlags = {
       ...flags,
       minify: flags.minify ?? studio?.minify ?? true,
@@ -81,7 +81,15 @@ export class BuildCommand extends SanityCommand<typeof BuildCommand> {
     const buildFunc = isApp ? buildApp : buildStudio
     // Bakes the bindings into the bundle. Deploy builds leave this out: Brett fills them in.
     const additionalPlugins =
-      mode === 'blueprints' ? [await prepareResourceBindings(workDir, {showProgress: true})] : []
+      mode === 'blueprints'
+        ? [
+            await prepareResourceBindings(workDir, {
+              blueprintDirectory,
+              onStackResolved,
+              showProgress: true,
+            }),
+          ]
+        : []
     const {mfManifest} = await buildFunc({
       additionalPlugins,
       autoUpdatesEnabled,

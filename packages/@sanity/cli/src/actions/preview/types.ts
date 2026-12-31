@@ -1,3 +1,5 @@
 import {type PreviewCommand} from '../../commands/preview.js'
 
-export type PreviewFlags = PreviewCommand['flags']
+export type PreviewFlags = {
+  [Flag in keyof PreviewCommand['flags'] as Exclude<Flag, 'studio'>]: PreviewCommand['flags'][Flag]
+}

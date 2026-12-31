@@ -5,6 +5,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {previewAction} from '../../actions/preview/previewAction.js'
 import {resolveStudioCommandConfig} from '../../actions/targets/blueprintMode.js'
+import {resolveStudioCommand} from '../../actions/targets/resolveStudioCommand.js'
 import {PreviewCommand} from '../preview.js'
 
 vi.mock('../../actions/preview/previewAction.js', () => ({previewAction: vi.fn()}))
@@ -15,6 +16,11 @@ vi.mock('../../actions/targets/blueprintMode.js', async (importOriginal) => ({
     mode: 'classic' as const,
   })),
 }))
+
+vi.mock(import('../../actions/targets/resolveStudioCommand.js'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {...actual, resolveStudioCommand: vi.fn(actual.resolveStudioCommand)}
+})
 
 const projectRoot = {
   directory: '/test/studio',
@@ -40,6 +46,45 @@ describe('#preview', () => {
     if (error) throw error
     expect(previewAction).toHaveBeenCalledWith(
       expect.objectContaining({blueprintMode: 'blueprints', cliConfig: {}, workDir}),
+    )
+  })
+
+  test('previews the selected Studio output directory by default', async () => {
+    const onStackResolved = vi.fn()
+    const selectedWorkDir = path.resolve('/test/editorial')
+    vi.mocked(resolveStudioCommand).mockResolvedValueOnce({
+      blueprintDirectory: path.resolve('/test'),
+      cliConfig: {},
+      mode: 'blueprints',
+      onStackResolved,
+      studio: {
+        autoUpdates: {enabled: true},
+        name: 'editorial',
+        root: 'editorial',
+        slug: 'editorial',
+        title: 'Editorial',
+        type: 'sanity.studio',
+      },
+      workDir: selectedWorkDir,
+    })
+    vi.mocked(previewAction).mockResolvedValue({close: vi.fn()})
+
+    const {error} = await testCommand(PreviewCommand, ['--studio', 'editorial'], {
+      mocks: {projectRoot},
+    })
+
+    if (error) throw error
+    expect(resolveStudioCommand).toHaveBeenCalledWith(
+      expect.objectContaining({studioName: 'editorial'}),
+    )
+    expect(previewAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        blueprintDirectory: path.resolve('/test'),
+        blueprintMode: 'blueprints',
+        onStackResolved,
+        outDir: path.join(selectedWorkDir, 'dist'),
+        workDir: selectedWorkDir,
+      }),
     )
   })
 
