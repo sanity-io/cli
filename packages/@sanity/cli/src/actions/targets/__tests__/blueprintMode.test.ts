@@ -190,15 +190,23 @@ describe('resolveStudioBlueprintMode', () => {
 })
 
 describe('getClassicModeFix', () => {
-  test('tells an undeclared studio how to declare it', () => {
+  test('tells an undeclared studio how to declare or attach it', () => {
     const blueprintPath = path.join(path.resolve('/repo'), 'sanity.blueprint.ts')
     const workDir = path.join(path.resolve('/repo'), 'studios', 'blog')
 
-    expect(
-      getClassicModeFix({blueprintPath, mode: 'classic', reason: 'not-declared'}, workDir),
-    ).toBe(
-      `Declare this Studio in ${blueprintPath} with \`defineStudio({root: '${path.join('studios', 'blog')}'})\`, then rerun.`,
+    const guidance = getClassicModeFix(
+      {blueprintPath, mode: 'classic', reason: 'not-declared'},
+      workDir,
     )
+
+    expect(guidance).toContain(
+      `Declare this Studio in ${blueprintPath} with \`defineStudio\` and set its \`root\` to "studios/blog".`,
+    )
+    expect(guidance).toContain('keep its current `slug`')
+    expect(guidance).toContain(
+      'ownershipAction: {type: "attach", id: "<app-id>", projectId: "<project-id>"}',
+    )
+    expect(guidance).toContain('From the Blueprint directory, run `sanity blueprints plan`')
   })
 
   test('tells an opted-out studio how to turn Blueprints back on', () => {
@@ -207,10 +215,18 @@ describe('getClassicModeFix', () => {
     )
   })
 
-  test('tells a studio with only a Stack link to add a blueprint file', () => {
-    expect(getClassicModeFix({mode: 'classic', reason: 'no-blueprint-file'}, '/repo/studio')).toBe(
-      'Add a Blueprint file that declares this Studio with `defineStudio` and sets its `root` to this directory, then rerun.',
+  test('tells a studio with only a Stack link where to declare and attach it', () => {
+    const guidance = getClassicModeFix(
+      {mode: 'classic', reason: 'no-blueprint-file'},
+      '/repo/studio',
     )
+
+    expect(guidance).toContain('Restore or add a Blueprint file in the linked directory.')
+    expect(guidance).toContain(
+      'Declare this Studio with `defineStudio` and set its `root` relative to the Blueprint file.',
+    )
+    expect(guidance).toContain('attach it to the Stack')
+    expect(guidance).toContain('Copy App ID')
   })
 
   test('tells a studio with an unreadable blueprint to fix it', () => {

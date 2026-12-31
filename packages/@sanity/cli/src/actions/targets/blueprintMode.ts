@@ -1,4 +1,4 @@
-import {dirname, relative} from 'node:path'
+import {dirname, relative, sep} from 'node:path'
 
 import {CLIError} from '@oclif/core/errors'
 import {type BlueprintStudioResource} from '@sanity/blueprints'
@@ -106,6 +106,10 @@ export async function resolveStudioBlueprintMode(
   }
 }
 
+const studioAttachmentGuidance =
+  'If this Studio is already deployed, keep its current `slug` and attach it to the Stack with `lifecycle: {ownershipAction: {type: "attach", id: "<app-id>", projectId: "<project-id>"}}`.\n' +
+  'In Sanity Manage, open the Studio menu under Studios and select Copy App ID. From the Blueprint directory, run `sanity blueprints plan` to verify the attachment before deploying.'
+
 /**
  * What to tell a studio inside a Blueprint that runs in classic mode, for the reason it does.
  */
@@ -115,11 +119,11 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
       return `Fix ${mode.blueprintPath} so it loads, then rerun. Loading it failed: ${mode.error}`
     }
     case 'no-blueprint-file': {
-      return 'Add a Blueprint file that declares this Studio with `defineStudio` and sets its `root` to this directory, then rerun.'
+      return `Restore or add a Blueprint file in the linked directory. Declare this Studio with \`defineStudio\` and set its \`root\` relative to the Blueprint file.\n${studioAttachmentGuidance}`
     }
     case 'not-declared': {
-      const root = relative(dirname(mode.blueprintPath), workDir) || '.'
-      return `Declare this Studio in ${mode.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
+      const root = relative(dirname(mode.blueprintPath), workDir).replaceAll(sep, '/') || '.'
+      return `Declare this Studio in ${mode.blueprintPath} with \`defineStudio\` and set its \`root\` to ${JSON.stringify(root)}.\n${studioAttachmentGuidance}`
     }
     case 'opted-out': {
       return 'Rerun without `--no-blueprints`. If `SANITY_CLI_BLUEPRINTS_ENABLED` is false, unset it.'
