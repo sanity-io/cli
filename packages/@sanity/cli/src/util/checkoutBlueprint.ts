@@ -184,12 +184,11 @@ function checkoutDirectories(cwd: string, projectRoot?: string) {
   for (let directory = start; ; directory = dirname(directory)) {
     directories.push(directory)
     if (existsSync(join(directory, '.git'))) return {directories, parentDirectories: []}
+    if (directory === projectRoot) projectDepth = directories.length
     const parent = dirname(directory)
     if (directory === parent) break
-    if (projectDepth === undefined) {
-      const isProjectRoot =
-        projectRoot === undefined ? hasProjectMarker(directory) : directory === projectRoot
-      if (isProjectRoot) projectDepth = directories.length
+    if (projectRoot === undefined && projectDepth === undefined && hasProjectMarker(directory)) {
+      projectDepth = directories.length
     }
   }
 

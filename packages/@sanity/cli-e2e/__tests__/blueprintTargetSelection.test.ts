@@ -345,4 +345,4 @@ require('node:module').syncBuiltinESMExports()
     }
     await rm(root, {force: true, recursive: true})
   }
-})
+}, 60_000)

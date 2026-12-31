@@ -1,6 +1,14 @@
-import {mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join, parse} from 'node:path'
 
 import {runWithCliExecutionContext} from '@sanity/cli-core/executionContext'
 import {expect, test, vi} from 'vitest'
@@ -12,6 +20,8 @@ import {
   hasBlueprintConfigOutsideProject,
   inspectCheckoutBlueprint,
 } from '../checkoutBlueprint.js'
+
+vi.mock('node:fs', {spy: true})
 
 function checkoutFixture() {
   const root = mkdtempSync(join(tmpdir(), 'cli-checkout-blueprint-'))
@@ -213,6 +223,23 @@ test.each(['package.json', 'sanity.cli.ts', 'sanity.cli.js'])(
     }
   },
 )
+
+test('honors an explicit Blueprint directory at the filesystem root', () => {
+  const root = parse(process.cwd()).root
+  const blueprintPath = join(root, 'sanity.blueprint.json')
+  const exists = vi.mocked(existsSync).mockImplementation((path) => path === blueprintPath)
+  const realpath = vi.mocked(realpathSync).mockImplementation(String)
+
+  try {
+    expect(findCheckoutBlueprintFile(join(root, 'studio'), root)).toEqual({
+      path: blueprintPath,
+      realPath: blueprintPath,
+    })
+  } finally {
+    exists.mockReset()
+    realpath.mockReset()
+  }
+})
 
 test.each(['Blueprint manifest', 'Stack link'])(
   'uses a standalone %s as a project boundary',
