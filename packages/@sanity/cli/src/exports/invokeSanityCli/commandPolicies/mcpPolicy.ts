@@ -263,8 +263,8 @@ const contextCommandPolicies: CommandPolicySet = Object.fromEntries(
 /**
  * MCP programmatic mode disables local project/config discovery (see the CLI
  * execution context). Missing project or dataset values may therefore produce
- * a usage error, but cannot cause local filesystem access. Destructive remote
- * operations are allowed and do not by themselves make a command unsafe.
+ * a usage error, but cannot cause local filesystem access. Users confirm
+ * whole-dataset deletion outside MCP.
  *
  * Every command this package contributes must have exactly one policy here:
  * - allow: every valid invocation is safe
@@ -284,6 +284,7 @@ export const mcpPolicy: CommandPolicySet = {
   // `-F key=@<file>` / `-F key=@-` field values do the same.
   // Token routes are refused like the `tokens` commands: a minted or rotated
   // secret would come back in the tool output.
+  // Whole-dataset deletion uses the same handoff as the dataset command.
   api: conditionalPolicy({
     denialReason: apiRouteDenial,
     deniedFlags: ['input', 'token'],
@@ -331,6 +332,7 @@ export const mcpPolicy: CommandPolicySet = {
   'datasets:alias:unlink': allow,
   'datasets:copy': allow,
   'datasets:create': allow,
+  // The user confirms whole-dataset deletion in Manage.
   'datasets:delete': deny,
   'datasets:embeddings:disable': allow,
   'datasets:embeddings:enable': allow,
