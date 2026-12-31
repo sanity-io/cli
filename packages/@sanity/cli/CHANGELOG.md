@@ -1,5 +1,16 @@
 # Change Log
 
+## 8.45.3
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.2...cli-v8.45.3)
+
+_2026-12-30_
+
+### Bug Fixes
+
+- **cli:** use the Blueprint's Stack link in sanity exec ([#2673](https://github.com/sanity-io/cli/pull/2673)) ([7a37c3a](https://github.com/sanity-io/cli/commit/7a37c3a7410fa3ff6da02c2092387f3500c13b4b))
+- **codemod:** flag useValidationStatus calls passing the deprecated boolean in studio-v7 ([#2588](https://github.com/sanity-io/cli/pull/2588)) ([4780061](https://github.com/sanity-io/cli/commit/4780061f3b33ef5af8aac385daa1d0b9c8ba2a1b))
+
 ## 8.45.2
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.45.1...cli-v8.45.2)
