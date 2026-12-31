@@ -14,6 +14,7 @@ import {
   resolveBlueprintMode,
 } from '../actions/targets/blueprintMode.js'
 import {getAppId} from '../util/appId.js'
+import {hasBlueprintConfigOutsideProject} from '../util/checkoutBlueprint.js'
 import {determineIsApp} from '../util/determineIsApp.js'
 import {dirIsEmptyOrNonExistent} from '../util/dirIsEmptyOrNonExistent.js'
 import {getBlueprintsFlag} from '../util/sharedFlags.js'
@@ -152,6 +153,12 @@ export class DeployCommand extends SanityCommand<typeof DeployCommand> {
     }
 
     const projectRoot = await this.getProjectRoot()
+    if (flags.blueprints !== false && hasBlueprintConfigOutsideProject(projectRoot.directory)) {
+      const command = flags['dry-run'] ? 'plan' : 'deploy'
+      this.output.warn(
+        `Running in Classic mode. A parent Blueprint is outside this project. To use it, run \`sanity blueprints ${command}\` from its directory.`,
+      )
+    }
     // Classic deploys have no resource bindings, so a studio or app that looks resources up
     // would only fail later, at schema extraction or in the browser.
     await assertNoResourceDiscoveryInClassicMode(
