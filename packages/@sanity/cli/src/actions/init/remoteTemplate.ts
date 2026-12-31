@@ -1,10 +1,13 @@
 import {constants} from 'node:fs'
-import {lstat, open, readFile} from 'node:fs/promises'
+import {readFile} from 'node:fs/promises'
 import {join, posix, sep} from 'node:path'
 
 import {readPackageJson, subdebug} from '@sanity/cli-core'
 import {ENV_TEMPLATE_FILES, REQUIRED_ENV_VAR} from '@sanity/template-validator'
 import {extract} from 'tar'
+
+import {openRegularTemplateFile, regularTemplateFileExists} from './templateFiles.js'
+import {writeEnvFileWithToken} from './writeEnvFileWithToken.js'
 
 const debug = subdebug('remoteTemplate')
 
@@ -12,6 +15,8 @@ const DISALLOWED_PATHS = [
   // Prevent security risks from unknown GitHub Actions
   '/.github/',
 ]
+
+const VCS_METADATA = new Set(['.git', '.hg', '.svn'])
 
 const ENV_VAR = {
   ...REQUIRED_ENV_VAR,
@@ -181,6 +186,11 @@ export async function downloadAndExtractRepo(
         const pathSegments = posixPath.split(posix.sep)
         rootPath = pathSegments.length > 0 ? pathSegments[0] : null
       }
+      const containsVcsMetadata = posixPath.split(posix.sep).some((segment) => {
+        // Windows ignores trailing dots and spaces in filenames.
+        return VCS_METADATA.has(segment.toLowerCase().replace(/[ .]+$/, ''))
+      })
+      if (containsVcsMetadata) return false
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }
@@ -201,28 +211,9 @@ export async function downloadAndExtractRepo(
   return skippedLinks
 }
 
-async function regularFileExists(path: string): Promise<boolean> {
-  try {
-    const stat = await lstat(path)
-    if (stat.isFile() && stat.nlink <= 1) return true
-    throw new Error(`Cannot use a linked or non-regular template file at ${path}`)
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false
-    throw error
-  }
-}
-
 async function writeRegularTemplateFile(path: string, contents: string): Promise<void> {
-  await regularFileExists(path)
-  const file = await open(
-    path,
-    constants.O_CREAT | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0),
-  )
+  const file = await openRegularTemplateFile(path, constants.O_CREAT | constants.O_WRONLY)
   try {
-    const stat = await file.stat()
-    if (!stat.isFile() || stat.nlink > 1) {
-      throw new Error(`Cannot use a linked or non-regular template file at ${path}`)
-    }
     await file.truncate()
     await file.writeFile(contents)
   } finally {
@@ -233,7 +224,7 @@ async function writeRegularTemplateFile(path: string, contents: string): Promise
 async function findEnvTemplate(root: string): Promise<string | undefined> {
   for (const name of ENV_TEMPLATE_FILES) {
     const path = join(root, name)
-    if (await regularFileExists(path)) return path
+    if (await regularTemplateFileExists(path)) return path
   }
   return undefined
 }
@@ -245,12 +236,14 @@ export async function getEnvTemplateTokenRequirements(
   const templatePath = await findEnvTemplate(root)
   if (!templatePath) return {read: false, write: false}
 
-  await regularFileExists(join(root, targetName))
+  await regularTemplateFileExists(join(root, targetName))
   const templateContent = await readFile(templatePath, 'utf8')
-  return {
-    read: templateContent.includes(ENV_VAR.READ_TOKEN),
-    write: templateContent.includes(ENV_VAR.WRITE_TOKEN),
+  const read = templateContent.includes(ENV_VAR.READ_TOKEN)
+  const write = templateContent.includes(ENV_VAR.WRITE_TOKEN)
+  if (read || write) {
+    await regularTemplateFileExists(join(root, '.gitignore'))
   }
+  return {read, write}
 }
 
 export async function applyEnvVariables(
@@ -304,6 +297,14 @@ export async function applyEnvVariables(
       envContent = findAndReplaceVariable(envContent, pattern, value, useQuotes)
     }
 
+    const containsGeneratedToken = Boolean(
+      (readToken && templateContent.includes(ENV_VAR.READ_TOKEN)) ||
+      (writeToken && templateContent.includes(ENV_VAR.WRITE_TOKEN)),
+    )
+    if (containsGeneratedToken) {
+      await writeEnvFileWithToken(root, targetName, envContent)
+      return
+    }
     await writeRegularTemplateFile(join(root, targetName), envContent)
   } catch (err) {
     debug(`Error setting environment variables: ${err}`)
@@ -317,7 +318,7 @@ export async function applyEnvVariables(
 export async function tryApplyPackageName(root: string, name: string): Promise<void> {
   const path = join(root, 'package.json')
   try {
-    if (!(await regularFileExists(path))) return
+    if (!(await regularTemplateFileExists(path))) return
     const pkg = await readPackageJson(path)
     pkg.name = name
 

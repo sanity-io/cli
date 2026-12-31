@@ -52,7 +52,10 @@ export class DatasetVisibilitySetCommand extends SanityCommand<typeof DatasetVis
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DatasetVisibilitySetCommand)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      blueprintResource: 'the dataset resource',
+      operation: 'change dataset visibility',
+    })
     const {dataset, mode} = args
 
     const projectId =

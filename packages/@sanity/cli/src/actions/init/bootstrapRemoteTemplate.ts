@@ -32,6 +32,7 @@ interface BootstrapRemoteOptions {
   variables: GenerateConfigOptions['variables']
 
   bearerToken?: string
+  git?: boolean | string
 }
 
 const SANITY_DEFAULT_PORT = 3333
@@ -68,7 +69,7 @@ async function resolvePackageDirectory(root: string, pkg: string): Promise<strin
 }
 
 export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Promise<void> {
-  const {bearerToken, output, outputPath, packageName, repoInfo, variables} = opts
+  const {bearerToken, git, output, outputPath, packageName, repoInfo, variables} = opts
   const name = [repoInfo.username, repoInfo.name, repoInfo.filePath].filter(Boolean).join('/')
   const contentsUrl = getGitHubRawContentUrl(repoInfo)
   const headers: Record<string, string> = {}
@@ -151,8 +152,11 @@ export async function bootstrapRemoteTemplate(opts: BootstrapRemoteOptions): Pro
   debug('Setting package name to %s', packageName)
   await tryApplyPackageName(root, packageName)
 
-  debug('Initializing git repository')
-  tryGitInit(outputPath, INITIAL_COMMIT_MESSAGE)
+  if (git === undefined || git) {
+    debug('Initializing git repository')
+    const commitMessage = typeof git === 'string' ? git : INITIAL_COMMIT_MESSAGE
+    tryGitInit(outputPath, commitMessage)
+  }
 
   debug('Updating initial template metadata')
   await updateInitialTemplateMetadata(variables.projectId, `external-${name}`)

@@ -15,7 +15,7 @@ import {
 } from '../actions/debug/gatherDebugInfo.js'
 import {formatKeyValue, sectionHeader} from '../actions/debug/output.js'
 import {type StudioWorkspace, type UserInfo} from '../actions/debug/types.js'
-import {type BlueprintMode, resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
+import {type BlueprintMode, isBlueprintModeAvailable} from '../actions/targets/blueprintMode.js'
 import {inspectCheckoutBlueprint} from '../util/checkoutBlueprint.js'
 import {getBlueprintsFlag} from '../util/sharedFlags.js'
 import {withBlueprintResourceBindings} from '../util/withBlueprintResourceBindings.js'
@@ -119,7 +119,7 @@ export class Debug extends SanityCommand<typeof Debug> {
     this.log('')
   }
 
-  private async printCliSection(mode: BlueprintMode | undefined): Promise<void> {
+  private async printCliSection(mode: 'unavailable' | BlueprintMode | undefined): Promise<void> {
     this.log(sectionHeader('CLI'))
 
     try {
@@ -198,7 +198,11 @@ export class Debug extends SanityCommand<typeof Debug> {
     await this.printAuthSection(flags.secrets)
 
     // Section 3: CLI
-    const mode = flags.blueprints === undefined ? undefined : resolveBlueprintMode(flags.blueprints)
+    let mode: 'unavailable' | BlueprintMode | undefined
+    if (flags.blueprints !== undefined) {
+      mode = 'classic'
+      if (flags.blueprints) mode = isBlueprintModeAvailable() ? 'blueprints' : 'unavailable'
+    }
     await this.printCliSection(mode)
 
     if (flags.blueprints) {

@@ -48,7 +48,10 @@ export class Delete extends SanityCommand<typeof Delete> {
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(Delete)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      blueprintResource: 'CORS origins',
+      operation: 'delete a CORS origin',
+    })
 
     if (!args.origin && this.isUnattended()) {
       this.error('Origin is required. Pass it as the `<origin>` argument.', {

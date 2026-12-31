@@ -92,7 +92,7 @@ describe('#documents:validate', {timeout: 60 * 1000}, () => {
       expect(stdout).toContain('Checks for missing document references')
       expect(uxMocks.confirm).toHaveBeenCalledWith({
         default: true,
-        message: 'Are you sure you want to continue?',
+        message: 'Validate documents from the input file?',
       })
     })
 
@@ -110,7 +110,7 @@ describe('#documents:validate', {timeout: 60 * 1000}, () => {
       expect(stdout).toContain('Validation cancelled')
       expect(uxMocks.confirm).toHaveBeenCalledWith({
         default: true,
-        message: 'Are you sure you want to continue?',
+        message: 'Validate documents from the input file?',
       })
     })
 

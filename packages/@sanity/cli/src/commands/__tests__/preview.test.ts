@@ -8,7 +8,8 @@ import {resolveStudioCommandConfig} from '../../actions/targets/blueprintMode.js
 import {PreviewCommand} from '../preview.js'
 
 vi.mock('../../actions/preview/previewAction.js', () => ({previewAction: vi.fn()}))
-vi.mock('../../actions/targets/blueprintMode.js', () => ({
+vi.mock('../../actions/targets/blueprintMode.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../actions/targets/blueprintMode.js')>()),
   resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
     cliConfig: await loadCliConfig(),
     mode: 'classic' as const,

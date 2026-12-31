@@ -52,7 +52,9 @@ export class RotateTokenCommand extends SanityCommand<typeof RotateTokenCommand>
 
   public async run(): Promise<void> {
     const {flags} = await this.parse(RotateTokenCommand)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      operation: 'rotate a token',
+    })
     const {json} = flags
 
     const token = flags.token?.trim() || (await this.readTokenArg())

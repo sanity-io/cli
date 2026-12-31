@@ -66,6 +66,17 @@ test('checks the selected env destination only when the template provides an env
       read: true,
       write: true,
     })
+
+    const gitignore = join(directory, '.gitignore')
+    await mkdir(gitignore)
+    await expect(getEnvTemplateTokenRequirements(directory, '.env')).rejects.toThrow(
+      `Cannot use a linked or non-regular template file at ${gitignore}`,
+    )
+    await writeFile(join(directory, '.env.template'), 'SANITY_PROJECT_ID=')
+    await expect(getEnvTemplateTokenRequirements(directory, '.env')).resolves.toEqual({
+      read: false,
+      write: false,
+    })
   } finally {
     await rm(directory, {force: true, recursive: true})
   }

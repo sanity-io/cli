@@ -170,4 +170,19 @@ describe('scaffoldAndInstall', () => {
 
     expect(mockTryGitInit).toHaveBeenCalledWith('/tmp/my-project', 'initial commit')
   })
+
+  test('leaves Git setup for remote templates to the bootstrap step', async () => {
+    const remoteTemplateInfo = {
+      branch: 'main',
+      filePath: '',
+      name: 'example',
+      username: 'sanity-io',
+    }
+    await scaffoldAndInstall({...scaffoldArgs({git: 'first commit'}), remoteTemplateInfo})
+
+    expect(mockBootstrapTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({git: 'first commit', remoteTemplateInfo}),
+    )
+    expect(mockTryGitInit).not.toHaveBeenCalled()
+  })
 })

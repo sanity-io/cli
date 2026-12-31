@@ -260,6 +260,21 @@ describe('bootstrapRemoteTemplate', () => {
     })
   })
 
+  describe('Git setup', () => {
+    test('honors --no-git', async () => {
+      await bootstrapRemoteTemplate({...baseOpts, git: false})
+
+      expect(mocks.tryGitInit).not.toHaveBeenCalled()
+    })
+
+    test('writes env files before initializing Git with the requested commit message', async () => {
+      await bootstrapRemoteTemplate({...baseOpts, git: 'first commit'})
+
+      expect(mocks.applyEnvVariables).toHaveBeenCalledBefore(mocks.tryGitInit)
+      expect(mocks.tryGitInit).toHaveBeenCalledWith(baseOpts.outputPath, 'first commit')
+    })
+  })
+
   describe('API token creation', () => {
     test('checks every env destination before creating tokens or CORS origins', async () => {
       mocks.getMonoRepo.mockResolvedValueOnce(['studio', 'app'])

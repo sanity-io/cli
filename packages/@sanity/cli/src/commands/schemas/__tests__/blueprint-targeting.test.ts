@@ -106,7 +106,7 @@ test.each([
   const {error} = await testCommand(ListSchemaCommand, ['--no-blueprints', flag, value], {mocks})
 
   expect(error?.oclif?.exit).toBe(2)
-  expect(error?.message).toContain('require Blueprint mode')
+  expect(error?.message).toContain('Omit those flags to list schemas')
 })
 
 test('explains why Blueprint targeting cannot be used in a plain Studio checkout', async () => {
@@ -117,8 +117,10 @@ test('explains why Blueprint targeting cannot be used in a plain Studio checkout
   })
 
   expect(error?.oclif?.exit).toBe(2)
-  expect(error?.message).toContain('No Blueprint found in this checkout.')
-  expect(error?.message).toContain('sanity blueprints config --edit')
+  expect(error?.message).toContain(
+    'No Blueprint found. Run this command from a Blueprint directory',
+  )
+  expect(error?.message).toContain('--no-blueprints')
 })
 
 test('requires a dataset before deleting schemas from an ambiguous linked Stack', async () => {

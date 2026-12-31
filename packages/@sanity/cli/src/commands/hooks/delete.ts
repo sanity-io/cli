@@ -51,7 +51,10 @@ export class Delete extends SanityCommand<typeof Delete> {
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(Delete)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      blueprintResource: 'webhook resources',
+      operation: 'delete a webhook',
+    })
 
     if (!args.name && this.isUnattended()) {
       this.error('Webhook name is required. Pass the name as an argument.', {
