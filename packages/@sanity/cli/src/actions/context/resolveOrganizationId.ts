@@ -3,6 +3,7 @@ import {exitCodes, subdebug} from '@sanity/cli-core'
 
 import {promptForOrganization} from '../../prompts/promptForOrganization.js'
 import {getCheckoutBlueprint} from '../../util/checkoutBlueprint.js'
+import {describeStackLinkProblem, StackLinkReadError} from '../../util/stackLinkError.js'
 import {type BlueprintMode} from '../targets/blueprintMode.js'
 
 const debug = subdebug('context:organization')
@@ -41,14 +42,13 @@ export async function resolveOrganizationId(options: {
     try {
       link = getCheckoutBlueprint()
     } catch (cause) {
+      if (!(cause instanceof StackLinkReadError)) throw cause
       debug('Error reading the local Blueprint Stack link', cause)
-      throw new MissingOrganizationError(
-        'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
-      )
+      throw new MissingOrganizationError(`${cause.message} Or pass \`--organization <id>\`.`)
     }
     if (link && 'incompleteLink' in link) {
       throw new MissingOrganizationError(
-        'The local Blueprint Stack link is incomplete. Run `sanity blueprints config --edit` or pass `--organization`.',
+        `${describeStackLinkProblem(link, process.cwd())} Or pass \`--organization <id>\`.`,
       )
     }
     if (link?.scopeType === 'organization') return link.scopeId

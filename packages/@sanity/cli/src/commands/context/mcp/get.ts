@@ -7,12 +7,8 @@ import {
   mcpEndpointNameArg,
   mcpEndpointOrganizationFlag,
 } from '../../../actions/context/mcpEndpoint.js'
-import {
-  MissingOrganizationError,
-  resolveOrganizationId,
-} from '../../../actions/context/resolveOrganizationId.js'
+import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
 import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
-import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
 import {getBlueprintsFlag} from '../../../util/sharedFlags.js'
 
 export class GetMcpEndpointCommand extends SanityCommand<typeof GetMcpEndpointCommand> {
@@ -45,24 +41,11 @@ export class GetMcpEndpointCommand extends SanityCommand<typeof GetMcpEndpointCo
     const {blueprints, json, organization} = this.flags
 
     const mode = resolveBlueprintMode(blueprints)
-    let configuredOrganizationId
-    if (mode === 'classic') {
-      configuredOrganizationId = (await this.tryGetCliConfig()).app?.organizationId
-    } else if (!organization) {
-      try {
-        const link = getCheckoutBlueprint()
-        if (link && 'scopeId' in link && link.scopeType === 'organization') {
-          configuredOrganizationId = link.scopeId
-        }
-      } catch {
-        throw new MissingOrganizationError(
-          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
-        )
-      }
-    }
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId,
+      configuredOrganizationId:
+        mode === 'classic' ? (await this.tryGetCliConfig()).app?.organizationId : undefined,
       flagOrganizationId: organization,
+      mode,
       unattended: mode === 'blueprints' || this.isUnattended(),
     })
 

@@ -2,23 +2,52 @@ import {dirname, relative} from 'node:path'
 
 import {CLIError} from '@oclif/core/errors'
 import {type BlueprintStudioResource} from '@sanity/blueprints'
-import {type CliConfig, exitCodes, isNotFoundError, tryFindStudioConfigPath} from '@sanity/cli-core'
+import {
+  type CliConfig,
+  exitCodes,
+  isNotFoundError,
+  ProjectRootNotFoundError,
+  tryFindStudioConfigPath,
+} from '@sanity/cli-core'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
 import {getBlueprintStudioCliConfig} from '../../util/blueprintCliConfig.js'
 import {findBlueprintStudio} from '../../util/blueprintStudio.js'
-import {hasBlueprintConfig, hasBlueprintConfigOutsideProject} from '../../util/checkoutBlueprint.js'
+import {
+  findCheckoutBlueprintFile,
+  hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject,
+} from '../../util/checkoutBlueprint.js'
 
 export type BlueprintMode = 'blueprints' | 'classic'
 
-const defaultBlueprintMode: BlueprintMode = 'classic'
+export function isBlueprintModeAvailable(): boolean {
+  return Boolean(getCliExecutionContext()) || hasBlueprintConfig()
+}
 
 export function resolveBlueprintMode(blueprints?: boolean): BlueprintMode {
-  if (blueprints === false) return 'classic'
-  if (blueprints === undefined) return defaultBlueprintMode
+  if (!blueprints) return 'classic'
+  if (isBlueprintModeAvailable()) return 'blueprints'
 
-  return getCliExecutionContext() || hasBlueprintConfig() ? 'blueprints' : 'classic'
+  throw new CLIError(
+    'No Blueprint found. Run this command from a Blueprint directory or use `--no-blueprints` for Classic mode.',
+    {exit: exitCodes.USAGE_ERROR},
+  )
+}
+
+export async function getStudioCommandWorkDir(command: {
+  getProjectRoot(): Promise<{directory: string}>
+}): Promise<string> {
+  try {
+    return (await command.getProjectRoot()).directory
+  } catch (error) {
+    if (!(error instanceof ProjectRootNotFoundError) || !findCheckoutBlueprintFile()) throw error
+    throw new ProjectRootNotFoundError(
+      'No Sanity Studio or app configuration found in this Blueprint directory. Run the command from the Studio directory containing `sanity.config.*` or the app directory containing `sanity.cli.*`.',
+      {cause: error},
+    )
+  }
 }
 
 /**
@@ -90,11 +119,11 @@ export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: s
       return `Fix ${mode.blueprintPath} so it loads, then rerun. Loading it failed: ${mode.error}`
     }
     case 'no-blueprint-file': {
-      return 'Add a blueprint file that declares this studio with a `defineStudio` whose `root` is this folder, then rerun.'
+      return 'Add a Blueprint file that declares this Studio with `defineStudio` and sets its `root` to this directory, then rerun.'
     }
     case 'not-declared': {
       const root = relative(dirname(mode.blueprintPath), workDir) || '.'
-      return `Declare this studio in ${mode.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
+      return `Declare this Studio in ${mode.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
     }
     case 'opted-out': {
       return 'Rerun without `--no-blueprints`. If `SANITY_CLI_BLUEPRINTS_ENABLED` is false, unset it.'
@@ -133,7 +162,7 @@ export async function resolveStudioCommandConfig(options: {
     case 'not-declared': {
       const fix = getClassicModeFix(studioMode, workDir)
       if (blueprints === true)
-        warn(`Blueprints mode isn't available, so classic mode is used. ${fix}`)
+        warn(`Blueprints mode isn't available, so Classic mode is used. ${fix}`)
       await assertNoResourceDiscoveryInClassicMode(workDir, fix)
       return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
     }
@@ -157,7 +186,7 @@ export async function resolveStudioCommandConfig(options: {
     case 'not-a-studio': {
       if (blueprints === true) {
         warn(
-          'Blueprints mode only applies to studios (a project with a `sanity.config.*`), so classic mode is used.',
+          'Blueprints mode only applies to Sanity Studio projects with a `sanity.config.*`, so Classic mode is used.',
         )
       }
       return {cliConfig: await loadCliConfig(), mode: 'classic'}
@@ -207,11 +236,18 @@ export async function assertNoResourceDiscoveryInClassicMode(
   )
 }
 
-export function assertDirectResourceWriteAllowed(mode: BlueprintMode): void {
-  if (mode === 'blueprints') {
-    throw new CLIError(
-      'Blueprints mode is active. To change this resource directly, rerun the command with `--no-blueprints`.',
-      {exit: exitCodes.USAGE_ERROR},
-    )
-  }
+export function assertDirectResourceWriteAllowed(
+  mode: BlueprintMode,
+  options: {blueprintResource?: string; operation?: string} = {},
+): void {
+  if (mode === 'classic') return
+
+  const {blueprintResource, operation = 'change this resource'} = options
+  const guidance = blueprintResource
+    ? `Update ${blueprintResource} in your Blueprint and review the change with \`sanity blueprints plan\` before deploying.`
+    : 'This operation uses Classic mode.'
+  throw new CLIError(
+    `Blueprints mode is active. ${guidance} To ${operation} directly, rerun with \`--no-blueprints\`.`,
+    {exit: exitCodes.USAGE_ERROR},
+  )
 }

@@ -54,10 +54,14 @@ describe('#list', () => {
     })
     mockApi({apiVersion: HOOK_API_VERSION, uri: `/hooks/projects/${project}`}).reply(200, [])
 
-    const {error} = await testCommand(List, args, {mocks: defaultMocks})
+    const {error, stdout} = await testCommand(List, args, {mocks: defaultMocks})
 
     expect(error).toBeUndefined()
     expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+    expect(stdout).toContain(`No webhooks found in project "${project}".`)
+    expect(stdout).toContain(
+      readsLink ? 'sanity blueprints deploy' : 'sanity hooks create --project',
+    )
   })
 
   test('displays hooks correctly', async () => {
@@ -140,17 +144,6 @@ describe('#list', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect(error?.message).toContain('Hook list retrieval failed')
-  })
-
-  test('handles empty hooks list', async () => {
-    mockApi({
-      apiVersion: HOOK_API_VERSION,
-      uri: `/hooks/projects/${testProjectId}`,
-    }).reply(200, [])
-
-    const {stdout} = await testCommand(List, [], {mocks: defaultMocks})
-
-    expect(stdout).toBe('')
   })
 
   test('throws error when no project ID is found', async () => {

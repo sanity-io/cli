@@ -31,9 +31,8 @@ vi.mock('@sanity/template-validator', () => ({
 
 vi.mock('@vercel/frameworks', () => ({frameworks: []}))
 
-vi.mock('@vercel/fs-detectors', () => ({
+vi.mock('../../../util/detectFramework.js', () => ({
   detectFrameworkRecord: mocks.detectFrameworkRecord,
-  LocalFileSystemDetector: vi.fn(),
 }))
 
 vi.mock('@sanity/cli-core/ux', () => ({
@@ -86,7 +85,7 @@ describe('bootstrapRemoteTemplate', () => {
     mocks.applyEnvVariables.mockResolvedValue(undefined)
     mocks.checkIfNeedsApiToken.mockResolvedValue(false)
     mocks.createCorsOrigin.mockResolvedValue({})
-    mocks.createToken.mockResolvedValue({key: 'test-token'})
+    mocks.createToken.mockResolvedValue({token: 'test-token'})
     mocks.detectFrameworkRecord.mockResolvedValue(null)
     mocks.downloadAndExtractRepo.mockResolvedValue(undefined)
     mocks.getDefaultPortForFramework.mockReturnValue(3000)
@@ -190,6 +189,21 @@ describe('bootstrapRemoteTemplate', () => {
       await expect(bootstrapRemoteTemplate(baseOpts)).rejects.toThrow()
 
       expect(mocks.downloadAndExtractRepo).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Git setup', () => {
+    test('honors --no-git', async () => {
+      await bootstrapRemoteTemplate({...baseOpts, git: false})
+
+      expect(mocks.tryGitInit).not.toHaveBeenCalled()
+    })
+
+    test('writes env files before initializing Git with the requested commit message', async () => {
+      await bootstrapRemoteTemplate({...baseOpts, git: 'first commit'})
+
+      expect(mocks.applyEnvVariables).toHaveBeenCalledBefore(mocks.tryGitInit)
+      expect(mocks.tryGitInit).toHaveBeenCalledWith(baseOpts.outputPath, 'first commit')
     })
   })
 

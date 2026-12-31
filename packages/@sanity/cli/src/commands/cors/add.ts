@@ -69,7 +69,10 @@ export class Add extends SanityCommand<typeof Add> {
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(Add)
-    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints), {
+      blueprintResource: 'CORS origins',
+      operation: 'add a CORS origin',
+    })
     const {origin} = args
 
     // Ensure we have project context
@@ -117,7 +120,7 @@ export class Add extends SanityCommand<typeof Add> {
       flags.credentials === undefined
         ? this.isUnattended()
           ? false
-          : await this.promptForCredentials(hasWildcard)
+          : await this.promptForCredentials(filteredOrigin, hasWildcard)
         : Boolean(flags.credentials)
 
     if (filteredOrigin !== origin) {
@@ -145,37 +148,23 @@ export class Add extends SanityCommand<typeof Add> {
   /**
    * Prompt the user for credentials
    *
+   * @param origin - The normalized origin to allow
    * @param hasWildcard - Whether the origin contains a wildcard
    * @returns - Whether to allow credentials
    */
-  private async promptForCredentials(hasWildcard: boolean) {
+  private async promptForCredentials(origin: string, hasWildcard: boolean) {
     this.log('')
-    if (hasWildcard) {
-      this.log(oneline`
-      ${styleText('yellow', `${logSymbols.warning} Warning:`)}
-      We ${styleText(['red', 'underline'], 'HIGHLY')} recommend NOT allowing credentials
-      on origins containing wildcards. If you are logged in to a Sanity studio or an app built with
-      the Sanity App SDK, people will be able to send requests ${styleText('underline', 'on your behalf')}
-      to read and modify data, from any matching origin. Please tread carefully!
-    `)
-    } else {
-      this.log(oneline`
-      ${styleText('yellow', `${logSymbols.warning} Warning:`)}
-      Should this origin be allowed to send requests using authentication tokens or
-      session cookies? Be aware that any script on this origin will be able to send
-      requests ${styleText('underline', 'on your behalf')} to read and modify data if you
-      are logged in to a Sanity studio or app. If this origin hosts a studio or an app built with
-      the Sanity App SDK, you will need this, otherwise you should probably answer "No" (n).
-    `)
-    }
-
+    const warning = styleText('yellow', `${logSymbols.warning} Warning:`)
+    const source = hasWildcard ? 'any matching origin' : 'this origin'
+    this.log(
+      `${warning} Scripts from ${source} can use a signed-in user's credentials to read or change data on their behalf.`,
+    )
+    if (hasWildcard) this.log('Only enable credentials for specific origins you trust.')
     this.log('')
 
     return confirm({
       default: false,
-      message: oneline`
-      Allow credentials to be sent from this origin? Please read the warning above.
-    `,
+      message: `Allow credentials from "${origin}"?`,
     })
   }
 

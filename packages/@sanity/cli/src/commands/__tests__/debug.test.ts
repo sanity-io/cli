@@ -169,7 +169,7 @@ describe('#debug', () => {
       })
 
       expect(error).toBeUndefined()
-      expect(stdout).toContain('Targeting mode: classic')
+      expect(stdout).toContain('Targeting mode: unavailable')
       expect(stdout).toContain('Blueprint:')
       expect(stdout).toContain('No Blueprint found in this checkout.')
     })

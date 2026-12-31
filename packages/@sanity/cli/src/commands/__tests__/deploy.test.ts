@@ -5,11 +5,7 @@ import {createMockSanityCommand} from '../../../test/mockSanityCommand.js'
 
 const {MockedSanityCommand, mocks} = createMockSanityCommand()
 const hasBlueprintConfig = vi.hoisted(() => vi.fn())
-const hasBlueprintConfigOutsideProject = vi.hoisted(() => vi.fn())
-vi.mock('../../util/checkoutBlueprint.js', () => ({
-  hasBlueprintConfig,
-  hasBlueprintConfigOutsideProject,
-}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
   return {...actual, SanityCommand: MockedSanityCommand}
@@ -80,27 +76,6 @@ describe('#deploy', () => {
     expect(mockDeployStudio).toHaveBeenCalledOnce()
   })
 
-  test.each([
-    {flags: ['--blueprints'], nextCommand: 'deploy'},
-    {flags: ['--blueprints', '--dry-run'], nextCommand: 'plan'},
-  ])(
-    'warns about Classic fallback and points to Blueprint $nextCommand',
-    async ({flags, nextCommand}) => {
-      hasBlueprintConfigOutsideProject.mockReturnValueOnce(true)
-
-      await DeployCommand.run(flags)
-
-      expect(hasBlueprintConfigOutsideProject).toHaveBeenCalledWith('/root')
-      expect(mocks.SanityCmdOutputWarn).toHaveBeenCalledWith(
-        'Running in Classic mode. A parent Blueprint is outside this project. To use it, run ' +
-          '`sanity blueprints ' +
-          nextCommand +
-          '` from its directory.',
-      )
-      expect(mockDeployStudio).toHaveBeenCalledOnce()
-    },
-  )
-
   test('routes apps to deployApp', async () => {
     mockDetermineIsApp.mockReturnValue(true)
     await DeployCommand.run([])
@@ -113,7 +88,6 @@ describe('#deploy', () => {
     await DeployCommand.run([])
     expect(mockDeployStudio).toHaveBeenCalledTimes(1)
     expect(mockDeployApp).not.toHaveBeenCalled()
-    expect(hasBlueprintConfigOutsideProject).not.toHaveBeenCalled()
   })
 
   test('logs the build target for a custom output directory', async () => {

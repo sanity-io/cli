@@ -17,7 +17,8 @@ vi.mock('../../actions/build/buildStudio.js', () => ({buildStudio: vi.fn()}))
 vi.mock('../../server/resourceBindings.js', () => ({
   prepareResourceBindings: vi.fn(async () => ({name: 'sanity/resource-bindings'})),
 }))
-vi.mock('../../actions/targets/blueprintMode.js', () => ({
+vi.mock('../../actions/targets/blueprintMode.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../actions/targets/blueprintMode.js')>()),
   resolveStudioCommandConfig: vi.fn(async ({loadCliConfig}) => ({
     cliConfig: await loadCliConfig(),
     mode: 'classic' as const,

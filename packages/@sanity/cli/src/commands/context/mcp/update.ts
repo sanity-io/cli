@@ -15,10 +15,7 @@ import {
   mcpEndpointOrganizationFlag,
   parseNonEmpty,
 } from '../../../actions/context/mcpEndpoint.js'
-import {
-  MissingOrganizationError,
-  resolveOrganizationId,
-} from '../../../actions/context/resolveOrganizationId.js'
+import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
 import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {resolveCommandTarget} from '../../../actions/targets/resolveCommandTarget.js'
 import {readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
@@ -27,7 +24,6 @@ import {
   getMcpEndpointBlueprintOwnership,
   updateMcpEndpoint,
 } from '../../../services/context.js'
-import {getCheckoutBlueprint} from '../../../util/checkoutBlueprint.js'
 import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../../util/telemetry/commandTelemetry.js'
 
@@ -230,23 +226,10 @@ Only the settings you pass change. Dataset settings (--workspace, --perspective,
       Object.keys(settings).length > 0
     const needsDataset = Object.keys(settings).length > 0 || Boolean(params.groqFilter)
 
-    let configuredOrganizationId = cliConfig?.app?.organizationId
-    if (mode === 'blueprints' && !organization) {
-      try {
-        const link = getCheckoutBlueprint()
-        if (link && 'scopeId' in link && link.scopeType === 'organization') {
-          configuredOrganizationId = link.scopeId
-        }
-      } catch (cause) {
-        updateMcpDebug('Error reading the local Blueprint Stack link', cause)
-        throw new MissingOrganizationError(
-          'Could not read the local Blueprint Stack link. Check `.sanity/blueprint.config.json` or pass `--organization`.',
-        )
-      }
-    }
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId,
+      configuredOrganizationId: cliConfig?.app?.organizationId,
       flagOrganizationId: organization,
+      mode,
       unattended: mode === 'blueprints' || this.isUnattended(),
     })
 

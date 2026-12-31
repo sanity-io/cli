@@ -55,12 +55,7 @@ test('resolves targets in a checkout with both Studio config and a Stack link', 
   })
 
   try {
-    await mkdir(join(root, '.sanity'))
     await mkdir(nested)
-    await writeFile(
-      join(root, '.sanity', 'blueprint.config.json'),
-      JSON.stringify({projectId: 'test-project', stackId: 'ST-1234567890'}),
-    )
     await writeFile(
       join(root, 'sanity.cli.ts'),
       'export default {api: {projectId: "studio-project", dataset: "classic"}}\n',
@@ -91,9 +86,47 @@ require('node:module').syncBuiltinESMExports()
         .filter(Boolean)
         .join(' '),
       SANITY_AUTH_TOKEN: 'test-token',
+      SANITY_CLI_BLUEPRINTS_ENABLED: 'false',
       SANITY_INTERNAL_ENV: `http://blueprints.test:${address.port}`,
       TERM: 'xterm-256color',
     }
+    const deleteArgs = ['datasets', 'delete', 'preview', '--project', 'test-project', '--force']
+    const blockedDelete = await runCli({args: [...deleteArgs, '--blueprints'], cwd: nested, env})
+    expect(blockedDelete.exitCode).toBe(2)
+    const blockedDeleteMessage = blockedDelete.stderr
+      .replaceAll(/\s*[›»]\s*/g, ' ')
+      .replaceAll(/\s+/g, ' ')
+    expect(blockedDeleteMessage).toContain(
+      'No Blueprint found. Run this command from a Blueprint directory',
+    )
+    expect(requests).toEqual([])
+
+    const blockedQuery = await runCli({
+      args,
+      cwd: nested,
+      env: {...env, SANITY_CLI_BLUEPRINTS_ENABLED: 'true'},
+    })
+    expect(blockedQuery.exitCode).toBe(2)
+    expect(blockedQuery.stderr).toContain('No Blueprint found.')
+    expect(requests).toEqual([])
+
+    const blockedSchemaList = await runCli({
+      args: ['schemas', 'list', '--blueprints', '--json'],
+      cwd: nested,
+      env,
+    })
+    expect(blockedSchemaList.exitCode).toBe(2)
+    expect(JSON.parse(blockedSchemaList.stdout)).toMatchObject({
+      error: {message: expect.stringContaining('No Blueprint found.')},
+    })
+    expect(requests).toEqual([])
+
+    await mkdir(join(root, '.sanity'))
+    await writeFile(
+      join(root, '.sanity', 'blueprint.config.json'),
+      JSON.stringify({projectId: 'test-project', stackId: 'ST-1234567890'}),
+    )
+
     for (const modeFlags of [[], ['--no-blueprints']]) {
       const classic = await runCli({args: [...args, ...modeFlags], cwd: nested, env})
       expect(classic.exitCode, classic.stderr).toBe(0)
@@ -221,7 +254,6 @@ require('node:module').syncBuiltinESMExports()
       }),
     ])
 
-    const deleteArgs = ['datasets', 'delete', 'preview', '--project', 'test-project', '--force']
     for (const writeArgs of [['datasets', 'create'], deleteArgs]) {
       const blocked = await runCli({args: [...writeArgs, '--blueprints'], cwd: nested, env})
       expect(blocked.exitCode, blocked.stderr).toBe(2)
@@ -231,7 +263,10 @@ require('node:module').syncBuiltinESMExports()
 
     const retry = await runCli({args: [...deleteArgs, '--no-blueprints'], cwd: nested, env})
     expect(retry.exitCode, retry.stderr).toBe(0)
-    expect(retry.stdout).toContain('Dataset deleted successfully')
+    expect(retry.stdout).toContain('Dataset deleted')
+    expect(retry.stderr.replaceAll(/\s*[›»]\s*/g, ' ').replaceAll(/\s+/g, ' ')).toContain(
+      'Deleting dataset "preview" in project "test-project"',
+    )
     expect(requests).toEqual([
       expect.objectContaining({path: expect.stringContaining('/datasets/preview')}),
     ])
@@ -271,7 +306,9 @@ require('node:module').syncBuiltinESMExports()
     })
     expect(brokenLink.exitCode).toBe(2)
     expect(brokenLink.stderr).toContain(join('..', '.sanity', 'blueprint.config.json'))
-    const brokenLinkMessage = brokenLink.stderr.replaceAll(/\s*›\s*/g, ' ').replaceAll(/\s+/g, ' ')
+    const brokenLinkMessage = brokenLink.stderr
+      .replaceAll(/\s*[›»]\s*/g, ' ')
+      .replaceAll(/\s+/g, ' ')
     expect(brokenLinkMessage).toContain('contains invalid JSON')
     expect(requests).toEqual([])
 

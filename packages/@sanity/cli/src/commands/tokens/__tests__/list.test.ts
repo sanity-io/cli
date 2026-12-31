@@ -4,6 +4,7 @@ import stringWidth from 'string-width'
 import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
+import {StackLinkReadError} from '../../../util/stackLinkError.js'
 import {TokensListCommand} from '../list.js'
 
 const {getCheckoutBlueprint, hasBlueprintConfig, promptForProject} = vi.hoisted(() => ({
@@ -184,13 +185,16 @@ describe('#tokens:list', () => {
   test('reports an unreadable Stack link with explicit scope options', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockImplementationOnce(() => {
-      throw new Error('invalid Stack config')
+      throw new StackLinkReadError(
+        {directory: process.cwd(), error: new SyntaxError('Invalid link')},
+        process.cwd(),
+      )
     })
 
     const {error} = await testCommand(TokensListCommand, ['--blueprints'], {mocks: defaultMocks})
 
-    expect(error?.message).toContain('Check `.sanity/blueprint.config.json`')
-    expect(error?.message).toContain('`--project` or `--organization`')
+    expect(error?.message).toContain('contains invalid JSON')
+    expect(error?.message).toContain('`--project <id>` or `--organization <id>`')
   })
 
   test('displays tokens in table format by default', async () => {

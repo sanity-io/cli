@@ -5,12 +5,16 @@ import {readPackageJson, subdebug} from '@sanity/cli-core'
 import {ENV_TEMPLATE_FILES, REQUIRED_ENV_VAR} from '@sanity/template-validator'
 import {extract} from 'tar'
 
+import {writeEnvFileWithToken} from './writeEnvFileWithToken.js'
+
 const debug = subdebug('remoteTemplate')
 
 const DISALLOWED_PATHS = [
   // Prevent security risks from unknown GitHub Actions
   '/.github/',
 ]
+
+const VCS_METADATA = new Set(['.git', '.hg', '.svn'])
 
 const ENV_VAR = {
   ...REQUIRED_ENV_VAR,
@@ -178,6 +182,11 @@ export async function downloadAndExtractRepo(
         const pathSegments = posixPath.split(posix.sep)
         rootPath = pathSegments.length > 0 ? pathSegments[0] : null
       }
+      const containsVcsMetadata = posixPath.split(posix.sep).some((segment) => {
+        // Windows ignores trailing dots and spaces in filenames.
+        return VCS_METADATA.has(segment.toLowerCase().replace(/[ .]+$/, ''))
+      })
+      if (containsVcsMetadata) return false
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }
@@ -262,6 +271,14 @@ export async function applyEnvVariables(
       envContent = findAndReplaceVariable(envContent, pattern, value, useQuotes)
     }
 
+    const containsGeneratedToken = Boolean(
+      (readToken && templateContent.includes(ENV_VAR.READ_TOKEN)) ||
+      (writeToken && templateContent.includes(ENV_VAR.WRITE_TOKEN)),
+    )
+    if (containsGeneratedToken) {
+      await writeEnvFileWithToken(root, targetName, envContent)
+      return
+    }
     await writeFile(join(root, targetName), envContent)
   } catch (err) {
     debug(`Error setting environment variables: ${err}`)
