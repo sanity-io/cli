@@ -85,6 +85,26 @@ test.each(['unknown', 'content', './apps/blog'])('rejects a non-Studio name %s',
   })
 })
 
+test.each(['sanity.studio', 'sanity.project'])(
+  'rejects a Studio name shared by another %s resource',
+  async (type) => {
+    await writeFile(
+      blueprintPath,
+      JSON.stringify({
+        resources: [
+          {name: 'editorial', root: 'first', type: 'sanity.studio'},
+          {name: 'editorial', root: 'second', type},
+        ],
+      }),
+    )
+
+    await expect(select('editorial')).rejects.toMatchObject({
+      message: expect.stringContaining('Give each resource a unique name'),
+      oclif: {exit: exitCodes.USAGE_ERROR},
+    })
+  },
+)
+
 test('rejects the selector in Classic mode', async () => {
   await expect(select('editorial', false)).rejects.toMatchObject({
     message: expect.stringContaining('requires Blueprints mode'),

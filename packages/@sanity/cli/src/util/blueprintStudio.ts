@@ -18,16 +18,25 @@ export type BlueprintStudioLookup =
   | {blueprintPath: string; status: 'loaded'; studio: BlueprintStudioResource | undefined}
   | {status: 'missing'}
 
+type NamedBlueprintStudioLookup =
+  | BlueprintStudioLookup
+  | {blueprintPath: string; status: 'ambiguous'}
+
 /**
  * Loads the nearest blueprint file above `workDir`, no higher than the git root, and finds the
  * `defineStudio` with the requested name or whose `root` is `workDir`.
  *
  * @internal
  */
+export function findBlueprintStudio(workDir: string): Promise<BlueprintStudioLookup>
+export function findBlueprintStudio(
+  workDir: string,
+  name: string,
+): Promise<NamedBlueprintStudioLookup>
 export async function findBlueprintStudio(
   workDir: string,
   name?: string,
-): Promise<BlueprintStudioLookup> {
+): Promise<NamedBlueprintStudioLookup> {
   const blueprintPath = findCheckoutBlueprintFile(workDir)
   if (!blueprintPath) return {status: 'missing'}
 
@@ -47,14 +56,27 @@ export async function findBlueprintStudio(
     }
   }
 
+  const candidates =
+    name === undefined
+      ? resources
+      : resources.filter(
+          (resource) =>
+            typeof resource === 'object' &&
+            resource !== null &&
+            'name' in resource &&
+            resource.name === name,
+        )
+
+  if (name !== undefined && candidates.length > 1) {
+    return {blueprintPath, status: 'ambiguous'}
+  }
+
   const blueprintDir = dirname(blueprintPath)
   const studioRoot = resolve(workDir)
-  const studio = resources.find(
+  const studio = candidates.find(
     (resource): resource is BlueprintStudioResource =>
       isStudioResource(resource) &&
-      (name === undefined
-        ? resolve(blueprintDir, resource.root) === studioRoot
-        : resource.name === name),
+      (name !== undefined || resolve(blueprintDir, resource.root) === studioRoot),
   )
   debug(
     studio ? 'Found defineStudio(%s) in %s' : 'No matching defineStudio in %s',

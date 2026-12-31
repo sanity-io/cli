@@ -54,6 +54,13 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
     })
   }
 
+  if (lookup.status === 'ambiguous') {
+    throw new CLIError(
+      `Several resources in ${lookup.blueprintPath} are named "${studioName}". Give each resource a unique name and rerun with the Studio name.`,
+      {exit: exitCodes.USAGE_ERROR},
+    )
+  }
+
   const {blueprintPath, studio} = lookup
   if (!studio) {
     throw new CLIError(
