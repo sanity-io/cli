@@ -103,19 +103,36 @@ describe('getGitExecutable', () => {
     })
   })
 
-  test('skips a Git config candidate resolving to a package-local executable under home', () => {
-    const home = 'C:/Users/me'
-    const redirectedGit = win32.join(gitDir, 'git.com')
-    vi.stubEnv('PATH', gitDir)
-    mockWhich.mockReturnValueOnce([redirectedGit, git])
-    vi.mocked(realpathSync.native).mockImplementation((path) =>
-      path === redirectedGit
-        ? win32.join(home, 'project/node_modules/.bin/git.com')
-        : path.toString(),
-    )
+  test.each([false, true])(
+    'ignores package-local PATH entries outside the working directory (forConfig=%s)',
+    (forConfig) => {
+      vi.stubEnv('PATH', `C:/projects/Node_Modules/.bin;${gitDir}`)
+      mockWhich.mockReturnValueOnce([git])
 
-    expect(getGitExecutable(home, {forConfig: true})).toBe(git)
-  })
+      expect(getGitExecutable(projectDir, {forConfig})).toBe(git)
+      expect(mockWhich).toHaveBeenCalledExactlyOnceWith(win32.join(gitDir, 'git'), {
+        all: true,
+        nothrow: true,
+        pathExt: '.com;.exe',
+      })
+    },
+  )
+
+  test.each([false, true])(
+    'skips a candidate resolving to a package-local executable outside the workspace (forConfig=%s)',
+    (forConfig) => {
+      const redirectedGit = win32.join(gitDir, 'git.com')
+      vi.stubEnv('PATH', gitDir)
+      mockWhich.mockReturnValueOnce([redirectedGit, git])
+      vi.mocked(realpathSync.native).mockImplementation((path) =>
+        path === redirectedGit
+          ? win32.normalize('C:/projects/node_modules/.bin/git.com')
+          : path.toString(),
+      )
+
+      expect(getGitExecutable(projectDir, {forConfig})).toBe(git)
+    },
+  )
 
   test('still skips a config lookup that resolves to Git directly in the working directory', () => {
     const redirectedGit = win32.join(gitDir, 'git.com')

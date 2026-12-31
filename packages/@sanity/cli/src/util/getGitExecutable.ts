@@ -11,12 +11,11 @@ function relativePath(from: string, to: string): string {
 function isExcluded(directory: string, path: string, allowUserSubdirectories: boolean): boolean {
   const relative = relativePath(directory, path)
   if (relative === '') return true
-  if (relative === '..' || relative.startsWith(`..${win32.sep}`) || win32.isAbsolute(relative)) {
-    return false
-  }
-  // Package managers can add project-local executables to PATH.
   return (
-    !allowUserSubdirectories || relative.toLowerCase().split(win32.sep).includes('node_modules')
+    !allowUserSubdirectories &&
+    relative !== '..' &&
+    !relative.startsWith(`..${win32.sep}`) &&
+    !win32.isAbsolute(relative)
   )
 }
 
@@ -45,7 +44,9 @@ export function getGitExecutable(
   }
 
   const allowUserSubdirectories = forConfig && isHomeOrFilesystemRoot(realCwd)
+  // Package managers can add bin directories from ancestor projects to PATH.
   const isExcludedDirectory = (directory: string) =>
+    win32.normalize(directory).toLowerCase().split(win32.sep).includes('node_modules') ||
     isExcluded(cwd, directory, allowUserSubdirectories) ||
     isExcluded(realCwd, directory, allowUserSubdirectories)
 
