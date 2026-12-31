@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   getDefaultPortForFramework: vi.fn(),
   getGitHubRawContentUrl: vi.fn(),
   getMonoRepo: vi.fn(),
+  lstat: vi.fn(async () => ({isDirectory: () => true, isSymbolicLink: () => false})),
   mkdir: vi.fn(),
+  realpath: vi.fn(async (path: string) => path),
   spinner: vi.fn(),
   tryApplyPackageName: vi.fn(),
   tryGitInit: vi.fn(),
@@ -21,7 +23,11 @@ const mocks = vi.hoisted(() => ({
   validateTemplate: vi.fn(),
 }))
 
-vi.mock('node:fs/promises', () => ({mkdir: mocks.mkdir}))
+vi.mock('node:fs/promises', () => ({
+  lstat: mocks.lstat,
+  mkdir: mocks.mkdir,
+  realpath: mocks.realpath,
+}))
 
 vi.mock('@sanity/template-validator', () => ({
   getMonoRepo: mocks.getMonoRepo,
@@ -61,7 +67,7 @@ vi.mock('../updateInitialTemplateMetadata.js', () => ({
   updateInitialTemplateMetadata: mocks.updateInitialTemplateMetadata,
 }))
 
-const mockOutput = {log: vi.fn()} as unknown as Output
+const mockOutput = {log: vi.fn(), warn: vi.fn()} as unknown as Output
 
 const baseOpts = {
   output: mockOutput,
@@ -88,7 +94,7 @@ describe('bootstrapRemoteTemplate', () => {
     mocks.createCorsOrigin.mockResolvedValue({})
     mocks.createToken.mockResolvedValue({key: 'test-token'})
     mocks.detectFrameworkRecord.mockResolvedValue(null)
-    mocks.downloadAndExtractRepo.mockResolvedValue(undefined)
+    mocks.downloadAndExtractRepo.mockResolvedValue(0)
     mocks.getDefaultPortForFramework.mockReturnValue(3000)
     mocks.getGitHubRawContentUrl.mockReturnValue(
       'https://raw.githubusercontent.com/sanity-io/test-template/main/',
@@ -167,6 +173,45 @@ describe('bootstrapRemoteTemplate', () => {
       const logCalls = vi.mocked(mockOutput.log).mock.calls.flat()
       expect(logCalls.some((msg) => msg.includes('CORS origins added'))).toBe(false)
     })
+  })
+
+  test('warns when the archive contains links that were skipped', async () => {
+    mocks.downloadAndExtractRepo.mockResolvedValueOnce(2)
+
+    await bootstrapRemoteTemplate(baseOpts)
+    expect(mockOutput.warn).toHaveBeenCalledWith(
+      'Skipped file links while extracting the remote template.',
+    )
+  })
+
+  test('skips missing workspace entries', async () => {
+    mocks.getMonoRepo.mockResolvedValueOnce(['missing', 'studio'])
+    mocks.lstat.mockRejectedValueOnce(
+      Object.assign(new Error('Missing directory'), {code: 'ENOENT'}),
+    )
+
+    await bootstrapRemoteTemplate(baseOpts)
+    expect(mocks.applyEnvVariables).toHaveBeenCalledTimes(1)
+  })
+
+  test('rejects linked workspace directories before checking for tokens', async () => {
+    mocks.getMonoRepo.mockResolvedValueOnce(['studio'])
+    mocks.lstat.mockResolvedValueOnce({isDirectory: () => false, isSymbolicLink: () => true})
+
+    await expect(bootstrapRemoteTemplate(baseOpts)).rejects.toThrow(
+      'must be a directory without links',
+    )
+    expect(mocks.checkIfNeedsApiToken).not.toHaveBeenCalled()
+  })
+
+  test('rejects workspace packages outside the output directory', async () => {
+    mocks.getMonoRepo.mockResolvedValueOnce(['../another-workspace'])
+
+    await expect(bootstrapRemoteTemplate(baseOpts)).rejects.toThrow(
+      'must be inside the project directory',
+    )
+    expect(mocks.createToken).not.toHaveBeenCalled()
+    expect(mocks.applyEnvVariables).not.toHaveBeenCalled()
   })
 
   describe('template validation', () => {

@@ -1,4 +1,5 @@
-import {access, readFile, writeFile} from 'node:fs/promises'
+import {constants} from 'node:fs'
+import {lstat, open, readFile} from 'node:fs/promises'
 import {join, posix, sep} from 'node:path'
 
 import {readPackageJson, subdebug} from '@sanity/cli-core'
@@ -168,11 +169,12 @@ export async function downloadAndExtractRepo(
   root: string,
   {branch, filePath, name, username}: RepoInfo,
   bearerToken?: string,
-): Promise<void> {
+): Promise<number> {
   let rootPath: string | null = null
+  let skippedLinks = 0
   await extract({
     cwd: root,
-    filter: (p: string) => {
+    filter: (p, entry) => {
       const posixPath = p.split(sep).join(posix.sep)
       if (rootPath === null) {
         const pathSegments = posixPath.split(posix.sep)
@@ -181,7 +183,13 @@ export async function downloadAndExtractRepo(
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }
-      return posixPath.startsWith(`${rootPath}${filePath ? `/${filePath}/` : '/'}`)
+      if (!posixPath.startsWith(`${rootPath}${filePath ? `/${filePath}/` : '/'}`)) return false
+      if (entry.type === 'SymbolicLink' || entry.type === 'Link') {
+        skippedLinks++
+        debug('Skipping link entry %s', JSON.stringify(posixPath))
+        return false
+      }
+      return true
     },
     input: await downloadTarStream(
       `https://codeload.github.com/${username}/${name}/tar.gz/${branch}`,
@@ -189,41 +197,67 @@ export async function downloadAndExtractRepo(
     ),
     strip: filePath ? filePath.split('/').length + 1 : 1,
   })
+  return skippedLinks
+}
+
+async function regularFileExists(path: string): Promise<boolean> {
+  try {
+    const stat = await lstat(path)
+    if (stat.isFile() && stat.nlink <= 1) return true
+    throw new Error(`Cannot use a linked or non-regular template file at ${path}`)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+async function writeRegularTemplateFile(path: string, contents: string): Promise<void> {
+  await regularFileExists(path)
+  const file = await open(
+    path,
+    constants.O_CREAT | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0),
+  )
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.nlink > 1) {
+      throw new Error(`Cannot use a linked or non-regular template file at ${path}`)
+    }
+    await file.truncate()
+    await file.writeFile(contents)
+  } finally {
+    await file.close()
+  }
+}
+
+async function findEnvTemplate(root: string): Promise<string | undefined> {
+  for (const name of ENV_TEMPLATE_FILES) {
+    const path = join(root, name)
+    if (await regularFileExists(path)) return path
+  }
+  return undefined
 }
 
 export async function checkIfNeedsApiToken(root: string, type: 'read' | 'write'): Promise<boolean> {
-  try {
-    const templatePath = await Promise.any(
-      ENV_TEMPLATE_FILES.map(async (file) => {
-        await access(join(root, file))
-        return file
-      }),
-    )
-    const templateContent = await readFile(join(root, templatePath), 'utf8')
-    return templateContent.includes(type === 'read' ? ENV_VAR.READ_TOKEN : ENV_VAR.WRITE_TOKEN)
-  } catch {
-    return false
-  }
+  const templatePath = await findEnvTemplate(root)
+  if (!templatePath) return false
+
+  const templateContent = await readFile(templatePath, 'utf8')
+  return templateContent.includes(type === 'read' ? ENV_VAR.READ_TOKEN : ENV_VAR.WRITE_TOKEN)
 }
 
 export async function applyEnvVariables(
   root: string,
   envData: EnvData,
-  targetName = '.env',
+  targetName: '.env' | '.env.local' = '.env',
 ): Promise<void> {
-  const templatePath = await Promise.any(
-    ENV_TEMPLATE_FILES.map(async (file) => {
-      await access(join(root, file))
-      return file
-    }),
-  ).catch(() => {})
+  const templatePath = await findEnvTemplate(root)
 
   if (!templatePath) {
     return // No template .env file found, skip
   }
 
   try {
-    const templateContent = await readFile(join(root, templatePath), 'utf8')
+    const templateContent = await readFile(templatePath, 'utf8')
     const {dataset, projectId, readToken = '', writeToken = ''} = envData
 
     const findAndReplaceVariable = (
@@ -262,7 +296,7 @@ export async function applyEnvVariables(
       envContent = findAndReplaceVariable(envContent, pattern, value, useQuotes)
     }
 
-    await writeFile(join(root, targetName), envContent)
+    await writeRegularTemplateFile(join(root, targetName), envContent)
   } catch (err) {
     debug(`Error setting environment variables: ${err}`)
     throw new Error(
@@ -273,12 +307,14 @@ export async function applyEnvVariables(
 }
 
 export async function tryApplyPackageName(root: string, name: string): Promise<void> {
+  const path = join(root, 'package.json')
   try {
-    const pkg = await readPackageJson(join(root, 'package.json'))
+    if (!(await regularFileExists(path))) return
+    const pkg = await readPackageJson(path)
     pkg.name = name
 
-    await writeFile(join(root, 'package.json'), JSON.stringify(pkg, null, 2))
-  } catch {
-    // noop
+    await writeRegularTemplateFile(path, JSON.stringify(pkg, null, 2))
+  } catch (error) {
+    debug('Skipping package name update: %O', error)
   }
 }
