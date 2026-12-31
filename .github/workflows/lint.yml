@@ -19,8 +19,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_CACHE: ${{ github.event_name == 'pull_request' && 'local:rw,remote:rw' || 'local:rw' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -39,6 +38,12 @@ jobs:
 
       - name: Lint
         run: pnpm check:lint
+        env:
+          TURBO_TOKEN: ${{ github.event_name == 'pull_request' && secrets.TURBO_TOKEN || '' }}
+          TURBO_TEAM: ${{ github.event_name == 'pull_request' && vars.TURBO_TEAM || '' }}
 
       - name: Publint
         run: pnpm build:cli && pnpm publint
+        env:
+          TURBO_TOKEN: ${{ github.event_name == 'pull_request' && secrets.TURBO_TOKEN || '' }}
+          TURBO_TEAM: ${{ github.event_name == 'pull_request' && vars.TURBO_TEAM || '' }}

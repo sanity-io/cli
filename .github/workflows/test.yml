@@ -77,8 +77,7 @@ jobs:
     if: needs.changes.outputs.should_run == 'true'
     runs-on: ${{ matrix.os }}
     env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_CACHE: ${{ github.event_name == 'pull_request' && 'local:rw,remote:rw' || 'local:rw' }}
     strategy:
       matrix: ${{ fromJSON(needs.changes.outputs.unit_matrix) }}
       fail-fast: false
@@ -107,6 +106,8 @@ jobs:
       - name: Unit Test on ${{ matrix.os }}
         shell: bash
         env:
+          TURBO_TOKEN: ${{ github.event_name == 'pull_request' && secrets.TURBO_TOKEN || '' }}
+          TURBO_TEAM: ${{ github.event_name == 'pull_request' && vars.TURBO_TEAM || '' }}
           SHARD_INDEX: ${{ matrix.shardIndex }}
           SHARD_TOTAL: ${{ needs.changes.outputs.unit_shard_total }}
           COLLECT_COVERAGE: ${{ matrix.node-version == 22 && matrix.os == 'ubuntu-latest' }}
@@ -202,8 +203,7 @@ jobs:
     if: needs.changes.outputs.should_run == 'true'
     runs-on: ${{ matrix.os }}
     env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_CACHE: ${{ github.event_name == 'pull_request' && 'local:rw,remote:rw' || 'local:rw' }}
     strategy:
       matrix: ${{ fromJSON(needs.changes.outputs.integration_matrix) }}
       fail-fast: false
@@ -232,6 +232,8 @@ jobs:
       - name: Integration Test on ${{ matrix.os }}
         shell: bash
         env:
+          TURBO_TOKEN: ${{ github.event_name == 'pull_request' && secrets.TURBO_TOKEN || '' }}
+          TURBO_TEAM: ${{ github.event_name == 'pull_request' && vars.TURBO_TEAM || '' }}
           SHARD_INDEX: ${{ matrix.shardIndex }}
           SHARD_TOTAL: ${{ matrix.shardTotal }}
         run: pnpm test:integration --test-timeout=60000 --shard "$SHARD_INDEX/$SHARD_TOTAL"
