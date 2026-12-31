@@ -50,8 +50,10 @@ function meets(specifier: string, range: string): boolean {
   }
 }
 
-/** Specifiers that point somewhere a package manager can't upgrade from a registry. */
-const LOCAL_SPECIFIER = /^(?:workspace|file|link|portal|git\+?[a-z]*|https?):/
+/** A registry version, range, or simple dist-tag that can be upgraded under the same name. */
+function isRegistrySpecifier(specifier: string): boolean {
+  return validRange(specifier) !== null || /^[a-z0-9_-]+$/i.test(specifier)
+}
 
 interface Manifest {
   dependencies?: Record<string, string>
@@ -77,6 +79,9 @@ export interface PackagePlan {
    * update one catalog entry twice. The `dependencies` entry is the one upgraded.
    */
   inBoth?: {devCatalog?: string; devSpecifier: string; name: string}[]
+
+  /** Existing packages whose source the codemod must preserve. */
+  keptSources?: string[]
 }
 
 type Section = keyof Manifest
@@ -105,9 +110,8 @@ function isSanityPackage(name: string): boolean {
 }
 
 /**
- * Plans the upgrade: pinned packages the project declares to their pinned range, every other
- * Sanity package to its latest version, and `required` packages (the scheduled publishing plugin, the packages moved
- * exports now come from) added to `dependencies` when the project doesn't have them.
+ * Plans the upgrade of registry packages to their pinned range or latest version.
+ * Adds `required` packages to `dependencies` when the project doesn't declare them.
  */
 export function planPackages(
   manifest: Manifest,
@@ -117,6 +121,14 @@ export function planPackages(
 ): PackagePlan {
   const plan: PackagePlan = {catalog: [], dev: [], prod: []}
   const inBoth: NonNullable<PackagePlan['inBoth']> = []
+  const keptSources = new Set<string>()
+  for (const section of SECTIONS) {
+    for (const [name, specifier] of Object.entries(manifest[section] ?? {})) {
+      if (catalogName(specifier) === undefined && !isRegistrySpecifier(specifier)) {
+        keptSources.add(name)
+      }
+    }
+  }
   // The migrated code imports icon paths, which the range Studio v7 itself needs is known to have
   const ranges: Record<string, string> = {[ICONS]: STUDIO_DEPENDENCIES[ICONS], ...pinned}
   const target = (name: string) => `${name}@${ranges[name] ?? 'latest'}`
@@ -133,8 +145,7 @@ export function planPackages(
     for (const [name, specifier] of Object.entries(dependencies ?? {})) {
       const pin = pinned[name]
       const upgraded = isSanityPackage(name) || pin !== undefined
-      if (!upgraded || LOCAL_SPECIFIER.test(specifier) || Object.hasOwn(STUDIO_DEPENDENCIES, name))
-        continue
+      if (!upgraded || keptSources.has(name) || Object.hasOwn(STUDIO_DEPENDENCIES, name)) continue
       const catalog = catalogFor(section, name, specifier)
       const prodSpecifier = manifest.dependencies?.[name]
       if (section === 'devDependencies' && prodSpecifier !== undefined) {
@@ -156,13 +167,17 @@ export function planPackages(
     }
   }
   if (inBoth.length > 0) plan.inBoth = inBoth
+  const relevantSources = [...keptSources].filter(
+    (name) => isSanityPackage(name) || Object.hasOwn(pinned, name) || required.includes(name),
+  )
+  if (relevantSources.length > 0) plan.keptSources = relevantSources
 
   const declared = new Set([
     ...Object.keys(manifest.dependencies ?? {}),
     ...Object.keys(manifest.devDependencies ?? {}),
   ])
   for (const name of required) {
-    if (!declared.has(name)) plan.prod.push(target(name))
+    if (!declared.has(name) && !keptSources.has(name)) plan.prod.push(target(name))
   }
 
   return plan
@@ -682,6 +697,9 @@ export async function upgradePackages(
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
   const notes = [
     ...(await keptPackageNotes(manifest, missing, rootIcons, workDir)),
+    ...(plan.keptSources ?? []).map(
+      (name) => `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`,
+    ),
     ...(plan.inBoth ?? []).map(
       ({devCatalog, devSpecifier, name}) =>
         `\`${name}\` is listed in both \`dependencies\` and \`devDependencies\`. The codemod upgraded the \`dependencies\` entry and left \`devDependencies\`, which still asks for \`${devSpecifier}\`${devCatalog ? ` from the \`${devCatalog}\` catalog` : ''}: remove it from \`devDependencies\`.`,

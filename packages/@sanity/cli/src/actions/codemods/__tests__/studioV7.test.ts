@@ -147,7 +147,46 @@ describe('planPackages', () => {
         [],
         pinned,
       ),
-    ).toEqual({catalog: ['@sanity/vision@latest', 'sanity@^7'], dev: [], prod: []})
+    ).toEqual({
+      catalog: ['@sanity/vision@latest', 'sanity@^7'],
+      dev: [],
+      keptSources: ['@sanity/local', 'my-sanity-plugin'],
+      prod: [],
+    })
+  })
+
+  test.each([
+    'git+ssh://git@example.com/plugins/editor.git',
+    'github:example/editor',
+    'example/editor',
+    'npm:@example/editor@^2',
+    '../editor',
+    'editor.tgz',
+    'patch:editor@npm%3A1.0.0#./patches/editor.patch',
+    'jsr:@example/editor@^2',
+    'other:example-editor',
+  ])('preserves the package source %s across dependency sections', (specifier) => {
+    const name = 'sanity-plugin-editor'
+    const plan = planPackages(
+      {
+        dependencies: {[name]: '^1.0.0'},
+        devDependencies: {[name]: specifier},
+        optionalDependencies: {'@sanity/types': '../types'},
+      },
+      ['@sanity/types'],
+      pinned,
+    )
+    expect(plan).toEqual({catalog: [], dev: [], keptSources: [name, '@sanity/types'], prod: []})
+  })
+
+  test('can still upgrade a package declared with a registry dist-tag', () => {
+    expect(planPackages({dependencies: {sanity: 'next'}}, [], pinned).prod).toEqual(['sanity@^7'])
+  })
+
+  test('adds a required registry package listed only as a peer dependency', () => {
+    const name = '@sanity/types'
+    const plan = planPackages({peerDependencies: {[name]: '^6'}}, [name], pinned)
+    expect(plan.prod).toEqual(['@sanity/types@latest'])
   })
 })
 
@@ -460,6 +499,23 @@ catalogs:
 
     expect(await upgradePackages([], {dry: false, output, pinned, workDir})).toEqual([])
     expect(installDeclaredPackages).not.toHaveBeenCalled()
+  })
+
+  test('preserves an alternate source declared in a catalog', async () => {
+    const name = 'sanity-plugin-editor'
+    const yaml = `catalog:\n  ${name}: npm:@example/editor@^2\n`
+    const workDir = project({
+      'package.json': manifest({[name]: 'catalog:'}),
+      'pnpm-workspace.yaml': yaml,
+    })
+    const notes = await upgradePackages([name], {dry: false, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(yaml)
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+    expect(notes).toContain(
+      `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`,
+    )
   })
 
   test('says what it would change on a dry run, and changes nothing', async () => {
