@@ -248,6 +248,10 @@ describe('#deploy studio', () => {
     expect(stderr).toContain('Deploying to sanity.studio')
     expect(stdout).toContain('Success! Studio deployed')
     expect(stdout).toContain('— "Existing Studio"')
+    // The build reports export usage against the deployed application
+    expect(mockBuildStudio).toHaveBeenCalledWith(
+      expect.objectContaining({applicationId: studioAppId, calledFromDeploy: true}),
+    )
   })
 
   test('deploy and undeploy target the parent Studio from a nested Blueprint checkout', async () => {

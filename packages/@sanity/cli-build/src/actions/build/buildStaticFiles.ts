@@ -7,6 +7,7 @@ import {build, type Plugin} from 'vite'
 import {copyDir} from '../../util/copyDir.js'
 import {type AutoUpdatesBuildConfig} from './autoUpdates.js'
 import {buildDebug} from './buildDebug.js'
+import {type ExportUsageCollector} from './exportUsage/createExportUsageCollector.js'
 import {
   getAppEnvironmentVariables,
   getStudioEnvironmentVariables,
@@ -40,6 +41,8 @@ interface StaticBuildOptions {
   /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
   documentComponent?: boolean
   entry?: string
+  /** Collects the sanity internals and deprecated exports the build imports. */
+  exportUsage?: ExportUsageCollector
   exposes?: WorkbenchExposes
   isApp?: boolean
   /** Blueprints build (via `@sanity/runtime-cli`) — emit the resource-bindings module. */
@@ -73,6 +76,7 @@ export async function buildStaticFiles(
     cwd,
     documentComponent,
     entry,
+    exportUsage,
     exposes,
     isApp,
     isBlueprints,
@@ -129,6 +133,7 @@ export async function buildStaticFiles(
       cwd,
       documentComponent,
       entries,
+      exportUsage,
       exposes,
       getEnvironmentVariables,
       isApp,
@@ -206,6 +211,7 @@ export async function buildStaticFiles(
     cwd,
     documentComponent,
     entries,
+    exportUsage,
     getEnvironmentVariables,
     isApp,
     isBlueprints,
