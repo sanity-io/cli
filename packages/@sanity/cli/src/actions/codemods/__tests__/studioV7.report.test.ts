@@ -6,10 +6,12 @@ import {type Output} from '@sanity/cli-core'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {type Finding} from '../../../../codemods/studioV7/types.js'
+import {PackageManagerCommandError} from '../../../util/packageManager/installPackages.js'
 import {studioV7} from '../studioV7.js'
 import {projectPath} from '../studioV7/findings.js'
 import {upgradePackages} from '../studioV7/packages.js'
 import {GENERAL_STEPS, renderReport, REPORT_FILE, writeReportFile} from '../studioV7/report.js'
+import {CodeModFinalizeError} from '../types.js'
 
 vi.mock('../studioV7/packages.js', () => ({upgradePackages: vi.fn()}))
 
@@ -141,7 +143,12 @@ const findings: Finding[] = [
   },
 ]
 
-const output = {error: vi.fn(), log: vi.fn(), warn: vi.fn()} as unknown as Output
+const output = {
+  error: vi.fn(),
+  log: vi.fn(),
+  logDiagnostic: vi.fn(),
+  warn: vi.fn(),
+} as unknown as Output
 const context = {interactive: false, json: false, output}
 
 beforeEach(() => vi.clearAllMocks())
@@ -356,6 +363,7 @@ describe('finalize', () => {
     const {packages} = JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8'))
     expect(packages).toEqual([
       "Didn't upgrade `@sanity/context` from 2.0.0 to 3.0.1: the install failed. Once it succeeds, test what uses it: it's a major version you chose not to review first (https://www.npmjs.com/package/@sanity/context).",
+      expect.stringContaining('Installing the upgraded packages failed'),
     ])
     expect(output.log).not.toHaveBeenCalledWith(
       expect.stringContaining('Upgraded `@sanity/context`'),
@@ -370,6 +378,92 @@ describe('finalize', () => {
       studioV7.finalize!({...context, dry: false, options, workDir: dir}),
     ).rejects.toThrow('Package installation failed')
     expect(output.log).toHaveBeenCalledWith(expect.stringContaining('Studio v7 migration'))
+  })
+})
+
+const failedInstall = () =>
+  new PackageManagerCommandError('Package installation failed', 'npm error code E404')
+
+const finalizeFailure = async (options: Record<string, string>, workDir: string, json: boolean) => {
+  const failure = await studioV7.finalize!({
+    ...context,
+    dry: false,
+    json,
+    options,
+    workDir,
+  }).catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(CodeModFinalizeError)
+  return failure as CodeModFinalizeError
+}
+
+describe('finalize when the install fails', () => {
+  test('writes the report file with a note on the failure, with no findings or other notes', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-finalize-'))
+    vi.mocked(upgradePackages).mockRejectedValue(failedInstall())
+
+    await finalizeFailure(
+      {reportPath: path.join(dir, 'missing.jsonl'), scheduledPublishing: 'no'},
+      dir,
+      true,
+    )
+
+    const file = JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8'))
+    expect(file.findings).toEqual([])
+    expect(file.packages).toEqual([
+      expect.stringContaining('Installing the upgraded packages failed'),
+    ])
+  })
+
+  test('fails with the report as the result, as a completed run returns it', async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(failedInstall())
+
+    const failure = await finalizeFailure(options, dir, true)
+
+    expect(failure.message).toBe('Package installation failed')
+    expect(failure.cause).toBeInstanceOf(PackageManagerCommandError)
+    const {reportFile, ...result} = failure.result as Record<string, unknown>
+    expect(reportFile).toBe(REPORT_FILE)
+    expect(result).toEqual(JSON.parse(readFileSync(path.join(dir, REPORT_FILE), 'utf8')))
+  })
+
+  test("prints the package manager's output on stderr with --json", async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(failedInstall())
+
+    await finalizeFailure(options, dir, true)
+
+    expect(output.logDiagnostic).toHaveBeenCalledExactlyOnceWith('npm error code E404')
+  })
+
+  test("leaves the package manager's output to the install helper without --json", async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(failedInstall())
+
+    await finalizeFailure(options, dir, false)
+
+    expect(output.logDiagnostic).not.toHaveBeenCalled()
+  })
+
+  test('prints nothing extra when the failure is not from the package manager', async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(new Error('Could not read package.json'))
+
+    const failure = await finalizeFailure(options, dir, true)
+
+    expect(failure.message).toBe('Could not read package.json')
+    expect(output.logDiagnostic).not.toHaveBeenCalled()
+  })
+
+  test('prints nothing extra when the package manager printed nothing', async () => {
+    const {dir, options} = reportedProject()
+    vi.mocked(upgradePackages).mockRejectedValue(
+      new PackageManagerCommandError('Package installation failed', ''),
+    )
+
+    await finalizeFailure(options, dir, true)
+
+    expect(output.logDiagnostic).not.toHaveBeenCalled()
   })
 })
 
