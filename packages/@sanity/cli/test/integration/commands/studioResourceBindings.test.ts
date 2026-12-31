@@ -138,6 +138,26 @@ describe('Studio resource bindings', {timeout: 60_000}, () => {
     expect(getDeployedStack).not.toHaveBeenCalled()
   })
 
+  test('uses the deployed app ID from sanity.cli when the Blueprint omits the Studio', async () => {
+    await Promise.all([
+      writeFile(join(cwd, blueprintFile), JSON.stringify({resources: []})),
+      writeFile(
+        join(cwd, cliConfigFile),
+        'export default {deployment: {appId: "existing-studio"}}',
+      ),
+      writeFile(
+        join(cwd, 'sanity.config.ts'),
+        `import '@sanity/blueprints/discovery'\n${configSource}`,
+      ),
+    ])
+
+    const {error} = await testCommand(ExtractManifestCommand, [])
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('ownershipAction: {type: "attach", id: "existing-studio"')
+    expect(getDeployedStack).not.toHaveBeenCalled()
+  })
+
   test('prints the Dashboard URL from the Studio without a CLI config', async () => {
     const {error, stdout} = await testCommand(ManageCommand, ['--print-url'])
 

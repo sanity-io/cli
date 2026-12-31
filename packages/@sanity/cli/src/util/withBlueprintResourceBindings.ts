@@ -49,7 +49,7 @@ export async function withBlueprintResourceBindings<T>(
       if (checkClassicDiscovery) {
         await assertNoResourceDiscoveryInClassicMode(
           workDir,
-          getClassicModeFix(mode, workDir),
+          () => getClassicModeFix(mode, workDir),
           configPath,
         )
       }
