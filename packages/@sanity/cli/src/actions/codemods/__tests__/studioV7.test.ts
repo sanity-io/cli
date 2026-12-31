@@ -566,6 +566,7 @@ catalogs:
   test.each([
     manifest({sanity: 'catalog:'}),
     manifest({sanity: '^6'}, {sanity: 'catalog:unknown'}),
+    manifest({sanity: 'file:../studio'}, {sanity: 'catalog:unknown'}),
   ])('preserves declarations when a catalog entry cannot be resolved', async (pkg) => {
     const workDir = project({'package.json': pkg})
 
@@ -575,7 +576,7 @@ catalogs:
     expect(installDeclaredPackages).not.toHaveBeenCalled()
     expect(readFileSync(path.join(workDir, 'package.json'), 'utf8')).toBe(pkg)
     expect(notes).toEqual([
-      'Could not resolve the catalog source for `sanity`. Confirm the source and update the catalog manually to a Studio v7-compatible version (expected `sanity@^7`).',
+      'Kept the declared source for `sanity`. Check that it supports Studio v7. A catalog entry could not be resolved. Confirm its source, then update the entry manually to a Studio v7-compatible version (expected `sanity@^7`).',
     ])
   })
 })

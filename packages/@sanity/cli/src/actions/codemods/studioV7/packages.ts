@@ -707,15 +707,14 @@ export async function upgradePackages(
   const notes = [
     ...(await keptPackageNotes(manifest, missing, rootIcons, workDir)),
     ...(plan.keptSources ?? []).map((name) => {
+      const kept = `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`
       const unresolved = SECTIONS.some((section) =>
         manifest[section]?.[name]?.startsWith('catalog:'),
       )
-      if (!unresolved) {
-        return `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`
-      }
+      if (!unresolved) return kept
       const range = pinned[name]
       const expected = range === undefined ? '' : ` (expected \`${name}@${range}\`)`
-      return `Could not resolve the catalog source for \`${name}\`. Confirm the source and update the catalog manually to a Studio v7-compatible version${expected}.`
+      return `${kept} A catalog entry could not be resolved. Confirm its source, then update the entry manually to a Studio v7-compatible version${expected}.`
     }),
     ...(plan.inBoth ?? []).map(
       ({devCatalog, devSpecifier, name}) =>
