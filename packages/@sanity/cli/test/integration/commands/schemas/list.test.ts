@@ -19,7 +19,7 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
     vi.clearAllMocks()
   })
 
-  test('should list schemas in table format', async () => {
+  test('lists every stored schema in a dataset in table format', async () => {
     mockApi({
       apiVersion: SCHEMA_API_VERSION,
       uri: `/projects/${projectId}/datasets/test/schemas`,
@@ -28,6 +28,11 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
         _createdAt: '2025-01-21T18:49:44Z',
         _id: '_.schemas.production',
         workspace: {name: 'production'},
+      },
+      {
+        _createdAt: '2025-01-23T18:49:44Z',
+        _id: '_.schemas.backoffice',
+        workspace: {name: 'backoffice'},
       },
     ])
     mockApi({
@@ -44,6 +49,7 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
     const {stdout} = await testCommand(ListSchemaCommand, [])
 
     expect(stdout).toContain('_.schemas.production')
+    expect(stdout).toContain('_.schemas.backoffice')
     expect(stdout).toContain('_.schemas.staging')
   })
 
@@ -210,9 +216,15 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
       uri: `/projects/${projectId}/datasets/staging/schemas`,
     }).reply(200, [])
 
-    const {stdout} = await testCommand(ListSchemaCommand, [])
+    const {stdout} = await testCommand(ListSchemaCommand, ['--json'])
 
-    expect(stdout).toContain('↳ Failed to fetch schema from "test":\n  Bad request')
+    const {error} = JSON.parse(stdout)
+    expect(error.oclif.exit).toBe(1)
+    expect(error.message).toContain(
+      `Could not read schemas in dataset "test" in project "${projectId}"`,
+    )
+    expect(error.message).toContain('Bad request')
+    expect(error.message).not.toContain('No schemas found')
   })
 
   test('writes JSON diagnostics to stderr without corrupting stdout', async () => {
@@ -234,7 +246,7 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
     const {stderr, stdout} = await testCommand(ListSchemaCommand, ['--json'])
 
     expect(JSON.parse(stdout)).toEqual([expect.objectContaining({_id: '_.schemas.staging'})])
-    expect(stderr).toContain('Failed to fetch schema from "test"')
+    expect(stderr).toContain('Could not read schemas in dataset "test"')
   })
 
   test('prints warning if schema request fails due to permissions', async () => {
@@ -247,8 +259,9 @@ describe('#schema:list', {timeout: 60 * 1000}, () => {
       uri: `/projects/${projectId}/datasets/staging/schemas`,
     }).reply(200, [])
 
-    const {stdout} = await testCommand(ListSchemaCommand, [])
+    const {error} = await testCommand(ListSchemaCommand, [])
 
-    expect(stdout).toContain('↳ No permissions to read schema from "test".')
+    expect(error?.message).toContain('No permission to read schemas in dataset "test"')
+    expect(error?.message).toContain('SANITY_AUTH_TOKEN')
   })
 })

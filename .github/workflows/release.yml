@@ -22,20 +22,16 @@ jobs:
       published: ${{ steps.changesets.outputs.published }}
       publishedPackages: ${{ steps.changesets.outputs.publishedPackages }}
 
-    env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-
     steps:
       - name: Generate GitHub App Token
         id: generate_token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
         with:
           app-id: ${{ secrets.ECOSPARK_APP_ID }}
           private-key: ${{ secrets.ECOSPARK_APP_PRIVATE_KEY }}
 
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           token: ${{ steps.generate_token.outputs.token }}
@@ -55,14 +51,11 @@ jobs:
       - name: Setup Environment
         uses: ./.github/actions/setup
         with:
-          node-version: 24
-
-        # Update npm to use trusted publishing (OIDC)
-      - name: Update npm
-        run: npm install -g npm@latest
+          # Pin Node to fix the bundled npm version used for publishing.
+          node-version: 24.24.0
 
       - name: Build packages
-        run: pnpm run build:cli
+        run: pnpm run build:cli --cache=local:rw
 
       - name: Create Release Pull Request or Publish
         id: changesets
@@ -96,7 +89,7 @@ jobs:
     if: ${{ needs.release.outputs.published == 'true' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Mark SDK issues as done
         uses: sanity-io/mark-issues-done-action@88e6a3e6bc5a9c86d45873c4dba3302a4cafcb65 # main

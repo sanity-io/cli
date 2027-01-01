@@ -1,4 +1,4 @@
-import {readdir, readFile, writeFile} from 'node:fs/promises'
+import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises'
 import {platform} from 'node:os'
 import {join, relative, sep} from 'node:path'
 
@@ -89,6 +89,22 @@ describe('#build studio', {timeout: (platform() === 'win32' ? 120 : 60) * 1000},
     // Federation artifacts should NOT be present when federation is not enabled
     expect(files).not.toContain('federation')
     expect(files).not.toContain('mf-manifest.json')
+  })
+
+  test('builds the parent Studio from a subdirectory with a CLI config but no app', async () => {
+    const cwd = await testFixture('basic-studio')
+    const scriptsDir = join(cwd, 'scripts')
+    await mkdir(scriptsDir)
+    await writeFile(join(scriptsDir, 'sanity.cli.ts'), 'export default {api: {dataset: "staging"}}')
+    process.chdir(scriptsDir)
+
+    const {error} = await testCommand(BuildCommand, ['--yes'], {config: {root: cwd}})
+
+    if (error) throw error
+    expect(await readdir(join(cwd, 'dist'))).toContain('index.html')
+    expect(await readFile(join(cwd, '.sanity', 'runtime', 'app.js'), 'utf8')).toContain(
+      'import studioConfig from "../../sanity.config.ts"',
+    )
   })
 
   // Skipped on Windows: forcing `@module-federation/vite`'s plugins to run

@@ -122,12 +122,12 @@ export async function scaffoldAndInstall({
 }): Promise<{pkgManager: PackageManager}> {
   const {autoUpdates, git, install, overwriteFiles, packageManager, templateToken, unattended} =
     options
-  const noGit = typeof git === 'boolean' && !git ? true : undefined
 
   await bootstrapTemplate({
     autoUpdates,
     bearerToken: templateToken,
     dataset: datasetName,
+    git,
     organizationId,
     output,
     outputPath,
@@ -162,13 +162,10 @@ export async function scaffoldAndInstall({
     output.log(`Skipped dependency install. Run ${getInstallCommand(pkgManager)} to install them.`)
   }
 
-  const useGit = !noGit && (git === undefined || Boolean(git))
-  const commitMessage = git
   await writeStagingEnvIfNeeded(output, outputPath)
 
-  // Try initializing a git repository
-  if (useGit) {
-    tryGitInit(outputPath, typeof commitMessage === 'string' ? commitMessage : undefined)
+  if (!remoteTemplateInfo && (git === undefined || git)) {
+    tryGitInit(outputPath, typeof git === 'string' ? git : undefined)
   }
 
   return {pkgManager}

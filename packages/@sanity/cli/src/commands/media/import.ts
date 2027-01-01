@@ -11,17 +11,22 @@ import {type OperatorFunction, pipe, scan, tap} from 'rxjs'
 import {importer, type State} from '../../actions/media/importMedia.js'
 import {importMediaDebug} from '../../actions/media/importMediaDebug.js'
 import {ingestMediaAssetFromUrlWithProgress} from '../../actions/media/ingestMediaAssetFromUrlWithProgress.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readDatasetTarget, readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {promptForMediaLibrary} from '../../prompts/promptForMediaLibrary.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
 import {getMediaLibraries} from '../../services/mediaLibraries.js'
 import {getAssetFilenameError, getIngestUrlError} from '../../util/assetSourceValidation.js'
 import {getAssetUploadErrorMessage} from '../../util/assetUploadErrors.js'
 import {isRemoteAssetSource} from '../../util/isRemoteAssetSource.js'
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {parseAspectFlags} from '../../util/parseAspectFlags.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const flags = {
+  ...getBlueprintsFlag(),
   ...getProjectIdFlag({
     description: 'Project ID to import media to',
     semantics: 'override',
@@ -122,10 +127,24 @@ export class MediaImportCommand extends SanityCommand<typeof MediaImportCommand>
       this.error(sourceUrlError, {exit: exitCodes.USAGE_ERROR})
     }
 
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-
-    const cliConfig = await this.tryGetCliConfig()
-    const dataset = cliConfig.api?.dataset
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const projectId =
+      mode === 'blueprints'
+        ? (
+            await resolveCommandTarget({
+              mode,
+              project: flags.project,
+              unattended: this.isUnattended(),
+            })
+          ).projectId
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({fallback: () => promptForProject()})))
+    let dataset: string | undefined
+    if (mode === 'classic') {
+      dataset =
+        readDatasetTarget() ??
+        (await loadOptionalCliConfig(() => this.tryGetCliConfig())).api?.dataset
+    }
 
     let mediaLibraries
     try {

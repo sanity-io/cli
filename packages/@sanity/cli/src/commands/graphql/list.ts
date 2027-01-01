@@ -2,13 +2,16 @@ import {styleText} from 'node:util'
 
 import {exitCodes, getProjectCliClient, SanityCommand, subdebug} from '@sanity/cli-core'
 
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {getStudioProjectOrPrompt} from '../../actions/projects/getStudioProjectOrPrompt.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {readProjectTarget} from '../../actions/targets/targetEnvironment.js'
 import {
   GRAPHQL_API_VERSION,
   type GraphQLEndpoint,
   listGraphQLEndpoints,
 } from '../../services/graphql.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const listGraphQLDebug = subdebug('graphql:list')
 
@@ -26,6 +29,7 @@ export class List extends SanityCommand<typeof List> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list GraphQL endpoints for',
       semantics: 'override',
@@ -33,11 +37,25 @@ export class List extends SanityCommand<typeof List> {
   }
 
   public async run(): Promise<void> {
-    await this.parse(List)
-
-    const projectId = await this.getProjectId({
-      fallback: () => promptForProject({}),
-    })
+    const {flags} = await this.parse(List)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const projectId =
+      mode === 'blueprints'
+        ? (
+            await resolveCommandTarget({
+              mode,
+              project: flags.project,
+              unattended: this.isUnattended(),
+            })
+          ).projectId
+        : (readProjectTarget(flags.project) ??
+          (await this.getProjectId({
+            fallback: () =>
+              getStudioProjectOrPrompt({
+                blueprints: flags.blueprints,
+                getProjectRoot: () => this.getProjectRoot(),
+              }),
+          })))
 
     let endpoints: GraphQLEndpoint[] | undefined
     try {

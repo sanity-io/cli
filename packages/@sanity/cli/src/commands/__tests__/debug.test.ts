@@ -1,4 +1,7 @@
+import {join} from 'node:path'
+
 import {
+  exitCodes,
   getCliToken,
   getCliTokenInfo,
   getStudioConfig,
@@ -14,6 +17,12 @@ import {gatherAuthInfo} from '../../actions/debug/gatherDebugInfo.js'
 import {PROJECTS_API_VERSION} from '../../services/projects.js'
 import {USERS_API_VERSION} from '../../services/user.js'
 import {Debug} from '../debug.js'
+
+const {hasBlueprintConfig, inspectCheckoutBlueprint} = vi.hoisted(() => ({
+  hasBlueprintConfig: vi.fn(),
+  inspectCheckoutBlueprint: vi.fn(),
+}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig, inspectCheckoutBlueprint}))
 
 // Mock fs/promises for findCliConfigFile
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -78,6 +87,7 @@ const defaultMocks = {
 
 beforeEach(() => {
   vi.stubEnv('SANITY_INTERNAL_ENV', 'production')
+  vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'false')
   vi.mocked(getCliTokenInfo).mockImplementation(async () => {
     const token = await getCliToken()
     return token ? {source: 'SANITY_AUTH_TOKEN environment variable', token} : undefined
@@ -93,6 +103,156 @@ afterEach(() => {
 })
 
 describe('#debug', () => {
+  describe('Blueprint section', () => {
+    const directory = convertToSystemPath('/test/project')
+    const stackLink = join(directory, '.sanity', 'blueprint.config.json')
+
+    beforeEach(() => {
+      vi.mocked(getCliToken).mockResolvedValue(undefined)
+      vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
+      hasBlueprintConfig.mockReturnValue(true)
+    })
+
+    test.each(['project', 'organization'])(
+      'reports the linked %s Stack and scope',
+      async (scopeType) => {
+        inspectCheckoutBlueprint.mockReturnValueOnce({
+          directory,
+          scopeId: 'linked-scope',
+          scopeType,
+          stackId: 'ST-checkout',
+        })
+
+        const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+          mocks: {...defaultMocks, token: undefined},
+        })
+
+        expect(error).toBeUndefined()
+        expect(stdout).toContain('Targeting mode: blueprints')
+        expect(stdout).toContain('Blueprint:')
+        expect(stdout).toContain(`Stack link: ${stackLink}`)
+        expect(stdout).toContain('Stack: ST-checkout')
+        expect(stdout).toContain(`Scope: ${scopeType} linked-scope`)
+      },
+    )
+
+    test.each([
+      {
+        label: 'Expected Stack link path',
+        link: {unlinked: true},
+        message: 'This Blueprint has no linked Stack.',
+      },
+      {
+        label: 'Stack link',
+        link: {incompleteLink: true},
+        message: 'The Stack link is incomplete.',
+      },
+    ])('reports local link status when $message', async ({label, link, message}) => {
+      inspectCheckoutBlueprint.mockReturnValueOnce({directory, ...link})
+
+      const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain(`${label}: ${stackLink}`)
+      expect(stdout).toContain(message)
+      expect(stdout).toContain('sanity blueprints config --edit')
+    })
+
+    test('reports when the checkout has no Blueprint', async () => {
+      inspectCheckoutBlueprint.mockReturnValueOnce(undefined)
+      hasBlueprintConfig.mockReturnValue(false)
+
+      const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Targeting mode: unavailable')
+      expect(stdout).toContain('Blueprint:')
+      expect(stdout).toContain('No Blueprint found in this checkout.')
+    })
+
+    test('keeps the other diagnostics available when the Stack link cannot be read', async () => {
+      const cause = new Error('EACCES: cannot read private-link-file')
+      const readError = new Error('Unable to read Stack link', {cause})
+      inspectCheckoutBlueprint.mockReturnValueOnce({
+        directory,
+        error: readError,
+      })
+
+      const {error, stdout} = await testCommand(Debug, ['--blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain(`Stack link: ${stackLink}`)
+      expect(stdout).toContain(
+        'Could not read the local Stack link. Check that the file is readable.',
+      )
+      expect(stdout).toContain('Run `sanity blueprints config --edit` to update the link.')
+      expect(stdout).not.toContain(readError.message)
+      expect(stdout).not.toContain(cause.message)
+      expect(stdout).toContain('Project:')
+    })
+
+    test('reports invalid JSON without revealing the link file contents', async () => {
+      const excerpt = 'sensitive-link-file-excerpt'
+      inspectCheckoutBlueprint.mockReturnValueOnce({
+        directory,
+        error: new Error('Unable to parse link', {cause: new SyntaxError(excerpt)}),
+      })
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+
+      const {error, stdout} = await testCommand(Debug, [], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Targeting mode: blueprints')
+      expect(stdout).toContain(`Stack link: ${stackLink}`)
+      expect(stdout).toContain(
+        'The file contains invalid JSON. Run `sanity blueprints config --edit` to recreate the link.',
+      )
+      expect(stdout).not.toContain(excerpt)
+    })
+
+    test.each([
+      {setting: undefined, showsMode: false},
+      {setting: 'false', showsMode: true},
+    ])(
+      'reports the targeting mode only when configured (env: $setting)',
+      async ({setting, showsMode}) => {
+        vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', setting)
+        const {error, stdout} = await testCommand(Debug, [], {
+          mocks: {...defaultMocks, token: undefined},
+        })
+
+        expect(error).toBeUndefined()
+        if (showsMode) {
+          expect(stdout).toContain('Targeting mode: classic')
+        } else {
+          expect(stdout).not.toContain('Targeting mode:')
+        }
+        expect(stdout).not.toContain('Blueprint:')
+        expect(inspectCheckoutBlueprint).not.toHaveBeenCalled()
+      },
+    )
+
+    test('skips the Blueprint section with --no-blueprints', async () => {
+      vi.stubEnv('SANITY_CLI_BLUEPRINTS_ENABLED', 'true')
+      const {error, stdout} = await testCommand(Debug, ['--no-blueprints'], {
+        mocks: {...defaultMocks, token: undefined},
+      })
+
+      expect(error).toBeUndefined()
+      expect(stdout).toContain('Targeting mode: classic')
+      expect(stdout).not.toContain('Blueprint:')
+      expect(inspectCheckoutBlueprint).not.toHaveBeenCalled()
+    })
+  })
+
   describe('User section', () => {
     test('shows user info when logged in with project context', async () => {
       vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
@@ -183,30 +343,46 @@ describe('#debug', () => {
   })
 
   describe('Authentication section', () => {
-    test('shows redacted auth token by default', async () => {
-      vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
-      vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
+    const originalStdoutIsTTY = process.stdout.isTTY
 
-      mockApi({
-        apiVersion: USERS_API_VERSION,
-        projectId: 'project123',
-        uri: '/users/me',
-      }).reply(200, {
-        email: 'test@example.com',
-        id: 'user123',
-        name: 'Test User',
-        provider: 'google',
-      })
-
-      const {error, stdout} = await testCommand(Debug, [], {mocks: defaultMocks})
-
-      if (error) throw error
-      expect(stdout).toContain('Authentication:')
-      expect(stdout).toContain('<redacted>')
-      expect(stdout).toContain('Token source: SANITY_AUTH_TOKEN environment variable')
-      expect(stdout).toContain('(run with --secrets to reveal token)')
-      expect(stdout).not.toContain('mock-auth-token')
+    afterEach(() => {
+      process.stdout.isTTY = originalStdoutIsTTY
     })
+
+    test.each([
+      {isInteractive: true, showsHint: true, stdoutIsTTY: true},
+      {isInteractive: false, showsHint: false, stdoutIsTTY: true},
+      {isInteractive: true, showsHint: false, stdoutIsTTY: false},
+    ])(
+      'redacts the auth token by default (interactive: $isInteractive, stdout TTY: $stdoutIsTTY)',
+      async ({isInteractive, showsHint, stdoutIsTTY}) => {
+        process.stdout.isTTY = stdoutIsTTY
+        vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
+        vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
+
+        mockApi({
+          apiVersion: USERS_API_VERSION,
+          projectId: 'project123',
+          uri: '/users/me',
+        }).reply(200, {
+          email: 'test@example.com',
+          id: 'user123',
+          name: 'Test User',
+          provider: 'google',
+        })
+
+        const {error, stdout} = await testCommand(Debug, [], {
+          mocks: {...defaultMocks, isInteractive},
+        })
+
+        if (error) throw error
+        expect(stdout).toContain('Authentication:')
+        expect(stdout).toContain('<redacted>')
+        expect(stdout).toContain('Token source: SANITY_AUTH_TOKEN environment variable')
+        expect(stdout.includes('(run with --secrets to reveal token)')).toBe(showsHint)
+        expect(stdout).not.toContain('mock-auth-token')
+      },
+    )
 
     test('shows the config file containing the auth token', async () => {
       vi.mocked(getCliTokenInfo).mockResolvedValue({
@@ -230,7 +406,8 @@ describe('#debug', () => {
       expect(auth.authTokenSource).toBe('/test/custom-config.json')
     })
 
-    test('shows actual auth token with --secrets flag', async () => {
+    test('shows the auth token with --secrets in an interactive terminal', async () => {
+      process.stdout.isTTY = true
       vi.mocked(getCliToken).mockResolvedValue('secret-token-12345')
       vi.mocked(tryFindStudioConfigPath).mockResolvedValue(undefined)
 
@@ -248,6 +425,7 @@ describe('#debug', () => {
       const {error, stdout} = await testCommand(Debug, ['--secrets'], {
         mocks: {
           ...defaultMocks,
+          isInteractive: true,
           token: 'secret-token-12345',
         },
       })
@@ -257,6 +435,28 @@ describe('#debug', () => {
       expect(stdout).not.toContain('<redacted>')
       expect(stdout).not.toContain('(run with --secrets to reveal token)')
     })
+
+    test.each([
+      {isInteractive: false, stdoutIsTTY: true},
+      {isInteractive: true, stdoutIsTTY: false},
+    ])(
+      'rejects --secrets (interactive: $isInteractive, stdout TTY: $stdoutIsTTY)',
+      async ({isInteractive, stdoutIsTTY}) => {
+        process.stdout.isTTY = stdoutIsTTY
+        vi.mocked(getCliToken).mockResolvedValue('mock-auth-token')
+
+        const {error, stdout} = await testCommand(Debug, ['--secrets'], {
+          mocks: {...defaultMocks, isInteractive},
+        })
+
+        expect(error).toMatchObject({
+          message: expect.stringContaining('Run sanity whoami to check your sign-in status.'),
+          oclif: {exit: exitCodes.USAGE_ERROR},
+        })
+        expect(stdout).toBe('')
+        expect(getCliTokenInfo).not.toHaveBeenCalled()
+      },
+    )
 
     test('does not show authentication section when not logged in', async () => {
       vi.mocked(getCliToken).mockResolvedValue(undefined)

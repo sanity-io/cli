@@ -2,9 +2,10 @@ import {Args} from '@oclif/core'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {validateDatasetName} from '../../../actions/dataset/validateDatasetName.js'
-import {promptForProject} from '../../../prompts/promptForProject.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../../actions/targets/resolveProjectForCommand.js'
 import {listDatasets} from '../../../services/datasets.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 
 const getDebug = subdebug('dataset:visibility:get')
 
@@ -26,6 +27,7 @@ export class DatasetVisibilityGetCommand extends SanityCommand<typeof DatasetVis
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to get dataset visibility for',
       semantics: 'override',
@@ -35,15 +37,15 @@ export class DatasetVisibilityGetCommand extends SanityCommand<typeof DatasetVis
   static override hiddenAliases: string[] = ['dataset:visibility:get']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(DatasetVisibilityGetCommand)
+    const {args, flags} = await this.parse(DatasetVisibilityGetCommand)
     const {dataset} = args
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.datasets'}],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [{grant: 'read', permission: 'sanity.project.datasets'}],
+      resolveBlueprintMode(flags.blueprints),
+    )
 
     const dsError = validateDatasetName(dataset)
     if (dsError) {

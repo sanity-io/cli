@@ -8,6 +8,7 @@ import {isInteractive} from '@sanity/cli-core/util'
 import {getTimer, logSymbols} from '@sanity/cli-core/ux'
 import {readBuiltManifest, type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {parse as semverParse} from 'semver'
+import {type Plugin} from 'vite'
 
 import {StudioBuildTrace} from '../../telemetry/build.telemetry.js'
 import {
@@ -25,7 +26,12 @@ import {getApiPreconnectOrigin} from './getApiPreconnectOrigin.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getStudioEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
+import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
+import {
+  warnAboutSecretEnvironmentVariables,
+  warnAboutSecretsInBuildOutput,
+} from './secretScan/scanForSecrets.js'
 
 export interface BuildStudioEventListener extends BuildEventListener {
   onBuildEnd: MessageFunc
@@ -63,12 +69,15 @@ export interface BuildOptions {
   output: Output
   reactCompiler: boolean | CliConfig['reactCompiler'] | undefined
   schemaExtraction: CliConfig['schemaExtraction']
+  secretScan: CliConfig['secretScan']
   sourceMap: boolean
   stats: boolean
   unattendedMode: boolean
   vite: UserViteConfig | undefined
   workDir: string
 
+  /** Plugins the caller adds to the build, eg. the resource bindings plugin for `sanity build`. */
+  additionalPlugins?: Plugin[]
   /**
    * The `api` section of the CLI config. Its project ID (and `apiHost`, when set)
    * determine the API origin hinted with `preconnect` in the emitted `index.html`.
@@ -111,6 +120,7 @@ export async function buildStudio(
     output,
     reactCompiler,
     schemaExtraction,
+    secretScan,
     sourceMap,
     stats,
     unattendedMode,
@@ -211,14 +221,12 @@ export async function buildStudio(
     }
   }
 
-  const envVarKeys = Object.keys(getStudioEnvironmentVariables())
-  if (envVarKeys.length > 0) {
-    output.log('\nIncluding the following environment variables as part of the JavaScript bundle:')
-    for (const key of envVarKeys) {
-      output.log(`- ${key}`)
-    }
-    output.log('')
-  }
+  const envVars = getStudioEnvironmentVariables()
+  logPublicEnvironmentVariables(output, Object.keys(envVars), 'studio')
+  const knownSecrets = warnAboutSecretEnvironmentVariables(output, envVars, 'studio', {
+    allowedKeys: secretScan?.allowEnvironmentVariables,
+    onDetect: secretScan?.onDetect,
+  })
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
@@ -268,6 +276,7 @@ export async function buildStudio(
     timer.start('bundleStudio')
 
     const bundle = await buildStaticFiles({
+      additionalPlugins: options.additionalPlugins,
       apiPreconnectOrigin: isApp ? undefined : getApiPreconnectOrigin(api),
       autoUpdates,
       basePath,
@@ -294,6 +303,11 @@ export async function buildStudio(
     const buildDuration = timer.end('bundleStudio')
 
     onBuildEnd({message: `Build Sanity Studio (${buildDuration.toFixed(0)}ms)`})
+
+    await warnAboutSecretsInBuildOutput(output, outputDir, 'studio', {
+      ignoredValues: knownSecrets,
+      onDetect: secretScan?.onDetect,
+    })
 
     trace.complete()
     if (stats) {

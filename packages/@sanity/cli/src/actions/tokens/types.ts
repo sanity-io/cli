@@ -21,18 +21,24 @@ export interface Membership {
   resourceUserId?: string | null
 }
 
+export type RobotCreator = {id: null; type: 'service'} | {id: string; type: 'robot' | 'user'}
+
 export interface Robot {
   createdAt: string
   id: string
   label: string
   memberships: Membership[]
 
+  createdBy?: RobotCreator
+  description?: string
   expiresAt?: string | null
+  lastSeenAt?: string
   managedBy?: {
     resourceId: string
     resourceType: string
   }
   tokenId?: string
+  tokenPrefix?: string
 }
 
 export interface RobotWithToken extends Robot {

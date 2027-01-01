@@ -36,7 +36,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@sanity/blueprints": "^0.35.0"
+    "@sanity/blueprints": "^0.39.0"
   },
   "devDependencies": {
     "@swc/cli": "catalog:",

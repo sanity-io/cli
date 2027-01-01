@@ -66,7 +66,14 @@ function prepare(config: CliConfig, versions: Record<string, string>, dry = fals
   vi.mocked(getCliConfig).mockResolvedValue(config)
   vi.mocked(getLocalPackageVersion).mockImplementation(async (name) => versions[name] ?? null)
 
-  return dashboardViewsV1.prepare!({dry, output, workDir})
+  return dashboardViewsV1.prepare!({
+    answers: {},
+    dry,
+    interactive: true,
+    json: false,
+    output,
+    workDir,
+  })
 }
 
 describe('dashboard-views-v1 codemod prepare', () => {
@@ -78,7 +85,7 @@ describe('dashboard-views-v1 codemod prepare', () => {
   })
 
   test('targets the files of every view and web worker except the window view', async () => {
-    await expect(prepare({app}, {'@sanity/sdk-react': '3.15.0'})).resolves.toEqual({
+    await expect(prepare({app}, {'@sanity/sdk-react': '3.21.0'})).resolves.toEqual({
       options: {sdkPackage: '@sanity/sdk-react'},
       paths: ['src/views/panel.tsx', 'src/views/tile.tsx', 'src/feed.ts'].map((src) =>
         path.resolve(workDir, src),
@@ -86,16 +93,16 @@ describe('dashboard-views-v1 codemod prepare', () => {
     })
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(upgradeRequiredPackages).toHaveBeenCalledWith(
-      [{min: '3.15.0', name: '@sanity/sdk-react', neededBy}],
+      [{min: '3.21.0', name: '@sanity/sdk-react', neededBy}],
       {dry: false, output, workDir},
     )
   })
 
   test('installs @sanity/sdk-react for views even when @sanity/sdk is installed', async () => {
-    await prepare({app}, {'@sanity/sdk': '3.15.0'})
+    await prepare({app}, {'@sanity/sdk': '3.21.0'})
 
     expect(installNewPackages).toHaveBeenCalledWith(
-      {packageManager: 'pnpm', packages: ['@sanity/sdk-react@^3.15.0']},
+      {packageManager: 'pnpm', packages: ['@sanity/sdk-react@^3.21.0']},
       {output, workDir},
     )
   })
@@ -103,14 +110,14 @@ describe('dashboard-views-v1 codemod prepare', () => {
   test('lists the missing SDK package and still offers upgrades when the install is declined', async () => {
     vi.mocked(confirm).mockResolvedValue(false)
 
-    await prepare({app}, {'@sanity/sdk': '3.15.0'})
+    await prepare({app}, {'@sanity/sdk': '3.21.0'})
 
     expect(confirm).toHaveBeenCalledWith({
       default: true,
-      message: 'Install @sanity/sdk-react@^3.15.0 now?',
+      message: 'Install @sanity/sdk-react@^3.21.0 now?',
     })
     expect(output.log).toHaveBeenCalledWith(
-      'Install @sanity/sdk-react@^3.15.0 before you run `sanity dev`.',
+      'Install @sanity/sdk-react@^3.21.0 before you run `sanity dev`.',
     )
     expect(installNewPackages).not.toHaveBeenCalled()
     expect(upgradeRequiredPackages).toHaveBeenCalledWith(expect.any(Array), {
@@ -123,7 +130,7 @@ describe('dashboard-views-v1 codemod prepare', () => {
   test.each([
     [
       '@sanity/sdk-react when it is installed',
-      {'@sanity/sdk-react': '3.15.0'},
+      {'@sanity/sdk-react': '3.21.0'},
       '@sanity/sdk-react',
     ],
     ['@sanity/sdk otherwise', {}, '@sanity/sdk'],
@@ -132,7 +139,7 @@ describe('dashboard-views-v1 codemod prepare', () => {
       options: {sdkPackage},
     })
     expect(upgradeRequiredPackages).toHaveBeenCalledWith(
-      [{min: '3.15.0', name: sdkPackage, neededBy}],
+      [{min: '3.21.0', name: sdkPackage, neededBy}],
       {dry: false, output, workDir},
     )
   })
@@ -143,10 +150,10 @@ describe('dashboard-views-v1 codemod prepare', () => {
   ])('only lists the package changes %s', async (_, dry, interactive) => {
     vi.mocked(isInteractive).mockReturnValue(interactive)
 
-    await prepare({app}, {'@sanity/sdk': '3.15.0'}, dry)
+    await prepare({app}, {'@sanity/sdk': '3.21.0'}, dry)
 
     expect(output.log).toHaveBeenCalledWith(
-      'Install @sanity/sdk-react@^3.15.0 before you run `sanity dev`.',
+      'Install @sanity/sdk-react@^3.21.0 before you run `sanity dev`.',
     )
     expect(confirm).not.toHaveBeenCalled()
     expect(installNewPackages).not.toHaveBeenCalled()

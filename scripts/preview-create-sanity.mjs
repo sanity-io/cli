@@ -189,7 +189,7 @@ try {
     console.log(`Preview registry: ${registryUrl}`)
     console.log('Run from an empty directory in a second terminal:')
     console.log(
-      `XDG_CACHE_HOME=${JSON.stringify(npmEnv.XDG_CACHE_HOME)} npm_config_registry=${registryUrl} npm_config_replace_registry_host=npmjs npm_config_cache="$(mktemp -d)" npm create --yes sanity@blueprints -- --with-blueprints --yes --project "$PROJECT_ID" --dataset production`,
+      `XDG_CACHE_HOME=${JSON.stringify(npmEnv.XDG_CACHE_HOME)} npm_config_registry=${registryUrl} npm_config_replace_registry_host=npmjs npm_config_cache="$(mktemp -d)" npm create --yes sanity@blueprints -- --blueprints --yes --project "$PROJECT_ID" --dataset production`,
     )
     console.log('Press Ctrl-C to stop the preview registry.')
     await Promise.race([once(process, 'SIGINT'), once(process, 'SIGTERM')])

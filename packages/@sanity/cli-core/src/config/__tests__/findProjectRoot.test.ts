@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 
 import {runWithCliExecutionContext} from '../../executionContext'
 import {readJsonFile} from '../../util/readJsonFile'
+import {getCliConfig} from '../cli/getCliConfig.js'
 import {findProjectRoot} from '../findProjectRoot'
 
 function convertToSystemPath(unixPath: string): string {
@@ -25,12 +26,14 @@ vi.mock('node:fs/promises', () => ({
 vi.mock('../../util/readJsonFile', () => ({
   readJsonFile: vi.fn(),
 }))
+vi.mock('../cli/getCliConfig.js', () => ({getCliConfig: vi.fn()}))
 
 describe('#findProjectRoot', () => {
   const mockCwd = convertToSystemPath('/mock/project/path')
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getCliConfig).mockResolvedValue({})
   })
 
   afterEach(() => {
@@ -183,7 +186,7 @@ describe('#findProjectRoot', () => {
     await expect(findProjectRoot(mockCwd)).rejects.toThrow('Multiple app config files found')
   })
 
-  test('prioritizes studio config over app config when both are present', async () => {
+  test('prioritizes studio config over app config when both are in the same directory', async () => {
     // Mock access to return true for both studio and app config files
     vi.mocked(access).mockImplementation((path) => {
       if (path === join(mockCwd, 'sanity.config.ts') || path === join(mockCwd, 'sanity.cli.ts')) {
@@ -197,6 +200,91 @@ describe('#findProjectRoot', () => {
       directory: mockCwd,
       path: join(mockCwd, 'sanity.config.ts'),
       type: 'studio',
+    })
+  })
+
+  test.each([
+    {app: {entry: './src/App'}, type: 'app'},
+    {app: undefined, type: 'studio'},
+  ])('resolves the $type when a CLI config is nested inside a studio', async ({app, type}) => {
+    const studioRoot = convertToSystemPath('/mock/project')
+    vi.mocked(getCliConfig).mockResolvedValue({app})
+
+    vi.mocked(access).mockImplementation((path) => {
+      if (
+        path === join(studioRoot, 'sanity.config.ts') ||
+        path === join(studioRoot, 'sanity.cli.ts') ||
+        path === join(mockCwd, 'sanity.cli.ts')
+      ) {
+        return Promise.resolve()
+      }
+      return Promise.reject(new Error('File not found'))
+    })
+
+    const result = await findProjectRoot(mockCwd)
+    const directory = type === 'studio' ? studioRoot : mockCwd
+    const filename = type === 'studio' ? 'sanity.config.ts' : 'sanity.cli.ts'
+    expect(result).toEqual({
+      directory,
+      path: join(directory, filename),
+      type,
+    })
+  })
+
+  test('resolves a nested studio over an app in an ancestor directory', async () => {
+    const appRoot = convertToSystemPath('/mock/project')
+
+    vi.mocked(access).mockImplementation((path) => {
+      if (path === join(appRoot, 'sanity.cli.ts') || path === join(mockCwd, 'sanity.config.ts')) {
+        return Promise.resolve()
+      }
+      return Promise.reject(new Error('File not found'))
+    })
+
+    const result = await findProjectRoot(mockCwd)
+    expect(result).toEqual({
+      directory: mockCwd,
+      path: join(mockCwd, 'sanity.config.ts'),
+      type: 'studio',
+    })
+  })
+
+  test('resolves a studio with a sibling app config from a subdirectory', async () => {
+    const studioRoot = convertToSystemPath('/mock/project')
+
+    vi.mocked(access).mockImplementation((path) => {
+      if (
+        path === join(studioRoot, 'sanity.config.ts') ||
+        path === join(studioRoot, 'sanity.cli.ts')
+      ) {
+        return Promise.resolve()
+      }
+      return Promise.reject(new Error('File not found'))
+    })
+
+    const result = await findProjectRoot(mockCwd)
+    expect(result).toEqual({
+      directory: studioRoot,
+      path: join(studioRoot, 'sanity.config.ts'),
+      type: 'studio',
+    })
+  })
+
+  test('recursively searches parent directories for app config', async () => {
+    const parentPath = convertToSystemPath('/mock/project')
+
+    vi.mocked(access).mockImplementation((path) => {
+      if (path === join(parentPath, 'sanity.cli.ts')) {
+        return Promise.resolve()
+      }
+      return Promise.reject(new Error('File not found'))
+    })
+
+    const result = await findProjectRoot(mockCwd)
+    expect(result).toEqual({
+      directory: parentPath,
+      path: join(parentPath, 'sanity.cli.ts'),
+      type: 'app',
     })
   })
 

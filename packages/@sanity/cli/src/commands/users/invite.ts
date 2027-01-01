@@ -3,11 +3,12 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {requiredWhenUnattended} from '@sanity/cli-core/flags'
 import {input, select} from '@sanity/cli-core/ux'
 
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {type Role} from '../../actions/users/types.js'
 import {validateEmail} from '../../actions/users/validateEmail.js'
-import {promptForProject} from '../../prompts/promptForProject.js'
 import {getProjectRoles, inviteUser} from '../../services/projects.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const QUOTA_ERROR_MESSAGE =
   'Project is already at user quota, add billing details to the project in order to allow overage charges.'
@@ -44,6 +45,7 @@ export class UsersInviteCommand extends SanityCommand<typeof UsersInviteCommand>
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to invite user to',
       semantics: 'override',
@@ -59,7 +61,7 @@ export class UsersInviteCommand extends SanityCommand<typeof UsersInviteCommand>
 
   public async run(): Promise<void> {
     const {email: selectedEmail} = this.args
-    const {role: selectedRole} = this.flags
+    const {blueprints, role: selectedRole} = this.flags
     const normalizedEmail = selectedEmail?.trim()
 
     if (this.isUnattended() && !normalizedEmail) {
@@ -73,15 +75,15 @@ export class UsersInviteCommand extends SanityCommand<typeof UsersInviteCommand>
       if (validation !== true) this.error(validation, {exit: exitCodes.USAGE_ERROR})
     }
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.roles'},
-            {grant: 'invite', permission: 'sanity.project.members'},
-          ],
-        }),
-    })
+    const projectId = await resolveProjectForCommand(
+      this,
+      this.flags,
+      [
+        {grant: 'read', permission: 'sanity.project.roles'},
+        {grant: 'invite', permission: 'sanity.project.members'},
+      ],
+      resolveBlueprintMode(blueprints),
+    )
 
     let roles: Role[]
     try {

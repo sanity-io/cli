@@ -4,8 +4,9 @@ import {getErrorMessage} from '@sanity/cli-core/errors'
 
 import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
 import {contextTable} from '../../../actions/context/table.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {listMcpEndpoints} from '../../../services/context.js'
-import {getOrganizationFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getOrganizationFlag} from '../../../util/sharedFlags.js'
 
 const listMcpDebug = subdebug('context:mcp:list')
 
@@ -26,6 +27,7 @@ export class ListMcpEndpointsCommand extends SanityCommand<typeof ListMcpEndpoin
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getOrganizationFlag({
       description: 'Organization to list MCP endpoints for',
       semantics: 'override',
@@ -33,12 +35,15 @@ export class ListMcpEndpointsCommand extends SanityCommand<typeof ListMcpEndpoin
   } satisfies FlagInput
 
   public async run(): Promise<void> {
-    const {json, organization} = this.flags
+    const {blueprints, json, organization} = this.flags
+    const mode = resolveBlueprintMode(blueprints)
 
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
+      configuredOrganizationId:
+        mode === 'classic' ? (await this.tryGetCliConfig()).app?.organizationId : undefined,
       flagOrganizationId: organization,
-      unattended: this.isUnattended(),
+      mode,
+      unattended: mode === 'blueprints' || this.isUnattended(),
     })
 
     let endpoints

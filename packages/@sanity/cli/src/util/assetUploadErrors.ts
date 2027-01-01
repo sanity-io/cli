@@ -33,13 +33,14 @@ function isProjectUserNotFoundError(body: Record<string, unknown>): boolean {
  * @param error - The thrown error, HTTP or otherwise.
  * @param options - `fromUrl` selects the gateway-failure guidance, which only
  *   makes sense when Content Lake was fetching the source itself; `target`
- *   selects the resource-specific wording.
+ *   selects the resource-specific wording; `unclaimed` explains that asset
+ *   uploads are not yet available for unclaimed projects on 403.
  *
  * @internal
  */
 export function getAssetUploadErrorMessage(
   error: unknown,
-  options: {fromUrl: boolean; target: AssetUploadTarget},
+  options: {fromUrl: boolean; target: AssetUploadTarget; unclaimed?: boolean},
 ): string {
   if (!isHttpError(error)) {
     return `Asset upload failed: ${getErrorMessage(error)}`
@@ -72,6 +73,9 @@ export function getAssetUploadErrorMessage(
     return `${response}\n\nRun \`sanity login\` to authenticate, then try again.`
   }
   if (error.statusCode === 403) {
+    if (options.unclaimed) {
+      return `${response}\n\nAsset uploads aren't available for unclaimed projects yet. Claim the project to upload assets. Run \`sanity projects unclaimed\` to see the claim link.`
+    }
     return `${response}\n\nCheck that your account has write access to ${writeAccessTo}, then try again.`
   }
   if ([400, 413, 422].includes(error.statusCode)) {

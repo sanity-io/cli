@@ -3,10 +3,15 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {styleText} from 'node:util'
 
-import {type Output, subdebug, type TelemetryUserProperties} from '@sanity/cli-core'
+import {
+  type Output,
+  readPackageJson,
+  subdebug,
+  type TelemetryUserProperties,
+} from '@sanity/cli-core'
 import {confirm} from '@sanity/cli-core/ux'
 import {type TelemetryTrace} from '@sanity/telemetry'
-import {execa, type Options} from 'execa'
+import {lt, minVersion, validRange} from 'semver'
 
 import {
   promptForAppendEnv,
@@ -19,10 +24,7 @@ import {createCorsOrigin, listCorsOrigins} from '../../services/cors.js'
 import {type InitStepResult} from '../../telemetry/init.telemetry.js'
 import {getPeerDependencies} from '../../util/packageManager/getPeerDependencies.js'
 import {getAddCommand, installNewPackages} from '../../util/packageManager/installPackages.js'
-import {
-  getPartialEnvWithNpmPath,
-  type PackageManager,
-} from '../../util/packageManager/packageManagerChoice.js'
+import {type PackageManager} from '../../util/packageManager/packageManagerChoice.js'
 import {type EditorName} from '../mcp/editorConfigs.js'
 import {countNestedFolders} from './countNestedFolders.js'
 import {createOrAppendEnvVars} from './env/createOrAppendEnvVars.js'
@@ -44,7 +46,35 @@ import {type InitOptions, type VersionedFramework} from './types.js'
 
 const debug = subdebug('init')
 
-const NEXT_SANITY_PACKAGE = 'next-sanity@13'
+// The first next-sanity that accepts sanity 7 as a peer. A bare major would let
+// npm keep an older installed 13.x, since that already satisfies it.
+const NEXT_SANITY_PACKAGE = 'next-sanity@^13.5.2'
+
+// The react floor `sanity@7` peer-requires.
+const REACT_FLOOR = '19.3.1'
+
+async function readDeclaredDependencies(workDir: string): Promise<Record<string, string>> {
+  const manifest = await readPackageJson(path.join(workDir, 'package.json'), {
+    skipSchemaValidation: true,
+  }).catch(() => null)
+  return {...manifest?.devDependencies, ...manifest?.dependencies}
+}
+
+/**
+ * Raises `react` and `react-dom` to the floor `sanity` peer-requires when the
+ * app declares React 19 below it: npm fails peer resolution on an exact pin
+ * below the floor. Other React majors are left as they are.
+ */
+async function getReactUpgrades(workDir: string): Promise<string[]> {
+  const declared = await readDeclaredDependencies(workDir)
+  const belowFloor = ['react', 'react-dom'].some((name) => {
+    const range = declared[name]
+    const lowest = range && validRange(range) ? minVersion(range) : null
+    return lowest?.major === 19 && lt(lowest, REACT_FLOOR)
+  })
+
+  return belowFloor ? [`react@^${REACT_FLOOR}`, `react-dom@^${REACT_FLOOR}`] : []
+}
 
 async function writeOrOverwrite(
   filePath: string,
@@ -298,52 +328,43 @@ export async function initNextJs({
     targetDir: workDir,
   })
   trace.log({selectedOption: chosen, step: 'selectPackageManager'})
-  const packages = ['@sanity/vision@5', 'sanity@5', '@sanity/image-url@2', 'styled-components@6']
+  // These move as a set with the `sanity` major: NEXT_SANITY_PACKAGE has to
+  // accept it as a peer, and the rest are the ranges it depends on or
+  // peer-requires, so an older install already within the major is raised too.
+  const packages = [
+    '@sanity/vision@7',
+    'sanity@7',
+    '@sanity/image-url@^2.2.0',
+    'styled-components@^6.7.0',
+  ]
   if (templateToUse === 'blog') {
-    packages.push('@sanity/icons@5')
+    packages.push('@sanity/icons@^5.4.1')
   }
+  packages.push(...(await getReactUpgrades(workDir)))
 
   if (install) {
+    // One install, so npm upgrades an older next-sanity in the same resolution
+    // instead of first rejecting `sanity` against that version's peer range.
+    // Yarn doesn't install peers, so it adds next-sanity afterwards with the
+    // ones the app doesn't declare yet. Re-adding a declared one would rewrite
+    // its range to next-sanity's looser peer range.
     await installNewPackages(
       {
         packageManager: chosen,
-        packages,
+        packages: chosen === 'yarn' ? packages : [...packages, NEXT_SANITY_PACKAGE],
       },
-      {
-        output,
-        workDir,
-      },
+      {output, workDir},
     )
 
-    // will refactor this later
-    const execOptions: Options = {
-      cwd: workDir,
-      encoding: 'utf8',
-      env: getPartialEnvWithNpmPath(workDir),
-      stdio: 'inherit',
-    }
-
-    switch (chosen) {
-      case 'npm': {
-        await execa('npm', ['install', NEXT_SANITY_PACKAGE], execOptions)
-        break
-      }
-      case 'pnpm': {
-        await execa('pnpm', ['install', NEXT_SANITY_PACKAGE], execOptions)
-        break
-      }
-      case 'yarn': {
-        const peerDeps = await getPeerDependencies(NEXT_SANITY_PACKAGE, workDir)
-        await installNewPackages(
-          {packageManager: 'yarn', packages: [NEXT_SANITY_PACKAGE, ...peerDeps]},
-          {output, workDir},
-        )
-        break
-      }
-      default: {
-        // bun and manual - do nothing or handle differently
-        break
-      }
+    if (chosen === 'yarn') {
+      const declared = await readDeclaredDependencies(workDir)
+      const peerDeps = (await getPeerDependencies(NEXT_SANITY_PACKAGE, workDir)).filter(
+        (spec) => !Object.hasOwn(declared, spec.slice(0, spec.indexOf('@', 1))),
+      )
+      await installNewPackages(
+        {packageManager: 'yarn', packages: [NEXT_SANITY_PACKAGE, ...peerDeps]},
+        {output, workDir},
+      )
     }
   } else {
     // Unlike the studio templates, none of this is declared in a scaffolded

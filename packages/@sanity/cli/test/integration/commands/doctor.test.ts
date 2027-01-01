@@ -71,14 +71,14 @@ describe('doctor command', () => {
     }
   })
 
-  test('runs diagnostics in a Blueprint-only directory only with --with-blueprints', async () => {
+  test('runs diagnostics in a Blueprint-only directory with --blueprints', async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), 'sanity-doctor-blueprint-'))
     try {
       writeFileSync(path.join(cwd, 'sanity.blueprint.ts'), 'export default {}\n')
       process.chdir(cwd)
 
       const classic = await testCommand(DoctorCommand, [])
-      const optedIn = await testCommand(DoctorCommand, ['--with-blueprints'])
+      const optedIn = await testCommand(DoctorCommand, ['--blueprints'])
 
       expect(classic.error).toBeUndefined()
       expect(classic.stdout).toContain('No Sanity configuration found')

@@ -180,17 +180,6 @@ export interface InvokeSanityCliResult {
 }
 
 /**
- * Unlike a shell, string-argv keeps quotes that are glued to unquoted text:
- * `--name="my project"` tokenizes with the quotes intact. Strip a matching
- * wrapping quote pair from the value side of `--flag=`-shaped tokens so the
- * common shell-style form yields the value the caller intended.
- */
-function stripFlagQuotes(rawToken: string): string {
-  const match = /^(-{1,2}[^\s=]+=)(['"])([\s\S]*)\2$/.exec(rawToken)
-  return match ? match[1] + match[3] : rawToken
-}
-
-/**
  * Run a policy-permitted CLI command in-process and capture its result.
  *
  * Command-level failures (unknown command, bad flags, API errors) are
@@ -230,11 +219,8 @@ async function invokeSanityCliInContext(
   const policySet = await resolveCommandPolicies(resolvedConfig, source)
 
   // Pre-split argv arrays are taken verbatim; only string input goes through
-  // shell-style tokenization and quote normalization.
-  let argv =
-    typeof args === 'string'
-      ? parseArgsStringToArgv(args).map((t) => stripFlagQuotes(t))
-      : [...args]
+  // shell-style tokenization.
+  let argv = typeof args === 'string' ? parseArgsStringToArgv(args) : [...args]
   if (argv[0] === 'sanity') argv = argv.slice(1)
   argv = resolveTopicAliasInArgv(argv)
 
@@ -317,6 +303,16 @@ async function invokeSanityCliInContext(
       )
       if (usedDeniedFlags.length > 0) {
         output = `\nThe ${usedDeniedFlags.map((name) => `--${name}`).join(', ')} flag is not supported here for \`${displayId}\``
+      } else {
+        // A reason is optional guidance: one that throws or is not a string
+        // leaves the generic refusal in place rather than failing the call.
+        let reason: unknown
+        try {
+          reason = policy.denialReason?.(invocation)
+        } catch {
+          reason = undefined
+        }
+        if (typeof reason === 'string' && reason !== '') output = `${output}. ${reason}`
       }
     }
 

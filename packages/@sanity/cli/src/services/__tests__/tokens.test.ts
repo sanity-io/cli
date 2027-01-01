@@ -4,6 +4,7 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 import {TOKENS_API_VERSION} from '../../actions/tokens/constants.js'
 import {type Membership, type Robot} from '../../actions/tokens/types.js'
 import {
+  createOrganizationToken,
   createToken,
   deleteToken,
   getProjectMembership,
@@ -76,13 +77,15 @@ describe('createToken', () => {
       query: {},
       url: `/access/project/${testProjectId}/robots`,
     })
+    expect(mockRequest.mock.calls[0][0].body).not.toHaveProperty('description')
     expect(result).toEqual(robotWithToken)
   })
 
-  test('includes expiresAt in the body when provided', async () => {
+  test('includes description and expiresAt in the body when provided', async () => {
     mockRequest.mockResolvedValue({...testRobot, token: 'sk_secret'})
 
     await createToken({
+      description: 'Deploy the website',
       expiresAt: '2030-01-01T00:00:00.000Z',
       label: 'Test Robot',
       projectId: testProjectId,
@@ -92,6 +95,7 @@ describe('createToken', () => {
     expect(mockRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         body: {
+          description: 'Deploy the website',
           expiresAt: '2030-01-01T00:00:00.000Z',
           label: 'Test Robot',
           memberships: [
@@ -128,6 +132,38 @@ describe('createToken', () => {
       }),
     ).rejects.toThrow('Forbidden')
   })
+})
+
+describe('createOrganizationToken', () => {
+  test.each([undefined, 'Deploy the website'])(
+    'posts a robot with description %j',
+    async (description) => {
+      const robotWithToken = {...testRobot, token: 'sk_secret'}
+      mockRequest.mockResolvedValue(robotWithToken)
+
+      const result = await createOrganizationToken({
+        description,
+        label: 'Deploy',
+        memberships: [projectMembership],
+        organizationId: 'org-1',
+      })
+
+      expect(mockRequest.mock.calls[0][0]).toStrictEqual({
+        body:
+          description === undefined
+            ? {label: 'Deploy', memberships: [projectMembership]}
+            : {
+                description: 'Deploy the website',
+                label: 'Deploy',
+                memberships: [projectMembership],
+              },
+        method: 'POST',
+        query: {},
+        url: '/access/organization/org-1/robots',
+      })
+      expect(result).toBe(robotWithToken)
+    },
+  )
 })
 
 describe('deleteToken', () => {

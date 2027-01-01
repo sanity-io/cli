@@ -1,6 +1,7 @@
 // Builds react, react-dom and styled-components as hashed ESM chunks in `vendor/` for the
 // `index.html` import map. Emitted, not `input`: module federation bootstraps every input as an app.
-import {esmExternalRequirePlugin, type Plugin} from 'vite'
+import {lt} from 'semver'
+import {esmExternalRequirePlugin, type Plugin, rolldownVersion} from 'vite'
 
 import {type AutoUpdatesBuildConfig} from '../autoUpdates.js'
 import {VENDOR_DIR} from '../constants.js'
@@ -55,10 +56,8 @@ export function sanityVendorChunks({imports, vendor}: AutoUpdatesBuildConfig): P
         ? {
             build: {
               rolldownOptions: {
-                // Expose Rolldown's native MagicString on `renderChunk`'s `meta` so
-                // the vendor named-exports plugin can edit chunks without a JS
-                // dependency.
-                experimental: {nativeMagicString: true},
+                // Rolldown 1.4 always provides `meta.magicString` and rejects this option
+                ...(lt(rolldownVersion, '1.4.0') && {experimental: {nativeMagicString: true}}),
                 // App-style builds default to `preserveEntrySignatures: false`, which
                 // treeshakes the exports off entry chunks. Vendor chunks are loaded by
                 // the browser via the import map, so their exports must survive (e.g.

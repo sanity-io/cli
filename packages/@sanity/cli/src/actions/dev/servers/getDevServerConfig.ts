@@ -1,3 +1,4 @@
+import {Console} from 'node:console'
 import path from 'node:path'
 
 import {type CliConfig, getSanityEnvVar, type Output} from '@sanity/cli-core'
@@ -6,21 +7,29 @@ import {isWorkbenchApp} from '@sanity/workbench-cli'
 import {resolveAppEntry, resolveWorkbenchConfig} from '@sanity/workbench-cli/build'
 
 import {type DevServerOptions} from '../../../server/devServer.js'
+import {type CheckoutStack} from '../../../util/checkoutBlueprint.js'
 import {determineIsApp} from '../../../util/determineIsApp.js'
 import {getSharedServerConfig} from '../../../util/getSharedServerConfig.js'
 import {resolveReactStrictMode} from '../../../util/resolveReactStrictMode.js'
+import {type BlueprintMode} from '../../targets/blueprintMode.js'
 import {type DevFlags} from '../types.js'
 
 export function getDevServerConfig({
+  blueprintDirectory,
+  blueprintMode = 'classic',
   cliConfig,
   flags,
   httpPort,
+  onStackResolved,
   output,
   workDir,
 }: {
+  blueprintDirectory?: string
+  blueprintMode?: BlueprintMode
   cliConfig?: CliConfig
   flags: DevFlags
   httpPort?: number
+  onStackResolved?: (stack: CheckoutStack) => void
   output: Output
   workDir: string
 }): Omit<DevServerOptions, 'spinner'> {
@@ -61,6 +70,7 @@ export function getDevServerConfig({
 
   return {
     ...baseConfig,
+    blueprintDirectory,
     bundledDev,
     documentComponent: cliConfig?.unstable_documentComponent,
     // The app's navigable entry. A branded app that omits `entry` has no app
@@ -75,8 +85,11 @@ export function getDevServerConfig({
     // configured one; otherwise the shared resolution stands.
     httpPort: httpPort ?? baseConfig.httpPort,
     isWorkbenchApp: isWorkbenchApp(app) || !!workbenchConfig,
+    logger: flags.json ? new Console(process.stderr) : undefined,
+    onStackResolved,
     reactCompiler: cliConfig && 'reactCompiler' in cliConfig ? cliConfig.reactCompiler : undefined,
     reactStrictMode,
+    resourceBindings: blueprintMode === 'blueprints',
     staticPath: path.join(workDir, 'static'),
     typegen: cliConfig?.typegen,
     workbenchAppId: isWorkbenchApp(app) ? app.slug : undefined,

@@ -1,0 +1,209 @@
+version: 1
+mode: observe
+nested: inherit
+
+locals:
+  adx: {claude: comments, seats: [{count: 1, from: [sanity-io/adx, "!pr/opened_by", "!pr/authors"]}]}
+  media_library: {claude: comments, seats: [{count: 1, from: [sanity-io/media-library, "!pr/opened_by", "!pr/authors"]}]}
+  content_lake_ops: {claude: comments, seats: [{count: 1, from: [sanity-io/content-lake-ops, "!pr/opened_by", "!pr/authors"]}]}
+  content_lake_distribution: {claude: comments, seats: [{count: 1, from: [sanity-io/content-lake-distribution, "!pr/opened_by", "!pr/authors"]}]}
+  studio: {claude: comments, seats: [{count: 1, from: [sanity-io/studio, "!pr/opened_by", "!pr/authors"]}]}
+  sdk: {claude: comments, seats: [{count: 1, from: [sanity-io/sdk, "!pr/opened_by", "!pr/authors"]}]}
+  reviewers:
+    - sanity-io/adx
+    - sanity-io/runtime
+    - sanity-io/media-library
+    - sanity-io/content-lake-ops
+    - sanity-io/content-lake-distribution
+    - sanity-io/studio
+    - sanity-io/sdk
+  review_openers: ["@reviewers", bot:renovate]
+  review_authors: ["@reviewers", bot:squiggler-app]
+  renovate_authors: [bot:renovate, bot:squiggler-app]
+
+rules:
+  - purpose: "Allow Claude approval only when the opener and authors are trusted."
+    paths: ["**"]
+    verdict: {claude: comments, seats: 0}
+    findings:
+      resolution: {claude/code_review: ["@reviewers", "!pr/opened_by", "!pr/authors"]}
+    override:
+      - if: "pr/opened_by = @reviewers AND ANY pr/authors = @reviewers AND ALL pr/authors = @review_authors"
+        verdict: {claude: approves, seats: 0}
+      - if: "pr/opened_by = bot:renovate AND ANY pr/authors = bot:renovate AND ALL pr/authors = @renovate_authors AND ALL pr/authors != humans"
+        verdict: {claude: approves, seats: 0}
+
+  - purpose: "Require a passing Code Review for team and Renovate changes."
+    paths: ["**"]
+    if: "pr/opened_by = @review_openers"
+    verdict: {claude: blocks}
+    override:
+      - if: "claude/code_review = pass"
+        verdict: {claude: approves, seats: 0}
+
+  # Keep command family paths in sync with .github/CODEOWNERS.
+  - purpose: "Require ADX for the CLI framework, shared code, releases, and other default-owned files."
+    paths:
+      - "**"
+      - "!{packages,fixtures}/**/package.json"
+      - "!pnpm-{lock,workspace}.yaml"
+      - "!.changeset/*.md"
+      - "!packages/@sanity/cli/src/commands/{backups,datasets,documents,manifest,media,schemas}/**"
+      - "!packages/@sanity/cli/src/actions/{backup,dataset,documents,manifest,media,schema}/**"
+      - "!packages/@sanity/cli/src/services/{backup,datasetAliases,datasets,documents,embeddings,mediaLibraries,schemas}.ts"
+      - "!packages/@sanity/cli/test/integration/actions/{media,schema}/**"
+      - "!packages/@sanity/cli/test/integration/commands/{documents,manifest,schemas}/**"
+      - "!packages/@sanity/cli-e2e/__tests__/datasetsList.test.ts"
+      - "!packages/@sanity/cli-e2e/__tests__/dev/dev.workbench.test.ts"
+      - "!packages/@sanity/cli-evals/src/{evals,fixtures}/datasets/**"
+      - "!packages/@sanity/workbench-cli/src/**"
+    verdict: "@adx"
+
+  - purpose: "Require ADX for changes to CI, review rules, and agent configuration."
+    paths:
+      - "**/{AGENTS,CLAUDE,REVIEW}.md"
+      - "**/{CODEOWNERS,.gitattributes,.gitmodules,.mcp.json}"
+      - "**/{.agents,.claude,.codex,.cursor}/**"
+      - ".github/**"
+    verdict: "@adx"
+    findings: {resolution: nobody}
+
+  - purpose: "Require ADX for the root manifest and release configuration."
+    paths: ["package.json", ".changeset/*.{json,mjs}", ".changeset/README.md", "**/CHANGELOG.md"]
+    verdict: "@adx"
+
+  - purpose: "Require ADX and Runtime for shared Stack selection, resource binding, and script execution."
+    paths:
+      - "packages/@sanity/cli/src/util/{blueprintCliConfig,blueprintStudio,checkoutBlueprint,sharedFlags,withBlueprintResourceBindings}.ts"
+      - "packages/@sanity/cli-core/src/loaders/studio/{resourceBindingsPlugin,studioWorkerBindings}.ts"
+      - "packages/@sanity/cli/src/server/resourceBindings.ts"
+      - "packages/@sanity/cli/src/actions/deploy/resolveDeployTarget.ts"
+      - "packages/@sanity/cli/src/actions/exec/**"
+      - "packages/@sanity/cli/src/actions/graphql/resolveGraphQLApisFromWorkspaces.ts"
+      - "packages/@sanity/cli/src/actions/targets/**"
+      - "packages/@sanity/cli/src/commands/exec.ts"
+      - "packages/@sanity/workbench-cli/src/actions/build/resource-bindings.ts"
+    verdict:
+      claude: comments
+      seats:
+        - {count: 1, from: [sanity-io/adx, "!pr/opened_by", "!pr/authors"]}
+        - {count: 1, from: [sanity-io/runtime, "!pr/opened_by", "!pr/authors"]}
+    findings:
+      resolution: {claude/code_review: [sanity-io/runtime, "!pr/opened_by", "!pr/authors"]}
+
+  - purpose: "Require ADX for dependency changes unless a verified Renovate update passes Code Review."
+    paths:
+      - "{packages,fixtures}/**/package.json"
+      - "pnpm-{lock,workspace}.yaml"
+    verdict: "@adx"
+    override:
+      - if: "pr/opened_by = bot:renovate AND ANY pr/authors = bot:renovate AND ALL pr/authors = @renovate_authors AND ALL pr/authors != humans AND claude/code_review = pass AND repo/dependency_update = eligible"
+        verdict: {claude: approves, seats: 0}
+
+  - purpose: "Review new changesets with their code changes. Require ADX for standalone changesets and edits to existing ones."
+    paths: [".changeset/*.md", "!.changeset/README.md"]
+    verdict: "@adx"
+    override:
+      - if: "rule/files_changed < pr/files_changed AND rule/files_added = rule/files_changed"
+        verdict: {claude: approves, seats: 0}
+
+  # The author can fill the team seat. Claude supplies the separate GitHub review.
+  - purpose: "Let a Media Library author use Claude approval for edits in their command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/media/**"
+      - "packages/@sanity/cli/src/actions/media/**"
+      - "packages/@sanity/cli/src/services/mediaLibraries.ts"
+      - "packages/@sanity/cli/test/integration/actions/media/**"
+    verdict: "@media_library"
+    override:
+      - if: "pr/opened_by = sanity-io/media-library AND ANY pr/authors = pr/opened_by AND ALL pr/authors = [sanity-io/media-library, bot:squiggler-app] AND rule/files_added = 0 AND rule/files_removed = 0 AND claude/code_review = pass"
+        verdict: {claude: approves, seats: [{count: 1, from: sanity-io/media-library}]}
+
+  - purpose: "Require independent Media Library review on higher-risk paths in its command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/media/{delete-aspect,deploy-aspect,import,prune-aspect-data}.ts"
+      - "packages/@sanity/cli/src/actions/media/aspectSync/**"
+      - "packages/@sanity/cli/src/actions/media/{getMediaLibraryConfig,importAspects,importMedia,resolveMediaAspectOrganization,resolveMediaLibraryId}.ts"
+      - "packages/@sanity/cli/src/services/mediaLibraries.ts"
+    verdict: "@media_library"
+
+  - purpose: "Let a Content Lake Operations author use Claude approval for edits in their command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/{backups,datasets,documents}/**"
+      - "packages/@sanity/cli/src/actions/{backup,dataset,documents}/**"
+      - "packages/@sanity/cli/src/services/{backup,datasetAliases,datasets,documents}.ts"
+      - "packages/@sanity/cli/test/integration/commands/documents/**"
+      - "packages/@sanity/cli-e2e/__tests__/datasetsList.test.ts"
+      - "packages/@sanity/cli-evals/src/{evals,fixtures}/datasets/**"
+      - "!packages/@sanity/cli/src/commands/datasets/embeddings/**"
+      - "!packages/@sanity/cli/src/commands/documents/query.ts"
+      - "!packages/@sanity/cli/src/commands/documents/__tests__/query.test.ts"
+    verdict: "@content_lake_ops"
+    override:
+      - if: "pr/opened_by = sanity-io/content-lake-ops AND ANY pr/authors = pr/opened_by AND ALL pr/authors = [sanity-io/content-lake-ops, bot:squiggler-app] AND rule/files_added = 0 AND rule/files_removed = 0 AND claude/code_review = pass"
+        verdict: {claude: approves, seats: [{count: 1, from: sanity-io/content-lake-ops}]}
+
+  - purpose: "Require independent Content Lake Operations review on higher-risk paths in its command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/backups/disable.ts"
+      - "packages/@sanity/cli/src/commands/datasets/alias/{create,delete,link,unlink}.ts"
+      - "packages/@sanity/cli/src/commands/datasets/{copy,create,delete,import,visibility/set}.ts"
+      - "packages/@sanity/cli/src/commands/documents/{create,delete}.ts"
+      - "packages/@sanity/cli/src/actions/dataset/{create,determineDatasetAclMode,processAliasName,resolveDataset}.ts"
+      - "packages/@sanity/cli/src/actions/documents/resolveClassicDocumentTarget.ts"
+      - "packages/@sanity/cli/src/services/{backup,datasetAliases,datasets,documents}.ts"
+    verdict: "@content_lake_ops"
+
+  - purpose: "Let a Content Lake Distribution author use Claude approval for edits in their command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/datasets/embeddings/**"
+      - "packages/@sanity/cli/src/commands/documents/query.ts"
+      - "packages/@sanity/cli/src/commands/documents/__tests__/query.test.ts"
+      - "packages/@sanity/cli/src/services/embeddings.ts"
+    verdict: "@content_lake_distribution"
+    override:
+      - if: "pr/opened_by = sanity-io/content-lake-distribution AND ANY pr/authors = pr/opened_by AND ALL pr/authors = [sanity-io/content-lake-distribution, bot:squiggler-app] AND rule/files_added = 0 AND rule/files_removed = 0 AND claude/code_review = pass"
+        verdict: {claude: approves, seats: [{count: 1, from: sanity-io/content-lake-distribution}]}
+
+  - purpose: "Require independent Content Lake Distribution review on higher-risk paths in its command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/datasets/embeddings/{disable,enable}.ts"
+      - "packages/@sanity/cli/src/services/embeddings.ts"
+    verdict: "@content_lake_distribution"
+
+  - purpose: "Let a Studio author use Claude approval for edits in their command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/{manifest,schemas}/**"
+      - "packages/@sanity/cli/src/actions/{manifest,schema}/**"
+      - "packages/@sanity/cli/src/services/schemas.ts"
+      - "packages/@sanity/cli/test/integration/actions/schema/**"
+      - "packages/@sanity/cli/test/integration/commands/{manifest,schemas}/**"
+    verdict: "@studio"
+    override:
+      - if: "pr/opened_by = sanity-io/studio AND ANY pr/authors = pr/opened_by AND ALL pr/authors = [sanity-io/studio, bot:squiggler-app] AND rule/files_added = 0 AND rule/files_removed = 0 AND claude/code_review = pass"
+        verdict: {claude: approves, seats: [{count: 1, from: sanity-io/studio}]}
+
+  - purpose: "Require independent Studio review on higher-risk paths in its command family."
+    paths:
+      - "packages/@sanity/cli/src/commands/schemas/{delete,deploy}.ts"
+      - "packages/@sanity/cli/src/actions/schema/{deleteSchemaAction,deploySchemas,readSchemaWorkspaces,uniqueWorkspaces.worker,updateWorkspaceSchema}.ts"
+      - "packages/@sanity/cli/src/actions/schema/utils/uniqByProjectIdDataset.ts"
+      - "packages/@sanity/cli/src/services/schemas.ts"
+    verdict: "@studio"
+
+  - purpose: "Let a SDK author use Claude approval for edits in their command family."
+    paths:
+      - "packages/@sanity/workbench-cli/src/**"
+      - "packages/@sanity/cli-e2e/__tests__/dev/dev.workbench.test.ts"
+    verdict: "@sdk"
+    override:
+      - if: "pr/opened_by = sanity-io/sdk AND ANY pr/authors = pr/opened_by AND ALL pr/authors = [sanity-io/sdk, bot:squiggler-app] AND rule/files_added = 0 AND rule/files_removed = 0 AND claude/code_review = pass"
+        verdict: {claude: approves, seats: [{count: 1, from: sanity-io/sdk}]}
+
+  - purpose: "Require independent SDK review on higher-risk paths in its command family."
+    paths:
+      - "packages/@sanity/workbench-cli/src/_exports/{deploy,undeploy}.ts"
+      - "packages/@sanity/workbench-cli/src/actions/{deploy,undeploy}/**"
+      - "packages/@sanity/workbench-cli/src/services/{applications,dashboard-configs,installations}.ts"
+      - "packages/@sanity/workbench-cli/src/{contract,resolveWorkbenchApp}.ts"
+    verdict: "@sdk"

@@ -4,6 +4,8 @@ import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import {createMockSanityCommand} from '../../../test/mockSanityCommand.js'
 
 const {MockedSanityCommand, mocks} = createMockSanityCommand()
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
   return {...actual, SanityCommand: MockedSanityCommand}
@@ -36,6 +38,7 @@ const {DeployCommand} = await import('../deploy.js')
 
 describe('#deploy', () => {
   beforeEach(() => {
+    hasBlueprintConfig.mockReturnValue(false)
     mocks.SanityCmdGetCliConfig.mockResolvedValue({})
     mocks.SanityCmdGetProjectRoot.mockResolvedValue({
       directory: '/root',
@@ -48,6 +51,30 @@ describe('#deploy', () => {
     mockResolveWorkbenchConfig.mockReturnValue(null)
   })
   afterEach(() => vi.clearAllMocks())
+
+  test.each([
+    {flags: ['--blueprints'], nextCommand: 'deploy'},
+    {flags: ['--blueprints', '--dry-run'], nextCommand: 'plan'},
+  ])(
+    'directs Blueprints users to $nextCommand before loading config',
+    async ({flags, nextCommand}) => {
+      hasBlueprintConfig.mockReturnValue(true)
+
+      await expect(DeployCommand.run(flags)).rejects.toThrow(`sanity blueprints ${nextCommand}`)
+      expect(mocks.SanityCmdGetCliConfig).not.toHaveBeenCalled()
+      expect(mockDeployStudio).not.toHaveBeenCalled()
+      expect(mockDeployApp).not.toHaveBeenCalled()
+      expect(mockDeployDashboardConfig).not.toHaveBeenCalled()
+    },
+  )
+
+  test('deploys a Studio directly with --no-blueprints in a Blueprint checkout', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+
+    await DeployCommand.run(['--no-blueprints'])
+
+    expect(mockDeployStudio).toHaveBeenCalledOnce()
+  })
 
   test('routes apps to deployApp', async () => {
     mockDetermineIsApp.mockReturnValue(true)

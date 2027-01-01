@@ -45,6 +45,7 @@ export function createMockOutput(): Output {
  * by the code under test but are required to type-check as `DevFlags`. */
 export const DEV_FLAGS = {
   'auto-updates': false,
+  blueprints: true,
   host: 'localhost',
   json: false,
   'load-in-dashboard': false,
@@ -84,7 +85,10 @@ export const DEV_SERVER_CONFIG = {
 } as const
 
 /** Minimal `startDevServer` result — a closeable vite server on the given port. */
-export function createMockDevServer({port = 3333}: {port?: number} = {}) {
+export function createMockDevServer({
+  port = 3333,
+  url = `http://localhost:${port}/`,
+}: {port?: number; url?: string} = {}) {
   return {
     close: vi.fn(() => Promise.resolve()),
     server: {
@@ -93,6 +97,7 @@ export function createMockDevServer({port = 3333}: {port?: number} = {}) {
         server: {port},
       },
     },
+    url,
   }
 }
 

@@ -97,11 +97,11 @@ describe('invokeSanityCli', () => {
   })
 
   test('an allowed invocation does not consult or mutate representative host state', async () => {
-    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/${projectId}/cors`})
+    mockApi({apiVersion: CORS_API_VERSION, method: 'post', uri: `/projects/${projectId}/cors`})
       .matchHeader('authorization', 'Bearer invocation-token')
       .reply(function () {
         expect(this.req.headers['x-sanity-lineage']).toBeUndefined()
-        return [200, [corsOrigin('https://isolated.example.com')]]
+        return [200, corsOrigin('https://isolated.example.com')]
       })
 
     const globalRegistry = globalThis as Record<symbol, unknown>
@@ -110,10 +110,12 @@ describe('invokeSanityCli', () => {
     globalRegistry[CLI_TELEMETRY_SYMBOL] = hostTelemetry
     const previousEnv = {
       authToken: process.env.SANITY_AUTH_TOKEN,
+      blueprintsEnabled: process.env.SANITY_CLI_BLUEPRINTS_ENABLED,
       lineage: process.env.X_SANITY_LINEAGE,
       sanityEnv: process.env.SANITY_INTERNAL_ENV,
     }
     process.env.SANITY_AUTH_TOKEN = 'host-token'
+    process.env.SANITY_CLI_BLUEPRINTS_ENABLED = 'true'
     process.env.X_SANITY_LINEAGE = 'host-lineage'
     process.env.SANITY_INTERNAL_ENV = 'staging'
 
@@ -127,16 +129,16 @@ describe('invokeSanityCli', () => {
 
     try {
       const result = await invoke({
-        args: `cors list --project ${projectId}`,
+        args: `cors add https://isolated.example.com --project ${projectId} --no-credentials`,
         sanityEnv: 'production',
         source: 'mcp',
         token: 'invocation-token',
       })
 
-      expect(result).toEqual({
-        commandId: 'cors:list',
+      expect(result, result.output).toEqual({
+        commandId: 'cors:add',
         exitCode: 0,
-        output: 'https://isolated.example.com',
+        output: 'CORS origin added',
       })
       expect(cwd).not.toHaveBeenCalled()
       expect(stdout).not.toHaveBeenCalled()
@@ -145,6 +147,7 @@ describe('invokeSanityCli', () => {
       expect(off).not.toHaveBeenCalledWith('SIGINT', expect.any(Function))
       expect(globalRegistry[CLI_TELEMETRY_SYMBOL]).toBe(hostTelemetry)
       expect(process.env.SANITY_AUTH_TOKEN).toBe('host-token')
+      expect(process.env.SANITY_CLI_BLUEPRINTS_ENABLED).toBe('true')
       expect(process.env.X_SANITY_LINEAGE).toBe('host-lineage')
       expect(process.env.SANITY_INTERNAL_ENV).toBe('staging')
     } finally {
@@ -156,11 +159,93 @@ describe('invokeSanityCli', () => {
       globalRegistry[CLI_TELEMETRY_SYMBOL] = previousTelemetry
       if (previousEnv.authToken === undefined) delete process.env.SANITY_AUTH_TOKEN
       else process.env.SANITY_AUTH_TOKEN = previousEnv.authToken
+      if (previousEnv.blueprintsEnabled === undefined)
+        delete process.env.SANITY_CLI_BLUEPRINTS_ENABLED
+      else process.env.SANITY_CLI_BLUEPRINTS_ENABLED = previousEnv.blueprintsEnabled
       if (previousEnv.lineage === undefined) delete process.env.X_SANITY_LINEAGE
       else process.env.X_SANITY_LINEAGE = previousEnv.lineage
       if (previousEnv.sanityEnv === undefined) delete process.env.SANITY_INTERNAL_ENV
       else process.env.SANITY_INTERNAL_ENV = previousEnv.sanityEnv
     }
+  })
+
+  test.each(['--blueprints', '--with-blueprints'])(
+    'rejects %s on a remote write before sending a request',
+    async (flag) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `cors add https://example.com --project ${projectId} --no-credentials ${flag}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.commandId).toBe('cors:add')
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode is active.')
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  test('uses an explicit project and dataset in hosted Blueprints mode', async () => {
+    const fetch = vi.fn<(input: string) => Promise<Response>>(async () =>
+      Response.json({result: [{_id: 'document'}]}),
+    )
+    const result = await invoke({
+      args: `documents query "*[]" --api-version v2025-02-19 --blueprints --project ${projectId} --dataset production`,
+      config,
+      fetch,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode, result.output).toBe(0)
+    expect(JSON.parse(result.output)).toEqual([{_id: 'document'}])
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0]?.[0])).toContain(
+      `${projectId}.api.sanity.io/v2025-02-19/data/query/production`,
+    )
+  })
+
+  test.each([
+    ['', '--project <project-id> --dataset <name>'],
+    [` --project ${projectId}`, '--dataset <name>'],
+    [' --dataset production', '--project <project-id>'],
+  ])(
+    'asks for the missing targets in hosted Blueprints mode with "%s"',
+    async (targetArgs, missingArgs) => {
+      const fetch = vi.fn()
+      const result = await invoke({
+        args: `documents query "*[]" --blueprints${targetArgs}`,
+        config,
+        fetch,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Blueprints mode requires explicit targets')
+      expect(result.output).toContain(`Try again with \`${missingArgs}\`.`)
+      expect(fetch).not.toHaveBeenCalled()
+    },
+  )
+
+  test('lets --no-blueprints select the Classic write path', async () => {
+    mockApi({
+      apiVersion: CORS_API_VERSION,
+      method: 'post',
+      uri: `/projects/${projectId}/cors`,
+    }).reply(200, corsOrigin('https://example.com'))
+
+    const result = await invoke({
+      args: `cors add https://example.com --project ${projectId} --no-credentials --no-blueprints`,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode, result.output).toBe(0)
   })
 
   test('table output reaches the caller instead of the host console', async () => {
@@ -307,6 +392,21 @@ describe('invokeSanityCli', () => {
 
     const result = await invoke({
       args,
+      config,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result).toEqual({commandId: 'cors:list', exitCode: 0, output: 'https://example.com'})
+  })
+
+  test('keeps literal quotes inside a quoted --flag= value', async () => {
+    mockApi({apiVersion: CORS_API_VERSION, uri: `/projects/'${projectId}'/cors`})
+      .matchHeader('authorization', 'Bearer user-token')
+      .reply(200, [corsOrigin('https://example.com')])
+
+    const result = await invoke({
+      args: `cors list --project="'${projectId}'"`,
       config,
       source: 'mcp',
       token: 'user-token',
@@ -725,6 +825,78 @@ describe('invokeSanityCli', () => {
     expect(result.output).toBe('This invocation of `api` is not supported here')
   })
 
+  test.each(['datasets delete example', 'dataset delete example'])(
+    'refuses %j in MCP',
+    async (args) => {
+      const result = await invoke({args, config, source: 'mcp', token: 'user-token'})
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toContain('Unknown or unsupported command')
+    },
+  )
+
+  test('refuses whole-dataset deletion through the API command before sending a request', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const result = await invoke({
+      args: 'api projects/test-project/datasets/example --method DELETE',
+      config,
+      fetch,
+      source: 'mcp',
+      token: 'user-token',
+    })
+
+    expect(result.exitCode).toBe(2)
+    expect(result.output).toContain('https://www.sanity.io/manage')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['a project token route', 'api projects/test-project/tokens -F label=agent -F roleName=editor'],
+    ['an Access API robot route', 'api access/project/test-project/robots -X POST'],
+    ['a token route behind a full URL', 'api https://api.sanity.io/v2021-06-07/projects/x/tokens'],
+    ['a token route behind a placeholder value', 'api {projectId}/x/tokens --project projects'],
+    ['a token route behind a dataset value', 'api projects/x/datasets/{name} -d tokens'],
+  ])('`api` requests to %s are refused with guidance', async (_route, args) => {
+    const result = await invoke({args, config, source: 'mcp', token: 'user-token'})
+
+    expect(result.exitCode).toBe(2)
+    expect(result.output).toMatch(/^This invocation of `api` is not supported here\. /)
+    expect(result.output).toContain('https://www.sanity.io/manage')
+    expect(result.output).toContain('`sanity tokens create`')
+  })
+
+  test.each([
+    [
+      'throws',
+      () => {
+        throw new Error('boom')
+      },
+    ],
+    ['returns a non-string', () => 42],
+    ['returns an empty string', () => ''],
+  ])('a denial reason that %s keeps the generic refusal', async (_case, denialReason) => {
+    const original = commandPolicies.mcp.api
+    commandPolicies.mcp.api = {
+      ...original,
+      denialReason: denialReason as unknown as () => string,
+    } as typeof original
+    try {
+      // Policies are memoized per config, so a fresh one picks up the stub.
+      const freshConfig = await Config.load(fileURLToPath(new URL('../../..', import.meta.url)))
+      const result = await invoke({
+        args: 'api projects/test-project/tokens',
+        config: freshConfig,
+        source: 'mcp',
+        token: 'user-token',
+      })
+
+      expect(result.exitCode).toBe(2)
+      expect(result.output).toBe('This invocation of `api` is not supported here')
+    } finally {
+      commandPolicies.mcp.api = original
+    }
+  })
+
   test('the api policy refuses authentication overrides and host input channels', () => {
     const policy = commandPolicies.mcp.api
     const validate = (flags: Record<string, unknown>, endpoint: unknown = 'users/me') =>
@@ -732,7 +904,7 @@ describe('invokeSanityCli', () => {
 
     expect(validate({})).toBe(true)
     expect(validate({}, 'https://api.sanity.io/v1/users/me')).toBe(true)
-    expect(validate({}, 'not a URL')).toBe(true)
+    expect(validate({}, 'data/query/production?query=*[_type == "movie"]')).toBe(true)
     expect(validate({}, 42)).toBe(true)
     expect(validate({field: ['key=value', 'count=1']})).toBe(true)
     expect(validate({field: [42, 'invalid']})).toBe(true)
@@ -753,6 +925,10 @@ describe('invokeSanityCli', () => {
     expect(validate({}, 'https://user:pass@api.sanity.io/v1/users/me')).toBe(false)
     expect(validate({}, 'https://user@api.sanity.io/v1/users/me')).toBe(false)
     expect(validate({}, 'https://:pass@api.sanity.io/v1/users/me')).toBe(false)
+    // Whitespace or control characters in the path, and URL values that are more than one segment.
+    expect(validate({}, 'not a URL')).toBe(false)
+    expect(validate({}, 'users/\tme')).toBe(false)
+    expect(validate({project: 'abc123/x'})).toBe(false)
   })
 
   test('the api policy stops checking after finding a host-reading field', () => {

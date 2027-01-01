@@ -137,6 +137,28 @@ describe('buildStaticFiles', () => {
       expect(mockBuildApp).toHaveBeenCalledWith(defaultViteConfig, {reuseStandaloneBuild: false})
     })
 
+    test('passes caller plugins to the federation and standalone Vite configs', async () => {
+      const plugin = {name: 'caller-plugin'}
+
+      await buildStaticFiles({
+        additionalPlugins: [plugin],
+        basePath: '/',
+        cwd,
+        isWorkbenchApp: true,
+        outputDir,
+      })
+      await buildStaticFiles({additionalPlugins: [plugin], basePath: '/', cwd, outputDir})
+
+      expect(mockGetViteConfig).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({additionalPlugins: [plugin], isWorkbenchApp: true}),
+      )
+      expect(mockGetViteConfig).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({additionalPlugins: [plugin]}),
+      )
+    })
+
     test('threads schemaExtraction through so a federated studio still extracts its schema', async () => {
       const schemaExtraction = {enabled: true}
 

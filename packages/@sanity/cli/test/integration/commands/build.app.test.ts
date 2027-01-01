@@ -37,6 +37,11 @@ vi.mock(import('@sanity/cli-core'), async (importOriginal) => {
   }
 })
 
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
+}))
+
 describe('#build app', {timeout: (platform() === 'win32' ? 120 : 60) * 1000}, () => {
   beforeEach(() => {
     mockedConfirm.mockResolvedValue(true)

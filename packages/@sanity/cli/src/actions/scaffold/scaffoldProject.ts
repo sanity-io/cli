@@ -30,7 +30,10 @@ export async function isStudioScaffoldTargetAvailable(workDir: string): Promise<
   return isScaffoldTargetAvailable(workDir, STUDIO_DIR)
 }
 
-async function isScaffoldTargetAvailable(workDir: string, targetDir: string): Promise<boolean> {
+export async function isScaffoldTargetAvailable(
+  workDir: string,
+  targetDir: string,
+): Promise<boolean> {
   const targetPath = path.join(workDir, targetDir)
   try {
     if (!(await lstat(targetPath)).isDirectory()) {
@@ -75,6 +78,42 @@ export interface ScaffoldResult {
   frontendDependencyError?: string
   frontendPackageManager?: PackageManager
   frontendPath?: string
+}
+
+const FRONTEND_DEV_COMMANDS: Record<
+  NonNullable<ScaffoldResult['frontendPackageManager']>,
+  string
+> = {
+  bun: 'bun dev',
+  manual: 'npm run dev',
+  npm: 'npm run dev',
+  pnpm: 'pnpm dev',
+  yarn: 'yarn dev',
+}
+
+export function frontendDevCommand(
+  packageManager: ScaffoldResult['frontendPackageManager'],
+): string {
+  return packageManager ? FRONTEND_DEV_COMMANDS[packageManager] : 'npm run dev'
+}
+
+export function frontendInstallCommand(
+  packageManager: ScaffoldResult['frontendPackageManager'],
+): string {
+  switch (packageManager) {
+    case 'bun': {
+      return 'bun add next-sanity'
+    }
+    case 'pnpm': {
+      return 'pnpm add --save-prod next-sanity'
+    }
+    case 'yarn': {
+      return 'yarn add next-sanity'
+    }
+    default: {
+      return 'npm install next-sanity'
+    }
+  }
 }
 
 function createStudioEnv(dataset: string, projectId: string, token: string) {
@@ -192,6 +231,34 @@ export async function scaffoldProject({
     }
   }
 
+  return scaffoldFrontend({
+    cancelSignal,
+    dataset,
+    output,
+    packageManager: resolvedPackageManager,
+    projectId,
+    studioPath,
+    workDir,
+  })
+}
+
+export async function scaffoldFrontend({
+  cancelSignal,
+  dataset,
+  output,
+  packageManager: resolvedPackageManager,
+  projectId,
+  studioPath,
+  workDir,
+}: {
+  cancelSignal?: AbortSignal
+  dataset: string
+  output: Output
+  packageManager: PackageManager
+  projectId: string
+  studioPath: string
+  workDir: string
+}): Promise<ScaffoldResult> {
   try {
     await createFrontend({
       cancelSignal,
@@ -255,7 +322,7 @@ function writeScaffoldEnv(
   gitignoreReason: string,
 ): void {
   const lines = [
-    `# Added by \`sanity new\`. Keep this file out of git: ${gitignoreReason}.`,
+    `# Keep this file out of git: ${gitignoreReason}.`,
     ...Object.entries(values).map(([key, value]) => `${key}="${value}"`),
   ]
   try {

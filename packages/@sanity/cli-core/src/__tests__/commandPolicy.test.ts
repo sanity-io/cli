@@ -75,6 +75,36 @@ describe('isCommandPolicySet', () => {
   })
 })
 
+describe('conditionalPolicy denialReason', () => {
+  test('carries the reason through and keeps the table valid', () => {
+    const policy = conditionalPolicy({
+      denialReason: ({args}) => (args.name === 'secret' ? 'Use the dashboard.' : undefined),
+      validate: ({args}) => args.name !== 'secret',
+    })
+
+    expect(policy.denialReason?.({args: {name: 'secret'}, flags: {}})).toBe('Use the dashboard.')
+    expect(policy.denialReason?.({args: {name: 'other'}, flags: {}})).toBeUndefined()
+    expect(isCommandPolicySet({'widgets:test': policy})).toBe(true)
+  })
+
+  test('is omitted when not given', () => {
+    expect('denialReason' in conditionalPolicy({validate: () => true})).toBe(false)
+  })
+
+  test('rejects a denialReason that is not a function', () => {
+    expect(
+      isCommandPolicySet({
+        'widgets:sync': {
+          denialReason: 'Use the dashboard.',
+          deniedFlags: [],
+          kind: 'conditional',
+          validate: () => true,
+        },
+      }),
+    ).toBe(false)
+  })
+})
+
 describe('isConditionalInvocationPolicy', () => {
   test('narrows a policy that carries deniedFlags', () => {
     const policy = conditionalDenyFlags('source-maps')

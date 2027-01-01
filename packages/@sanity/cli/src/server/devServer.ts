@@ -12,8 +12,10 @@ import {
 import {CliConfig, getCliTelemetry, type UserViteConfig} from '@sanity/cli-core'
 import {type WorkbenchExposes} from '@sanity/workbench-cli/build'
 import {type FSWatcher} from 'chokidar'
-import {createServer, type InlineConfig, type ViteDevServer} from 'vite'
+import {createLogger, createServer, type InlineConfig, type ViteDevServer} from 'vite'
 
+import {type CheckoutStack} from '../util/checkoutBlueprint.js'
+import {prepareResourceBindings} from './resourceBindings.js'
 import {serverDebug} from './serverDebug.js'
 import {sanityTypegenPlugin} from './vite/plugin-typegen.js'
 
@@ -30,6 +32,7 @@ export interface DevServerOptions {
   staticPath: string
 
   appTitle?: string
+  blueprintDirectory?: string
   /** Enable Vite's experimental bundled dev mode (`experimental.bundledDev`). */
   bundledDev?: boolean
   /** Whether to load a custom `_document.js`/`_document.tsx` component. Defaults to `true`. */
@@ -39,7 +42,11 @@ export interface DevServerOptions {
   httpHost?: string
   isApp?: boolean
   isWorkbenchApp?: boolean
+  logger?: Console
+  onStackResolved?: (stack: CheckoutStack) => void
   projectName?: string
+  /** Resolve Blueprint resource bindings (Blueprints mode). Off in classic mode. */
+  resourceBindings?: boolean
   schemaExtraction?: CliConfig['schemaExtraction']
   typegen?: CliConfig['typegen']
   vite?: UserViteConfig
@@ -50,6 +57,7 @@ export interface DevServerOptions {
 interface DevServer {
   close(): Promise<void>
   server: ViteDevServer
+  url: string
 
   watcher?: FSWatcher
 }
@@ -58,6 +66,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   const {
     appTitle,
     basePath,
+    blueprintDirectory,
     bundledDev,
     cwd,
     documentComponent,
@@ -67,8 +76,11 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     httpPort,
     isApp,
     isWorkbenchApp,
+    logger,
+    onStackResolved,
     reactCompiler,
     reactStrictMode,
+    resourceBindings,
     schemaExtraction,
     typegen,
     vite: extendViteConfig,
@@ -76,17 +88,23 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   } = options
 
   debug('Writing Sanity runtime files')
-  const {entries, watcher} = await writeSanityRuntime({
-    appTitle,
-    basePath,
-    cwd,
-    documentComponent,
-    entry,
-    isApp,
-    isWorkbenchApp,
-    reactStrictMode,
-    watch: true,
-  })
+  // Awaited together, so a failure in either is handled and neither is left running unobserved
+  const [{entries, watcher}, resourceBindingsPlugin] = await Promise.all([
+    writeSanityRuntime({
+      appTitle,
+      basePath,
+      cwd,
+      documentComponent,
+      entry,
+      isApp,
+      isWorkbenchApp,
+      reactStrictMode,
+      watch: true,
+    }),
+    resourceBindings
+      ? prepareResourceBindings(cwd, {blueprintDirectory, onStackResolved})
+      : undefined,
+  ])
 
   debug('Resolving vite config')
   const mode = 'development'
@@ -98,16 +116,20 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
   }
 
   let viteConfig: InlineConfig = await getViteConfig({
-    // Add typegen when enabled
-    additionalPlugins: typegen?.enabled
-      ? [
-          sanityTypegenPlugin({
-            config: typegen,
-            telemetryLogger: getCliTelemetry(),
-            workDir: cwd,
-          }),
-        ]
-      : [],
+    additionalPlugins: [
+      ...(resourceBindingsPlugin ? [resourceBindingsPlugin] : []),
+      // Add typegen when enabled
+      ...(typegen?.enabled
+        ? [
+            sanityTypegenPlugin({
+              config: typegen,
+              output: logger,
+              telemetryLogger: getCliTelemetry(),
+              workDir: cwd,
+            }),
+          ]
+        : []),
+    ],
     basePath,
     cwd,
     entries,
@@ -115,6 +137,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     getEnvironmentVariables,
     isApp,
     isWorkbenchApp,
+    logger,
     mode: 'development',
     reactCompiler,
     schemaExtraction,
@@ -162,11 +185,20 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
     )
   }
 
+  if (logger) {
+    viteConfig = {
+      ...viteConfig,
+      customLogger: createLogger(viteConfig.logLevel, {allowClearScreen: false, console: logger}),
+    }
+  }
+
   debug('Creating vite server')
   const server = await createServer(viteConfig)
 
   debug('Listening on specified port')
   await server.listen()
+
+  const {local, network} = server.resolvedUrls!
 
   return {
     close: async () => {
@@ -176,6 +208,7 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
       await server.close()
     },
     server,
+    url: local[0] ?? network[0],
     watcher,
   }
 }

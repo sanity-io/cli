@@ -19,6 +19,7 @@ import {type ProjectRootResult} from './config/util/recursivelyResolveProjectRoo
 import {enrichAuthError} from './errors/enrichAuthError.js'
 import {JsonOutputError} from './errors/JsonOutputError.js'
 import {NonInteractiveError} from './errors/NonInteractiveError.js'
+import {isNotFoundError} from './errors/NotFoundError.js'
 import {ProjectRootNotFoundError} from './errors/ProjectRootNotFoundError.js'
 import {getCliExecutionContext} from './executionContext.js'
 import {exitCodes} from './exitCodes.js'
@@ -215,8 +216,12 @@ export abstract class SanityCommand<T extends typeof Command>
       const configProjectId = config.api?.projectId
       if (configProjectId) return configProjectId
     } catch (err) {
-      if (!(err instanceof ProjectRootNotFoundError)) throw err
-      // No project root — fall through to fallback/error
+      if (
+        !(err instanceof ProjectRootNotFoundError) &&
+        !(options?.fallback && isNotFoundError(err))
+      ) {
+        throw err
+      }
     }
 
     // Offer interactive selection if a fallback was provided

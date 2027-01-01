@@ -291,6 +291,33 @@ describe('#typegen:generate --watch with typegen.resources', {timeout: 60 * 1000
     expect(stderr).toContain('Failed to generate types for "abc123.staging": Schema file not found')
   })
 
+  test('generates once a query directory that was missing at startup appears', async () => {
+    const cwd = await setUpProject({
+      resources: [{...staging, generates: './staging.types.ts', path: './apps/web/queries/*.ts'}],
+    })
+    const output = join(cwd, 'staging.types.ts')
+
+    const {promise, stop} = startWatching()
+    try {
+      await waitUntil(() => fileIncludes(output, 'export type Book'))
+
+      await mkdir(join(cwd, 'apps', 'web', 'queries'), {recursive: true})
+      await writeFile(join(cwd, 'apps', 'web', 'queries', 'queries.ts'), query)
+      await waitUntil(() => fileIncludes(output, 'BookTitleQueryResult'))
+
+      await writeFile(
+        join(cwd, 'apps', 'web', 'queries', 'queries.ts'),
+        `${query}\nexport const bookIdsQuery = defineQuery('*[_type == "book"]._id')\n`,
+      )
+      await waitUntil(() => fileIncludes(output, 'BookIdsQueryResult'))
+    } finally {
+      stop()
+    }
+
+    const {error} = await promise
+    if (error) throw error
+  })
+
   test('generates from the schema fetched at startup on every run', async () => {
     const cwd = await setUpProject({resources: [production, staging]})
     // Each mock answers one request.

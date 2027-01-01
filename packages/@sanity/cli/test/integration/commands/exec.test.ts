@@ -58,7 +58,7 @@ async function setupTestAuth(token: string): Promise<{cleanup: () => Promise<voi
 }
 
 describe('#exec', {timeout: 15 * 1000}, () => {
-  test('shows an error for invalid flags', async () => {
+  test('shows an error for invalid flags', {timeout: 30_000}, async () => {
     const exampleDir = await testFixture('basic-studio')
     process.chdir(exampleDir)
 

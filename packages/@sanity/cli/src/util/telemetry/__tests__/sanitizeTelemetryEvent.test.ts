@@ -1,6 +1,7 @@
 import {type TelemetryEvent} from '@sanity/telemetry'
 import {describe, expect, test} from 'vitest'
 
+import {codemods} from '../../../actions/codemods/index.js'
 import {commandIdentity} from '../cliCommandIdentity.js'
 import {sanitizeTelemetryEvent, telemetryError} from '../sanitizeTelemetryEvent.js'
 
@@ -365,6 +366,44 @@ describe('approved CLI payloads', () => {
         }),
       ),
     ).toMatchObject({data: {}})
+  })
+
+  test('preserves codemod runs and rejects invalid values', () => {
+    const run = {
+      codemod: 'reactIconsV3',
+      dry: false,
+      durationSeconds: 42,
+      mode: 'json',
+      outcome: 'completed',
+      stage: 'finalize',
+    }
+    const result = sanitizeTelemetryEvent(
+      event({
+        data: {...run, workDir: '/private/studio'},
+        name: 'CLI Codemod Run',
+        type: 'trace.log',
+        version: 1,
+      }),
+    )
+    expect(result).toMatchObject({data: run, name: 'CLI Codemod Run', version: 1})
+    expect(JSON.stringify(result)).not.toContain('private')
+    expect(
+      sanitizeTelemetryEvent(
+        event({
+          data: {codemod: './private.js', durationSeconds: -1, mode: 'agent', outcome: 'oops'},
+          name: 'CLI Codemod Run',
+          version: 1,
+        }),
+      ),
+    ).toMatchObject({data: {}})
+  })
+
+  test('allows the name of every codemod the CLI has', () => {
+    for (const codemod of Object.keys(codemods)) {
+      expect(
+        sanitizeTelemetryEvent(event({data: {codemod}, name: 'CLI Codemod Run', version: 1})),
+      ).toMatchObject({data: {codemod}})
+    }
   })
 
   test('drops resource keys that are not a projectId.dataset pair', () => {

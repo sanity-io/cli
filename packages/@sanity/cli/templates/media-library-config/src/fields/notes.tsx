@@ -27,7 +27,7 @@ function NotesInput(props: InputProps) {
   const text = typeof value === 'string' ? value : ''
 
   return (
-    <Stack space={2}>
+    <Stack gap={2}>
       <TextArea
         id={elementProps?.id}
         ref={elementProps?.ref as Ref<HTMLTextAreaElement>}

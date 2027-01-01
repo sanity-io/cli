@@ -2,6 +2,7 @@ import {Args, Flags} from '@oclif/core'
 import {SanityCommand} from '@sanity/cli-core'
 
 import {execScript} from '../actions/exec/execScript.js'
+import {getStudioBlueprintsFlag} from '../util/sharedFlags.js'
 
 export class ExecCommand extends SanityCommand<typeof ExecCommand> {
   static override args = {
@@ -37,6 +38,7 @@ export class ExecCommand extends SanityCommand<typeof ExecCommand> {
   ]
 
   static override flags = {
+    ...getStudioBlueprintsFlag(),
     'mock-browser-env': Flags.boolean({
       default: false,
       description: 'Mock a browser environment with jsdom',

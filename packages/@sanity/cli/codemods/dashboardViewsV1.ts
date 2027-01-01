@@ -10,6 +10,8 @@ import {
   type ImportDeclaration,
   type ImportSpecifier,
   type JSCodeshift,
+  type JSXElement,
+  type JSXFragment,
   type Options,
 } from 'jscodeshift'
 
@@ -21,6 +23,7 @@ interface Import {
 
 const VIEWS: Partial<Record<string, {hook: string; name: string}>> = {
   asset_source: {hook: 'useAssetSource', name: 'AssetSource'},
+  panel: {hook: 'usePanel', name: 'Panel'},
   tile: {hook: 'useTile', name: 'Tile'},
 }
 
@@ -66,7 +69,7 @@ function migrateView(
     (props && !j.Identifier.check(props) && !j.ObjectPattern.check(props))
   ) {
     api.report(
-      'Left `unstable_defineView` unchanged: only tile and asset_source views with an inline component are migrated.',
+      'Left `unstable_defineView` unchanged: only panel, tile and asset_source views with an inline component are migrated.',
     )
     return false
   }
@@ -77,6 +80,27 @@ function migrateView(
   const body = j.BlockStatement.check(fn.body)
     ? fn.body
     : j.blockStatement([j.returnStatement(fn.body)])
+  const result = body.body.at(-1)
+  if (surfaceName === 'panel') {
+    const element = j.ReturnStatement.check(result) ? result.argument : undefined
+    const returns = j(body)
+      .find(j.ReturnStatement)
+      .filter((path) => j(path).closest(j.Function).size() === 0)
+      .size()
+    if ((!j.JSXElement.check(element) && !j.JSXFragment.check(element)) || returns > 1) {
+      api.report(
+        'Left `unstable_defineView` unchanged: the panel must return JSX from one return statement.',
+      )
+      return false
+    }
+
+    const title = panelTitle(j, root, api, exportDefault, components)
+    if (title === false) return false
+
+    if (j.ReturnStatement.check(result)) result.argument = wrapInAppPanel(j, api, element, title)
+    addImport(j, root, {kind: 'value', name: 'AppPanel', source: '@sanity/sdk-react/components'})
+  }
+
   if (props) {
     body.body.unshift(
       j.variableDeclaration('const', [
@@ -89,6 +113,141 @@ function migrateView(
   exportDefault.declaration = j.functionDeclaration(id, [], body)
 
   return true
+}
+
+function panelTitle(
+  j: JSCodeshift,
+  root: Collection,
+  api: API,
+  exportDefault: ExportDefaultDeclaration,
+  components: CallExpression['arguments'][number] | undefined,
+): false | JSXElement | JSXFragment | undefined {
+  const slot = j.ObjectExpression.check(components)
+    ? components.properties.find(
+        (property) =>
+          j.ObjectProperty.check(property) &&
+          j.Identifier.check(property.key) &&
+          property.key.name === 'title',
+      )
+    : undefined
+  if (!j.ObjectProperty.check(slot)) return undefined
+
+  const component = slot.value
+  const isFunction =
+    j.ArrowFunctionExpression.check(component) || j.FunctionExpression.check(component)
+  const [statement, ...statements] =
+    isFunction && j.BlockStatement.check(component.body) ? component.body.body : []
+  const element =
+    !isFunction || component.params.length > 0
+      ? undefined
+      : j.BlockStatement.check(component.body)
+        ? statements.length === 0 && j.ReturnStatement.check(statement)
+          ? statement.argument
+          : undefined
+        : component.body
+  if (j.JSXElement.check(element) || j.JSXFragment.check(element)) {
+    return unparenthesized(j, element)
+  }
+
+  if (
+    !isFunction &&
+    !j.Identifier.check(component) &&
+    !j.MemberExpression.check(component) &&
+    !j.CallExpression.check(component)
+  ) {
+    api.report('Left `unstable_defineView` unchanged: the panel `title` must be a component.')
+    return false
+  }
+
+  const name = uniqueName(j, root, 'Title')
+  root
+    .find(j.ExportDefaultDeclaration)
+    .filter((path) => path.node === exportDefault)
+    .insertBefore(
+      j.variableDeclaration('const', [j.variableDeclarator(j.identifier(name), component)]),
+    )
+
+  const [param, ...rest] = isFunction ? component.params : []
+  const props = j.AssignmentPattern.check(param) ? param.left : param
+  if (
+    isFunction &&
+    rest.length === 0 &&
+    (j.Identifier.check(props) || j.ObjectPattern.check(props))
+  ) {
+    component.params = []
+    component.body = j.blockStatement([
+      j.variableDeclaration('const', [
+        j.variableDeclarator(props, j.callExpression(j.identifier('usePanel'), [])),
+      ]),
+      ...(j.BlockStatement.check(component.body)
+        ? component.body.body
+        : [j.returnStatement(component.body)]),
+    ])
+    addImport(j, root, {kind: 'value', name: 'usePanel', source: '@sanity/sdk-react/dashboard'})
+  } else if (param || !isFunction) {
+    api.report(`\`${name}\` no longer receives props. Read them with \`usePanel()\` instead.`)
+  }
+
+  return j.jsxElement(j.jsxOpeningElement(j.jsxIdentifier(name), [], true))
+}
+
+// A copy, because recast prints an arrow body's parentheses, which are text inside a JSX child
+function unparenthesized(j: JSCodeshift, element: JSXElement | JSXFragment) {
+  return j.JSXElement.check(element)
+    ? j.jsxElement(element.openingElement, element.closingElement, element.children)
+    : j.jsxFragment(element.openingFragment, element.closingFragment, element.children)
+}
+
+function wrapInAppPanel(
+  j: JSCodeshift,
+  api: API,
+  element: JSXElement | JSXFragment,
+  title: JSXElement | JSXFragment | undefined,
+): JSXElement | JSXFragment {
+  const tag = (part?: string) =>
+    part
+      ? j.jsxMemberExpression(j.jsxIdentifier('AppPanel'), j.jsxIdentifier(part))
+      : j.jsxIdentifier('AppPanel')
+  const line = j.jsxText('\n')
+  const layout = (children: JSXElement['children']) =>
+    j.jsxElement(j.jsxOpeningElement(tag()), j.jsxClosingElement(tag()), [
+      line,
+      j.jsxElement(
+        j.jsxOpeningElement(
+          tag('Header'),
+          title ? [j.jsxAttribute(j.jsxIdentifier('title'), j.jsxExpressionContainer(title))] : [],
+          true,
+        ),
+      ),
+      line,
+      j.jsxElement(j.jsxOpeningElement(tag('Body')), j.jsxClosingElement(tag('Body')), [
+        ...(children ?? []).flatMap((child) =>
+          j.JSXText.check(child) && !child.value.trim() ? [] : [line, child],
+        ),
+        line,
+      ]),
+      line,
+    ])
+
+  // The view's outer component, such as an app shell, usually provides the SanityApp AppPanel needs
+  const {name} = j.JSXElement.check(element) ? element.openingElement : {name: undefined}
+  const tagName = j.JSXMemberExpression.check(name) ? name.property.name : name?.name
+  const isWrapper =
+    j.JSXElement.check(element) &&
+    typeof tagName === 'string' &&
+    /^[A-Z]/.test(tagName) &&
+    tagName !== 'Fragment' &&
+    element.children?.some((child) => !j.JSXText.check(child) || child.value.trim())
+  if (isWrapper) {
+    element.children = [line, layout(element.children), line]
+    return element
+  }
+
+  api.report(
+    '`AppPanel` needs a `SanityApp` or `ResourceProvider` above it. Wrap the migrated panel in one.',
+  )
+
+  return layout(j.JSXFragment.check(element) ? element.children : [unparenthesized(j, element)])
 }
 
 function migrateWebWorker(

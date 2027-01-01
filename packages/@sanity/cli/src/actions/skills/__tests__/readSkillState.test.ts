@@ -22,7 +22,7 @@ function installed(
   agents: string[],
   path = `/home/u/.cursor/skills/${name}`,
 ): InstalledSkillInfo {
-  return {agents, description: '', name, path, scope: 'global'}
+  return {agents, description: '', name, path, scope: 'global', status: 'tracked', targets: []}
 }
 
 function mockInstalledSkills(skills: InstalledSkillInfo[]): void {

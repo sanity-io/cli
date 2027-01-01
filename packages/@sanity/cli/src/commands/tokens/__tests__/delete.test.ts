@@ -7,6 +7,9 @@ import {TOKENS_API_VERSION} from '../../../actions/tokens/constants.js'
 import {type Robot} from '../../../actions/tokens/types.js'
 import {DeleteTokensCommand} from '../delete.js'
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 // Test fixtures
@@ -69,6 +72,22 @@ describe('#tokens:delete', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    ['--project', 'test-project'],
+    ['--organization', 'test-org'],
+  ])('blocks direct deletion with %s in Blueprints mode', async (scopeFlag, id) => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      DeleteTokensCommand,
+      ['token-api-123', '--blueprints', '--yes', scopeFlag, id],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
   })
 
   test('deletes a specific token by ID with confirmation', async () => {

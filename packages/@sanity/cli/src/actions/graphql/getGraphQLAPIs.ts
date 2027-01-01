@@ -2,6 +2,7 @@ import {isMainThread} from 'node:worker_threads'
 
 import {findStudioConfigPath, getCliConfig, studioWorkerTask} from '@sanity/cli-core'
 
+import {loadOptionalCliConfig} from '../../util/loadOptionalCliConfig.js'
 import {type ExtractedGraphQLAPI} from './types.js'
 
 export async function getGraphQLAPIs(workDir: string): Promise<ExtractedGraphQLAPI[]> {
@@ -10,7 +11,7 @@ export async function getGraphQLAPIs(workDir: string): Promise<ExtractedGraphQLA
   }
 
   const [cliConfig, configPath] = await Promise.all([
-    getCliConfig(workDir),
+    loadOptionalCliConfig(() => getCliConfig(workDir)),
     findStudioConfigPath(workDir),
   ])
 

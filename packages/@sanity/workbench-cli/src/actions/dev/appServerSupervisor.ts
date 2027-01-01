@@ -1,13 +1,15 @@
 import {type CliConfig, getCliConfigUncached} from '@sanity/cli-core'
 import {type ViteDevServer} from 'vite'
 
+import {type DevSummary} from './devSummary.js'
+
 /**
  * Minimal shape the supervisor needs back from a started app/studio dev server.
  * The not-started arm is reserved for expected early exits the server already
  * reported (e.g. a missing organization id) — a failure to *boot* still throws.
  */
 export type AppServerResult =
-  | {close: () => Promise<void>; server: ViteDevServer; started: true}
+  | {close: () => Promise<void>; server: ViteDevServer; started: true; summary: DevSummary}
   | {reason: string; started: false}
 
 /** Start the app/studio dev server for a given config (port + URL intent baked in by the caller). */
@@ -44,7 +46,10 @@ export async function startAppServerSupervisor(options: {
   cliConfig: CliConfig
   start: StartAppServer
   workDir: string
-}): Promise<{reason: string; started: false} | {started: true; supervisor: AppServerSupervisor}> {
+}): Promise<
+  | {reason: string; started: false}
+  | {started: true; summary: DevSummary; supervisor: AppServerSupervisor}
+> {
   const {cliConfig, start, workDir} = options
 
   const initial = await start(cliConfig)
@@ -78,6 +83,7 @@ export async function startAppServerSupervisor(options: {
 
   return {
     started: true,
+    summary: initial.summary,
     supervisor: {
       async close() {
         closed = true

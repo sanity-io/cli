@@ -25,6 +25,9 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
   }
 })
 
+const hasBlueprintConfig = vi.hoisted(() => vi.fn())
+vi.mock('../../../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig}))
+
 const testProjectId = 'test-project'
 
 const defaultMocks = {
@@ -42,13 +45,30 @@ describe('#dataset:visibility:set', () => {
     vi.clearAllMocks()
   })
 
-  test('sets dataset visibility to public successfully', async () => {
+  test('blocks a visibility change in Blueprints mode before requesting a dataset', async () => {
+    hasBlueprintConfig.mockReturnValueOnce(true)
+
+    const {error} = await testCommand(
+      DatasetVisibilitySetCommand,
+      ['my-dataset', 'public', '--blueprints', '--project', testProjectId],
+      {mocks: defaultMocks},
+    )
+
+    expect(error?.message).toContain('--no-blueprints')
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(mockListDatasets).not.toHaveBeenCalled()
+    expect(mockEditDatasetAcl).not.toHaveBeenCalled()
+  })
+
+  test('sets dataset visibility to public with --no-blueprints', async () => {
     mockListDatasets.mockResolvedValue([{aclMode: 'private', name: 'my-dataset'}] as never)
     mockEditDatasetAcl.mockResolvedValue(undefined as never)
 
-    const {stdout} = await testCommand(DatasetVisibilitySetCommand, ['my-dataset', 'public'], {
-      mocks: defaultMocks,
-    })
+    const {stdout} = await testCommand(
+      DatasetVisibilitySetCommand,
+      ['my-dataset', 'public', '--no-blueprints'],
+      {mocks: defaultMocks},
+    )
 
     expect(stdout).toContain('Dataset visibility changed')
     expect(mockEditDatasetAcl).toHaveBeenCalledWith('my-dataset', {

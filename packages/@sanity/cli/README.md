@@ -982,15 +982,21 @@ Updates Sanity Studio codebase with a code modification script
 
 ```
 USAGE
-  $ sanity codemod [CODEMODNAME] [--dry] [--extensions <value>] [--no-verify]
+  $ sanity codemod [CODEMODNAME] [--json] [--dry] [--extensions <value>] [--no-verify] [--option <value>...]
 
 ARGUMENTS
   [CODEMODNAME]  Name of the codemod to run
 
 FLAGS
   --dry                 Dry run (no changes are made to files)
-  --extensions=<value>  [default: js,ts,tsx] Transform files with these file extensions (comma separated)
+  --extensions=<value>  Transform files with these file extensions (comma separated). Defaults to the codemod's own
+                        list, or js,ts,tsx
   --no-verify           Skip verification steps before running codemod
+  --option=<value>...   An answer for the codemod, as key=value, so it needs no prompt. Repeat it for several answers.
+                        Run `sanity codemod` to see the answers each codemod takes
+
+GLOBAL FLAGS
+  --json  Format output as json.
 
 DESCRIPTION
   Updates Sanity Studio codebase with a code modification script
@@ -1003,6 +1009,10 @@ EXAMPLES
   Run codemod to transform react-icons imports (dry run)
 
     $ sanity codemod reactIconsV3 --dry
+
+  Print what a codemod would do, and the answers it needs, as JSON for an agent or script
+
+    $ sanity codemod dashboard --dry --json
 ```
 
 ## `sanity context build KNOWLEDGEBASEID`
@@ -3388,13 +3398,14 @@ Start a local development server with live reloading
 
 ```
 USAGE
-  $ sanity dev [--auto-updates] [--host <value>] [--load-in-dashboard] [--port <value>]
+  $ sanity dev [-j] [--auto-updates] [--host <value>] [--load-in-dashboard] [--port <value>]
 
 FLAGS
-  --[no-]auto-updates       Automatically update Sanity Studio dependencies
-  --host=<value>            Local network interface to listen on (default: localhost)
-  --[no-]load-in-dashboard  Load the app/studio in the Sanity dashboard
-  --port=<value>            TCP port to start server on (default: 3333)
+  -j, --json                    Output the result as JSON
+      --[no-]auto-updates       Automatically update Sanity Studio dependencies
+      --host=<value>            Local network interface to listen on (default: localhost)
+      --[no-]load-in-dashboard  Load the app/studio in the Sanity dashboard
+      --port=<value>            TCP port to start server on (default: 3333)
 
 DESCRIPTION
   Start a local development server with live reloading
@@ -3405,6 +3416,8 @@ EXAMPLES
   $ sanity dev --port=1942
 
   $ sanity dev --load-in-dashboard
+
+  $ sanity dev --json
 ```
 
 ## `sanity docs browse`
@@ -5442,7 +5455,7 @@ Create a new API token with access to an organization and its projects
 ```
 USAGE
   $ sanity tokens create [LABEL] [--json] [-p <id>] [--organization <id>] [--expires-at 2027-01-01] [--grant
-    context=editor...] [--role viewer] [-y]
+    context=editor...] [--role viewer-published] [-y]
 
 ARGUMENTS
   [LABEL]  Label for the new token
@@ -5453,7 +5466,9 @@ FLAGS
       --grant=context=editor...  Access to grant, as <permission>[=<role>] or project:<projectId>=<role>[,<role>].
                                  Permissions: context, blueprints, media-library, canvas, sdk-apps, access,
                                  deploy-studios. Repeatable
-      --role=viewer              Role to assign on the project (defaults to viewer in unattended mode)
+      --role=viewer-published    Role to assign on the project. viewer-published reads only published documents, for
+                                 production sites and apps. viewer also reads drafts and release versions, for previews
+                                 and Visual Editing. Without --role, unattended mode uses viewer and warns
 
 OVERRIDE FLAGS
   -p, --project=<id>       Project ID to create token in (overrides CLI configuration)
@@ -5481,6 +5496,10 @@ EXAMPLES
   Create a project token in unattended mode
 
     $ sanity tokens create "CI Token" --role=editor --yes
+
+  Create a project token for a production site that reads only published documents
+
+    $ sanity tokens create "Frontend Token" --role=viewer-published --yes
 
   Create a token that expires on a given date
 

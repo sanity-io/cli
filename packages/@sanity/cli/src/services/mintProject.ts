@@ -11,7 +11,7 @@ import {
 const debug = subdebug('new:provision')
 
 /** Provision API version for minting unclaimed projects. */
-export const PROVISION_API_VERSION = 'v2026-06-23'
+export const PROVISION_API_VERSION = 'v2026-12-01'
 
 /**
  * Request tag identifying the caller to the provisioning funnel, using the same `?tag=` convention
@@ -43,7 +43,8 @@ function getRequestTag(): string {
   return override
 }
 
-const request = createRequester({httpErrors: false})
+// The response contains credentials and must never appear in verbose request logs.
+const request = createRequester({debug: {verbose: false}, httpErrors: false})
 
 export interface MintedProject {
   apiHost: string
@@ -153,6 +154,9 @@ export async function mintUnclaimedProject(options: {displayName: string}): Prom
       headers: {
         'Content-Type': 'application/json',
         ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        ...(process.env.SANITY_INTERNAL_RATELIMIT_BYPASS
+          ? {'x-sanity-ratelimit-bypass': process.env.SANITY_INTERNAL_RATELIMIT_BYPASS}
+          : {}),
       },
       method: 'POST',
       url: url.toString(),

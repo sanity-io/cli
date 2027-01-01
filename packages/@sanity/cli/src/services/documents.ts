@@ -1,4 +1,5 @@
 import {getProjectCliClient} from '@sanity/cli-core'
+import {isRecord} from '@sanity/cli-core/util'
 
 export const DOCUMENTS_API_VERSION = 'v2021-03-25'
 
@@ -44,6 +45,23 @@ interface ExportDocumentsOptions {
   projectId: string
 }
 
+async function getExportErrorMessage(response: Response): Promise<string> {
+  try {
+    const body: unknown = JSON.parse(await response.text())
+    if (isRecord(body)) {
+      const nested = isRecord(body.error) ? [body.error.description, body.error.message] : []
+      for (const value of [...nested, body.message, body.error]) {
+        if (typeof value === 'string' && value.trim()) return value.trim()
+      }
+    }
+  } catch {
+    // Fall back to HTTP status for non-JSON error bodies
+  }
+
+  const status = [response.status, response.statusText].filter(Boolean).join(' ')
+  return `Export failed (HTTP ${status})`
+}
+
 /**
  * Export all documents from the dataset as a streaming response
  */
@@ -58,6 +76,10 @@ export async function exportDocuments({
   const response = await fetch(exportUrl, {
     headers: new Headers({...(token && {Authorization: `Bearer ${token}`})}),
   })
+
+  if (!response.ok) {
+    throw new Error(await getExportErrorMessage(response))
+  }
 
   return response
 }

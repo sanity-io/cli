@@ -1,0 +1,31 @@
+{
+  "name": "@sanity/cli-evals",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:evals": "tsx src/run.ts",
+    "test:evals:backups": "tsx src/fixtures/backups/loopback.ts",
+    "check:types": "tsc --noEmit",
+    "lint": "oxlint -c oxlint.config.ts"
+  },
+  "devDependencies": {
+    "@ai-sdk/anthropic": "^3.0.148",
+    "@anthropic-ai/sandbox-runtime": "0.0.83",
+    "@openrouter/ai-sdk-provider": "^2.10.0",
+    "@repo/oxc-config": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "@sanity/client": "catalog:",
+    "@types/node": "catalog:",
+    "ai": "^6.0.347",
+    "execa": "catalog:",
+    "groq-js": "catalog:",
+    "oxlint": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "zod": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.11"
+  }
+}

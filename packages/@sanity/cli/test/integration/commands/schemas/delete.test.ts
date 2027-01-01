@@ -50,6 +50,10 @@ describe('#schema:delete', {timeout: 60 * 1000}, () => {
 
     expect(error?.oclif?.exit).toBe(exitCodes.USER_ABORT)
     expect(stdout).toContain('Schema deletion cancelled')
+    expect(mockConfirm).toHaveBeenCalledWith({
+      default: false,
+      message: `Delete 1 schema from dataset "test" in project "${projectId}", dataset "staging" in project "${projectId}"?`,
+    })
   })
 
   test('successfully deletes a single schema', async () => {
@@ -114,28 +118,32 @@ describe('#schema:delete', {timeout: 60 * 1000}, () => {
     if (error) throw error
   })
 
-  test('filters schemas by dataset when dataset flag is provided', async () => {
-    mockApi({
-      apiVersion: SCHEMA_API_VERSION,
-      uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
-    }).reply(200, [{}])
-    mockApi({
-      apiVersion: SCHEMA_API_VERSION,
-      method: 'delete',
-      uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
-    }).reply(200, {deleted: true})
+  test.each([{flags: []}, {flags: ['--no-blueprints']}])(
+    'filters schemas by dataset in a Studio without a Blueprint with flags $flags',
+    async ({flags}) => {
+      mockApi({
+        apiVersion: SCHEMA_API_VERSION,
+        uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
+      }).reply(200, [{}])
+      mockApi({
+        apiVersion: SCHEMA_API_VERSION,
+        method: 'delete',
+        uri: `/projects/${projectId}/datasets/test/schemas/_.schemas.production`,
+      }).reply(200, {deleted: true})
 
-    const {error, stdout} = await testCommand(DeleteSchemaCommand, [
-      '--yes',
-      '--ids',
-      '_.schemas.production',
-      '--dataset',
-      'test',
-    ])
+      const {error, stdout} = await testCommand(DeleteSchemaCommand, [
+        '--yes',
+        '--ids',
+        '_.schemas.production',
+        ...flags,
+        '-d',
+        'test',
+      ])
 
-    expect(stdout).toContain('Successfully deleted 1/1 schemas')
-    if (error) throw error
-  })
+      expect(stdout).toContain('Successfully deleted 1/1 schemas')
+      if (error) throw error
+    },
+  )
 
   test.each([
     {desc: 'no project ID is found', projectId: undefined},
@@ -223,6 +231,17 @@ describe('#schema:delete', {timeout: 60 * 1000}, () => {
 
     expect(error?.message).toContain('Flag --dataset expects a value')
     expect(error?.oclif?.exit).toBe(2)
+  })
+
+  test('reports an unmatched dataset before asking for confirmation', async () => {
+    const {error} = await testCommand(
+      DeleteSchemaCommand,
+      ['--ids', '_.schemas.production', '--dataset', 'other'],
+      {mocks: {isInteractive: true}},
+    )
+
+    expect(error?.message).toContain('No Studio workspace uses dataset "other"')
+    expect(mockConfirm).not.toHaveBeenCalled()
   })
 
   test('throws an error when schema is not found', async () => {

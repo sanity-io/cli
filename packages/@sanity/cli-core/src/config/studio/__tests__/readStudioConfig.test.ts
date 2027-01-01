@@ -1,7 +1,75 @@
-import {describe, expect, test} from 'vitest'
+import {afterEach, describe, expect, test, vi} from 'vitest'
 import {z} from 'zod/mini'
 
-import {formatZodIssues} from '../readStudioConfig.js'
+import {formatZodIssues, readStudioConfig} from '../readStudioConfig.js'
+
+const mockStudioWorkerTask = vi.hoisted(() => vi.fn())
+
+vi.mock(import('../../../loaders/studio/studioWorkerTask.js'), () => ({
+  studioWorkerTask: mockStudioWorkerTask,
+}))
+
+const schema = {_original: {name: 'default', types: [{name: 'post', type: 'document'}]}}
+const resolvedWorkspace = {
+  basePath: '/',
+  dataset: 'production',
+  name: 'default',
+  projectId: 'abc123',
+  schema,
+  title: 'Default',
+}
+
+describe('readStudioConfig', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  test('accepts Studio v7 workspaces, which have no sources', async () => {
+    mockStudioWorkerTask.mockResolvedValue([resolvedWorkspace])
+
+    const config = await readStudioConfig('/studio/sanity.config.ts', {resolvePlugins: true})
+
+    expect(config).toEqual([resolvedWorkspace])
+    expect(mockStudioWorkerTask).toHaveBeenCalledWith(expect.any(URL), {
+      name: 'studioConfig',
+      studioRootPath: '/studio',
+      workerData: {configPath: '/studio/sanity.config.ts', resolvePlugins: true},
+    })
+  })
+
+  test('accepts Studio v6 workspaces with sources', async () => {
+    const sources = [
+      {dataset: 'production', name: 'default', projectId: 'abc123', schema},
+      {dataset: 'archive', name: 'archive', projectId: 'abc123', schema},
+    ]
+    mockStudioWorkerTask.mockResolvedValue([{...resolvedWorkspace, unstable_sources: sources}])
+
+    const config = await readStudioConfig('/studio/sanity.config.ts', {resolvePlugins: true})
+
+    expect(config[0].unstable_sources).toEqual(sources)
+  })
+
+  test('rejects invalid sources from a Studio v6 workspace', async () => {
+    mockStudioWorkerTask.mockResolvedValue([
+      {...resolvedWorkspace, unstable_sources: [{name: 'archive', projectId: 'abc123', schema}]},
+    ])
+
+    await expect(
+      readStudioConfig('/studio/sanity.config.ts', {resolvePlugins: true}),
+    ).rejects.toThrow(
+      /Invalid studio config at \/studio\/sanity\.config\.ts:\n.*"0\.unstable_sources\.0\.dataset"/,
+    )
+  })
+
+  test('rejects resolved workspaces without a dataset', async () => {
+    const {dataset: _dataset, ...withoutDataset} = resolvedWorkspace
+    mockStudioWorkerTask.mockResolvedValue([withoutDataset])
+
+    await expect(
+      readStudioConfig('/studio/sanity.config.ts', {resolvePlugins: true}),
+    ).rejects.toThrow('at "0.dataset"')
+  })
+})
 
 describe('formatZodIssues', () => {
   test('formats a simple type error', () => {

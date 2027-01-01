@@ -54,6 +54,39 @@ describe('#getAssetUploadErrorMessage', () => {
     },
   )
 
+  test('explains that asset uploads are not yet available on 403 when unclaimed is true', () => {
+    const message = getAssetUploadErrorMessage(httpError(403), {
+      fromUrl: false,
+      target: 'dataset',
+      unclaimed: true,
+    })
+    expect(message).toContain(
+      "Asset uploads aren't available for unclaimed projects yet. Claim the project to upload assets. Run `sanity projects unclaimed` to see the claim link.",
+    )
+    expect(message).not.toContain('write access to')
+  })
+
+  test('keeps standard 403 guidance when unclaimed is false', () => {
+    const message = getAssetUploadErrorMessage(httpError(403), {
+      fromUrl: false,
+      target: 'dataset',
+      unclaimed: false,
+    })
+    expect(message).toContain(
+      'Check that your account has write access to this dataset, then try again.',
+    )
+    expect(message).not.toContain('unclaimed')
+  })
+
+  test.each([400, 401, 500])('does not change %i guidance when unclaimed is true', (statusCode) => {
+    const message = getAssetUploadErrorMessage(httpError(statusCode), {
+      fromUrl: false,
+      target: 'dataset',
+      unclaimed: true,
+    })
+    expect(message).not.toContain('unclaimed')
+  })
+
   test.each([400, 413, 422])('links dataset limits on %i', (statusCode) => {
     const message = getAssetUploadErrorMessage(httpError(statusCode), {
       fromUrl: false,

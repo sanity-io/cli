@@ -246,7 +246,13 @@ describe('#init:nextjs-app-initialization', () => {
     expect(mocks.installNewPackages).toHaveBeenCalledWith(
       {
         packageManager: 'npm',
-        packages: ['@sanity/vision@5', 'sanity@5', '@sanity/image-url@2', 'styled-components@6'],
+        packages: [
+          '@sanity/vision@7',
+          'sanity@7',
+          '@sanity/image-url@^2.2.0',
+          'styled-components@^6.7.0',
+          'next-sanity@^13.5.2',
+        ],
       },
       {
         output: expect.any(Object),

@@ -104,10 +104,7 @@ describe('createAppUndeployAdapter', () => {
 
     await adapter.undeploy(resolution.target)
 
-    expect(deleteUserApplication).toHaveBeenCalledWith({
-      applicationId: 'core-1',
-      appType: 'coreApp',
-    })
+    expect(deleteUserApplication).toHaveBeenCalledWith({applicationId: 'core-1'})
   })
 })
 
@@ -177,6 +174,6 @@ describe('createStudioUndeployAdapter', () => {
 
     await adapter.undeploy(resolution.target)
 
-    expect(deleteUserApplication).toHaveBeenCalledWith({applicationId: 'app-1', appType: 'studio'})
+    expect(deleteUserApplication).toHaveBeenCalledWith({applicationId: 'app-1'})
   })
 })

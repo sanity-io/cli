@@ -8,6 +8,8 @@ import {exitCodes, SanityCommand} from '@sanity/cli-core'
 import {deploySchemas} from '../../actions/schema/deploySchemas.js'
 import {schemasDeployDebug} from '../../actions/schema/utils/debug.js'
 import {parseTag} from '../../actions/schema/utils/schemaStoreValidation.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {getBlueprintsFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
 
 const description = `
@@ -33,6 +35,7 @@ export class DeploySchemaCommand extends SanityCommand<typeof DeploySchemaComman
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'extract-manifest': Flags.boolean({
       allowNo: true,
       default: true,
@@ -74,6 +77,13 @@ export class DeploySchemaCommand extends SanityCommand<typeof DeploySchemaComman
   public async run(): Promise<void> {
     const {flags} = await this.parse(DeploySchemaCommand)
     const {tag, workspace} = flags
+
+    if (resolveBlueprintMode(flags.blueprints) === 'blueprints') {
+      this.error(
+        'Blueprints mode is active. To deploy a schema managed by your Blueprint, run `sanity blueprints plan` to preview the change and `sanity blueprints deploy` to apply it. To deploy a standalone Studio schema, rerun with `--no-blueprints`.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
 
     try {
       const workDir = (await this.getProjectRoot()).directory

@@ -87,7 +87,8 @@ export function deriveInterfaces(
     surface: (PanelViewDeclaration | WindowViewDeclaration)['surface'] = 'window',
     iconPath?: string,
   ): ViewPlacementMetadata | null => {
-    const group = surface === 'panel' ? undefined : (dock?.group ?? app.dock?.group)
+    // A panel docks in the footer unless it names a group itself.
+    const group = surface === 'panel' ? dock?.group : (dock?.group ?? app.dock?.group)
     const order = dock?.order ?? app.dock?.order
     const hasDock = group !== undefined || order !== undefined
     const icon = iconPath && iconUrl?.(iconPath)

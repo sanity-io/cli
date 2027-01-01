@@ -11,6 +11,7 @@ interface LoginStep {
   step: 'login'
 
   alreadyLoggedIn?: boolean
+  selectedOption?: 'account' | 'skip' | 'temporary'
 }
 
 interface FetchJourneyConfigStep {

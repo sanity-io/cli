@@ -8,8 +8,11 @@ import {
 } from '@sanity/cli-core'
 
 import {DOCUMENTS_API_VERSION} from '../../actions/documents/constants.js'
+import {resolveClassicDocumentTarget} from '../../actions/documents/resolveClassicDocumentTarget.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
-import {getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const getDocumentDebug = subdebug('documents:get')
 
@@ -48,6 +51,7 @@ export class GetDocumentCommand extends SanityCommand<typeof GetDocumentCommand>
       semantics: 'override',
     }),
     ...getDatasetFlag({description: 'Dataset to get document from', semantics: 'override'}),
+    ...getBlueprintsFlag(),
     pretty: Flags.boolean({
       default: false,
       description: 'Colorize JSON output',
@@ -61,18 +65,21 @@ export class GetDocumentCommand extends SanityCommand<typeof GetDocumentCommand>
     const {documentId} = args
     const {dataset, pretty} = flags
 
-    const cliConfig = await this.tryGetCliConfig()
-
-    const projectId = await this.getProjectId({fallback: () => promptForProject({})})
-
-    if (!cliConfig.api?.dataset && !dataset) {
-      this.error(
-        'Dataset is required. Pass it with `--dataset <name>` or configure it in `sanity.cli.ts`.',
-        {exit: exitCodes.USAGE_ERROR},
-      )
-    }
-
-    const targetDataset = dataset || cliConfig.api?.dataset
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const {dataset: targetDataset, projectId} =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : await resolveClassicDocumentTarget(
+            flags,
+            () => this.tryGetCliConfig(),
+            () => this.getProjectId({fallback: () => promptForProject({})}),
+          )
 
     try {
       const projectClient = await getProjectCliClient({

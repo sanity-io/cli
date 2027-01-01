@@ -6,7 +6,6 @@ import {confirm, logSymbols, spinner} from '@sanity/cli-core/ux'
 
 import {getAspects, type MediaLibrary} from '../../services/mediaLibraries.js'
 import {pluralize} from '../../util/pluralize.js'
-import {replaceFieldEntries} from '../media/cliConfigFields.js'
 import {
   convertAspectDocuments,
   formatFieldEntries,
@@ -40,6 +39,17 @@ export async function offerAspectPull({
   output: Output
   outputPath: string
 }): Promise<boolean> {
+  // The config edit parses with vite's native parser, which create-sanity's
+  // bundle leaves out. Skipping there is safe: the caller already points at
+  // `sanity media pull-aspects`.
+  let replaceFieldEntries: (typeof import('../media/cliConfigFields.js'))['replaceFieldEntries']
+  try {
+    // eslint-disable-next-line eslint-js/no-restricted-syntax -- optional module that create-sanity can't load
+    ;({replaceFieldEntries} = await import('../media/cliConfigFields.js'))
+  } catch {
+    return false
+  }
+
   const spin = spinner('Checking the media library for existing aspects').start()
   let documents: PullableAspectDocument[]
   try {

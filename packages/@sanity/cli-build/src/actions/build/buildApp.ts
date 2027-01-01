@@ -23,7 +23,12 @@ import {BuildEventListener} from './eventListener.js'
 import {getAutoUpdatesCssUrls, getAutoUpdatesImportMap} from './getAutoUpdatesImportMap.js'
 import {getAppEnvironmentVariables} from './getEnvironmentVariables.js'
 import {handlePrereleaseVersions} from './handlePrereleaseVersions.js'
+import {logPublicEnvironmentVariables} from './logPublicEnvironmentVariables.js'
 import {resolveVendorBuildConfig} from './resolveVendorBuildConfig.js'
+import {
+  warnAboutSecretEnvironmentVariables,
+  warnAboutSecretsInBuildOutput,
+} from './secretScan/scanForSecrets.js'
 
 export type BuildAppEventListener = BuildEventListener
 export interface BuildOptions {
@@ -43,6 +48,7 @@ export interface BuildOptions {
   output: Output
   reactCompiler: CliConfig['reactCompiler']
   schemaExtraction: CliConfig['schemaExtraction']
+  secretScan: CliConfig['secretScan']
   sourceMap: boolean
   stats: boolean
   unattendedMode: boolean
@@ -182,12 +188,12 @@ export async function buildApp(
     }
   }
 
-  const envVarKeys = Object.keys(getAppEnvironmentVariables())
-  if (envVarKeys.length > 0) {
-    output.log('\nIncluding the following environment variables as part of the JavaScript bundle:')
-    for (const key of envVarKeys) output.log(`- ${key}`)
-    output.log('')
-  }
+  const envVars = getAppEnvironmentVariables()
+  logPublicEnvironmentVariables(output, Object.keys(envVars), 'app')
+  const knownSecrets = warnAboutSecretEnvironmentVariables(output, envVars, 'app', {
+    allowedKeys: options.secretScan?.allowEnvironmentVariables,
+    onDetect: options.secretScan?.onDetect,
+  })
 
   let shouldClean = true
   if (outputDir !== defaultOutputDir && !unattendedMode && isInteractive()) {
@@ -260,6 +266,11 @@ export async function buildApp(
 
     spin.text = `Build Sanity application (${buildDuration.toFixed(0)}ms)`
     spin.succeed()
+
+    await warnAboutSecretsInBuildOutput(output, outputDir, 'app', {
+      ignoredValues: knownSecrets,
+      onDetect: options.secretScan?.onDetect,
+    })
 
     if (options.stats) {
       output.log('\nLargest module files:')

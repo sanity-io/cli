@@ -4,6 +4,8 @@
 import {createInstance} from '@module-federation/runtime'
 import {BehaviorSubject, type Observable} from 'rxjs'
 
+import {getDeployedRemoteUrl} from './deployedRemoteUrl.js'
+
 declare global {
   var __SANITY_STAGING__: boolean | undefined
 }
@@ -42,13 +44,9 @@ export async function renderDashboard(
     throw new Error('Missing root element to mount application into')
   }
 
-  const deployedDashboardHost =
-    globalThis.__SANITY_STAGING__ === true
-      ? 'workbench--apps--of5p8qpku.run.sanity.work'
-      : 'workbench--apps--osyh1iet5.sanity.run'
   const remoteUrl =
     import.meta.env.SANITY_INTERNAL_WORKBENCH_REMOTE_URL ??
-    `https://${deployedDashboardHost}/mf-manifest.json`
+    getDeployedRemoteUrl(globalThis.__SANITY_STAGING__ === true)
 
   const federation = createInstance({
     name: 'sanity-workbench',

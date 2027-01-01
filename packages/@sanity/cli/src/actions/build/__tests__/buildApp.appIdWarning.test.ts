@@ -12,6 +12,7 @@ const mockedBuildApp = vi.hoisted(() =>
 /** These are not relevant for what we are testing, but still needed to pass type checker */
 const FLAGS = {
   'auto-updates': true,
+  blueprints: true,
   json: false,
   minify: true,
   'source-maps': true,

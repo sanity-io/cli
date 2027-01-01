@@ -44,6 +44,7 @@ function mockServer({port = 3334}: {port?: number} = {}) {
     close: vi.fn().mockResolvedValue(undefined),
     server: {config: {server: {port}}},
     started: true,
+    summary: {serverUrl: `http://localhost:${port}`},
   }
 }
 
@@ -63,7 +64,7 @@ describe('devAction', () => {
   })
 
   describe('plain (non-workbench) projects', () => {
-    test('starts the studio dev server and watches for the workbench opt-in', async () => {
+    test('starts the studio dev server, watches for the workbench opt-in, and returns its summary', async () => {
       const plain = mockServer({port: 3333})
       mockStartStudioDevServer.mockResolvedValue(plain)
       const watcherHandle = {close: vi.fn().mockResolvedValue(undefined)}
@@ -77,7 +78,7 @@ describe('devAction', () => {
       expect(mockWatchForWorkbenchOptIn).toHaveBeenCalledWith(
         expect.objectContaining({closePlainServer: plain.close, workDir: '/tmp/sanity-project'}),
       )
-      expect(result).toBe(watcherHandle)
+      expect(result).toEqual({close: watcherHandle.close, summary: plain.summary})
     })
 
     test('starts the workbench with the opted-in config, re-deriving app mode from it', async () => {
@@ -106,7 +107,8 @@ describe('devAction', () => {
   describe('workbench projects', () => {
     test('delegates to startWorkbenchDev with the injected CLI-domain pieces', async () => {
       const orchestratorClose = vi.fn().mockResolvedValue(undefined)
-      mockStartWorkbenchDev.mockResolvedValue({close: orchestratorClose})
+      const summary = {serverUrl: 'http://localhost:3334'}
+      mockStartWorkbenchDev.mockResolvedValue({close: orchestratorClose, summary})
 
       const result = await devAction(createBaseDevOptions({cliConfig: workbenchCliConfig()}))
 
@@ -125,7 +127,7 @@ describe('devAction', () => {
         }),
       )
       // The orchestrator's close is handed straight back.
-      expect(result.close).toBe(orchestratorClose)
+      expect(result).toEqual({close: orchestratorClose, summary})
     })
 
     test.each([

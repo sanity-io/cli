@@ -2,11 +2,19 @@ import {spawn} from 'node:child_process'
 import path from 'node:path'
 
 import {CLIError} from '@oclif/core/errors'
+import {ux} from '@oclif/core/ux'
 import {getCliToken} from '@sanity/cli-core'
+import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
+
+import {readResourceBindings} from '../../server/resourceBindings.js'
+import {createStudioStackWarning} from '../../util/studioStackWarning.js'
+import {resolveStudioBlueprintMode} from '../targets/blueprintMode.js'
+import {SCRIPT_BINDINGS_REQUEST, type ScriptBindingsResponse} from './scriptBindings.js'
 
 interface ExecScriptOptions {
   extraArguments: string[]
   flags: {
+    blueprints?: boolean
     'mock-browser-env': boolean
     'with-user-token': boolean
   }
@@ -47,14 +55,47 @@ export async function execScript(options: ExecScriptOptions): Promise<void> {
     ...extraArguments,
   ]
 
+  const studioMode =
+    path.extname(resolvedScriptPath) !== '.cjs' && !getCliExecutionContext()
+      ? await resolveStudioBlueprintMode(flags.blueprints, workDir)
+      : undefined
+  const blueprintDir =
+    studioMode?.mode === 'blueprints' ? path.dirname(studioMode.blueprintPath) : undefined
+
   const proc = spawn(process.argv[0], nodeArgs, {
     env: {
       ...process.env,
       SANITY_BASE_PATH: workDir,
       ...tokenEnv,
     },
-    stdio: 'inherit',
+    stdio: blueprintDir ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit',
   })
+
+  if (blueprintDir) {
+    const onStackResolved = createStudioStackWarning({
+      commandId: 'exec',
+      warn: (message) => ux.warn(message),
+      workDir,
+    })
+    const respondToBindingRequest = async (message: unknown) => {
+      if (message !== SCRIPT_BINDINGS_REQUEST) return
+      proc.off('message', respondToBindingRequest)
+      let response: ScriptBindingsResponse
+      try {
+        const bindings = await readResourceBindings(blueprintDir, onStackResolved)
+        response = {bindings}
+      } catch (error) {
+        response = {error: error instanceof Error ? error.message : String(error)}
+      }
+      if (proc.connected) {
+        proc.send(response, (error) => {
+          if (error && proc.connected) proc.disconnect()
+        })
+      }
+    }
+
+    proc.on('message', respondToBindingRequest)
+  }
 
   // Signal handlers to forward signals to child process
   const handleExit = (): void => {

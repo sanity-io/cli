@@ -2,16 +2,19 @@ import {Flags} from '@oclif/core'
 import {exitCodes, SanityCommand} from '@sanity/cli-core'
 
 import {listSchemas} from '../../actions/schema/listSchemas.js'
+import {readSchemaWorkspaces} from '../../actions/schema/readSchemaWorkspaces.js'
 import {schemasListDebug} from '../../actions/schema/utils/debug.js'
 import {parseWorkspaceSchemaId} from '../../actions/schema/utils/schemaStoreValidation.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveCommandTarget} from '../../actions/targets/resolveCommandTarget.js'
+import {getBlueprintsFlag, getDatasetFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {withBlueprintResourceBindings} from '../../util/withBlueprintResourceBindings.js'
 
 const description = `
-List all schemas in the current dataset.
+List stored schemas in the Studio workspaces or in the dataset selected in Blueprints mode.
 
 Note: This command is experimental and subject to change.
-
-Regenerates a manifest file by default. To reuse an existing manifest, use --no-extract-manifest.
 `.trim()
 
 export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
@@ -39,6 +42,17 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
+    ...getDatasetFlag({
+      description: 'Dataset to list schemas from in Blueprints mode',
+      hidden: true,
+      semantics: 'specify',
+    }),
+    ...getProjectIdFlag({
+      description: 'Project to list schemas from in Blueprints mode',
+      hidden: true,
+      semantics: 'specify',
+    }),
     'extract-manifest': Flags.boolean({
       allowNo: true,
       default: true,
@@ -71,15 +85,32 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
       })
     }
 
-    try {
-      const projectRoot = await this.getProjectRoot()
+    const mode = resolveBlueprintMode(flags.blueprints)
+    if (mode === 'classic' && (flags.project || flags.dataset)) {
+      this.error(
+        'To use `--project` or `--dataset`, run from a Blueprint directory with `--blueprints`. Omit those flags to list schemas from your Sanity Studio workspaces in Classic mode.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
 
+    const target =
+      mode === 'blueprints'
+        ? await resolveCommandTarget({
+            dataset: flags.dataset,
+            mode,
+            needsDataset: true,
+            project: flags.project,
+            unattended: this.isUnattended(),
+          })
+        : undefined
+
+    try {
+      const targets = target ? [target] : await this.readClassicWorkspaces(flags.blueprints)
       await listSchemas({
-        configPath: projectRoot.path,
         id,
         json: !!flags.json,
         output: this.output,
-        workDir: projectRoot.directory,
+        targets,
       })
     } catch (error) {
       schemasListDebug('Failed to list schemas', error)
@@ -87,5 +118,12 @@ export class ListSchemaCommand extends SanityCommand<typeof ListSchemaCommand> {
       const errorMessage = error instanceof Error ? error.message : String(error)
       this.error(`Failed to list schemas:\n${errorMessage}`, {exit: exitCodes.RUNTIME_ERROR})
     }
+  }
+
+  private async readClassicWorkspaces(blueprints?: boolean) {
+    const {directory, path} = await this.getProjectRoot()
+    return withBlueprintResourceBindings({blueprints, workDir: directory}, () =>
+      readSchemaWorkspaces({configPath: path, workDir: directory}),
+    )
   }
 }

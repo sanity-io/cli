@@ -19,8 +19,8 @@ jobs:
     outputs:
       should_run: ${{ github.event_name == 'push' || steps.filter.outputs.cli == 'true' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dorny/paths-filter@7b450fff21473bca461d4b92ce414b9d0420d706 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
           filters: |
@@ -34,6 +34,7 @@ jobs:
               - 'packages/create-sanity/**'
               - 'fixtures/**'
               - 'pnpm-lock.yaml'
+              - '.github/workflows/e2e.yml'
 
   e2e:
     needs: changes
@@ -41,8 +42,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
-      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+      TURBO_CACHE: ${{ github.event_name == 'pull_request' && 'local:rw,remote:rw' || 'local:rw' }}
       # Skip npm's advisory lookup and funding notice in every install this job
       # runs, including the packed-CLI install in the e2e global setup.
       npm_config_audit: 'false'
@@ -51,12 +51,12 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         node-version: [22, 24, 26]
-        shardIndex: [1, 2]
-        shardTotal: [2]
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
       fail-fast: false
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Environment
         uses: ./.github/actions/setup
@@ -64,15 +64,18 @@ jobs:
           node-version: ${{ matrix.node-version }}
 
       - name: Restore Vitest cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: packages/@sanity/cli-e2e/node_modules/.vite/vitest
-          key: vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-${{ github.run_id }}
+          key: vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-${{ github.run_id }}
           restore-keys: |
-            vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-
+            vitest-e2e-cache-${{ matrix.os }}-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}-of-${{ matrix.shardTotal }}-
 
       - name: Build CLI
         run: pnpm build:cli
+        env:
+          TURBO_TOKEN: ${{ github.event_name == 'pull_request' && secrets.TURBO_TOKEN || '' }}
+          TURBO_TEAM: ${{ github.event_name == 'pull_request' && vars.TURBO_TEAM || '' }}
 
       - name: Run E2E tests
         env:
@@ -80,13 +83,14 @@ jobs:
           SANITY_E2E_PROJECT_ID: ${{ secrets.SANITY_E2E_PROJECT_ID }}
           SANITY_E2E_DATASET: ${{ secrets.SANITY_E2E_DATASET }}
           SANITY_E2E_ORGANIZATION_ID: ${{ secrets.SANITY_E2E_ORGANIZATION_ID }}
+          SANITY_INTERNAL_RATELIMIT_BYPASS: ${{ secrets.SANITY_INTERNAL_RATELIMIT_BYPASS }}
         run: |
           set -o pipefail
           pnpm --filter @sanity/cli-e2e test --shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }} 2>&1 | tee "$RUNNER_TEMP/e2e-log.txt"
 
       - name: Upload test log to GitHub Actions Artifacts
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-log-node${{ matrix.node-version }}-shard${{ matrix.shardIndex }}
           path: ${{ runner.temp }}/e2e-log.txt

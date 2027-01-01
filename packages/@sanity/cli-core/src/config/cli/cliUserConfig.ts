@@ -243,8 +243,7 @@ function restrictConfigFilePermissions(configPath: string): void {
  * The file is located in the user's home directory under the `.config` directory.
  *
  * @returns The path to the CLI configuration file.
- * @internal
  */
-function getCliUserConfigPath() {
+export function getCliUserConfigPath(): string {
   return process.env.SANITY_CLI_CONFIG_PATH || joinPath(getSanityConfigDir(), 'config.json')
 }

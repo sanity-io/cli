@@ -160,6 +160,10 @@ export interface CliConfig {
     id?: string
     nonNullDocumentFields?: boolean
     playground?: boolean
+    /**
+     * @deprecated Studio v7 removes workspace sources. Configure the source as its own workspace
+     * and select it with `workspace` instead.
+     */
     source?: string
     tag?: string
     workspace?: string
@@ -221,6 +225,29 @@ export interface CliConfig {
      * workspace.
      */
     workspace?: string
+  }
+
+  /**
+   * Configuration for the secret check in `sanity build` and `sanity deploy`, which warns
+   * when a public environment variable or the built JavaScript contains what looks like a
+   * token or other secret. The check only recognizes known token formats, so a build
+   * without warnings can still contain secrets.
+   */
+  secretScan?: {
+    /**
+     * Public environment variables (such as `SANITY_STUDIO_*`) that are allowed to hold
+     * secrets, for example when the studio is only reachable on a private network, behind a
+     * VPN or an authenticating proxy. The build doesn't warn about these variables, or about
+     * their values in the build output.
+     */
+    allowEnvironmentVariables?: string[]
+
+    /**
+     * What the build does when it finds what looks like a secret: `'warn'` prints a warning
+     * and continues, `'fail'` stops the build (and the deploy). Variables flagged only because
+     * of their name always just warn. Defaults to `'warn'`.
+     */
+    onDetect?: 'fail' | 'warn'
   }
 
   /** Defines the hostname and port that the development server should run on. hostname defaults to localhost, and port to 3333. */

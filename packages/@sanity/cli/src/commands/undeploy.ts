@@ -4,6 +4,7 @@ import {type UndeployAdapter} from '@sanity/cli-core/undeploy'
 import {getWorkbench, resolveWorkbenchConfig} from '@sanity/workbench-cli/deploy'
 import {createWorkbenchUndeployAdapter} from '@sanity/workbench-cli/undeploy'
 
+import {resolveBlueprintMode} from '../actions/targets/blueprintMode.js'
 import {
   createAppUndeployAdapter,
   createStudioUndeployAdapter,
@@ -11,6 +12,7 @@ import {
 import {runUndeploy} from '../actions/undeploy/runUndeploy.js'
 import {getAppId} from '../util/appId.js'
 import {determineIsApp} from '../util/determineIsApp.js'
+import {getBlueprintsFlag} from '../util/sharedFlags.js'
 
 export class UndeployCommand extends SanityCommand<typeof UndeployCommand> {
   static override args = {
@@ -44,6 +46,7 @@ export class UndeployCommand extends SanityCommand<typeof UndeployCommand> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     'dry-run': Flags.boolean({
       default: false,
       description: 'Report what would be undeployed without deleting anything',
@@ -64,6 +67,13 @@ export class UndeployCommand extends SanityCommand<typeof UndeployCommand> {
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(UndeployCommand)
 
+    if (resolveBlueprintMode(flags.blueprints) === 'blueprints') {
+      this.error(
+        'Blueprints mode is active. Check the deletion policy for the resource and update your Blueprint. Run `sanity blueprints plan` to preview removal and `sanity blueprints deploy` to apply it. To undeploy directly, rerun with `--no-blueprints`.',
+        {exit: exitCodes.USAGE_ERROR},
+      )
+    }
+
     const projectConfig = await this.getCliConfig()
     const isApp = determineIsApp(projectConfig)
     if (args.appId) this.warnIfOverridingConfig(args.appId, projectConfig, isApp)
@@ -74,7 +84,8 @@ export class UndeployCommand extends SanityCommand<typeof UndeployCommand> {
       : projectConfig
 
     // Workbench apps and configs deploy through Brett, so they undeploy through
-    // it too; plain projects keep the user-applications backend.
+    // it too; plain projects look up via user-applications but delete via the
+    // applications API.
     const workbench = getWorkbench(cliConfig)
     const config = resolveWorkbenchConfig(cliConfig)
     if (args.appId && config) {

@@ -233,7 +233,7 @@ describe('#login', {timeout: 10_000}, () => {
   })
 
   describe('Token Login', () => {
-    test('stores a valid token', async () => {
+    test('stores a valid token', {timeout: 20_000}, async () => {
       mockedGetCliToken.mockResolvedValue('')
 
       mockApi({

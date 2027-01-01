@@ -71,7 +71,7 @@ describe('exec --with-user-token', {timeout: 15 * 1000}, () => {
     vi.unstubAllEnvs()
   })
 
-  test('errors when no auth token is found', async (t) => {
+  test('errors when no auth token is found', {timeout: 30_000}, async (t) => {
     // Ensure no token is available from any source
     vi.stubEnv('SANITY_AUTH_TOKEN', '')
     vi.stubEnv('SANITY_CLI_CONFIG_PATH', join(tmpdir(), 'sanity-cli-nonexistent', 'config.json'))

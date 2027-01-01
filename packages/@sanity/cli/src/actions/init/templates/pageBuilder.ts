@@ -27,7 +27,7 @@ export default defineConfig({
 const pageBuilderTemplate: ProjectTemplate = {
   configTemplate,
   dependencies: {
-    '@sanity/presets': '^1.0.0',
+    '@sanity/presets': '^2.0.1',
   },
 }
 

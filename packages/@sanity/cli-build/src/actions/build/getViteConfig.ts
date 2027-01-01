@@ -106,6 +106,8 @@ interface ViteOptions {
    */
   isWorkbenchApp?: boolean
 
+  logger?: Console
+
   /**
    * Whether or not to minify the output (only used in `mode: 'production'`)
    */
@@ -156,6 +158,7 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
     isApp,
     isBlueprints,
     isWorkbenchApp,
+    logger,
     minify,
     mode,
     outputDir,
@@ -168,8 +171,6 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
   } = options
 
   const basePath = normalizeBasePath(rawBasePath)
-
-  const configPath = (await findProjectRoot(cwd)).path
 
   const customFaviconsPath = path.join(cwd, 'static')
   const defaultFaviconsPath = await getDefaultFaviconsPath()
@@ -200,8 +201,9 @@ export async function getViteConfig(options: ViteOptions): Promise<InlineConfig>
       ? [
           sanitySchemaExtractionPlugin({
             additionalPatterns: schemaExtraction.watchPatterns,
-            configPath,
+            configPath: (await findProjectRoot(cwd)).path,
             enforceRequiredFields: schemaExtraction.enforceRequiredFields,
+            output: logger,
             outputPath: schemaExtraction.path,
             telemetryLogger: getCliTelemetry(),
             workDir: cwd,

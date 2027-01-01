@@ -1,54 +1,57 @@
 import {styleText} from 'node:util'
 
 import {type StoredWorkspaceSchema} from '@sanity/cli-build/_internal/manifest'
-import {type Output, studioWorkerTask} from '@sanity/cli-core'
+import {type Output} from '@sanity/cli-core'
+import {getErrorMessage} from '@sanity/cli-core/errors'
 import {logSymbols} from '@sanity/cli-core/ux'
-import {type Workspace} from 'sanity'
 
 import {getSchemas} from '../../services/schemas.js'
 import {Table} from '../../util/responsiveTable.js'
-import {isDefined} from './schemaTypeHelpers.js'
-import {type UniqWorkspaceWorkerData} from './types.js'
 import {getDatasetsOutString} from './utils/schemaStoreOutStrings.js'
 import {SCHEMA_PERMISSION_HELP_TEXT} from './utils/schemaStoreValidation.js'
 
 interface ListSchemasOptions {
-  configPath: string
   json: boolean
   output: Output
-  workDir: string
+  targets: SchemaListTarget[]
 
   id?: string
 }
 
-class DatasetError extends Error {
-  public dataset: string
-  public projectId: string
-  constructor(args: {dataset: string; options?: ErrorOptions; projectId: string}) {
-    super((args.options?.cause as {message?: string})?.message, args.options)
-    this.projectId = args.projectId
-    this.dataset = args.dataset
-    this.name = 'DatasetError'
-  }
+interface SchemaListTarget {
+  dataset: string
+  projectId: string
+}
+
+interface FetchedSchema {
+  schema: StoredWorkspaceSchema
+  target: SchemaListTarget
+}
+
+interface SchemaReadFailure {
+  error: unknown
+  target: SchemaListTarget
 }
 
 export async function listSchemas(options: ListSchemasOptions): Promise<void> {
-  const {configPath, id, json, output, workDir} = options
+  const {id, json, output, targets} = options
+  const results = await Promise.all(targets.map((target) => readDatasetSchemas(target, id)))
+  const schemas: FetchedSchema[] = []
+  const failures: SchemaReadFailure[] = []
+  for (const result of results) {
+    if ('error' in result) {
+      failures.push(result)
+    } else {
+      schemas.push(...result.schemas)
+    }
+  }
 
-  const projectDatasets = await studioWorkerTask<(Workspace & {key: string})[]>(
-    new URL('uniqueWorkspaces.worker.js', import.meta.url),
-    {
-      name: 'uniqueWorkspaces',
-      studioRootPath: workDir,
-      workerData: {configPath} satisfies UniqWorkspaceWorkerData,
-    },
-  )
+  if (schemas.length === 0) {
+    if (failures.length > 0) {
+      throw new Error(failures.map((failure) => describeSchemaReadFailure(failure)).join('\n'))
+    }
 
-  const schemas = await getDatasetSchemas(projectDatasets, id)
-  const parsedSchemas = parseSchemas(schemas, output, json)
-
-  if (parsedSchemas.length === 0) {
-    const datasetString = getDatasetsOutString(projectDatasets.map((dataset) => dataset.dataset))
+    const datasetString = getDatasetsOutString(targets.map(({dataset}) => dataset))
 
     throw new Error(
       id
@@ -57,93 +60,61 @@ export async function listSchemas(options: ListSchemasOptions): Promise<void> {
     )
   }
 
+  for (const failure of failures) {
+    const message = styleText(
+      'yellow',
+      `${logSymbols.warning} ${describeSchemaReadFailure(failure)}`,
+    )
+    if (json) {
+      output.logDiagnostic(message)
+    } else {
+      output.log(message)
+    }
+  }
+
   if (json) {
-    output.logJson(id ? parsedSchemas[0] : parsedSchemas)
+    const documents = schemas.map(({schema}) => schema)
+    output.logJson(id ? documents[0] : documents)
   } else {
-    printSchemas({output, schemas: parsedSchemas, workspaces: projectDatasets})
+    printSchemas(output, schemas)
   }
 }
 
-async function getDatasetSchemas(projectDatasets: Workspace[], id?: string) {
-  return Promise.allSettled(
-    projectDatasets.map(async ({dataset, projectId}) => {
-      try {
-        return await getSchemas(dataset, projectId, id)
-      } catch (error) {
-        throw new DatasetError({dataset, options: {cause: error}, projectId})
-      }
-    }),
-  )
+async function readDatasetSchemas(
+  target: SchemaListTarget,
+  id?: string,
+): Promise<SchemaReadFailure | {schemas: FetchedSchema[]}> {
+  try {
+    const schemas = await getSchemas(target.dataset, target.projectId, id)
+    return {schemas: schemas.map((schema) => ({schema, target}))}
+  } catch (error) {
+    return {error, target}
+  }
 }
 
-function parseSchemas(
-  schemas: PromiseSettledResult<StoredWorkspaceSchema[]>[],
-  output: Output,
-  json: boolean,
-) {
-  return schemas
-    .map((schema) => {
-      if (schema.status === 'fulfilled') return schema.value
+function describeSchemaReadFailure({error, target}: SchemaReadFailure): string {
+  const {dataset, projectId} = target
+  const details = getErrorMessage(error)
+  const destination = `dataset "${dataset}" in project "${projectId}"`
+  const unauthorized =
+    error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 401
+  if (unauthorized) {
+    return `No permission to read schemas in ${destination}. ${SCHEMA_PERMISSION_HELP_TEXT}\n  ${details}`
+  }
 
-      const error = schema.reason
-      const logDiagnostic = json ? output.logDiagnostic.bind(output) : output.log.bind(output)
-
-      if (error instanceof DatasetError) {
-        if (
-          'cause' in error &&
-          error.cause &&
-          typeof error.cause === 'object' &&
-          'statusCode' in error.cause &&
-          error.cause.statusCode === 401
-        ) {
-          logDiagnostic(
-            styleText(
-              'yellow',
-              `${logSymbols.warning} ↳ No permissions to read schema from "${error.dataset}". ${
-                SCHEMA_PERMISSION_HELP_TEXT
-              }:\n  ${styleText('red', `${error.message}`)}`,
-            ),
-          )
-          return []
-        }
-
-        logDiagnostic(
-          styleText('red', `↳ Failed to fetch schema from "${error.dataset}":\n  ${error.message}`),
-        )
-        return []
-      } else {
-        //hubris inc: given the try-catch wrapping all the full promise "this should never happen"
-        throw error
-      }
-    })
-    .filter((schema) => isDefined(schema))
-    .flat()
+  return `Could not read schemas in ${destination}.\n  ${details}`
 }
 
-function printSchemas({
-  output,
-  schemas,
-  workspaces,
-}: {
-  output: Output
-  schemas: StoredWorkspaceSchema[]
-  workspaces: Workspace[]
-}) {
+function printSchemas(output: Output, schemas: FetchedSchema[]) {
   const rows = schemas
-    .toSorted((a, b) => -(a._createdAt || '').localeCompare(b._createdAt || ''))
-    .map(({_createdAt: createdAt, _id: id, workspace}) => {
-      const workspaceData = workspaces.find((w) => w.name === workspace.name)
-      if (!workspaceData) return
-
-      return {
-        CreatedAt: createdAt,
-        Dataset: workspaceData.dataset,
-        Id: id,
-        ProjectId: workspaceData.projectId,
-        Workspace: workspace.name,
-      }
-    })
-    .filter((schema) => isDefined(schema))
+    .toSorted((a, b) => (b.schema._createdAt || '').localeCompare(a.schema._createdAt || ''))
+    .map(({schema: {_createdAt, _id, workspace}, target}) => ({
+      CreatedAt: _createdAt,
+      Dataset: target.dataset,
+      Id: _id,
+      ProjectId: target.projectId,
+      Workspace: workspace.name,
+    }))
 
   const table = new Table({
     columns: [

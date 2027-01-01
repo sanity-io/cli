@@ -1,5 +1,6 @@
 import {type Command} from '@oclif/core'
 import {CLIError} from '@oclif/core/errors'
+import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {getErrorMessage, JsonOutputError} from '@sanity/cli-core/errors'
 import {confirm} from '@sanity/cli-core/ux'
@@ -14,7 +15,9 @@ import {
   requestAllPages,
   requestContext,
 } from '../../services/context.js'
+import {getBlueprintsFlag} from '../../util/sharedFlags.js'
 import {type CommandTelemetry} from '../../util/telemetry/commandTelemetry.js'
+import {resolveBlueprintMode} from '../targets/blueprintMode.js'
 import {
   type ContextCommandEntry,
   type ContextCommandId,
@@ -86,7 +89,10 @@ export function contextCommand(id: ContextCommandId) {
   const operation = operations[entry.operationId]
   if (!operation) throw new Error(`No operation "${entry.operationId}" in the generated operations`)
   const debug = subdebug(id.replaceAll(' ', ':'))
-  const flags = operationFlags(operation, entry)
+  const flags: FlagInput = {
+    ...operationFlags(operation, entry),
+    ...(entry.blueprintOrganization ? getBlueprintsFlag() : {}),
+  }
 
   return class ContextOperationCommand extends SanityCommand<typeof ContextOperationCommand> {
     static override args = operationArgs(operation, entry)
@@ -172,13 +178,19 @@ export function contextCommand(id: ContextCommandId) {
     public async run(): Promise<void> {
       const values: Values = {...this.flags}
       const args: Values = {...this.args}
-      const organizationId = needsOrganization(operation)
-        ? await resolveOrganizationId({
-            configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
-            flagOrganizationId: stringValue(values, 'organization'),
-            unattended: this.isUnattended(),
-          })
-        : undefined
+      let organizationId
+      if (needsOrganization(operation)) {
+        const mode = entry.blueprintOrganization
+          ? resolveBlueprintMode(this.flags.blueprints)
+          : 'classic'
+        organizationId = await resolveOrganizationId({
+          configuredOrganizationId:
+            mode === 'classic' ? (await this.tryGetCliConfig()).app?.organizationId : undefined,
+          flagOrganizationId: stringValue(values, 'organization'),
+          mode,
+          unattended: this.isUnattended(),
+        })
+      }
 
       const promptsSkipped =
         entry.promptUnless !== undefined && values[flagName({name: entry.promptUnless})] === true

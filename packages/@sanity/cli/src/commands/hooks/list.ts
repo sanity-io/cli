@@ -1,9 +1,10 @@
 import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 
 import {type Hook} from '../../actions/hook/types'
-import {promptForProject} from '../../prompts/promptForProject.js'
+import {resolveBlueprintMode} from '../../actions/targets/blueprintMode.js'
+import {resolveProjectForCommand} from '../../actions/targets/resolveProjectForCommand.js'
 import {listHooksForProject} from '../../services/hooks.js'
-import {getProjectIdFlag} from '../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../util/sharedFlags.js'
 
 const listHookDebug = subdebug('hook:list')
 
@@ -21,6 +22,7 @@ export class List extends SanityCommand<typeof List> {
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to list webhooks for',
       semantics: 'override',
@@ -30,13 +32,14 @@ export class List extends SanityCommand<typeof List> {
   static override hiddenAliases: string[] = ['hook:list']
 
   public async run() {
-    // Ensure we have project context
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [{grant: 'read', permission: 'sanity.project.webhooks'}],
-        }),
-    })
+    const {flags} = await this.parse(List)
+    const mode = resolveBlueprintMode(flags.blueprints)
+    const projectId = await resolveProjectForCommand(
+      this,
+      flags,
+      [{grant: 'read', permission: 'sanity.project.webhooks'}],
+      mode,
+    )
 
     let hooks: Hook[]
     try {
@@ -46,6 +49,16 @@ export class List extends SanityCommand<typeof List> {
 
       listHookDebug(`Error fetching hooks for project ${projectId}`, err)
       this.error(`Hook list retrieval failed:\n${err.message}`, {exit: exitCodes.RUNTIME_ERROR})
+    }
+
+    if (hooks.length === 0) {
+      this.log(`No webhooks found in project "${projectId}".`)
+      if (mode === 'blueprints') {
+        this.log('To add a webhook, update your Blueprint and run `sanity blueprints deploy`.')
+      } else {
+        this.log(`To add a webhook, run \`sanity hooks create --project ${projectId}\`.`)
+      }
+      return
     }
 
     for (const hook of hooks) {

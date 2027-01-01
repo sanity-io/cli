@@ -1,4 +1,4 @@
-import {readFile, rm, writeFile} from 'node:fs/promises'
+import {mkdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {createServer} from 'node:http'
 import {platform} from 'node:os'
 import {join} from 'node:path'
@@ -20,11 +20,12 @@ describe(
       vi.unstubAllEnvs()
     })
 
-    test('should preview a valid build', async () => {
+    test('previews the parent Studio build from a nested CLI-only project', async () => {
       const cwd = await testFixture('prebuilt-studio')
-
-      // Change to the example directory
-      process.chdir(cwd)
+      const nested = join(cwd, 'nested')
+      await mkdir(nested)
+      await writeFile(join(nested, 'sanity.cli.ts'), 'export default {}')
+      process.chdir(nested)
 
       const {error, result, stdout} = await testCommand(PreviewCommand, ['--port', '4333'], {
         config: {root: cwd},

@@ -6,9 +6,14 @@ import {exitCodes, SanityCommand, subdebug} from '@sanity/cli-core'
 import {spinner} from '@sanity/cli-core/ux'
 
 import {resolveDataset} from '../../../actions/dataset/resolveDataset.js'
+import {
+  assertDirectResourceWriteAllowed,
+  resolveBlueprintMode,
+} from '../../../actions/targets/blueprintMode.js'
+import {readDatasetTarget, readProjectTarget} from '../../../actions/targets/targetEnvironment.js'
 import {promptForProject} from '../../../prompts/promptForProject.js'
 import {getEmbeddingsSettings, setEmbeddingsSettings} from '../../../services/embeddings.js'
-import {getProjectIdFlag} from '../../../util/sharedFlags.js'
+import {getBlueprintsFlag, getProjectIdFlag} from '../../../util/sharedFlags.js'
 import {defineCommandTelemetry} from '../../../util/telemetry/commandTelemetry.js'
 import {validateProjection} from '../../../util/validateProjection.js'
 
@@ -46,6 +51,7 @@ export class DatasetEmbeddingsEnableCommand extends SanityCommand<
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...getProjectIdFlag({
       description: 'Project ID to enable embeddings for',
       semantics: 'override',
@@ -66,18 +72,21 @@ export class DatasetEmbeddingsEnableCommand extends SanityCommand<
 
   public async run(): Promise<void> {
     const {args, flags} = await this.parse(DatasetEmbeddingsEnableCommand)
-    let {dataset} = args
+    assertDirectResourceWriteAllowed(resolveBlueprintMode(flags.blueprints))
+    let dataset = readDatasetTarget(args.dataset)
     const {projection, wait} = flags
 
-    const projectId = await this.getProjectId({
-      fallback: () =>
-        promptForProject({
-          requiredPermissions: [
-            {grant: 'read', permission: 'sanity.project.datasets'},
-            {grant: 'update', permission: 'sanity.project.datasets'},
-          ],
-        }),
-    })
+    const projectId =
+      readProjectTarget(flags.project) ??
+      (await this.getProjectId({
+        fallback: () =>
+          promptForProject({
+            requiredPermissions: [
+              {grant: 'read', permission: 'sanity.project.datasets'},
+              {grant: 'update', permission: 'sanity.project.datasets'},
+            ],
+          }),
+      }))
 
     try {
       ;({dataset} = await resolveDataset({

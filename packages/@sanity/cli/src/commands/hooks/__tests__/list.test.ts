@@ -7,6 +7,17 @@ import {List} from '../list.js'
 
 const testProjectId = 'test-project'
 
+const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
+  getCheckoutBlueprint: vi.fn(),
+  hasBlueprintConfig: vi.fn(),
+}))
+vi.mock('../../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../../services/blueprints.js', () => ({
+  getDeployedStack: async () => ({
+    resources: [{externalId: 'linked-project:production', type: 'sanity.project.dataset'}],
+  }),
+}))
+
 const defaultMocks = {
   cliConfig: {api: {projectId: testProjectId}},
   projectRoot: {
@@ -23,6 +34,34 @@ describe('#list', () => {
     const pending = pendingMocks()
     cleanAll()
     expect(pending, 'pending mocks').toEqual([])
+  })
+
+  test.each([
+    {args: [], project: testProjectId, readsLink: false},
+    {args: ['--no-blueprints'], project: testProjectId, readsLink: false},
+    {args: ['--blueprints'], project: 'linked-project', readsLink: true},
+    {
+      args: ['--blueprints', '--project', 'explicit-project'],
+      project: 'explicit-project',
+      readsLink: true,
+    },
+  ])('lists hooks for $project with $args', async ({args, project, readsLink}) => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    mockApi({apiVersion: HOOK_API_VERSION, uri: `/hooks/projects/${project}`}).reply(200, [])
+
+    const {error, stdout} = await testCommand(List, args, {mocks: defaultMocks})
+
+    expect(error).toBeUndefined()
+    expect(getCheckoutBlueprint).toHaveBeenCalledTimes(Number(readsLink))
+    expect(stdout).toContain(`No webhooks found in project "${project}".`)
+    expect(stdout).toContain(
+      readsLink ? 'sanity blueprints deploy' : 'sanity hooks create --project',
+    )
   })
 
   test('displays hooks correctly', async () => {
@@ -105,17 +144,6 @@ describe('#list', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect(error?.message).toContain('Hook list retrieval failed')
-  })
-
-  test('handles empty hooks list', async () => {
-    mockApi({
-      apiVersion: HOOK_API_VERSION,
-      uri: `/hooks/projects/${testProjectId}`,
-    }).reply(200, [])
-
-    const {stdout} = await testCommand(List, [], {mocks: defaultMocks})
-
-    expect(stdout).toBe('')
   })
 
   test('throws error when no project ID is found', async () => {

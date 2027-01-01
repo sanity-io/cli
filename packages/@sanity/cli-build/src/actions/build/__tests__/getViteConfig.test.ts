@@ -49,7 +49,8 @@ vi.mock('@vitejs/plugin-react', () => ({
   reactCompilerPreset: vi.fn(() => ({name: 'react-compiler-preset'})),
 }))
 
-vi.mock('vite', () => ({
+vi.mock('vite', async (importOriginal) => ({
+  createLogger: (await importOriginal<typeof import('vite')>()).createLogger,
   mergeConfig: vi.fn((base: InlineConfig, override: InlineConfig) => ({...base, ...override})),
 }))
 
@@ -587,6 +588,7 @@ describe('#getViteConfig', () => {
     expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(
       expect.objectContaining({
         additionalPatterns: ['custom/**/*.ts'],
+        configPath: '/some/path',
         enforceRequiredFields: true,
         outputPath: 'custom-schema.json',
         workDir: mockTestCwd,
@@ -594,6 +596,22 @@ describe('#getViteConfig', () => {
       }),
     )
     expect(schemaPlugin).toBeDefined()
+  })
+
+  test('sends schema extraction logs to the given logger', async () => {
+    const logger = {} as Console
+
+    await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      logger,
+      mode: 'development',
+      reactCompiler: undefined,
+      schemaExtraction: {enabled: true, path: 'schema.json'},
+    })
+
+    expect(mockExtractSchemaPlugin).toHaveBeenCalledWith(expect.objectContaining({output: logger}))
   })
 
   test('should not include schema extraction plugin when disabled', async () => {
@@ -617,6 +635,20 @@ describe('#getViteConfig', () => {
 
     expect(mockExtractSchemaPlugin).not.toHaveBeenCalled()
     expect(schemaPlugin).toBeUndefined()
+  })
+
+  test('returns a config outside a project root when schema extraction is disabled', async () => {
+    configMocks.findProjectRoot.mockRejectedValue(new Error('No project root found'))
+
+    const config = await getViteConfig({
+      cwd: mockTestCwd,
+      entries: mockEntries,
+      getEnvironmentVariables,
+      mode: 'production',
+      reactCompiler: undefined,
+    })
+
+    expect(config.root).toBe(mockTestCwd)
   })
 
   test('should include additional plugins when provided', async () => {

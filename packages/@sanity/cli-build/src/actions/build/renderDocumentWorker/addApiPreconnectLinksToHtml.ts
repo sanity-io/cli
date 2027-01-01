@@ -1,4 +1,4 @@
-import {parse as parseHtml} from 'node-html-parser'
+import {findHtmlInsertionPoints, insertAt} from './findHtmlInsertionPoints.js'
 
 /**
  * Adds `<link rel="preconnect">` hints for the API origin to the document
@@ -16,9 +16,8 @@ import {parse as parseHtml} from 'node-html-parser'
 export function addApiPreconnectLinksToHtml(html: string, origin?: string): string {
   if (!origin) return html
 
-  const root = parseHtml(html)
-  const headEl = root.querySelector('head')
-  if (!headEl) return html
+  const {head} = findHtmlInsertionPoints(html)
+  if (!head) return html
 
   const links = [
     `<link rel="preconnect" href="${origin}" crossorigin>`,
@@ -27,12 +26,5 @@ export function addApiPreconnectLinksToHtml(html: string, origin?: string): stri
   ].join('')
 
   // Keep `<meta charset>` first so the encoding is still declared within the first 1024 bytes.
-  const charsetEl = headEl.querySelector('meta[charset]')
-  if (charsetEl) {
-    charsetEl.insertAdjacentHTML('afterend', links)
-  } else {
-    headEl.insertAdjacentHTML('afterbegin', links)
-  }
-
-  return root.outerHTML
+  return insertAt(html, head.afterCharsetMeta ?? head.afterStartTag, links)
 }

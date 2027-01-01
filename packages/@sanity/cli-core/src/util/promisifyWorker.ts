@@ -9,6 +9,8 @@ function onDetachedWorkerError(err: Error) {
 }
 
 interface PromisifyWorkerOptions extends WorkerOptions {
+  onStart?: (worker: Worker) => void
+
   /**
    * Whether to forcibly terminate the worker after settling. Disable this for
    * workers that host native addons (e.g. rolldown via Vite 8) whose threads
@@ -40,8 +42,9 @@ export function promisifyWorker<T = unknown>(
   filePath: URL,
   options?: PromisifyWorkerOptions,
 ): Promise<T> {
-  const {terminateOnSettle = true, timeout, ...workerOptions} = options ?? {}
+  const {onStart, terminateOnSettle = true, timeout, ...workerOptions} = options ?? {}
   const worker = new Worker(filePath, workerOptions)
+  onStart?.(worker)
 
   const fileName = `[${filePath.pathname}]`
 

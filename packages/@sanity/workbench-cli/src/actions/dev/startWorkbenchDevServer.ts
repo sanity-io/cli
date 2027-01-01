@@ -7,7 +7,9 @@ import {createServer, type InlineConfig, type Plugin, type ViteDevServer} from '
 import {z} from 'zod/mini'
 
 import {isWorkbenchApp, isWorkbenchConfig} from '../../defineApp.js'
+import {getDeployedRemoteUrl} from '../../deployedRemoteUrl.js'
 import {createExposesTracker} from './exposesSetId.js'
+import {fetchStartupAssets} from './fetchStartupAssets.js'
 import {
   acquireWorkbenchLock,
   type DevServerManifest,
@@ -250,12 +252,14 @@ async function createWorkbenchViteServer(
 
   const remoteUrl = parseRemoteUrl(process.env.SANITY_INTERNAL_WORKBENCH_REMOTE_URL)
 
+  const hintedRemoteUrl = remoteUrl ?? getDeployedRemoteUrl(isStaging())
+
   devDebug('Writing workbench runtime files')
   const root = await writeWorkbenchRuntime({
     cwd: workDir,
     organizationId,
     reactStrictMode,
-    remoteUrl,
+    remoteUrl: hintedRemoteUrl,
   })
 
   const viteConfig: InlineConfig = {
@@ -279,7 +283,12 @@ async function createWorkbenchViteServer(
     // without the preamble they throw "can't detect preamble", and without the
     // runtime their /@react-refresh import (wired by @module-federation/vite's
     // remoteHmr) fails. Dropping it as dead code broke every panel; see #1262.
-    plugins: [viteReact(), ...(remoteUrl ? [remoteManifestPreloadHeaderPlugin(remoteUrl)] : [])],
+    plugins: [
+      viteReact(),
+      ...(remoteUrl
+        ? [remoteManifestPreloadHeaderPlugin(remoteUrl)]
+        : [startupAssetsPreloadPlugin(hintedRemoteUrl)]),
+    ],
     resolve: {
       // The generated Vite root cannot reliably resolve this package.
       alias: {[renderDashboardEntry]: renderDashboardPath},
@@ -384,5 +393,43 @@ function remoteManifestPreloadHeaderPlugin(remoteUrl: string): Plugin {
       })
     },
     name: 'sanity:workbench-remote-preload-header',
+  }
+}
+
+const startupAssetsTtlMs = 60_000
+
+/**
+ * Adds `modulepreload` links for the deployed Dashboard's startup files to the
+ * index document, so the browser downloads them in parallel with the manifest
+ * instead of discovering them one step at a time. The list is read per request
+ * (cached for `startupAssetsTtlMs`), so it follows a Dashboard deploy while the
+ * dev server keeps running.
+ */
+function startupAssetsPreloadPlugin(manifestUrl: string): Plugin {
+  let cache: {assets: ReturnType<typeof fetchStartupAssets>; at: number} | undefined
+
+  return {
+    apply: 'serve',
+    name: 'sanity:workbench-startup-assets-preload',
+    async transformIndexHtml() {
+      if (!cache || Date.now() - cache.at > startupAssetsTtlMs) {
+        cache = {assets: fetchStartupAssets(manifestUrl), at: Date.now()}
+      }
+
+      const assets = await cache.assets
+
+      return [
+        ...(assets?.js ?? []).map((href) => ({
+          attrs: {href, rel: 'modulepreload'},
+          injectTo: 'head' as const,
+          tag: 'link',
+        })),
+        ...(assets?.css ?? []).map((href) => ({
+          attrs: {as: 'style', crossorigin: '', href, rel: 'preload'},
+          injectTo: 'head' as const,
+          tag: 'link',
+        })),
+      ]
+    },
   }
 }

@@ -11,11 +11,13 @@ import {
   mcpEndpointOrganizationFlag,
 } from '../../../actions/context/mcpEndpoint.js'
 import {resolveOrganizationId} from '../../../actions/context/resolveOrganizationId.js'
+import {resolveBlueprintMode} from '../../../actions/targets/blueprintMode.js'
 import {
   deleteMcpEndpoint,
   describeBlueprintManager,
   getMcpEndpointBlueprintOwnership,
 } from '../../../services/context.js'
+import {getBlueprintsFlag} from '../../../util/sharedFlags.js'
 
 const deleteMcpDebug = subdebug('context:mcp:delete')
 
@@ -39,6 +41,7 @@ export class DeleteMcpEndpointCommand extends SanityCommand<typeof DeleteMcpEndp
   ]
 
   static override flags = {
+    ...getBlueprintsFlag(),
     ...mcpEndpointOrganizationFlag,
     yes: Flags.boolean({
       char: 'y',
@@ -49,13 +52,16 @@ export class DeleteMcpEndpointCommand extends SanityCommand<typeof DeleteMcpEndp
 
   public async run(): Promise<void> {
     const {name} = this.args
-    const {organization, yes: skipConfirmation} = this.flags
+    const {blueprints, organization, yes: skipConfirmation} = this.flags
 
+    const mode = resolveBlueprintMode(blueprints)
     const organizationId = await resolveOrganizationId({
-      configuredOrganizationId: (await this.tryGetCliConfig()).app?.organizationId,
+      configuredOrganizationId:
+        mode === 'classic' ? (await this.tryGetCliConfig()).app?.organizationId : undefined,
       flagOrganizationId: organization,
+      mode,
       // Not `isUnattended()`: `--yes` skips the confirmation, not the organization picker
-      unattended: !this.resolveIsInteractive(),
+      unattended: mode === 'blueprints' || !this.resolveIsInteractive(),
     })
 
     const endpoint = await findMcpEndpoint(organizationId, name)

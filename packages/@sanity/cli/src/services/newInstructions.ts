@@ -1,4 +1,5 @@
 import {subdebug} from '@sanity/cli-core/debug'
+import {isStaging} from '@sanity/cli-core/util'
 
 import {SANITY_NEW_URL} from '../util/mintProjectConstants.js'
 
@@ -13,6 +14,13 @@ const INSTRUCTIONS_TIMEOUT = 10_000
 export const INSTRUCTIONS_URL = `${SANITY_NEW_URL}/llms.txt`
 
 const HTML_PATTERN = /^\s*(?:<!doctype html|<html[\s>])/iu
+const PRODUCTION_API_BASE = 'https://api.sanity.io'
+
+function getApiBase(): string {
+  const override = process.env.SANITY_API_HOST
+  if (override) return override.replace(/\/$/u, '')
+  return isStaging() ? 'https://api.sanity.work' : PRODUCTION_API_BASE
+}
 
 export class InstructionsUnavailableError extends Error {
   constructor(reason: string) {
@@ -58,5 +66,6 @@ export async function fetchNewInstructions(): Promise<string> {
   }
 
   debug('fetched %d characters', body.length)
-  return body
+  const apiBase = getApiBase()
+  return apiBase === PRODUCTION_API_BASE ? body : body.replaceAll(PRODUCTION_API_BASE, apiBase)
 }

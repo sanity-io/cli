@@ -35,9 +35,17 @@ describe('media-library-config template registration', () => {
       deploy: 'sanity deploy',
       dev: 'sanity dev',
     })
-    // The island runtime ships in sanity >= 6.20.0; the floor must not regress.
-    expect(template?.dependencies?.sanity).toBe('^6.20.0')
     expect(template?.entry).toBeUndefined()
+  })
+
+  test('starts on sanity 7, with the @sanity/ui, react and styled-components it uses', () => {
+    expect(template?.dependencies).toMatchObject({
+      '@sanity/ui': '^4.4.16',
+      react: '^19.3.1',
+      'react-dom': '^19.3.1',
+      sanity: '^7.0.0',
+      'styled-components': '^6.7.0',
+    })
   })
 
   test('is unlisted: not offered in the template prompt', () => {

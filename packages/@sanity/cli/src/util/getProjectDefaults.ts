@@ -25,17 +25,20 @@ interface ProjectDefaults {
  */
 export async function getProjectDefaults({
   isPlugin,
+  useGit = true,
   workDir,
 }: {
   isPlugin: boolean
+  useGit?: boolean
+
   workDir: string
 }): Promise<ProjectDefaults> {
   const cwd = process.cwd()
   const isSanityRoot = workDir === cwd
 
   const [author, gitRemote, description] = await Promise.all([
-    getUserInfo(),
-    isPlugin && isSanityRoot ? undefined : getGitRemoteOriginUrl(cwd),
+    useGit ? getUserInfo() : getSanityUserInfo(),
+    useGit && !(isPlugin && isSanityRoot) ? getGitRemoteOriginUrl(cwd) : undefined,
     getProjectDescription({isPlugin, isSanityRoot, outputDir: cwd}),
   ])
 

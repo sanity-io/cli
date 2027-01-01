@@ -6,14 +6,14 @@ import {getDashboardAppURL} from '../getDashboardAppUrl.js'
 describe('#getDashboardAppUrl', () => {
   const mockFetch = setupFetchStub()
 
-  test.each([false, true])('uses the resolved protocol for HTTPS=%s', async (https) => {
+  test('sends the server URL to the dashboard resolver and fallback', async () => {
     mockFetch.mockResolvedValue({ok: false, statusText: 'Unavailable'})
+    const serverUrl = 'https://[::1]:3333'
 
-    const result = await getDashboardAppURL({https, organizationId: 'org-123'})
-    const url = `${https ? 'https' : 'http'}://localhost:3333`
+    const result = await getDashboardAppURL({organizationId: 'org-123', serverUrl})
 
-    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get('url')).toBe(url)
-    expect(new URL(result).searchParams.get('dev')).toBe(url)
+    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get('url')).toBe(serverUrl)
+    expect(new URL(result).searchParams.get('dev')).toBe(serverUrl)
   })
 
   test('should send default dashboard app url if fetch timesout', async () => {
@@ -32,9 +32,8 @@ describe('#getDashboardAppUrl', () => {
     )
 
     const promise = getDashboardAppURL({
-      httpHost: 'localhost',
-      httpPort: 3333,
       organizationId: 'org-123',
+      serverUrl: 'http://localhost:3333',
     })
 
     await vi.advanceTimersByTimeAsync(5000)
@@ -51,9 +50,8 @@ describe('#getDashboardAppUrl', () => {
     })
 
     const result = await getDashboardAppURL({
-      httpHost: 'localhost',
-      httpPort: 3333,
       organizationId: 'org-456',
+      serverUrl: 'http://localhost:3333',
     })
 
     expect(result).toBe('https://www.sanity.io/@org-456?dev=http%3A%2F%2Flocalhost%3A3333')
@@ -66,9 +64,8 @@ describe('#getDashboardAppUrl', () => {
     })
 
     const result = await getDashboardAppURL({
-      httpHost: 'localhost',
-      httpPort: 3333,
       organizationId: 'org-789',
+      serverUrl: 'http://localhost:3333',
     })
 
     expect(result).toBe('https://www.sanity.io/@org-789?dev=http%3A%2F%2Flocalhost%3A3333')
@@ -81,9 +78,8 @@ describe('#getDashboardAppUrl', () => {
     })
 
     const result = await getDashboardAppURL({
-      httpHost: 'localhost',
-      httpPort: 3333,
       organizationId: 'org-789',
+      serverUrl: 'http://localhost:3333',
     })
 
     expect(result).toBe('https://custom-dashboard.sanity.io/@org-789?dev=test')

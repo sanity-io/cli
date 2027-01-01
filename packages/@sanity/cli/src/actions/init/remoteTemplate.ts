@@ -1,9 +1,13 @@
-import {access, readFile, writeFile} from 'node:fs/promises'
+import {constants} from 'node:fs'
+import {readFile} from 'node:fs/promises'
 import {join, posix, sep} from 'node:path'
 
 import {readPackageJson, subdebug} from '@sanity/cli-core'
 import {ENV_TEMPLATE_FILES, REQUIRED_ENV_VAR} from '@sanity/template-validator'
 import {extract} from 'tar'
+
+import {openRegularTemplateFile, regularTemplateFileExists} from './templateFiles.js'
+import {writeEnvFileWithToken} from './writeEnvFileWithToken.js'
 
 const debug = subdebug('remoteTemplate')
 
@@ -11,6 +15,8 @@ const DISALLOWED_PATHS = [
   // Prevent security risks from unknown GitHub Actions
   '/.github/',
 ]
+
+const VCS_METADATA = new Set(['.git', '.hg', '.svn'])
 
 const ENV_VAR = {
   ...REQUIRED_ENV_VAR,
@@ -24,6 +30,7 @@ type EnvData = {
   readToken?: string
   writeToken?: string
 }
+type EnvFileName = '.env' | '.env.local'
 
 type GitHubUrlString =
   | `https://github.com/${string}/${string}`
@@ -168,7 +175,7 @@ export async function downloadAndExtractRepo(
   root: string,
   {branch, filePath, name, username}: RepoInfo,
   bearerToken?: string,
-): Promise<void> {
+): Promise<number> {
   let archivePath = filePath
   try {
     archivePath = decodeURIComponent(filePath)
@@ -177,18 +184,31 @@ export async function downloadAndExtractRepo(
   }
 
   let rootPath: string | null = null
+  let skippedLinks = 0
   await extract({
     cwd: root,
-    filter: (p: string) => {
+    filter: (p, entry) => {
       const posixPath = p.split(sep).join(posix.sep)
       if (rootPath === null) {
         const pathSegments = posixPath.split(posix.sep)
         rootPath = pathSegments.length > 0 ? pathSegments[0] : null
       }
+      const containsVcsMetadata = posixPath.split(posix.sep).some((segment) => {
+        // Windows ignores trailing dots and spaces in filenames.
+        return VCS_METADATA.has(segment.toLowerCase().replace(/[ .]+$/, ''))
+      })
+      if (containsVcsMetadata) return false
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }
-      return posixPath.startsWith(`${rootPath}${archivePath ? `/${archivePath}/` : '/'}`)
+      if (!posixPath.startsWith(`${rootPath}${archivePath ? `/${archivePath}/` : '/'}`))
+        return false
+      if (entry.type === 'SymbolicLink' || entry.type === 'Link') {
+        skippedLinks++
+        debug('Skipping link entry %s', JSON.stringify(posixPath))
+        return false
+      }
+      return true
     },
     input: await downloadTarStream(
       `https://codeload.github.com/${username}/${name}/tar.gz/${branch}`,
@@ -196,41 +216,57 @@ export async function downloadAndExtractRepo(
     ),
     strip: archivePath ? archivePath.split('/').length + 1 : 1,
   })
+  return skippedLinks
 }
 
-export async function checkIfNeedsApiToken(root: string, type: 'read' | 'write'): Promise<boolean> {
+async function writeRegularTemplateFile(path: string, contents: string): Promise<void> {
+  const file = await openRegularTemplateFile(path, constants.O_CREAT | constants.O_WRONLY)
   try {
-    const templatePath = await Promise.any(
-      ENV_TEMPLATE_FILES.map(async (file) => {
-        await access(join(root, file))
-        return file
-      }),
-    )
-    const templateContent = await readFile(join(root, templatePath), 'utf8')
-    return templateContent.includes(type === 'read' ? ENV_VAR.READ_TOKEN : ENV_VAR.WRITE_TOKEN)
-  } catch {
-    return false
+    await file.truncate()
+    await file.writeFile(contents)
+  } finally {
+    await file.close()
   }
+}
+
+async function findEnvTemplate(root: string): Promise<string | undefined> {
+  for (const name of ENV_TEMPLATE_FILES) {
+    const path = join(root, name)
+    if (await regularTemplateFileExists(path)) return path
+  }
+  return undefined
+}
+
+export async function getEnvTemplateTokenRequirements(
+  root: string,
+  targetName: EnvFileName,
+): Promise<{read: boolean; write: boolean}> {
+  const templatePath = await findEnvTemplate(root)
+  if (!templatePath) return {read: false, write: false}
+
+  await regularTemplateFileExists(join(root, targetName))
+  const templateContent = await readFile(templatePath, 'utf8')
+  const read = templateContent.includes(ENV_VAR.READ_TOKEN)
+  const write = templateContent.includes(ENV_VAR.WRITE_TOKEN)
+  if (read || write) {
+    await regularTemplateFileExists(join(root, '.gitignore'))
+  }
+  return {read, write}
 }
 
 export async function applyEnvVariables(
   root: string,
   envData: EnvData,
-  targetName = '.env',
+  targetName: EnvFileName = '.env',
 ): Promise<void> {
-  const templatePath = await Promise.any(
-    ENV_TEMPLATE_FILES.map(async (file) => {
-      await access(join(root, file))
-      return file
-    }),
-  ).catch(() => {})
+  const templatePath = await findEnvTemplate(root)
 
   if (!templatePath) {
     return // No template .env file found, skip
   }
 
   try {
-    const templateContent = await readFile(join(root, templatePath), 'utf8')
+    const templateContent = await readFile(templatePath, 'utf8')
     const {dataset, projectId, readToken = '', writeToken = ''} = envData
 
     const findAndReplaceVariable = (
@@ -269,7 +305,15 @@ export async function applyEnvVariables(
       envContent = findAndReplaceVariable(envContent, pattern, value, useQuotes)
     }
 
-    await writeFile(join(root, targetName), envContent)
+    const containsGeneratedToken = Boolean(
+      (readToken && templateContent.includes(ENV_VAR.READ_TOKEN)) ||
+      (writeToken && templateContent.includes(ENV_VAR.WRITE_TOKEN)),
+    )
+    if (containsGeneratedToken) {
+      await writeEnvFileWithToken(root, targetName, envContent)
+      return
+    }
+    await writeRegularTemplateFile(join(root, targetName), envContent)
   } catch (err) {
     debug(`Error setting environment variables: ${err}`)
     throw new Error(
@@ -280,12 +324,14 @@ export async function applyEnvVariables(
 }
 
 export async function tryApplyPackageName(root: string, name: string): Promise<void> {
+  const path = join(root, 'package.json')
   try {
-    const pkg = await readPackageJson(join(root, 'package.json'))
+    if (!(await regularTemplateFileExists(path))) return
+    const pkg = await readPackageJson(path)
     pkg.name = name
 
-    await writeFile(join(root, 'package.json'), JSON.stringify(pkg, null, 2))
-  } catch {
-    // noop
+    await writeRegularTemplateFile(path, JSON.stringify(pkg, null, 2))
+  } catch (error) {
+    debug('Skipping package name update: %O', error)
   }
 }

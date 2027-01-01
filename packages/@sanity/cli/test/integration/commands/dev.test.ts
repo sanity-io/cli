@@ -59,6 +59,11 @@ vi.mock('@sanity/cli-core', async () => {
   }
 })
 
+vi.mock(import('@sanity/workbench-cli/notices'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  getUpgradeNotice: vi.fn(async () => undefined),
+}))
+
 const mockCheckRequiredDependencies = vi.mocked(checkRequiredDependencies)
 const mockCompareDependencyVersions = vi.mocked(compareDependencyVersions)
 const mockUpgradePackages = vi.mocked(upgradePackages)
@@ -252,6 +257,24 @@ describe('#dev', {timeout: (platform() === 'win32' ? 60 : 30) * 1000}, () => {
 
       if (error) throw error
       expect(stdout).toContain('http://127.0.0.1:5359')
+      await tryCloseServer(result)
+    })
+
+    test('announces localhost when bound to all interfaces', async () => {
+      const cwd = await testFixture('basic-studio')
+      process.cwd = () => cwd
+
+      const {error, result, stdout} = await testCommand(
+        DevCommand,
+        ['--host', '0.0.0.0', '--port', '5362'],
+        {
+          config: {root: cwd},
+          mocks: {isInteractive: true},
+        },
+      )
+
+      if (error) throw error
+      expect(stdout).toContain('running at http://localhost:5362/')
       await tryCloseServer(result)
     })
 

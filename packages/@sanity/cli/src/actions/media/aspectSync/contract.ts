@@ -29,6 +29,7 @@
  */
 
 import {VALID_ASPECT_NAME} from '../aspectName.js'
+import {type AspectValidationManifest} from './validationManifest.js'
 
 /** The document type stored aspect definitions use. */
 export const ASPECT_TYPE = 'sanity.asset.aspect'
@@ -63,6 +64,8 @@ export interface AspectDocument {
   definition: Record<string, unknown>
 
   public?: boolean
+  /** Set by the sync, not by {@link serializeField} (see `./validationManifest.ts`). */
+  validationManifest?: AspectValidationManifest
 }
 
 /**

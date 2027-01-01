@@ -2,6 +2,7 @@ import {styleText} from 'node:util'
 
 import {spinner} from '@sanity/cli-core/ux'
 
+import {type CliNotice} from '../../notices.js'
 import {getOrganizationApplication} from '../../services/applications.js'
 import {getOrganization} from '../../services/organizations.js'
 import {getUser} from '../../services/users.js'
@@ -13,6 +14,20 @@ export interface DevSummaryDetails {
   /** `null` when the app has no active deployment, `undefined` when the lookup failed or was skipped. */
   deployment?: {createdAt: string; deployedBy: string | null} | null
   organizationName?: string | null
+}
+
+export interface DevSummary {
+  durationMs: number
+  notices: CliNotice[]
+  organizationId: string | null
+  serverUrl: string
+  title: string | null
+  type: 'coreApp' | 'studio'
+  url: string
+
+  deployment?: DevSummaryDetails['deployment']
+  organizationName?: string | null
+  viteVersion?: string | null
 }
 
 export async function fetchDevSummaryDetails({

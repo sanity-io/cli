@@ -1,12 +1,16 @@
-import {access, mkdir, writeFile} from 'node:fs/promises'
+import {access, lstat, mkdir, open, rmdir, unlink, writeFile} from 'node:fs/promises'
 import path from 'node:path'
 import {styleText} from 'node:util'
 
-import {Args} from '@oclif/core'
+import {Args, Flags} from '@oclif/core'
+import {type FlagInput} from '@oclif/core/interfaces'
 import {exitCodes, SanityCommand} from '@sanity/cli-core'
 import {confirm, input, select} from '@sanity/cli-core/ux'
 
-import {MIGRATIONS_DIRECTORY} from '../../actions/migration/constants.js'
+import {
+  MIGRATION_SCRIPT_EXTENSIONS,
+  MIGRATIONS_DIRECTORY,
+} from '../../actions/migration/constants.js'
 import {
   minimalAdvanced,
   minimalSimple,
@@ -45,17 +49,32 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       command: '<%= config.bin %> <%= command.id %> "Rename field from location to address"',
       description: 'Create a new migration with the provided title, prompting for options',
     },
+    {
+      command: '<%= config.bin %> <%= command.id %> "Add event descriptions" --yes',
+      description: 'Create a migration from the minimal template without prompts',
+    },
   ]
+
+  static override flags = {
+    yes: Flags.boolean({
+      char: 'y',
+      description:
+        'Use the minimal template without prompts or a document-type filter. Requires a title with an unused migration ID.',
+    }),
+  } satisfies FlagInput
 
   static override hiddenAliases = ['migration:create']
 
   public async run(): Promise<void> {
-    const {args} = await this.parse(CreateMigrationCommand)
+    const {args, flags} = await this.parse(CreateMigrationCommand)
+    if (flags.yes && !args.title?.trim()) {
+      this.output.error('Pass a migration title with --yes.', {exit: exitCodes.USAGE_ERROR})
+    }
     const {directory: workDir} = await this.getProjectRoot()
 
-    const title = await this.promptForTitle(args.title)
-    const types = await this.promptForDocumentTypes()
-    const {template} = await this.promptForTemplate()
+    const title = args.title?.trim() ? args.title : await this.promptForTitle()
+    const types = flags.yes ? '' : await this.promptForDocumentTypes()
+    const template = flags.yes ? minimalSimple : (await this.promptForTemplate()).template
 
     const renderedTemplate = (template || minimalSimple)({
       documentTypes: types
@@ -73,7 +92,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       .replaceAll(/[^a-z0-9-]/g, '')
 
     if (!sluggedName) {
-      this.error(
+      this.output.error(
         `Could not derive a valid migration name from title ${JSON.stringify(
           title,
         )}. Use a title that contains at least one letter or number.`,
@@ -84,7 +103,9 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
     const destDir = path.join(workDir, MIGRATIONS_DIRECTORY, sluggedName)
     const definitionFile = path.join(destDir, 'index.ts')
 
-    const dirCreated = await this.createMigrationFile(destDir, definitionFile, renderedTemplate)
+    const dirCreated = flags.yes
+      ? await this.createUnattendedMigration(destDir, definitionFile, renderedTemplate)
+      : await this.createMigrationFile(destDir, definitionFile, renderedTemplate)
 
     if (dirCreated) {
       this.log()
@@ -119,6 +140,21 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
     }
   }
 
+  private async assertNoSiblingMigration(destDir: string): Promise<void> {
+    for (const extension of MIGRATION_SCRIPT_EXTENSIONS) {
+      const script = `${destDir}.${extension}`
+      try {
+        await lstat(script)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+        throw error
+      }
+      this.output.error(`Migration path ${script} already exists. Pass a different title.`, {
+        exit: exitCodes.USAGE_ERROR,
+      })
+    }
+  }
+
   private async createMigrationFile(
     destDir: string,
     definitionFile: string,
@@ -127,7 +163,6 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
     const dirExists = await access(destDir)
       .then(() => true)
       .catch(() => false)
-
     if (dirExists) {
       const shouldOverwrite = await this.promptForOverwrite(destDir)
       if (!shouldOverwrite) return false
@@ -137,7 +172,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       await mkdir(destDir, {recursive: true})
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      this.error(`Failed to create migration directory: ${message}`, {
+      this.output.error(`Failed to create migration directory: ${message}`, {
         exit: exitCodes.RUNTIME_ERROR,
       })
     }
@@ -146,7 +181,47 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
       await writeFile(definitionFile, renderedTemplate)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      this.error(`Failed to create migration file: ${message}`, {exit: exitCodes.RUNTIME_ERROR})
+      this.output.error(`Failed to create migration file: ${message}`, {
+        exit: exitCodes.RUNTIME_ERROR,
+      })
+    }
+
+    return true
+  }
+
+  private async createUnattendedMigration(
+    destDir: string,
+    definitionFile: string,
+    renderedTemplate: string,
+  ): Promise<boolean> {
+    const migrationsDir = path.dirname(destDir)
+    await mkdir(migrationsDir, {recursive: true})
+    await this.assertNoSiblingMigration(destDir)
+    try {
+      await mkdir(destDir)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        this.output.error(`Migration path ${destDir} already exists. Pass a different title.`, {
+          exit: exitCodes.USAGE_ERROR,
+        })
+      }
+      throw error
+    }
+
+    try {
+      const file = await open(definitionFile, 'wx')
+      try {
+        await file.writeFile(renderedTemplate).finally(() => file.close())
+      } catch (error) {
+        await unlink(definitionFile).catch(() => {})
+        throw error
+      }
+    } catch (error) {
+      await rmdir(destDir).catch(() => {})
+      const message = error instanceof Error ? error.message : String(error)
+      this.output.error(`Failed to create migration file: ${message}`, {
+        exit: exitCodes.RUNTIME_ERROR,
+      })
     }
 
     return true
@@ -182,11 +257,7 @@ export class CreateMigrationCommand extends SanityCommand<typeof CreateMigration
     return templatesByName[templateName]!
   }
 
-  private async promptForTitle(providedTitle?: string): Promise<string> {
-    if (providedTitle?.trim()) {
-      return providedTitle
-    }
-
+  private async promptForTitle(): Promise<string> {
     return input({
       message: 'Title of migration (e.g. "Rename field from location to address")',
       validate: (value) => {

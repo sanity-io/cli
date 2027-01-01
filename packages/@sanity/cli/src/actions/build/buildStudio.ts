@@ -41,6 +41,7 @@ export async function buildStudio(
   let buildSpinner: ReturnType<typeof spinner> | undefined
 
   return internalBuildStudio({
+    additionalPlugins: options.additionalPlugins,
     api: cliConfig.api,
     appId,
     autoUpdatesEnabled: options.autoUpdatesEnabled,
@@ -63,6 +64,7 @@ export async function buildStudio(
     output,
     reactCompiler: cliConfig.reactCompiler,
     schemaExtraction: cliConfig.schemaExtraction,
+    secretScan: cliConfig.secretScan,
     sourceMap: Boolean(flags['source-maps']),
     stats: flags.stats,
     unattendedMode: Boolean(flags.yes),

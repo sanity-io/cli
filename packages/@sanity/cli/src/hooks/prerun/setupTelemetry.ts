@@ -18,8 +18,10 @@ import {CliCommandTelemetry, type CLITraceData} from '../../telemetry/cli.teleme
 import {detectRuntime} from '../../util/detectRuntime.js'
 import {parseArguments} from '../../util/parseArguments.js'
 import {createTelemetryStore} from '../../util/telemetry/createTelemetryStore.js'
+import {hasStudioSelector} from './hasStudioSelector.js'
 
-export const setupTelemetry: Hook.Prerun = async function ({Command, config}) {
+/** @internal */
+export const setupTelemetry: Hook.Prerun = async function ({argv, Command, config}) {
   // Show telemetry disclosure
   telemetryDisclosure({logToStderr: (message) => process.stderr.write(`${message}\n`)})
 
@@ -30,11 +32,13 @@ export const setupTelemetry: Hook.Prerun = async function ({Command, config}) {
   })
 
   let cliConfig: CliConfig | undefined
-  try {
-    const projectRoot = await findProjectRoot(process.cwd())
-    cliConfig = await getCliConfig(projectRoot.directory)
-  } catch {
-    // Accept not finding a project root and/or CLI config
+  if (!(await hasStudioSelector(Command, argv))) {
+    try {
+      const projectRoot = await findProjectRoot(process.cwd())
+      cliConfig = await getCliConfig(projectRoot.directory)
+    } catch {
+      // Accept not finding a project root and/or CLI config
+    }
   }
 
   telemetry.updateUserProperties({

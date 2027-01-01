@@ -81,6 +81,13 @@ export const cliConfigSchema = z.object({
     }),
   ),
 
+  secretScan: z.optional(
+    z.object({
+      allowEnvironmentVariables: z.optional(z.array(z.string())),
+      onDetect: z.optional(z.enum(['fail', 'warn'])),
+    }),
+  ),
+
   server: z.optional(
     z.object({
       hostname: z.optional(z.string()),

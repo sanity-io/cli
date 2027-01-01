@@ -43,6 +43,7 @@ test('create-sanity --help returns exit code 0 and help text', async () => {
 
   expect(result.code, 'Exit code should be 0 for --help').toBe(0)
   expect(result.output, 'Output should contain help-related text').toMatch(/help|usage|options/i)
+  expect(result.output).not.toContain('--blueprints')
   expect(result.output).not.toContain('--with-blueprints')
   expect(
     result.output,
@@ -50,13 +51,16 @@ test('create-sanity --help returns exit code 0 and help text', async () => {
   ).toMatch(/init/i)
 })
 
-test('create-sanity forwards --with-blueprints to init', async () => {
-  const result = await runCreateSanity(['--with-blueprints', '--yes'])
+test.each(['--blueprints', '--with-blueprints'])(
+  'create-sanity forwards %s to init',
+  async (flag) => {
+    const result = await runCreateSanity([flag, '--yes'])
 
-  expect(result.code).toBe(2)
-  expect(result.output).toContain('Project is required in unattended mode.')
-  expect(result.output).not.toContain('Output path is required')
-})
+    expect(result.code).toBe(2)
+    expect(result.output).toContain('Project is required in unattended mode.')
+    expect(result.output).not.toContain('Output path is required')
+  },
+)
 
 test('create-sanity passes through arguments to sanity init', async () => {
   // Test with --help to verify arguments are passed through

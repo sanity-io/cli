@@ -6,6 +6,7 @@ export {
   getCliToken,
   getCliTokenInfo,
   getCliUserConfig,
+  getCliUserConfigPath,
   getUserConfig,
   setCliUserConfig,
 } from '../config/cli/cliUserConfig.js'

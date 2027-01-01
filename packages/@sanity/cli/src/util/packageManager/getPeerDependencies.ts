@@ -27,7 +27,10 @@ export async function getPeerDependencies(packageName: string, cwd: string): Pro
   }
 
   try {
-    const peerDeps: Record<string, string> | null = JSON.parse(stdout)
+    const parsed: Record<string, string> | Record<string, string>[] | null = JSON.parse(stdout)
+    // A range matching several versions gives one entry per version, in
+    // ascending order; the last is the version a package manager installs.
+    const peerDeps = Array.isArray(parsed) ? parsed.at(-1) : parsed
     if (!peerDeps || typeof peerDeps !== 'object') {
       return []
     }

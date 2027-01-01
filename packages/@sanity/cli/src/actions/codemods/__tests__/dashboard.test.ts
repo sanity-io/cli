@@ -91,7 +91,14 @@ function project(packageManager: PackageManager, declared: string) {
 
 function prepare(config: CliConfig, {dir = workDir, dry = false} = {}) {
   vi.mocked(getCliConfig).mockResolvedValue(config)
-  return dashboard.prepare!({dry, output, workDir: dir})
+  return dashboard.prepare!({
+    answers: {},
+    dry,
+    interactive: true,
+    json: false,
+    output,
+    workDir: dir,
+  })
 }
 
 describe('dashboard codemod prepare', () => {

@@ -1,6 +1,6 @@
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join, resolve} from 'node:path'
 
 import {type Output} from '@sanity/cli-core/types'
 import {DefinedTelemetryTrace} from '@sanity/telemetry'
@@ -52,6 +52,7 @@ function buildOptions(
     outDir: '/tmp/dist',
     reactCompiler: undefined,
     schemaExtraction: undefined,
+    secretScan: undefined,
     sourceMap: true,
     stats: true,
     unattendedMode: false,
@@ -107,6 +108,14 @@ vi.mock(import('../../../telemetry/build.telemetry.js'), () => ({
 
 vi.mock(import('../getEnvironmentVariables.js'), () => ({
   getStudioEnvironmentVariables: mockGetStudioEnvironmentVariables,
+}))
+
+const mockWarnAboutSecretEnvironmentVariables = vi.hoisted(() => vi.fn(() => new Set<string>()))
+const mockWarnAboutSecretsInBuildOutput = vi.hoisted(() => vi.fn())
+
+vi.mock(import('../secretScan/scanForSecrets.js'), () => ({
+  warnAboutSecretEnvironmentVariables: mockWarnAboutSecretEnvironmentVariables,
+  warnAboutSecretsInBuildOutput: mockWarnAboutSecretsInBuildOutput,
 }))
 
 vi.mock(import('@sanity/cli-core/package-manager'), () => ({
@@ -384,6 +393,35 @@ describe('#buildStudio', () => {
     expect(onBuildStart).toHaveBeenCalledWith({message: 'Build Sanity Studio'})
   })
 
+  test('checks environment variables and the build output for secrets, with the secretScan config', async () => {
+    const output = createMockOutput()
+    const env = {SANITY_STUDIO_TOKEN: 'value'}
+    const reportedSecrets = new Set(['value'])
+    mockGetStudioEnvironmentVariables.mockImplementation(() => env)
+    mockWarnAboutSecretEnvironmentVariables.mockReturnValueOnce(reportedSecrets)
+
+    await buildStudio(
+      buildOptions({
+        output,
+        secretScan: {allowEnvironmentVariables: ['SANITY_STUDIO_OK'], onDetect: 'fail'},
+      }),
+    )
+
+    expect(mockWarnAboutSecretEnvironmentVariables).toHaveBeenCalledWith(output, env, 'studio', {
+      allowedKeys: ['SANITY_STUDIO_OK'],
+      onDetect: 'fail',
+    })
+    expect(mockWarnAboutSecretsInBuildOutput).toHaveBeenCalledWith(
+      output,
+      resolve('/tmp/dist'),
+      'studio',
+      {
+        ignoredValues: reportedSecrets,
+        onDetect: 'fail',
+      },
+    )
+  })
+
   test('outputs include environment variables', async () => {
     const output = createMockOutput()
 
@@ -394,7 +432,10 @@ describe('#buildStudio', () => {
     await buildStudio(buildOptions({output}))
 
     expect(mockGetStudioEnvironmentVariables).toHaveBeenCalled()
-    expect(output.log).toHaveBeenCalledWith(expect.stringContaining('SANITY_STUDIO_TEST_VAR'))
+    expect(output.log).toHaveBeenCalledWith('  - SANITY_STUDIO_TEST_VAR')
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining('public, even when the studio requires signing in'),
+    )
   })
 
   test('should skip version mismatch prompt after disabling auto-updates for prerelease', async () => {

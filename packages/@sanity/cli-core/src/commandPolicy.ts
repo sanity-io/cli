@@ -33,9 +33,21 @@ const InvocationPolicySchema = z.function({
   output: z.boolean(),
 })
 
+/** Explains a refused invocation to the caller, or returns nothing to keep the generic refusal. */
+const DenialReasonSchema = z.function({
+  input: [
+    z.object({
+      args: z.record(z.string(), z.unknown()),
+      flags: z.record(z.string(), z.unknown()),
+    }),
+  ],
+  output: z.optional(z.string()),
+})
+
 // A conditional entry must carry the deniedFlags list for the help renderer
 // to omit them from the advertised command surface.
 const CommandPolicyConditionalSchema = z.object({
+  denialReason: z.optional(DenialReasonSchema),
   deniedFlags: z.array(z.string()),
   kind: z.literal('conditional'),
   validate: InvocationPolicySchema,
@@ -52,6 +64,8 @@ const CommandPolicySchema = z.union([
 const CommandPolicySetSchema = z.record(z.string(), CommandPolicySchema)
 
 type InvocationPolicy = z.infer<typeof InvocationPolicySchema>
+
+type DenialReason = z.infer<typeof DenialReasonSchema>
 
 type ConditionalInvocationPolicy = z.infer<typeof CommandPolicyConditionalSchema>
 
@@ -109,14 +123,20 @@ export function conditionalDenyFlags(...names: string[]): ConditionalInvocationP
  * cannot express — e.g. flag values that would read from the host machine.
  * `deniedFlags` are hidden from rendered help; the predicate is not
  * expressible there, so flags it constrains stay advertised.
+ *
+ * `denialReason` is consulted only after the predicate refuses an invocation
+ * that uses no denied flag. A string it returns is shown to the caller after
+ * the generic refusal, so it can say what to do instead.
  */
 export function conditionalPolicy(options: {
+  denialReason?: DenialReason
   deniedFlags?: string[]
   validate: InvocationPolicy
 }): ConditionalInvocationPolicy {
   const denyFlags = conditionalDenyFlags(...(options.deniedFlags ?? []))
   return {
     ...denyFlags,
+    ...(options.denialReason ? {denialReason: options.denialReason} : {}),
     validate: (invocation) => denyFlags.validate(invocation) && options.validate(invocation),
   }
 }
