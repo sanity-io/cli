@@ -216,7 +216,7 @@ require('node:module').syncBuiltinESMExports()
     ])
 
     const unattended = await runCli({args: blueprintArgs, cwd: nested, env})
-    expect(unattended.exitCode, unattended.stderr).not.toBe(0)
+    expect(unattended.exitCode, unattended.stderr).toBe(2)
     const message = unattended.stderr.replaceAll(/\s+/g, ' ')
     expect(message).toContain('Multiple deployed datasets match the linked Stack.')
     expect(message).toContain('`--dataset <name>`.')
@@ -229,8 +229,8 @@ require('node:module').syncBuiltinESMExports()
     const choices = terminal.getOutput()
     expect(choices.indexOf('archive')).toBeGreaterThan(choices.indexOf('production'))
     expect(choices).not.toContain('future-dataset')
-    terminal.sendControl('c')
-    await terminal.waitForExit('any')
+    await terminal.selectOption(/\barchive\b/)
+    await terminal.waitForExit(0)
 
     expect(requests.splice(0)).toEqual([
       stackLookup,
@@ -238,6 +238,10 @@ require('node:module').syncBuiltinESMExports()
       expect.objectContaining({
         host: 'test-project.blueprints.test',
         path: expect.stringContaining('/datasets'),
+      }),
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/data/query/archive'),
       }),
     ])
 
@@ -359,4 +363,4 @@ require('node:module').syncBuiltinESMExports()
     }
     await rm(root, {force: true, recursive: true})
   }
-})
+}, 90_000)
