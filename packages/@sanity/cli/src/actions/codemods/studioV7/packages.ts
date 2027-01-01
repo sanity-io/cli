@@ -637,6 +637,32 @@ async function localPackagesToUpdate(
   return notes
 }
 
+/**
+ * Whether a catalog already has a range for one of the packages v7 upgrades that the installed
+ * version isn't in. The catalog is written before its install runs, so a failed install leaves
+ * the project like this, with nothing left to plan.
+ */
+async function catalogNeedsInstall(
+  manifest: Manifest,
+  inCatalog: CatalogUses,
+  pinned: Readonly<Record<string, string>>,
+  workDir: string,
+): Promise<boolean> {
+  const declared = {...manifest.devDependencies, ...manifest.dependencies}
+  const outdated = await Promise.all(
+    Object.entries(declared).map(async ([name, range]) => {
+      const upgraded = isSanityPackage(name) || pinned[name] !== undefined
+      if (!upgraded || Object.hasOwn(STUDIO_DEPENDENCIES, name)) return false
+      const section =
+        manifest.dependencies?.[name] === undefined ? 'devDependencies' : 'dependencies'
+      if (catalogOf(inCatalog, section, name) === undefined || !validRange(range)) return false
+      const version = (await installedManifest(name, workDir))?.version
+      return version !== undefined && !satisfies(version, range, {includePrerelease: true})
+    }),
+  )
+  return outdated.includes(true)
+}
+
 /** Whether `workDir` is the root of a pnpm workspace, where pnpm only adds packages with `-w`. */
 async function isPnpmWorkspaceRoot(workDir: string): Promise<boolean> {
   return access(path.join(workDir, 'pnpm-workspace.yaml')).then(
@@ -680,6 +706,8 @@ export async function upgradePackages(
   const {plan} = checked
   // The catalog first: the packages installed next may need what it upgrades, `sanity` above all
   const catalog = await upgradeCatalog(plan.catalog, {catalogs, dry, inCatalog, manifest, workDir})
+  // A change an earlier run made but couldn't install counts as this run's
+  catalog.changed ||= await catalogNeedsInstall(manifest, inCatalog, pinned, workDir)
   const notes = [
     ...(await keptPackageNotes(manifest, missing, rootIcons, workDir)),
     ...(plan.inBoth ?? []).map(
