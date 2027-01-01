@@ -59,7 +59,11 @@ test('lists stored schemas from the linked dataset without loading a Studio', as
     uri: `/projects/${projectId}/datasets/${dataset}/schemas`,
   }).reply(200, [{_id: schemaId, workspace: {name: 'catalog'}}])
 
-  const {error, stdout} = await testCommand(ListSchemaCommand, ['--blueprints'], {mocks})
+  const {error, stdout} = await testCommand(
+    ListSchemaCommand,
+    ['--blueprints', '--dataset', dataset],
+    {mocks},
+  )
 
   expect(error).toBeUndefined()
   expect(stdout).toContain(schemaId)
@@ -141,9 +145,13 @@ test('requires a dataset before deleting schemas from an ambiguous linked Stack'
 test('shows the linked delete destination before asking for confirmation', async () => {
   confirm.mockResolvedValue(false)
 
-  const {stdout} = await testCommand(DeleteSchemaCommand, ['--blueprints', '--ids', schemaId], {
-    mocks: {...mocks, isInteractive: true},
-  })
+  const {stdout} = await testCommand(
+    DeleteSchemaCommand,
+    ['--blueprints', '--dataset', dataset, '--ids', schemaId],
+    {
+      mocks: {...mocks, isInteractive: true},
+    },
+  )
 
   expect(confirm).toHaveBeenCalledWith({
     default: false,
@@ -159,7 +167,7 @@ test('deletes a schema from the linked project and dataset', async () => {
 
   const {error, stdout} = await testCommand(
     DeleteSchemaCommand,
-    ['--blueprints', '--ids', schemaId, '--yes'],
+    ['--blueprints', '--dataset', dataset, '--ids', schemaId, '--yes'],
     {mocks},
   )
 

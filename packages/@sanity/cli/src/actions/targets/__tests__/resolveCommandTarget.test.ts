@@ -17,7 +17,6 @@ const {
   projectExists,
   promptForDataset,
   promptForProject,
-  select,
   warn,
 } = vi.hoisted(() => ({
   checkout: vi.fn(),
@@ -26,7 +25,6 @@ const {
   projectExists: vi.fn(),
   promptForDataset: vi.fn(),
   promptForProject: vi.fn(),
-  select: vi.fn(),
   warn: vi.fn(),
 }))
 
@@ -37,7 +35,6 @@ vi.mock('../../../services/datasets.js', () => ({listDatasets}))
 vi.mock('../../../services/projects.js', () => ({projectExists}))
 vi.mock('../../../prompts/promptForDataset.js', () => ({promptForDataset}))
 vi.mock('../../../prompts/promptForProject.js', () => ({promptForProject}))
-vi.mock('@sanity/cli-core/ux', () => ({select}))
 
 const loadCliConfig = vi.fn()
 const query = {loadCliConfig, needsDataset: true, unattended: true} as const
@@ -149,7 +146,7 @@ test('ignores host target variables during an embedded invocation', async () => 
   ).rejects.toThrow('Project is required')
 })
 
-test('resolves the real deployed dataset name from a project Stack', async () => {
+test('prioritizes deployed names among live datasets in the selected project', async () => {
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockResolvedValue({
     resources: [
@@ -163,9 +160,19 @@ test('resolves the real deployed dataset name from a project Stack', async () =>
     ],
   })
 
-  await expect(resolveCommandTarget(query)).resolves.toEqual({
-    dataset: 'actual-dataset',
+  listDatasets.mockResolvedValue([
+    {name: 'other'},
+    {name: 'actual-dataset'},
+    {name: 'logical-name'},
+  ])
+  promptForDataset.mockResolvedValue('other')
+  await expect(resolveCommandTarget({...query, unattended: false})).resolves.toEqual({
+    dataset: 'other',
     projectId: 'linkedproject',
+  })
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('linkedproject')
+  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({
+    datasets: [{name: 'actual-dataset'}, {name: 'other'}, {name: 'logical-name'}],
   })
   expect(loadCliConfig).not.toHaveBeenCalled()
   expect(getDeployedStack).toHaveBeenCalledWith(projectStackLookup)
@@ -210,17 +217,19 @@ test('uses the supplied project to choose a dataset in an unlinked Blueprint', a
   expect(getDeployedStack).not.toHaveBeenCalled()
 })
 
-test('uses deployed Blueprint targets for a query with missing inputs', async () => {
+test('requires a dataset unattended even when only one is deployed', async () => {
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockResolvedValue({
     resources: [{externalId: 'linkedproject:preview', type: 'sanity.project.dataset'}],
   })
 
-  await expect(resolveCommandTarget(blueprintQuery)).resolves.toEqual({
-    dataset: 'preview',
-    projectId: 'linkedproject',
+  await expect(resolveCommandTarget(blueprintQuery)).rejects.toMatchObject({
+    message: 'Dataset is required. Try again with `--dataset <name>`.',
+    oclif: {exit: exitCodes.USAGE_ERROR},
   })
-  expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(projectStackLookup)
+  expect(listDatasets).not.toHaveBeenCalled()
+  expect(promptForDataset).not.toHaveBeenCalled()
+  expect(promptForProject).not.toHaveBeenCalled()
 })
 
 test.each([
@@ -302,12 +311,11 @@ test('warns and prompts for missing targets when access to the organization Stac
     expect.stringContaining('You do not have access to Stack ST-organization.'),
   )
   expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
-    organizationId: orgStack.scopeId,
+    preferredProjectIds: new Set(),
     requiredPermissions: requiredProjectPermissions,
   })
   expect(listDatasets).toHaveBeenCalledExactlyOnceWith('chosenproject')
   expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
-  expect(select).not.toHaveBeenCalled()
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(orgStackLookup)
 })
 
@@ -336,7 +344,7 @@ test('preserves a supplied dataset when denied Stack access requires a project c
     resolveCommandTarget({...blueprintQuery, dataset: 'preview', unattended: false}),
   ).resolves.toEqual({dataset: 'preview', projectId: 'chosenproject'})
   expect(warn).toHaveBeenCalledTimes(1)
-  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({organizationId: orgStack.scopeId})
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({preferredProjectIds: new Set()})
   expect(listDatasets).not.toHaveBeenCalled()
   expect(promptForDataset).not.toHaveBeenCalled()
 })
@@ -439,10 +447,17 @@ test('uses the deployed project ID for a resource name before choosing the datas
     ],
   })
 
-  await expect(resolveCommandTarget({...blueprintQuery, project: 'marketing'})).resolves.toEqual({
+  const datasets = [{name: 'preview'}]
+  listDatasets.mockResolvedValue(datasets)
+  promptForDataset.mockResolvedValue('preview')
+  await expect(
+    resolveCommandTarget({...blueprintQuery, project: 'marketing', unattended: false}),
+  ).resolves.toEqual({
     dataset: 'preview',
     projectId: 'p123abcd',
   })
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('p123abcd')
+  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
   expect(getDeployedStack).toHaveBeenCalledExactlyOnceWith(orgStackLookup)
   expect(projectExists).toHaveBeenCalledExactlyOnceWith('marketing')
 })
@@ -621,7 +636,7 @@ test('requires a project when a historical default competes with another deploye
   })
 
   await expect(resolveCommandTarget(query)).rejects.toThrow(
-    'Multiple deployed projects match the linked Stack. Try again with `--project <project-id>`.',
+    'Multiple deployed projects match the linked Stack. Try again with `--project <project-id> --dataset <name>`.',
   )
   await expect(resolveCommandTarget({...query, dataset: 'staging'})).resolves.toEqual({
     dataset: 'staging',
@@ -661,7 +676,7 @@ test('requires or prompts for a project in a Functions-only project Stack', asyn
   })
   expect(getDeployedStack).toHaveBeenNthCalledWith(1, projectStackLookup)
   expect(getDeployedStack).toHaveBeenNthCalledWith(2, projectStackLookup)
-  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({organizationId: undefined})
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({preferredProjectIds: new Set()})
 })
 
 test('does not infer a project from a deployed project outside the Stack scope', async () => {
@@ -689,31 +704,30 @@ test('asks for a choice among deployed candidates and requires flags unattended'
   })
 
   await expect(resolveCommandTarget(query)).rejects.toThrow(
+    'Try again with `--project <project-id> --dataset <name>`.',
+  )
+  await expect(resolveCommandTarget({...query, dataset: 'other'})).rejects.toThrow(
     'Try again with `--project <project-id>`.',
   )
   await expect(resolveCommandTarget({...query, project: 'alpha'})).rejects.toThrow(
     'Try again with `--dataset <name>`.',
   )
-  expect(select).not.toHaveBeenCalled()
 
-  select.mockResolvedValueOnce('alpha').mockResolvedValueOnce('preview')
+  expect(promptForProject).not.toHaveBeenCalled()
+  expect(promptForDataset).not.toHaveBeenCalled()
+  promptForProject.mockResolvedValue('alpha')
+  listDatasets.mockResolvedValue([{name: 'other'}, {name: 'preview'}])
+  promptForDataset.mockResolvedValue('preview')
   await expect(resolveCommandTarget({...query, unattended: false})).resolves.toEqual({
     dataset: 'preview',
     projectId: 'alpha',
   })
-  expect(select).toHaveBeenNthCalledWith(1, {
-    choices: [
-      {name: 'alpha', value: 'alpha'},
-      {name: 'beta', value: 'beta'},
-    ],
-    message: 'Select a project from this Stack',
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+    preferredProjectIds: new Set(['alpha', 'beta']),
   })
-  expect(select).toHaveBeenNthCalledWith(2, {
-    choices: [
-      {name: 'preview', value: 'preview'},
-      {name: 'production', value: 'production'},
-    ],
-    message: 'Select a dataset from this Stack',
+  expect(listDatasets).toHaveBeenCalledExactlyOnceWith('alpha')
+  expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({
+    datasets: [{name: 'preview'}, {name: 'other'}],
   })
 })
 
@@ -736,7 +750,6 @@ test('offers live datasets for an explicit project when the Stack dataset is und
   })
   expect(listDatasets).toHaveBeenCalledExactlyOnceWith('linkedproject')
   expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
-  expect(select).not.toHaveBeenCalled()
 })
 
 test('checks live datasets on the resolved project before reporting an empty project', async () => {
@@ -794,7 +807,7 @@ test.each([undefined, orgStack])(
       dataset: 'staging',
       projectId: 'chosenproject',
     })
-    expect(promptForProject).toHaveBeenCalledExactlyOnceWith({organizationId: stack?.scopeId})
+    expect(promptForProject).toHaveBeenCalledExactlyOnceWith({preferredProjectIds: new Set()})
     expect(listDatasets).toHaveBeenCalledExactlyOnceWith('chosenproject')
     expect(promptForDataset).toHaveBeenCalledExactlyOnceWith({datasets})
   },
@@ -904,7 +917,7 @@ test.each([
   )
 })
 
-test('passes command permissions to the organization project picker', async () => {
+test('keeps command permissions when offering projects across organizations', async () => {
   checkout.mockReturnValue(orgStack)
   getDeployedStack.mockResolvedValue({resources: []})
   promptForProject.mockResolvedValue('selected')
@@ -920,7 +933,7 @@ test('passes command permissions to the organization project picker', async () =
     }),
   ).resolves.toEqual({projectId: 'selected'})
   expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
-    organizationId: 'org-abc',
+    preferredProjectIds: new Set(),
     requiredPermissions: requiredProjectPermissions,
   })
 })

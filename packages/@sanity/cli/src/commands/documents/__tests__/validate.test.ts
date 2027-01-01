@@ -55,7 +55,11 @@ describe('ValidateDocumentsCommand', () => {
   })
 
   test.each([
-    {args: ['--blueprints'], dataset: 'linked-dataset', projectId: 'linked-project'},
+    {
+      args: ['--blueprints', '--dataset', 'linked-dataset'],
+      dataset: 'linked-dataset',
+      projectId: 'linked-project',
+    },
     {
       args: ['--blueprints', '--project', 'explicit-project', '--dataset', 'explicit-dataset'],
       dataset: 'explicit-dataset',

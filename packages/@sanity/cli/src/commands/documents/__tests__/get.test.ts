@@ -53,7 +53,7 @@ describe('#documents:get', () => {
     {dataset: testDataset, flags: ['--no-blueprints'], projectId: testProjectId, readsStack: false},
     {
       dataset: 'deployed',
-      flags: ['--blueprints'],
+      flags: ['--blueprints', '--dataset', 'deployed'],
       projectId: 'blueprint-project',
       readsStack: true,
     },

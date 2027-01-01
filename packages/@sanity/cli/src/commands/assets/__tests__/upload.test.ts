@@ -143,9 +143,13 @@ describe('#assets:upload', () => {
     })
     upload.mockResolvedValue(imageAsset)
 
-    const {error} = await testCommand(UploadAssetCommand, [...flags, '--blueprints'], {
-      mocks: defaultMocks,
-    })
+    const {error} = await testCommand(
+      UploadAssetCommand,
+      [...flags, '--blueprints', '--dataset', 'deployed'],
+      {
+        mocks: defaultMocks,
+      },
+    )
 
     expect(error).toBeUndefined()
     expect(upload).toHaveBeenCalledWith(

@@ -83,6 +83,28 @@ describe('#documents:delete', () => {
     expect(deleteDocument).toHaveBeenCalledExactlyOnceWith('test-doc')
   })
 
+  test('does not start a transaction without an explicit dataset unattended', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      directory: '/test/path',
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
+    })
+
+    const {error} = await testCommand(DeleteDocumentCommand, ['test-doc', '--blueprints'], {
+      mocks: {...defaultMocks, isInteractive: false},
+    })
+
+    expect(error?.oclif?.exit).toBe(exitCodes.USAGE_ERROR)
+    expect(error?.message).toContain('--dataset <name>')
+    expect(mockGetProjectCliClient).not.toHaveBeenCalled()
+    expect(mockTransaction).not.toHaveBeenCalled()
+  })
+
   test('deletes a document in the linked Stack dataset', async () => {
     hasBlueprintConfig.mockReturnValue(true)
     getCheckoutBlueprint.mockReturnValue({
@@ -98,9 +120,13 @@ describe('#documents:delete', () => {
     const commit = vi.fn().mockResolvedValue({results: [{id: 'test-doc', operation: 'delete'}]})
     mockTransaction.mockReturnValue({commit, delete: deleteDocument})
 
-    const {error, stdout} = await testCommand(DeleteDocumentCommand, ['test-doc', '--blueprints'], {
-      mocks: defaultMocks,
-    })
+    const {error, stdout} = await testCommand(
+      DeleteDocumentCommand,
+      ['test-doc', '--blueprints', '--dataset', 'deployed'],
+      {
+        mocks: defaultMocks,
+      },
+    )
 
     expect(error).toBeUndefined()
     expect(stdout).toContain('Deleted 1 document')

@@ -270,7 +270,7 @@ describe('#dataset:export', () => {
       })
       const {mocks} = createTestContext({datasets: [{name: 'production'}, {name: 'deployed'}]})
 
-      const {error} = await testCommand(DatasetExportCommand, ['--blueprints'], {
+      const {error} = await testCommand(DatasetExportCommand, ['--blueprints', 'deployed'], {
         mocks: {...mocks, isInteractive: false},
       })
 

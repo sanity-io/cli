@@ -79,7 +79,6 @@ describe('graphql undeploy', () => {
   })
 
   test.each([
-    {dataset: 'linked-dataset', flags: ['--blueprints'], projectId: 'linked-project'},
     {
       dataset: 'flag-dataset',
       flags: ['--blueprints', '--dataset', 'flag-dataset'],

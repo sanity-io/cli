@@ -35,6 +35,10 @@ test('resolves targets in a checkout with both Studio config and a Stack link', 
       response.end(JSON.stringify({message: 'Project not found'}))
       return
     }
+    if (request.url?.split('?')[0].endsWith('/datasets')) {
+      response.end(JSON.stringify([{name: 'archive'}, {name: 'preview'}, {name: 'production'}]))
+      return
+    }
     if (request.url?.includes('/data/query/')) {
       response.end(JSON.stringify({result: []}))
       return
@@ -218,14 +222,24 @@ require('node:module').syncBuiltinESMExports()
     expect(message).toContain('`--dataset <name>`.')
 
     const terminal = await runCli({args: blueprintArgs, cwd: nested, env, interactive: true})
-    await terminal.waitForText(/Select a dataset from this Stack/)
+    await terminal.waitForText(/Select the dataset name/)
     await terminal.waitForText(/preview/)
     await terminal.waitForText(/production/)
-    expect(terminal.getOutput()).not.toContain('future-dataset')
+    await terminal.waitForText(/archive/)
+    const choices = terminal.getOutput()
+    expect(choices.indexOf('archive')).toBeGreaterThan(choices.indexOf('production'))
+    expect(choices).not.toContain('future-dataset')
     terminal.sendControl('c')
     await terminal.waitForExit('any')
 
-    expect(requests.splice(0)).toEqual([stackLookup, stackLookup])
+    expect(requests.splice(0)).toEqual([
+      stackLookup,
+      stackLookup,
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/datasets'),
+      }),
+    ])
 
     functionsOnly = true
     for (const command of [

@@ -45,7 +45,7 @@ const makeProject = (id: string, displayName: string, createdAt: string) =>
   ({createdAt, displayName, id}) as never
 
 describe('promptForProject', () => {
-  test('offers only accessible projects in the linked organization', async () => {
+  test('shows accessible Stack projects first and includes projects outside the organization', async () => {
     mockProjectsList.mockResolvedValue([
       {
         createdAt: '2024-01-01',
@@ -53,14 +53,19 @@ describe('promptForProject', () => {
         id: 'linked',
         organizationId: 'org-a',
       },
-      {createdAt: '2024-01-01', displayName: 'Other Project', id: 'other', organizationId: 'org-b'},
+      {createdAt: '2025-01-01', displayName: 'Other Project', id: 'other', organizationId: 'org-b'},
     ])
     mockSelect.mockResolvedValue('linked')
 
-    await expect(promptForProject({organizationId: 'org-a'})).resolves.toBe('linked')
+    await expect(
+      promptForProject({preferredProjectIds: new Set(['inaccessible', 'linked'])}),
+    ).resolves.toBe('linked')
     expect(mockProjectsList).toHaveBeenCalledWith({onlyExplicitMembership: false})
     expect(mockSelect).toHaveBeenCalledWith({
-      choices: [{name: 'Linked Project (linked)', value: 'linked'}],
+      choices: [
+        {name: 'Linked Project (linked)', value: 'linked'},
+        {name: 'Other Project (other)', value: 'other'},
+      ],
       message: 'Select project',
     })
   })
