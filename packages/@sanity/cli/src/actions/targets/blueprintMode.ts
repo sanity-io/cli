@@ -1,10 +1,11 @@
-import {dirname, relative} from 'node:path'
+import {dirname, relative, sep} from 'node:path'
 
 import {CLIError} from '@oclif/core/errors'
 import {type BlueprintStudioResource} from '@sanity/blueprints'
 import {
   type CliConfig,
   exitCodes,
+  getCliConfig,
   isNotFoundError,
   ProjectRootNotFoundError,
   tryFindStudioConfigPath,
@@ -12,6 +13,7 @@ import {
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
 
 import {usesResourceDiscovery} from '../../server/resourceBindings.js'
+import {getAppId} from '../../util/appId.js'
 import {getBlueprintStudioCliConfig} from '../../util/blueprintCliConfig.js'
 import {findBlueprintStudio} from '../../util/blueprintStudio.js'
 import {findCheckoutBlueprintFile, hasBlueprintConfig} from '../../util/checkoutBlueprint.js'
@@ -107,20 +109,40 @@ export async function resolveStudioBlueprintMode(
   }
 }
 
+async function getStudioAttachmentGuidance(
+  loadCliConfig: () => Promise<CliConfig>,
+): Promise<string> {
+  const cliConfig = await loadCliConfig().catch(() => null)
+  const appId = cliConfig && getAppId(cliConfig)
+  const findAppId = appId
+    ? ''
+    : 'In Sanity Manage, open the Studio menu under Studios and select Copy App ID. '
+
+  return (
+    `If this Studio is already deployed to Sanity hosting, keep its current \`slug\` and attach it to the Stack with \`lifecycle: {ownershipAction: {type: "attach", id: ${JSON.stringify(appId ?? '<app-id>')}, projectId: "<project-id>"}}\`.\n` +
+    'In an organization-scoped Blueprint, use the same project ID in `project`.\n' +
+    `${findAppId}From the Blueprint directory, run \`sanity blueprints plan\` to verify the attachment before deploying.`
+  )
+}
+
 /**
  * What to tell a studio inside a Blueprint that runs in classic mode, for the reason it does.
  */
-export function getClassicModeFix(mode: StudioClassicModeInBlueprint, workDir: string): string {
+export async function getClassicModeFix(
+  mode: StudioClassicModeInBlueprint,
+  workDir: string,
+  loadCliConfig = () => getCliConfig(workDir),
+): Promise<string> {
   switch (mode.reason) {
     case 'blueprint-unreadable': {
       return `Fix ${mode.blueprintPath} so it loads, then rerun. Loading it failed: ${mode.error}`
     }
     case 'no-blueprint-file': {
-      return 'Add a Blueprint file that declares this Studio with `defineStudio` and sets its `root` to this directory, then rerun.'
+      return `Restore or add a Blueprint file in the linked directory. Declare this Studio with \`defineStudio\` and set its \`root\` relative to the Blueprint file.\n${await getStudioAttachmentGuidance(loadCliConfig)}`
     }
     case 'not-declared': {
-      const root = relative(dirname(mode.blueprintPath), workDir) || '.'
-      return `Declare this Studio in ${mode.blueprintPath} with \`defineStudio({root: '${root}'})\`, then rerun.`
+      const root = relative(dirname(mode.blueprintPath), workDir).replaceAll(sep, '/') || '.'
+      return `Declare this Studio in ${mode.blueprintPath} with \`defineStudio\` and set its \`root\` to ${JSON.stringify(root)}.\n${await getStudioAttachmentGuidance(loadCliConfig)}`
     }
     case 'opted-out': {
       return 'Rerun without `--no-blueprints`. If `SANITY_CLI_BLUEPRINTS_ENABLED` is false, unset it.'
@@ -163,11 +185,13 @@ export async function resolveStudioCommandConfig(options: {
     case 'blueprint-unreadable':
     case 'no-blueprint-file':
     case 'not-declared': {
-      const fix = getClassicModeFix(studioMode, workDir)
+      let cliConfig: Promise<CliConfig> | undefined
+      const loadConfig = () => (cliConfig ??= loadCliConfig())
+      const getFix = () => getClassicModeFix(studioMode, workDir, loadConfig)
       if (blueprints === true)
-        warn(`Blueprints mode isn't available, so Classic mode is used. ${fix}`)
-      await assertNoResourceDiscoveryInClassicMode(workDir, fix)
-      return {cliConfig: await loadClassicCliConfig(loadCliConfig, fix), mode: 'classic'}
+        warn(`Blueprints mode isn't available, so Classic mode is used. ${await getFix()}`)
+      await assertNoResourceDiscoveryInClassicMode(workDir, getFix)
+      return {cliConfig: await loadClassicCliConfig(loadConfig, getFix), mode: 'classic'}
     }
     case 'declared': {
       const {blueprintPath, studio} = studioMode
@@ -186,7 +210,9 @@ export async function resolveStudioCommandConfig(options: {
       return {cliConfig: await loadCliConfig(), mode: 'classic'}
     }
     case 'opted-out': {
-      await assertNoResourceDiscoveryInClassicMode(workDir, getClassicModeFix(studioMode, workDir))
+      await assertNoResourceDiscoveryInClassicMode(workDir, () =>
+        getClassicModeFix(studioMode, workDir),
+      )
       return {cliConfig: await loadCliConfig(), mode: 'classic'}
     }
     default: {
@@ -198,14 +224,14 @@ export async function resolveStudioCommandConfig(options: {
 
 async function loadClassicCliConfig(
   loadCliConfig: () => Promise<CliConfig>,
-  fix: string,
+  getFix: () => Promise<string>,
 ): Promise<CliConfig> {
   try {
     return await loadCliConfig()
   } catch (error) {
     if (!isNotFoundError(error)) throw error
     throw new CLIError(
-      `${error.message}\nClassic mode needs a \`sanity.cli.*\`. To use the Blueprint instead: ${fix}`,
+      `${error.message}\nClassic mode needs a \`sanity.cli.*\`. To use the Blueprint instead: ${await getFix()}`,
       {exit: exitCodes.USAGE_ERROR},
     )
   }
@@ -216,16 +242,17 @@ async function loadClassicCliConfig(
  * `sanity.config.*` in classic mode, where nothing provides the resource bindings. Projects
  * outside a Blueprint aren't checked.
  *
- * @param fix - What to do instead, shown after the explanation
+ * @param fix - What to do instead, optionally built only when discovery is used
  */
 export async function assertNoResourceDiscoveryInClassicMode(
   workDir: string,
-  fix: string,
+  fix: (() => Promise<string>) | string,
   configPath?: string,
 ): Promise<void> {
   if (!hasBlueprintConfig(workDir) || !(await usesResourceDiscovery(workDir, configPath))) return
+  const guidance = typeof fix === 'string' ? fix : await fix()
   throw new CLIError(
-    `This project uses \`@sanity/blueprints/discovery\`, which only works with its Blueprint. ${fix}`,
+    `This project uses \`@sanity/blueprints/discovery\`, which only works with its Blueprint. ${guidance}`,
     {exit: exitCodes.USAGE_ERROR},
   )
 }

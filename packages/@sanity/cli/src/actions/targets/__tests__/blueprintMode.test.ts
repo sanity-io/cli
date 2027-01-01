@@ -17,12 +17,14 @@ import {
 const {
   findBlueprintStudio,
   findCheckoutBlueprintFile,
+  getCliConfig,
   hasBlueprintConfig,
   tryFindStudioConfigPath,
   usesResourceDiscovery,
 } = vi.hoisted(() => ({
   findBlueprintStudio: vi.fn(),
   findCheckoutBlueprintFile: vi.fn(),
+  getCliConfig: vi.fn(),
   hasBlueprintConfig: vi.fn(),
   tryFindStudioConfigPath: vi.fn(),
   usesResourceDiscovery: vi.fn(),
@@ -35,6 +37,7 @@ vi.mock('../../../util/blueprintStudio.js', () => ({findBlueprintStudio}))
 vi.mock('../../../server/resourceBindings.js', () => ({usesResourceDiscovery}))
 vi.mock('@sanity/cli-core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sanity/cli-core')>()),
+  getCliConfig,
   tryFindStudioConfigPath,
 }))
 
@@ -190,31 +193,76 @@ describe('resolveStudioBlueprintMode', () => {
 })
 
 describe('getClassicModeFix', () => {
-  test('tells an undeclared studio how to declare it', () => {
+  beforeEach(() => {
+    getCliConfig.mockReset().mockResolvedValue({})
+  })
+
+  test('tells an undeclared studio how to declare or attach it', async () => {
     const blueprintPath = path.join(path.resolve('/repo'), 'sanity.blueprint.ts')
     const workDir = path.join(path.resolve('/repo'), 'studios', 'blog')
 
-    expect(
-      getClassicModeFix({blueprintPath, mode: 'classic', reason: 'not-declared'}, workDir),
-    ).toBe(
-      `Declare this Studio in ${blueprintPath} with \`defineStudio({root: '${path.join('studios', 'blog')}'})\`, then rerun.`,
+    const guidance = await getClassicModeFix(
+      {blueprintPath, mode: 'classic', reason: 'not-declared'},
+      workDir,
     )
+
+    expect(guidance).toContain(
+      `Declare this Studio in ${blueprintPath} with \`defineStudio\` and set its \`root\` to "studios/blog".`,
+    )
+    expect(guidance).toContain(
+      'If this Studio is already deployed to Sanity hosting, keep its current `slug`',
+    )
+    expect(guidance).toContain(
+      'ownershipAction: {type: "attach", id: "<app-id>", projectId: "<project-id>"}',
+    )
+    expect(guidance).toContain('From the Blueprint directory, run `sanity blueprints plan`')
   })
 
-  test('tells an opted-out studio how to turn Blueprints back on', () => {
-    expect(getClassicModeFix({mode: 'classic', reason: 'opted-out'}, '/repo/studio')).toBe(
+  test('tells an opted-out studio how to turn Blueprints back on', async () => {
+    await expect(
+      getClassicModeFix({mode: 'classic', reason: 'opted-out'}, '/repo/studio'),
+    ).resolves.toBe(
       'Rerun without `--no-blueprints`. If `SANITY_CLI_BLUEPRINTS_ENABLED` is false, unset it.',
     )
+    expect(getCliConfig).not.toHaveBeenCalled()
   })
 
-  test('tells a studio with only a Stack link to add a blueprint file', () => {
-    expect(getClassicModeFix({mode: 'classic', reason: 'no-blueprint-file'}, '/repo/studio')).toBe(
-      'Add a Blueprint file that declares this Studio with `defineStudio` and sets its `root` to this directory, then rerun.',
+  test('tells a studio with only a Stack link where to declare and attach it', async () => {
+    getCliConfig.mockRejectedValue(new Error('CLI config cannot be loaded'))
+    const guidance = await getClassicModeFix(
+      {mode: 'classic', reason: 'no-blueprint-file'},
+      '/repo/studio',
     )
+
+    expect(guidance).toContain('Restore or add a Blueprint file in the linked directory.')
+    expect(guidance).toContain(
+      'Declare this Studio with `defineStudio` and set its `root` relative to the Blueprint file.',
+    )
+    expect(guidance).toContain('attach it to the Stack')
+    expect(guidance).toContain('id: "<app-id>"')
+    expect(guidance).toContain('Copy App ID')
   })
 
-  test('tells a studio with an unreadable blueprint to fix it', () => {
-    expect(
+  test.each([{deployment: {appId: 'hosted-studio'}}, {app: {id: 'hosted-studio'}}])(
+    'uses the configured deployment ID with a Stack link and config %j',
+    async (cliConfig) => {
+      getCliConfig.mockResolvedValue(cliConfig)
+
+      const guidance = await getClassicModeFix(
+        {mode: 'classic', reason: 'no-blueprint-file'},
+        '/repo/studio',
+      )
+
+      expect(getCliConfig).toHaveBeenCalledExactlyOnceWith('/repo/studio')
+      expect(guidance).toContain(
+        'ownershipAction: {type: "attach", id: "hosted-studio", projectId: "<project-id>"}',
+      )
+      expect(guidance).not.toContain('Copy App ID')
+    },
+  )
+
+  test('tells a studio with an unreadable blueprint to fix it', async () => {
+    await expect(
       getClassicModeFix(
         {
           blueprintPath: '/repo/sanity.blueprint.ts',
@@ -224,24 +272,27 @@ describe('getClassicModeFix', () => {
         },
         '/repo/studio',
       ),
-    ).toBe(
+    ).resolves.toBe(
       'Fix /repo/sanity.blueprint.ts so it loads, then rerun. Loading it failed: Unexpected token',
     )
+    expect(getCliConfig).not.toHaveBeenCalled()
   })
 })
 
-test.each([undefined, '/repo/studio/custom.config.ts'])(
-  'classic mode stops a project inside a Blueprint that uses discovery (config path: %s)',
-  async (configPath) => {
+test.each([
+  {configPath: undefined, fix: 'Rerun without `--no-blueprints`.'},
+  {
+    configPath: '/repo/studio/custom.config.ts',
+    fix: async () => 'Rerun without `--no-blueprints`.',
+  },
+])(
+  'classic mode stops a project inside a Blueprint that uses discovery (config path: $configPath)',
+  async ({configPath, fix}) => {
     hasBlueprintConfig.mockReset().mockReturnValue(true)
     usesResourceDiscovery.mockReset().mockResolvedValue(true)
 
     await expect(
-      assertNoResourceDiscoveryInClassicMode(
-        '/repo/studio',
-        'Rerun without `--no-blueprints`.',
-        configPath,
-      ),
+      assertNoResourceDiscoveryInClassicMode('/repo/studio', fix, configPath),
     ).rejects.toThrow(
       expect.objectContaining({
         message:
@@ -258,7 +309,7 @@ test('classic mode never scans a project outside a Blueprint', async () => {
   usesResourceDiscovery.mockReset()
 
   await expect(
-    assertNoResourceDiscoveryInClassicMode('/repo/studio', 'fix'),
+    assertNoResourceDiscoveryInClassicMode('/repo/studio', vi.fn<() => Promise<string>>()),
   ).resolves.toBeUndefined()
   expect(usesResourceDiscovery).not.toHaveBeenCalled()
 })
@@ -267,9 +318,11 @@ test('classic mode lets a project inside a Blueprint that does not use discovery
   hasBlueprintConfig.mockReset().mockReturnValue(true)
   usesResourceDiscovery.mockReset().mockResolvedValue(false)
 
+  const getFix = vi.fn()
   await expect(
-    assertNoResourceDiscoveryInClassicMode('/repo/studio', 'fix'),
+    assertNoResourceDiscoveryInClassicMode('/repo/studio', getFix),
   ).resolves.toBeUndefined()
+  expect(getFix).not.toHaveBeenCalled()
 })
 
 const missingCliConfig = () =>
@@ -324,6 +377,7 @@ describe('resolveStudioCommandConfig', () => {
     await expect(result).rejects.toThrow(
       /No CLI config found[\s\S]*Classic mode needs a `sanity\.cli\.\*`\. To use the Blueprint instead: Declare this Studio in \/repo\/sanity\.blueprint\.ts/,
     )
+    await expect(result).rejects.toThrow('id: "<app-id>"')
     expect(warn).not.toHaveBeenCalled()
   })
 
@@ -353,19 +407,23 @@ describe('resolveStudioCommandConfig', () => {
       studio: undefined,
     })
 
+    const cliConfig = {deployment: {appId: 'existing-studio'}}
+    const loadCliConfig = vi.fn().mockResolvedValue(cliConfig)
     await expect(
       resolveStudioCommandConfig({
         blueprints: true,
-        loadCliConfig: () => Promise.resolve({}),
+        loadCliConfig,
         warn,
         workDir: '/repo/studio',
       }),
-    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
+    ).resolves.toStrictEqual({cliConfig, mode: 'classic'})
+    expect(loadCliConfig).toHaveBeenCalledOnce()
     expect(warn).toHaveBeenCalledWith(
       expect.stringMatching(
         /^Blueprints mode isn't available, so Classic mode is used\. Declare this Studio in \/repo\/sanity\.blueprint\.ts/,
       ),
     )
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('id: "existing-studio"'))
   })
 
   test('warns when --blueprints asked for Blueprints mode for a project that is not a studio', async () => {
@@ -420,10 +478,12 @@ describe('resolveStudioCommandConfig', () => {
     await expect(
       resolveStudioCommandConfig({
         blueprints: undefined,
-        loadCliConfig: () => Promise.resolve({}),
+        loadCliConfig: async () => ({deployment: {appId: 'existing-studio'}}),
         warn,
         workDir: '/repo/studio',
       }),
-    ).rejects.toThrow('Declare this Studio in /repo/sanity.blueprint.ts')
+    ).rejects.toThrow(
+      /Declare this Studio in \/repo\/sanity\.blueprint\.ts[\s\S]*id: "existing-studio"/,
+    )
   })
 })

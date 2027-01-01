@@ -51,10 +51,11 @@ test('checks the selected config for discovery when opted out', async () => {
   const configPath = '/studio/custom.config.ts'
   const mode = {mode: 'classic', reason: 'opted-out'} as const
   vi.mocked(resolveStudioBlueprintMode).mockResolvedValue(mode)
-  vi.mocked(getClassicModeFix).mockReturnValue('Enable Blueprints')
-  vi.mocked(assertNoResourceDiscoveryInClassicMode).mockRejectedValue(
-    new Error('Enable Blueprints'),
-  )
+  vi.mocked(getClassicModeFix).mockResolvedValue('Enable Blueprints')
+  vi.mocked(assertNoResourceDiscoveryInClassicMode).mockImplementation(async (_workDir, fix) => {
+    if (typeof fix !== 'function') throw new TypeError('Expected a callback')
+    throw new Error(await fix())
+  })
   const run = vi.fn()
 
   await expect(
@@ -64,9 +65,10 @@ test('checks the selected config for discovery when opted out', async () => {
   expect(resolveStudioBlueprintMode).toHaveBeenCalledExactlyOnceWith(false, workDir, configPath)
   expect(assertNoResourceDiscoveryInClassicMode).toHaveBeenCalledExactlyOnceWith(
     workDir,
-    'Enable Blueprints',
+    expect.any(Function),
     configPath,
   )
+  expect(getClassicModeFix).toHaveBeenCalledExactlyOnceWith(mode, workDir)
   expect(run).not.toHaveBeenCalled()
   expect(withStudioWorkerBindings).not.toHaveBeenCalled()
 })
