@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     level: undefined as 'error' | undefined,
     maxFetchConcurrency: undefined as number | undefined,
     ndjsonFilePath: '/documents.ndjson' as string | undefined,
+    studioHost: undefined as string | undefined,
     workDir: '/studio',
   },
 }))
@@ -112,6 +113,7 @@ describe('document validation worker', () => {
     mocks.workerData.level = undefined
     mocks.workerData.maxFetchConcurrency = undefined
     mocks.workerData.ndjsonFilePath = '/documents.ndjson'
+    mocks.workerData.studioHost = undefined
     vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
     mocks.getStudioWorkspaces.mockResolvedValue([
       {
@@ -162,6 +164,20 @@ describe('document validation worker', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.clearAllMocks()
+  })
+
+  test.each([
+    {basePath: '/', pathname: '/intent/edit/id=published-post;type=post'},
+    {basePath: '/editorial', pathname: '/editorial/intent/edit/id=published-post;type=post'},
+  ])('includes the workspace base path $basePath in edit links', async ({basePath, pathname}) => {
+    const [workspace] = await mocks.getStudioWorkspaces()
+    mocks.getStudioWorkspaces.mockResolvedValue([{...workspace, basePath}])
+    mocks.workerData.studioHost = 'https://example.test'
+
+    await import('../../../../src/actions/documents/validateDocuments.worker.js')
+
+    const result = mocks.emit.mock.calls.find(([event]) => event.documentId === 'published-post')
+    expect(result?.[0].intentUrl).toBe(`https://example.test${pathname}`)
   })
 
   test('shares the fetch limit across documents and reconfigured clients', async () => {
