@@ -176,6 +176,13 @@ export async function downloadAndExtractRepo(
   {branch, filePath, name, username}: RepoInfo,
   bearerToken?: string,
 ): Promise<number> {
+  let archivePath = filePath
+  try {
+    archivePath = decodeURIComponent(filePath)
+  } catch {
+    // URL pathnames can contain literal percent signs.
+  }
+
   let rootPath: string | null = null
   let skippedLinks = 0
   await extract({
@@ -194,7 +201,8 @@ export async function downloadAndExtractRepo(
       for (const disallowedPath of DISALLOWED_PATHS) {
         if (posixPath.includes(disallowedPath)) return false
       }
-      if (!posixPath.startsWith(`${rootPath}${filePath ? `/${filePath}/` : '/'}`)) return false
+      if (!posixPath.startsWith(`${rootPath}${archivePath ? `/${archivePath}/` : '/'}`))
+        return false
       if (entry.type === 'SymbolicLink' || entry.type === 'Link') {
         skippedLinks++
         debug('Skipping link entry %s', JSON.stringify(posixPath))
@@ -206,7 +214,7 @@ export async function downloadAndExtractRepo(
       `https://codeload.github.com/${username}/${name}/tar.gz/${branch}`,
       bearerToken,
     ),
-    strip: filePath ? filePath.split('/').length + 1 : 1,
+    strip: archivePath ? archivePath.split('/').length + 1 : 1,
   })
   return skippedLinks
 }
