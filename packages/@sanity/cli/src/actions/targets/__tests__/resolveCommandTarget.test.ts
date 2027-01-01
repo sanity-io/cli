@@ -731,6 +731,27 @@ test('asks for a choice among deployed candidates and requires flags unattended'
   })
 })
 
+test('prioritizes Stack projects that deploy the requested dataset', async () => {
+  checkout.mockReturnValue(orgStack)
+  getDeployedStack.mockResolvedValue({
+    resources: [
+      {externalId: 'alpha:preview', type: 'sanity.project.dataset'},
+      {externalId: 'beta:preview', type: 'sanity.project.dataset'},
+      {externalId: 'gamma:production', type: 'sanity.project.dataset'},
+    ],
+  })
+  promptForProject.mockResolvedValue('beta')
+
+  await expect(
+    resolveCommandTarget({...blueprintQuery, dataset: 'preview', unattended: false}),
+  ).resolves.toEqual({dataset: 'preview', projectId: 'beta'})
+
+  expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+    preferredProjectIds: new Set(['alpha', 'beta']),
+  })
+  expect(promptForDataset).not.toHaveBeenCalled()
+})
+
 test('offers live datasets for an explicit project when the Stack dataset is undeployed', async () => {
   checkout.mockReturnValue(projectStack)
   getDeployedStack.mockResolvedValue({

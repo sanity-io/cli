@@ -192,7 +192,7 @@ async function resolveProject(
     throw targetError(reason, retryInputs(options))
   }
   return promptForProject({
-    preferredProjectIds: new Set(projects),
+    preferredProjectIds: new Set(candidates),
     requiredPermissions: requiredProjectPermissions,
   })
 }
