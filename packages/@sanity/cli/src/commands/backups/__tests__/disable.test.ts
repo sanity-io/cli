@@ -95,7 +95,7 @@ describe('#backup:disable', () => {
       uri: '/projects/linked-project/datasets/deployed/settings/backups',
     }).reply(200, {enabled: false})
 
-    const {error, stdout} = await testCommand(DisableBackupCommand, ['--blueprints'], {
+    const {error, stdout} = await testCommand(DisableBackupCommand, ['--blueprints', 'deployed'], {
       mocks: {...defaultMocks, isInteractive: false},
     })
 

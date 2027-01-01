@@ -200,6 +200,7 @@ export class RunMigrationCommand extends SanityCommand<typeof RunMigrationComman
             mode,
             needsDataset: true,
             project,
+            requiresProjectWithDataset: true,
             unattended: this.isUnattended(),
           })
         : await this.resolveClassicTarget({dataset, project: directProject})

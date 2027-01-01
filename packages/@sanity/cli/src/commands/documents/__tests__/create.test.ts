@@ -188,7 +188,7 @@ describe('#documents:create', () => {
 
     const {error, stdout} = await testCommand(
       CreateDocumentCommand,
-      ['test-doc.json', '--blueprints'],
+      ['test-doc.json', '--blueprints', '--dataset', 'deployed'],
       {mocks: defaultMocks},
     )
 

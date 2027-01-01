@@ -90,7 +90,7 @@ describe('#dataset:embeddings:status', () => {
   test.each([
     {
       dataset: 'preview',
-      flags: ['--blueprints'],
+      flags: ['--blueprints', 'preview'],
       projectId: 'stack-project',
       readsStack: true,
     },

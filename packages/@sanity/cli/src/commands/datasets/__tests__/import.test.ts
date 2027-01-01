@@ -185,7 +185,12 @@ describe('#dataset:import', () => {
         resources: [{externalId: 'linked-project:deployed', type: 'sanity.project.dataset'}],
       })
 
-      await ImportDatasetCommand.run(['test-source.ndjson', '--blueprints'])
+      await ImportDatasetCommand.run([
+        'test-source.ndjson',
+        '--blueprints',
+        '--dataset',
+        'deployed',
+      ])
 
       expect(mockSanityImport).toHaveBeenCalledWith(
         expect.anything(),

@@ -159,6 +159,7 @@ describe('#dataset:list', () => {
       )
       if (isInteractive) {
         expect(promptForProject).toHaveBeenCalledExactlyOnceWith({
+          preferredProjectIds: new Set(),
           requiredPermissions: [{grant: 'read', permission: 'sanity.project.datasets'}],
         })
       } else {

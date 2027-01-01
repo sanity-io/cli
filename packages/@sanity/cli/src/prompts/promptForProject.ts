@@ -9,7 +9,7 @@ import {getProjectsWithPermissions} from '../util/checkProjectPermissions.js'
 const debug = subdebug('prompt:project')
 
 interface PromptForProjectOptions {
-  organizationId?: string
+  preferredProjectIds?: ReadonlySet<string>
   requiredPermissions?: RequiredPermission[]
 }
 
@@ -25,13 +25,13 @@ export async function promptForProject(options: PromptForProjectOptions = {}): P
     throw new NonInteractiveError('select')
   }
 
-  const {organizationId, requiredPermissions} = options
+  const {preferredProjectIds, requiredPermissions} = options
 
   debug('Fetching projects and grants')
   const spin = spinner('Fetching available projects').start()
 
-  const [availableProjects, grants] = await Promise.all([
-    organizationId ? listProjects({onlyExplicitMembership: false}) : listProjects(),
+  const [projects, grants] = await Promise.all([
+    preferredProjectIds ? listProjects({onlyExplicitMembership: false}) : listProjects(),
     requiredPermissions ? getUserGrants() : undefined,
   ]).catch((error) => {
     spin.fail(
@@ -40,16 +40,8 @@ export async function promptForProject(options: PromptForProjectOptions = {}): P
     throw error
   })
 
-  const projects = organizationId
-    ? availableProjects.filter((project) => project.organizationId === organizationId)
-    : availableProjects
   if (projects.length === 0) {
     spin.fail('No projects found')
-    if (organizationId) {
-      throw new Error(
-        `No accessible projects found in organization ${organizationId}. Try again with \`--project <project-id>\`.`,
-      )
-    }
     throw new Error('No projects found. Create a project at https://www.sanity.io/manage')
   }
 
@@ -60,7 +52,13 @@ export async function promptForProject(options: PromptForProjectOptions = {}): P
       ? getProjectsWithPermissions(grants, requiredPermissions)
       : undefined
 
-  const sorted = projects.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+  const sorted = projects.toSorted((a, b) => {
+    if (preferredProjectIds) {
+      const priority = Number(preferredProjectIds.has(b.id)) - Number(preferredProjectIds.has(a.id))
+      if (priority) return priority
+    }
+    return b.createdAt.localeCompare(a.createdAt)
+  })
 
   const choices: Array<Separator | {disabled?: string; name: string; value: string}> = []
   let insufficientCount = 0

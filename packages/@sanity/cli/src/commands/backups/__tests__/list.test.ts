@@ -134,7 +134,7 @@ describe('#backup:list', () => {
       uri: '/projects/linked-project/datasets/deployed/backups',
     }).reply(200, backupsResponse)
 
-    const {error, stdout} = await testCommand(ListBackupCommand, ['--blueprints'], {
+    const {error, stdout} = await testCommand(ListBackupCommand, ['--blueprints', 'deployed'], {
       mocks: {...defaultMocks, isInteractive: false},
     })
 

@@ -239,7 +239,12 @@ describe('#migration:run', () => {
   )
 
   test.each([
-    {args: ['--blueprints'], dataset: 'linked-dataset', projectId: 'linked-project'},
+    {
+      args: ['--blueprints'],
+      dataset: 'linked-dataset',
+      environmentDataset: 'linked-dataset',
+      projectId: 'linked-project',
+    },
     {
       args: ['--blueprints', '--project', 'flag-project', '--dataset', 'flag-dataset'],
       dataset: 'flag-dataset',
@@ -297,7 +302,15 @@ describe('#migration:run', () => {
 
     const {error} = await testCommand(
       RunMigrationCommand,
-      ['my-migration', '--blueprints', '--no-dry-run'],
+      [
+        'my-migration',
+        '--blueprints',
+        '--project',
+        'linked-project',
+        '--dataset',
+        'linked-dataset',
+        '--no-dry-run',
+      ],
       {mocks: defaultMocks},
     )
 
@@ -311,6 +324,28 @@ describe('#migration:run', () => {
       }),
       expect.objectContaining({title: 'My Migration'}),
     )
+  })
+
+  test('suggests both flags before an unattended migration on a single-dataset Stack', async () => {
+    hasBlueprintConfig.mockReturnValue(true)
+    getCheckoutBlueprint.mockReturnValue({
+      scopeId: 'linked-project',
+      scopeType: 'project',
+      stackId: 'ST-checkout',
+    })
+    getDeployedStack.mockResolvedValue({
+      resources: [{externalId: 'linked-project:linked-dataset', type: 'sanity.project.dataset'}],
+    })
+
+    const {error} = await testCommand(
+      RunMigrationCommand,
+      ['my-migration', '--blueprints', '--no-dry-run', '--no-confirm'],
+      {mocks: {...defaultMocks, isInteractive: false}},
+    )
+
+    expect(error?.message).toContain('--project <project-id> --dataset <name>')
+    expect(error?.oclif?.exit).toBe(2)
+    expect(mockRun).not.toHaveBeenCalled()
   })
 
   test('requires a paired explicit target even in Blueprints mode', async () => {

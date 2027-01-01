@@ -4,7 +4,6 @@ import {StackReadError} from '@sanity/blueprints/resolve'
 import {exitCodes} from '@sanity/cli-core'
 import {type CliConfig} from '@sanity/cli-core/config'
 import {getCliExecutionContext} from '@sanity/cli-core/executionContext'
-import {select} from '@sanity/cli-core/ux'
 
 import {promptForDataset} from '../../prompts/promptForDataset.js'
 import {promptForProject} from '../../prompts/promptForProject.js'
@@ -28,6 +27,7 @@ interface TargetInputs {
   needsDataset?: boolean
   project?: string
   requiredProjectPermissions?: RequiredPermission[]
+  requiresProjectWithDataset?: boolean
 }
 
 type TargetOptions = TargetInputs &
@@ -46,7 +46,6 @@ type StackTargets = Awaited<ReturnType<typeof readStackTargets>>
 
 interface TargetContext {
   dataset?: string
-  organizationId?: string
   projectId?: string
   projectScopeId?: string
   stack?: StackTargets
@@ -113,8 +112,7 @@ async function loadStackContext(
 ): Promise<TargetContext> {
   const {dataset, mode, needsDataset, project} = options
   const projectScopeId = checkout.scopeType === 'project' ? checkout.scopeId : undefined
-  const organizationId = checkout.scopeType === 'organization' ? checkout.scopeId : undefined
-  const context = {organizationId, projectScopeId}
+  const context = {projectScopeId}
 
   if (
     project &&
@@ -169,7 +167,7 @@ function discoverCheckout(options: TargetOptions): CheckoutStack | undefined {
 
 async function resolveProject(
   options: TargetOptions,
-  {organizationId, projectId, projectScopeId, stack}: TargetContext,
+  {projectId, projectScopeId, stack}: TargetContext,
 ): Promise<string> {
   const {dataset, mode, project, requiredProjectPermissions, unattended} = options
   if (project) {
@@ -184,55 +182,60 @@ async function resolveProject(
   const matching = dataset
     ? projects.filter((id) => stack?.datasets.get(id)?.has(dataset))
     : projects
-  const selected = await selectStackTarget(
-    matching.length > 0 ? matching : projects,
-    'project',
-    unattended,
-    projectRetryInput,
-  )
-  if (selected) return selected
+  const candidates = matching.length > 0 ? matching : projects
+  if (candidates.length === 1) return candidates[0]
   if (unattended) {
+    if (candidates.length > 1) {
+      throw targetError('Multiple deployed projects match the linked Stack.', retryInputs(options))
+    }
     const reason = stack ? 'No deployed project found in the linked Stack.' : 'Project is required.'
     throw targetError(reason, retryInputs(options))
   }
   return promptForProject({
-    organizationId,
-    ...(requiredProjectPermissions ? {requiredPermissions: requiredProjectPermissions} : {}),
+    preferredProjectIds: new Set(candidates),
+    requiredPermissions: requiredProjectPermissions,
   })
 }
 
 async function resolveDataset(
-  {dataset, datasetRetryInput = '--dataset <name>', needsDataset, unattended}: TargetInputs,
+  options: TargetInputs,
   context: TargetContext,
   projectId: string,
 ): Promise<string | undefined> {
+  const {dataset, needsDataset, unattended} = options
   if (dataset) return dataset
   if (projectId === context.projectId && context.dataset) return context.dataset
   if (!needsDataset) return
 
   const stack =
     context.projectScopeId && projectId !== context.projectScopeId ? undefined : context.stack
-  const selected = await selectStackTarget(
-    [...(stack?.datasets.get(projectId) ?? [])],
-    'dataset',
-    unattended,
-    datasetRetryInput,
-  )
-  if (selected) return selected
+  const deployed = stack?.datasets.get(projectId)
   if (unattended) {
-    const reason = stack
-      ? 'No deployed dataset found in the linked Stack for this project.'
-      : 'Dataset is required.'
-    throw targetError(reason, datasetRetryInput)
+    const retry = retryInputs(
+      options,
+      options.requiresProjectWithDataset ? options.project : projectId,
+    )
+    if (stack && !deployed?.size) {
+      throw targetError('No deployed dataset found in the linked Stack for this project.', retry)
+    }
+    if (deployed && deployed.size > 1) {
+      throw targetError('Multiple deployed datasets match the linked Stack.', retry)
+    }
+    throw targetError('Dataset is required.', retry)
   }
   const datasets = await listDatasets(projectId)
   if (datasets.length === 0) {
     throw targetError(
       'No datasets found in this project. Create a dataset or choose another project.',
-      `${projectRetryInput} ${datasetRetryInput}`,
+      retryInputs(options),
     )
   }
-  return promptForDataset({datasets})
+  if (!deployed) return promptForDataset({datasets})
+  return promptForDataset({
+    datasets: datasets.toSorted(
+      (a, b) => Number(deployed.has(b.name)) - Number(deployed.has(a.name)),
+    ),
+  })
 }
 
 async function readStackTargets({scopeId, scopeType, stackId}: CheckoutStack) {
@@ -302,22 +305,6 @@ function stackReadMessage(stackId: string, cause: unknown): string {
     return `Stack ${stackId} is still unavailable after retrying. Wait a moment and retry.`
   }
   return `Could not read Stack ${stackId}. Check your Stack access.`
-}
-
-async function selectStackTarget(
-  values: string[],
-  kind: 'dataset' | 'project',
-  unattended: boolean,
-  retry: string,
-): Promise<string | undefined> {
-  if (values.length < 2) return values[0]
-  if (unattended) {
-    throw targetError(`Multiple deployed ${kind}s match the linked Stack.`, retry)
-  }
-  return select({
-    choices: values.toSorted().map((value) => ({name: value, value})),
-    message: `Select a ${kind} from this Stack`,
-  })
 }
 
 function retryInputs(

@@ -54,10 +54,15 @@ describe('#documents:query', () => {
   })
 
   test.each([
-    {dataset: 'deployed', flags: ['--blueprints'], hasConfig: true, projectId: 'blueprint-project'},
     {
       dataset: 'deployed',
-      flags: ['--with-blueprints'],
+      flags: ['--blueprints', '--dataset', 'deployed'],
+      hasConfig: true,
+      projectId: 'blueprint-project',
+    },
+    {
+      dataset: 'deployed',
+      flags: ['--with-blueprints', '--dataset', 'deployed'],
       hasConfig: true,
       projectId: 'blueprint-project',
     },

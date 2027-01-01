@@ -35,6 +35,10 @@ test('resolves targets in a checkout with both Studio config and a Stack link', 
       response.end(JSON.stringify({message: 'Project not found'}))
       return
     }
+    if (request.url?.split('?')[0].endsWith('/datasets')) {
+      response.end(JSON.stringify([{name: 'archive'}, {name: 'preview'}, {name: 'production'}]))
+      return
+    }
     if (request.url?.includes('/data/query/')) {
       response.end(JSON.stringify({result: []}))
       return
@@ -212,20 +216,34 @@ require('node:module').syncBuiltinESMExports()
     ])
 
     const unattended = await runCli({args: blueprintArgs, cwd: nested, env})
-    expect(unattended.exitCode, unattended.stderr).not.toBe(0)
+    expect(unattended.exitCode, unattended.stderr).toBe(2)
     const message = unattended.stderr.replaceAll(/\s+/g, ' ')
     expect(message).toContain('Multiple deployed datasets match the linked Stack.')
     expect(message).toContain('`--dataset <name>`.')
 
     const terminal = await runCli({args: blueprintArgs, cwd: nested, env, interactive: true})
-    await terminal.waitForText(/Select a dataset from this Stack/)
+    await terminal.waitForText(/Select the dataset name/)
     await terminal.waitForText(/preview/)
     await terminal.waitForText(/production/)
-    expect(terminal.getOutput()).not.toContain('future-dataset')
-    terminal.sendControl('c')
-    await terminal.waitForExit('any')
+    await terminal.waitForText(/archive/)
+    const choices = terminal.getOutput()
+    expect(choices.indexOf('archive')).toBeGreaterThan(choices.indexOf('production'))
+    expect(choices).not.toContain('future-dataset')
+    await terminal.selectOption(/\barchive\b/)
+    await terminal.waitForExit(0)
 
-    expect(requests.splice(0)).toEqual([stackLookup, stackLookup])
+    expect(requests.splice(0)).toEqual([
+      stackLookup,
+      stackLookup,
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/datasets'),
+      }),
+      expect.objectContaining({
+        host: 'test-project.blueprints.test',
+        path: expect.stringContaining('/data/query/archive'),
+      }),
+    ])
 
     functionsOnly = true
     for (const command of [
@@ -345,4 +363,4 @@ require('node:module').syncBuiltinESMExports()
     }
     await rm(root, {force: true, recursive: true})
   }
-})
+}, 90_000)
