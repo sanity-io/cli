@@ -184,8 +184,8 @@ describe('the packages a project keeps', () => {
     const notes = await upgradePackages(['@sanity/ui'], {dry: true, output, pinned, workDir})
 
     expect(notes).toEqual([
-      "Kept `@sanity/icons` at the version this project uses (^3.0.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider upgrading the project's direct dependency to 5.4.1, the lowest version in that range, to avoid installing another copy.",
-      "Kept `@sanity/ui` at the version this project uses (2.16.2). Studio v7 needs `@sanity/ui@^4.4.16`. Consider upgrading the project's direct dependency to 4.4.16, the lowest version in that range, to avoid installing another copy. The migrated code now imports from `@sanity/ui`, so check that this version has what it imports.",
+      "Kept `@sanity/icons` at the version this project uses (^3.0.0). Studio v7 needs `@sanity/icons@^5.4.1`. Consider setting the project's direct dependency to that range, not an exact version, so that the project, Studio and its plugins can share one copy.",
+      "Kept `@sanity/ui` at the version this project uses (2.16.2). Studio v7 needs `@sanity/ui@^4.4.16`. Consider setting the project's direct dependency to that range, not an exact version, so that the project, Studio and its plugins can share one copy. The migrated code now imports from `@sanity/ui`, so check that this version has what it imports.",
     ])
     expect(output.log).not.toHaveBeenCalledWith(expect.stringContaining('@sanity/ui@'))
     vi.mocked(getLocalPackageVersion).mockResolvedValue(null)

@@ -428,7 +428,8 @@ async function keptPackageNotes(
     const kept = `Kept \`${name}\` at the version this project uses (${installed ?? specifier}).`
     let note = kept
     if (lowest && current && lt(current, lowest)) {
-      note += ` Studio v7 needs \`${name}@${range}\`. Consider upgrading the project's direct dependency to ${lowest.version}, the lowest version in that range, to avoid installing another copy.`
+      // Not the lowest version: plugins released after Studio can need a newer one in the range
+      note += ` Studio v7 needs \`${name}@${range}\`. Consider setting the project's direct dependency to that range, not an exact version, so that the project, Studio and its plugins can share one copy.`
     }
     if (required.includes(name)) {
       note += ` The migrated code now imports from \`${name}\`, so check that this version has what it imports.`
