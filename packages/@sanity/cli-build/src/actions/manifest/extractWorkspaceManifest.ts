@@ -1,11 +1,11 @@
-import {doImport, loadStudioCliTooling} from '@sanity/cli-core'
+import {doImport, resolveLocalPackageFrom, resolveLocalPackagePath} from '@sanity/cli-core'
+import {type ManifestSchemaType} from '@sanity/schema/_internal'
 import {type Schema} from '@sanity/types'
 import {type Workspace} from 'sanity'
 
 import {type resolveIcon as resolveIconFn} from './iconResolver.js'
 import {type SchemaIconProps} from './resolveSchemaIcon.js'
-import {transformType} from './schemaTypeTransformer.js'
-import {type CreateWorkspaceManifest, type ManifestSchemaType, type ManifestTool} from './types.js'
+import {type CreateWorkspaceManifest, type ManifestTool} from './types.js'
 
 const iconResolverPath = new URL('iconResolver.js', import.meta.url).href
 
@@ -55,24 +55,22 @@ export async function extractWorkspaceManifest(
  * Extracts all serializable properties from userland schema types,
  * so they best-effort can be used as definitions for Schema.compile.
  *
+ * Uses the `@sanity/schema` that the studio's `sanity` compiled the schema with, not the CLI's own
+ * copy. Inferred previews and built-in validators are tracked in module state, so another copy
+ * would write them to the manifest as if the user had declared them.
+ *
  * @internal
  */
 export async function extractManifestSchemaTypes(
   schema: Schema,
   workDir: string,
 ): Promise<ManifestSchemaType[]> {
-  const typeNames = schema.getTypeNames()
-  const context = {schema}
+  const studioSchema = await resolveLocalPackageFrom<typeof import('@sanity/schema/_internal')>(
+    '@sanity/schema/_internal',
+    resolveLocalPackagePath('sanity', workDir),
+  )
 
-  const {compileSchema} = await loadStudioCliTooling(workDir)
-
-  const studioDefaultTypeNames = compileSchema({name: 'default', types: []}).getTypeNames()
-
-  return typeNames
-    .filter((typeName) => !studioDefaultTypeNames.includes(typeName))
-    .map((typeName) => schema.get(typeName))
-    .filter((type): type is NonNullable<typeof type> => type !== undefined)
-    .map((type) => transformType(type, context))
+  return studioSchema.extractManifestSchemaTypes(schema)
 }
 
 /**

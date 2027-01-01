@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs'
 import {mkdtemp, readdir, readFile, writeFile} from 'node:fs/promises'
 import {join, resolve} from 'node:path'
 
-import {type CreateManifest} from '@sanity/cli-build/_internal/manifest'
+import {type CreateManifest, type ManifestSchemaType} from '@sanity/cli-build/_internal/manifest'
 import {getTempPath, testCommand, testFixture} from '@sanity/cli-test'
 import {describe, expect, test} from 'vitest'
 
@@ -44,9 +44,25 @@ describe('#manifest:extract', {timeout: 60 * 1000}, () => {
 
     // Verify schema file content
     const schemaFilename = manifest.workspaces[0].schema
-    const schemaContent = JSON.parse(await readFile(resolve(staticDir, schemaFilename), 'utf8'))
-    expect(Array.isArray(schemaContent)).toBe(true)
-    expect(schemaContent.some((type: {name: string}) => type.name === 'post')).toBe(true)
+    const schemaContent: ManifestSchemaType[] = JSON.parse(
+      await readFile(resolve(staticDir, schemaFilename), 'utf8'),
+    )
+    const post = schemaContent.find((type) => type.name === 'post')
+    expect(post?.preview).toEqual({
+      select: {author: 'author.name', media: 'mainImage', title: 'title'},
+    })
+    // Inferred previews, built-in slug validators and the members of a named array type
+    // are not declared by these fields, so they must not be written for them
+    expect(post?.fields?.filter((field) => field.preview)).toEqual([])
+    expect(post?.fields?.find((field) => field.name === 'slug')).toEqual({
+      name: 'slug',
+      options: {maxLength: 96, source: 'title'},
+      type: 'slug',
+    })
+    expect(post?.fields?.find((field) => field.name === 'body')).toEqual({
+      name: 'body',
+      type: 'blockContent',
+    })
 
     // Verify tools file content
     const toolsFilename = manifest.workspaces[0].tools
