@@ -1,6 +1,7 @@
-import {existsSync, mkdirSync} from 'node:fs'
+import {createWriteStream, existsSync, mkdirSync} from 'node:fs'
 import {mkdir, mkdtemp, writeFile} from 'node:fs/promises'
 import path from 'node:path'
+import {Writable} from 'node:stream'
 
 import {exitCodes} from '@sanity/cli-core/ExitCodes'
 import {confirm, input, select} from '@sanity/cli-core/ux'
@@ -31,6 +32,11 @@ vi.mock('@sanity/cli-core', async (importOriginal) => {
       } as never,
     }),
   }
+})
+
+vi.mock(import('node:fs'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return {...actual, createWriteStream: vi.fn(actual.createWriteStream)}
 })
 
 vi.mock(import('node:fs/promises'), async (importOriginal) => {
@@ -145,6 +151,46 @@ describe('#backup:download', () => {
   })
 
   describe('error handling', () => {
+    test('should report a document write error during concurrent downloads', async () => {
+      setupTempDir()
+      mockListDatasets.mockResolvedValue([{name: 'production'}])
+
+      const files = ['fast', 'slow'].map((name) => ({
+        name,
+        type: 'document',
+        url: `https://api.sanity.io/${BACKUP_API_VERSION}/${name}`,
+      }))
+      mockBackupAPI({files})
+      nock('https://api.sanity.io')
+        .get(`/${BACKUP_API_VERSION}/fast`)
+        .reply(200, '{"_id":"fast"}')
+        .get(`/${BACKUP_API_VERSION}/slow`)
+        .delay(50)
+        .reply(200, '{"_id":"slow"}')
+
+      const writeError = Object.assign(new Error('ENOSPC: no space left on device'), {
+        code: 'ENOSPC',
+      })
+      vi.mocked(createWriteStream).mockReturnValueOnce(
+        new Writable({
+          write(_chunk, _encoding, callback) {
+            callback(writeError)
+          },
+        }) as ReturnType<typeof createWriteStream>,
+      )
+
+      const out = `tmp/${Date.now()}-backup-write-error/backup.tar.gz`
+      const {error} = await testCommand(
+        DownloadBackupCommand,
+        ['production', '--backup-id', 'backup-123', '--out', out, '--concurrency', '2'],
+        {mocks: defaultMocks},
+      )
+
+      expect(error?.message).toBe(`Downloading dataset backup failed: ${writeError.message}`)
+      expect(error?.oclif?.exit).toBe(exitCodes.RUNTIME_ERROR)
+      expect(existsSync(out)).toBe(false)
+    })
+
     test.each([
       ['no datasets exist in project', [], 'No datasets found'],
       ['dataset is not found', [{name: 'staging'}], 'not found'],
