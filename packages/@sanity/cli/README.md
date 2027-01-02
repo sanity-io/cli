@@ -124,7 +124,7 @@ Code for sanity cli
 - [`sanity hooks delete [NAME]`](#sanity-hooks-delete-name)
 - [`sanity hooks list`](#sanity-hooks-list)
 - [`sanity hooks logs [NAME]`](#sanity-hooks-logs-name)
-- [`sanity init`](#sanity-init)
+- [`sanity init [flags]`](#sanity-init-flags)
 - [`sanity install [PACKAGES]`](#sanity-install-packages)
 - [`sanity learn`](#sanity-learn)
 - [`sanity login`](#sanity-login)
@@ -955,17 +955,19 @@ Build Sanity Studio into a static bundle
 
 ```
 USAGE
-  $ sanity build [OUTPUTDIR] [--auto-updates] [--minify] [--source-maps] [--stats] [-y]
+  $ sanity build [OUTPUTDIR] [--auto-updates] [--minify] [--source-maps] [--stats] [-y] [--studio
+    <resource-name>]
 
 ARGUMENTS
   [OUTPUTDIR]  Output directory
 
 FLAGS
-  -y, --yes                Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults
-      --[no-]auto-updates  Enable/disable auto updates of studio versions
-      --[no-]minify        Enable/disable minifying of built bundles
-      --[no-]source-maps   Enable source maps for built bundles (increases size of bundle)
-      --stats              Show stats about the built bundles
+  -y, --yes                     Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults
+      --[no-]auto-updates       Enable/disable auto updates of studio versions
+      --[no-]minify             Enable/disable minifying of built bundles
+      --[no-]source-maps        Enable source maps for built bundles (increases size of bundle)
+      --stats                   Show stats about the built bundles
+      --studio=<resource-name>  Select a Studio by its Blueprint resource name
 
 DESCRIPTION
   Build Sanity Studio into a static bundle
@@ -3185,8 +3187,9 @@ Import documents to a Sanity dataset
 ```
 USAGE
   $ sanity datasets import SOURCE [TARGETDATASET] [--allow-assets-in-different-dataset] [--allow-failing-assets]
-    [--allow-replacement-characters] [--allow-system-documents] [--asset-concurrency <value>] [-d <name>] [--missing |
-    --replace] [-p <id>] [--replace-assets] [--skip-cross-dataset-references] [-t <value>]
+    [--allow-local-assets] [--allow-private-asset-urls] [--allow-replacement-characters] [--allow-system-documents]
+    [--asset-concurrency <value>] [-d <name>] [--missing | --replace] [-p <id>] [--replace-assets]
+    [--skip-cross-dataset-references] [-t <value>]
 
 ARGUMENTS
   SOURCE           Source file (use "-" for stdin)
@@ -3197,6 +3200,10 @@ FLAGS
   -t, --token=<value>                      [env: SANITY_IMPORT_TOKEN] Token to authenticate with
       --allow-assets-in-different-dataset  Allow asset documents to reference different project/dataset
       --allow-failing-assets               Skip assets that cannot be fetched/uploaded
+      --allow-local-assets                 Allow a trusted local import to use assets outside the input directory or
+                                           archive
+      --allow-private-asset-urls           Use the default network transport for trusted import data, including private
+                                           addresses
       --allow-replacement-characters       Allow unicode replacement characters in imported documents
       --allow-system-documents             Imports system documents
       --asset-concurrency=<value>          Number of parallel asset imports
@@ -3235,10 +3242,13 @@ List datasets for the project
 
 ```
 USAGE
-  $ sanity datasets list [-p <id>]
+  $ sanity datasets list [--json] [-p <id>]
 
 OVERRIDE FLAGS
   -p, --project=<id>  Project ID to list datasets for (overrides CLI configuration)
+
+GLOBAL FLAGS
+  --json  Format output as json.
 
 DESCRIPTION
   List datasets for the project
@@ -3247,6 +3257,10 @@ EXAMPLES
   List datasets for the project
 
     $ sanity datasets list
+
+  List datasets and aliases in JSON format
+
+    $ sanity datasets list --json
 
   List datasets for a specific project
 
@@ -3306,23 +3320,21 @@ EXAMPLES
 
 ## `sanity debug`
 
-Print diagnostic info for troubleshooting
+Print diagnostic info for troubleshooting. Run sanity whoami to check your sign-in status.
 
 ```
 USAGE
   $ sanity debug [--secrets] [--verbose]
 
 FLAGS
-  --secrets  Include API keys in output
+  --secrets  Show the auth token in an interactive terminal
   --verbose  Show full error details including stack traces
 
 DESCRIPTION
-  Print diagnostic info for troubleshooting
+  Print diagnostic info for troubleshooting. Run sanity whoami to check your sign-in status.
 
 EXAMPLES
   $ sanity debug
-
-  $ sanity debug --secrets
 ```
 
 ## `sanity deploy [SOURCEDIR]`
@@ -3398,7 +3410,8 @@ Start a local development server with live reloading
 
 ```
 USAGE
-  $ sanity dev [-j] [--auto-updates] [--host <value>] [--load-in-dashboard] [--port <value>]
+  $ sanity dev [-j] [--auto-updates] [--host <value>] [--load-in-dashboard] [--port <value>] [--studio
+    <resource-name>]
 
 FLAGS
   -j, --json                    Output the result as JSON
@@ -3406,6 +3419,7 @@ FLAGS
       --host=<value>            Local network interface to listen on (default: localhost)
       --[no-]load-in-dashboard  Load the app/studio in the Sanity dashboard
       --port=<value>            TCP port to start server on (default: 3333)
+      --studio=<resource-name>  Select a Studio by its Blueprint resource name
 
 DESCRIPTION
   Start a local development server with live reloading
@@ -3673,8 +3687,8 @@ FLAGS
   --pretty               Colorize JSON output
 
 OVERRIDE FLAGS
-  -d, --dataset=<name>  Dataset to query (overrides CLI configuration)
-  -p, --project=<id>    Project ID to query (overrides CLI configuration)
+  -d, --dataset=<name>  Dataset to query. Can also be set with SANITY_CLI_DATASET (overrides CLI configuration)
+  -p, --project=<id>    Project ID to query. Can also be set with SANITY_CLI_PROJECT_ID (overrides CLI configuration)
 
 DESCRIPTION
   Query for documents
@@ -3695,6 +3709,10 @@ EXAMPLES
   Query documents in a specific project and dataset
 
     $ sanity documents query '*[_type == "post"]' --project abc123 --dataset production
+
+  Query a dataset by project resource name in the linked Blueprint Stack
+
+    $ sanity documents query '*[_type == "post"]' --blueprints --project editorial --dataset production
 ```
 
 ## `sanity documents validate`
@@ -4063,19 +4081,24 @@ Deploy a GraphQL API from the current Sanity schema
 ```
 USAGE
   $ sanity graphql deploy [--api <value>...] [-d <name>] [--dry-run] [--force] [--generation gen1|gen2|gen3]
-    [--non-null-document-fields] [--playground] [--tag <value>] [--with-union-cache]
+    [--non-null-document-fields] [--playground] [-p <id>] [--tag <value>] [--with-union-cache] [-y]
 
 FLAGS
   -d, --dataset=<name>            Deploy API for the given dataset
+  -y, --yes                       Run unattended and confirm target or flag overrides. Use --force to accept breaking
+                                  schema changes.
       --api=<value>...            Only deploy API with this ID (can be specified multiple times)
       --dry-run                   Validate defined GraphQL APIs, check for breaking changes, skip deploy
-      --force                     Deploy API without confirming breaking changes
+      --force                     Deploy without confirming breaking changes (also confirms Classic flag overrides)
       --generation=<option>       API generation to deploy (defaults to "gen3")
                                   <options: gen1|gen2|gen3>
       --non-null-document-fields  Use non-null document fields (_id, _type etc)
       --[no-]playground           Enable GraphQL playground for easier debugging
       --tag=<value>               Deploy API(s) to given tag (defaults to "default")
       --with-union-cache          Cache union types (faster for schemas with many self-references)
+
+OVERRIDE FLAGS
+  -p, --project=<id>  Project ID to deploy GraphQL APIs to (overrides CLI configuration)
 
 DESCRIPTION
   Deploy a GraphQL API from the current Sanity schema
@@ -4326,24 +4349,20 @@ EXAMPLES
     $ sanity hooks logs --project abc123
 ```
 
-## `sanity init`
+## `sanity init [flags]`
 
 Initialize a new Sanity Studio, project and/or app
 
 ```
 USAGE
-  $ sanity init [--json] [--auto-updates | --bare] [--coupon <code> | --project-plan <name>] [--dashboard
-    |  | --env <filename>] [--dataset <name> | --dataset-default] [--git <message> | ] [--import-dataset] [--install | ]
-    [--mcp] [--nextjs-add-config-files] [--nextjs-append-env] [--nextjs-embed-studio] [--organization <id>]
-    [--output-path <path> | ] [--overwrite-files] [--package-manager <manager> | ] [-p <id> |  | --project-name <name>]
-    [--provider <provider>] [--skills] [--template <template> | ] [--typescript | ] [--visibility <mode>] [-y]
+  $ sanity init [flags]
 
 FLAGS
   -p, --project=<id>               Project ID to use for the studio
   -y, --yes                        Unattended mode, answers "yes" to any "yes/no" prompt and otherwise uses defaults
       --[no-]auto-updates          Enable auto updates of studio versions
-      --bare                       Skip the Studio initialization and only print the selected project ID and dataset
-                                   name to stdout
+      --bare                       Print project details without scaffolding a Studio. Use --temporary-project --bare
+                                   --json for claim details.
       --coupon=<code>              Optionally select a coupon for a new project (cannot be used with --project-plan)
       --dashboard                  Set up the project to run in the Sanity Dashboard (beta)
       --dataset=<name>             Dataset name for the studio
@@ -4352,6 +4371,7 @@ FLAGS
       --[no-]git=<message>         Specify a commit message for initial commit, or disable git init
       --[no-]import-dataset        Import template sample dataset
       --[no-]install               Install dependencies after scaffolding
+      --instructions               Print the setup guide for AI agents without creating a project or files
       --[no-]mcp                   Enable AI editor integration (MCP) setup
       --organization=<id>          Organization ID to use for the project (required for unattended project creation)
       --output-path=<path>         Path to write studio project to
@@ -4361,7 +4381,11 @@ FLAGS
       --project-plan=<name>        Optionally select a plan for a new project
       --provider=<provider>        Login provider to use
       --[no-]skills                Install Sanity agent skills globally for detected AI editors
+      --skip-project               Set up the Studio without a project or account, and connect a project later (built-in
+                                   Studio templates only)
       --template=<template>        Project template to use [default: "clean"]
+      --temporary-project          Create a temporary project without an account, which you claim within 72 hours to
+                                   keep (built-in Studio templates only)
       --[no-]typescript            Enable TypeScript support
       --visibility=<mode>          Visibility mode for dataset
 
@@ -4372,12 +4396,22 @@ NEXT.JS FLAGS
   --[no-]nextjs-add-config-files  Add config files to Next.js project
   --[no-]nextjs-append-env        Append project ID and dataset to .env file
   --[no-]nextjs-embed-studio      Embed the Studio in Next.js application
+  --with-nextjs                   Create a Studio in ./sanity with --temporary-project. Add a Next.js website in ./web
+                                  unless an app already exists.
 
 DESCRIPTION
   Initialize a new Sanity Studio, project and/or app
 
 EXAMPLES
   $ sanity init
+
+  Set up a Studio and website without an account
+
+    $ sanity init --temporary-project --with-nextjs --yes
+
+  Create a temporary project and print its claim details as JSON
+
+    $ sanity init --temporary-project --bare --json
 
   Initialize a new project with a public dataset named "production"
 
@@ -4489,7 +4523,10 @@ Open project settings in your browser
 
 ```
 USAGE
-  $ sanity manage
+  $ sanity manage [--print-url]
+
+FLAGS
+  --print-url  Print the Dashboard URL without opening a browser
 
 DESCRIPTION
   Open project settings in your browser
@@ -4711,10 +4748,14 @@ Create a new migration within your project
 
 ```
 USAGE
-  $ sanity migrations create [TITLE]
+  $ sanity migrations create [TITLE] [-y]
 
 ARGUMENTS
   [TITLE]  Title of migration
+
+FLAGS
+  -y, --yes  Use the minimal template without prompts or a document-type filter. Requires a title with an unused
+             migration ID.
 
 DESCRIPTION
   Create a new migration within your project
@@ -4727,6 +4768,10 @@ EXAMPLES
   Create a new migration with the provided title, prompting for options
 
     $ sanity migrations create "Rename field from location to address"
+
+  Create a migration from the minimal template without prompts
+
+    $ sanity migrations create "Add event descriptions" --yes
 ```
 
 ## `sanity migrations list`
@@ -4795,7 +4840,7 @@ Create a Sanity project without an account, and claim it within 72 hours to keep
 
 ```
 USAGE
-  $ sanity new [PROJECTNAME] [--json] [--instructions] [--scaffold] [-y]
+  $ sanity new [PROJECTNAME] [--json] [--instructions] [--mcp] [--scaffold] [-y]
 
 ARGUMENTS
   [PROJECTNAME]  Display name for the new project
@@ -4803,6 +4848,8 @@ ARGUMENTS
 FLAGS
   -y, --yes            Skip prompts and use defaults (project: "My Sanity project")
       --instructions   Print the full setup guide from https://sanity.new and exit, creating nothing
+      --[no-]mcp       Add the Sanity MCP server to AI editors found on this machine (on by default; skipped in CI and
+                       with --no-scaffold or --json)
       --[no-]scaffold  Set up a Studio in ./sanity and a Next.js website in ./web (on by default)
 
 GLOBAL FLAGS
@@ -5072,14 +5119,15 @@ Start a local server to preview a production build
 
 ```
 USAGE
-  $ sanity preview [OUTPUTDIR] [--host <value>] [--port <value>]
+  $ sanity preview [OUTPUTDIR] [--host <value>] [--port <value>] [--studio <resource-name>]
 
 ARGUMENTS
   [OUTPUTDIR]  Output directory
 
 FLAGS
-  --host=<value>  Local network interface to listen on (default: localhost)
-  --port=<value>  TCP port to start server on (default: 3333)
+  --host=<value>            Local network interface to listen on (default: localhost)
+  --port=<value>            TCP port to start server on (default: 3333)
+  --studio=<resource-name>  Select a Studio by its Blueprint resource name
 
 DESCRIPTION
   Start a local server to preview a production build
@@ -5207,7 +5255,7 @@ USAGE
 
 FLAGS
   -d, --dataset=<name>  Delete schemas from a specific dataset
-  -y, --yes             Delete schemas without prompting for confirmation
+  -y, --yes             Delete schemas without prompting for confirmation. Required in unattended runs.
       --ids=<value>     (required) Comma-separated list of schema ids to delete
       --verbose         Enable verbose logging
 
@@ -5220,12 +5268,11 @@ DESCRIPTION
 EXAMPLES
   Delete a single schema
 
-    $ sanity schemas delete --ids sanity.workspace.schema.workspaceName
+    $ sanity schemas delete --ids _.schemas.workspaceName
 
   Delete multiple schemas
 
-    $ sanity schemas delete --ids \
-      sanity.workspace.schema.workspaceName,prefix.sanity.workspace.schema.otherWorkspace
+    $ sanity schemas delete --ids _.schemas.workspaceName,_.schemas.otherWorkspace.tag.preview
 ```
 
 ## `sanity schemas deploy`
@@ -5301,7 +5348,7 @@ EXAMPLES
 
 ## `sanity schemas list`
 
-List all schemas in the current dataset.
+List stored schemas in the Studio workspaces or in the dataset selected in Blueprints mode.
 
 ```
 USAGE
@@ -5314,11 +5361,9 @@ GLOBAL FLAGS
   --json  Format output as json.
 
 DESCRIPTION
-  List all schemas in the current dataset.
+  List stored schemas in the Studio workspaces or in the dataset selected in Blueprints mode.
 
   Note: This command is experimental and subject to change.
-
-  Regenerates a manifest file by default. To reuse an existing manifest, use --no-extract-manifest.
 
 EXAMPLES
   List all schemas found in any workspace dataset in a table
@@ -5454,14 +5499,15 @@ Create a new API token with access to an organization and its projects
 
 ```
 USAGE
-  $ sanity tokens create [LABEL] [--json] [-p <id>] [--organization <id>] [--expires-at 2027-01-01] [--grant
-    context=editor...] [--role viewer-published] [-y]
+  $ sanity tokens create [LABEL] [--json] [-p <id>] [--organization <id>] [--description <text>] [--expires-at
+    2027-01-01] [--grant context=editor...] [--role viewer-published] [-y]
 
 ARGUMENTS
   [LABEL]  Label for the new token
 
 FLAGS
   -y, --yes                      Skip prompts and use defaults (unattended mode)
+      --description=<text>       Description of what the token is for (max 500 characters)
       --expires-at=2027-01-01    Date or timestamp the token expires (ISO 8601; tokens never expire by default)
       --grant=context=editor...  Access to grant, as <permission>[=<role>] or project:<projectId>=<role>[,<role>].
                                  Permissions: context, blueprints, media-library, canvas, sdk-apps, access,
