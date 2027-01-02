@@ -1,5 +1,15 @@
 # Change Log
 
+## 8.46.2
+
+[Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.46.1...cli-v8.46.2)
+
+_2027-01-02_
+
+### Bug Fixes
+
+- **cli:** bound blueprint discovery to the current checkout ([#2693](https://github.com/sanity-io/cli/pull/2693)) ([eb07773](https://github.com/sanity-io/cli/commit/eb07773cc5839b53269486aade3ed1a7e3e6974b))
+
 ## 8.46.1
 
 [Compare changes](https://github.com/sanity-io/cli/compare/cli-v8.46.0...cli-v8.46.1)
