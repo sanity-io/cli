@@ -139,15 +139,83 @@ describe('planPackages', () => {
         {
           dependencies: {
             '@sanity/local': 'workspace:*',
-            '@sanity/vision': 'catalog:',
+            '@sanity/vision': '^6.0.0',
             'my-sanity-plugin': 'file:../plugin',
-            sanity: 'catalog:studio',
+            sanity: '^6.0.0',
           },
         },
         [],
         pinned,
+        new Map([
+          ['dependencies\0@sanity/vision', 'default'],
+          ['dependencies\0sanity', 'studio'],
+        ]),
       ),
-    ).toEqual({catalog: ['@sanity/vision@latest', 'sanity@^7'], dev: [], prod: []})
+    ).toEqual({
+      catalog: ['@sanity/vision@latest', 'sanity@^7'],
+      dev: [],
+      keptSources: ['@sanity/local', 'my-sanity-plugin'],
+      prod: [],
+    })
+  })
+
+  test.each([
+    'git+ssh://git@example.com/plugins/editor.git',
+    'github:example/editor',
+    'example/editor',
+    'npm:@example/editor@^2',
+    '../editor',
+    'editor.tgz',
+    'patch:editor@npm%3A1.0.0#./patches/editor.patch',
+    'jsr:@example/editor@^2',
+    'other:example-editor',
+  ])('preserves the package source %s across dependency sections', (specifier) => {
+    const name = 'sanity-plugin-editor'
+    const plan = planPackages(
+      {
+        dependencies: {[name]: '^1.0.0'},
+        devDependencies: {[name]: specifier},
+        optionalDependencies: {'@sanity/types': '../types'},
+      },
+      ['@sanity/types'],
+      pinned,
+    )
+    expect(plan).toEqual({catalog: [], dev: [], keptSources: [name, '@sanity/types'], prod: []})
+  })
+
+  test('can still upgrade a package declared with a registry dist-tag', () => {
+    expect(planPackages({dependencies: {sanity: 'next'}}, [], pinned).prod).toEqual(['sanity@^7'])
+  })
+
+  test.each(['npm:^6.0.0', 'npm:sanity@^6.0.0', 'npm:sanity'])(
+    'upgrades a registry range for the same package (%s)',
+    (specifier) => {
+      expect(planPackages({dependencies: {sanity: specifier}}, [], pinned).prod).toEqual([
+        'sanity@^7',
+      ])
+    },
+  )
+
+  test.each(['npm:other@^6.0.0', 'npm:next', 'npm:6.0.0'])(
+    'keeps alternate or ambiguous npm package sources (%s)',
+    (specifier) => {
+      expect(planPackages({dependencies: {sanity: specifier}}, [], pinned)).toEqual({
+        catalog: [],
+        dev: [],
+        keptSources: ['sanity'],
+        prod: [],
+      })
+    },
+  )
+
+  test('keeps the version when the same-name npm selector already meets the pin', () => {
+    expect(planPackages({dependencies: {sanity: 'npm:sanity@^7'}}, [], pinned).prod).toEqual([])
+  })
+
+  test('adds a required registry package listed only as a peer dependency', () => {
+    const name = '@sanity/types'
+    const plan = planPackages({peerDependencies: {[name]: '^6'}}, [name], pinned)
+    expect(plan.prod).toEqual(['@sanity/types@latest'])
   })
 })
 
@@ -162,7 +230,7 @@ describe('the packages a project keeps', () => {
         [],
         pinned,
       ),
-    ).toEqual({catalog: [], dev: [], prod: ['sanity@^7']})
+    ).toEqual({catalog: [], dev: [], keptSources: ['@sanity/ui'], prod: ['sanity@^7']})
   })
 
   test('still adds @sanity/ui when the migrated code needs it and the project lacks it', () => {
@@ -462,6 +530,23 @@ catalogs:
     expect(installDeclaredPackages).not.toHaveBeenCalled()
   })
 
+  test('preserves an alternate source declared in a catalog', async () => {
+    const name = 'sanity-plugin-editor'
+    const yaml = `catalog:\n  ${name}: npm:@example/editor@^2\n`
+    const workDir = project({
+      'package.json': manifest({[name]: 'catalog:'}),
+      'pnpm-workspace.yaml': yaml,
+    })
+    const notes = await upgradePackages([name], {dry: false, output, pinned, workDir})
+
+    expect(readFileSync(path.join(workDir, 'pnpm-workspace.yaml'), 'utf8')).toBe(yaml)
+    expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+    expect(notes).toContain(
+      `Kept the declared source for \`${name}\`. Check that it supports Studio v7.`,
+    )
+  })
+
   test('says what it would change on a dry run, and changes nothing', async () => {
     const yaml = `catalog:\n  sanity: ^6.27.0\n`
     const workDir = project({
@@ -478,14 +563,20 @@ catalogs:
     expect(installDeclaredPackages).not.toHaveBeenCalled()
   })
 
-  test('lists catalog entries it cannot find, for the user to update', async () => {
-    const workDir = project({'package.json': manifest({sanity: 'catalog:'})})
+  test.each([
+    manifest({sanity: 'catalog:'}),
+    manifest({sanity: '^6'}, {sanity: 'catalog:unknown'}),
+    manifest({sanity: 'file:../studio'}, {sanity: 'catalog:unknown'}),
+  ])('preserves declarations when a catalog entry cannot be resolved', async (pkg) => {
+    const workDir = project({'package.json': pkg})
 
     const notes = await upgradePackages([], {dry: false, output, pinned, workDir})
 
     expect(installNewPackages).not.toHaveBeenCalled()
+    expect(installDeclaredPackages).not.toHaveBeenCalled()
+    expect(readFileSync(path.join(workDir, 'package.json'), 'utf8')).toBe(pkg)
     expect(notes).toEqual([
-      "Update these in your package manager's catalog, then run its install command: sanity@^7",
+      'Kept the declared source for `sanity`. Check that it supports Studio v7. A catalog entry could not be resolved. Confirm its source, then update the entry manually to a Studio v7-compatible version (expected `sanity@^7`).',
     ])
   })
 })
