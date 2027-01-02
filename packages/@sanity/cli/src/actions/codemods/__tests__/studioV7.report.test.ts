@@ -297,6 +297,25 @@ describe('finalize', () => {
     expect(result).toEqual(file)
   })
 
+  test('names the mismatched packages in the notice for a config that failed to load', async () => {
+    const {dir, options} = reportedProject()
+    const configCause =
+      'Installed `sanity@7.1.0` sits beside `@sanity/vision@6.28.2`, which is released with `sanity` and must share its major.'
+
+    await studioV7.finalize!({
+      ...context,
+      dry: true,
+      options: {...options, configCause, configError: 'Cannot find module'},
+      workDir: dir,
+    })
+
+    expect(output.log).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `${configCause} Upgrade the mismatched packages to the same major as \`sanity\` and run the codemod again.`,
+      ),
+    )
+  })
+
   test('writes the file for notes alone, with no findings', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'studio-v7-finalize-'))
     vi.mocked(upgradePackages).mockResolvedValue(['Kept `sanity-plugin-x` as it is.'])

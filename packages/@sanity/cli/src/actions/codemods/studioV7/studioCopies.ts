@@ -2,7 +2,7 @@ import {readFile, realpath} from 'node:fs/promises'
 import path from 'node:path'
 
 import {getLocalPackageDir} from '@sanity/cli-core'
-import {intersects, lt, valid, validRange} from 'semver'
+import {intersects, lt, major, valid, validRange} from 'semver'
 import {glob} from 'tinyglobby'
 import {parseDocument} from 'yaml'
 
@@ -145,4 +145,35 @@ export async function installedStudioNotes(workDir: string): Promise<string[]> {
       ([dir, version]) =>
         `Installed \`sanity@${version}\` at \`${projectPath(workDir, dir)}\` is still reachable. Check which dependency or workspace uses it and align its Sanity version before shipping.`,
     )
+}
+
+async function installedVersion(name: string, workDir: string): Promise<string | undefined> {
+  const dir = await installedPackageDir(name, workDir)
+  const manifest = dir ? await readManifest(path.join(dir, 'package.json')) : undefined
+  return valid(manifest?.version) ?? undefined
+}
+
+export async function mismatchedStudioPackages(
+  workDir: string,
+  pinned: Readonly<Record<string, string>>,
+): Promise<string[]> {
+  const sanityVersion = await installedVersion('sanity', workDir)
+  if (!sanityVersion) return []
+
+  const releasedWithSanity = Object.keys(pinned).filter(
+    (name) => name !== 'sanity' && pinned[name] === pinned.sanity,
+  )
+  const installed = await Promise.all(
+    releasedWithSanity.map(async (name) => ({
+      name,
+      version: await installedVersion(name, workDir),
+    })),
+  )
+  return installed.flatMap(({name, version}) =>
+    version && major(version) !== major(sanityVersion)
+      ? [
+          `Installed \`sanity@${sanityVersion}\` sits beside \`${name}@${version}\`, which is released with \`sanity\` and must share its major.`,
+        ]
+      : [],
+  )
 }

@@ -96,7 +96,7 @@ export const studioV7: CodeMod = {
     const notices = [
       ...(options.configError
         ? [
-            `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.`,
+            `The codemod couldn't load the studio config (${options.configError}), so it only migrated the workspaces written out in sanity.config. Check any others, such as ones built in another module or by a function, by hand.${options.configCause ? ` ${options.configCause} Upgrade the mismatched packages to the same major as \`sanity\` and run the codemod again.` : ''}`,
           ]
         : []),
       ...(unparsed.length > 0
@@ -170,6 +170,7 @@ export const studioV7: CodeMod = {
         ...rest,
         ...(studioWorkspaces ? {studioWorkspacesPath: workspacesPath} : {}),
         ...(decided.result.configError ? {configError: decided.result.configError} : {}),
+        ...(decided.result.configCause ? {configCause: decided.result.configCause} : {}),
         ...(upgradeAnyway ? {untriedUpgrades: JSON.stringify(blocking)} : {}),
       },
       paths: [workDir],

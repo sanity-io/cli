@@ -5,6 +5,8 @@ import {confirm} from '@sanity/cli-core/ux'
 
 import {type LoadedPlugin} from '../../../../codemods/studioV7/configMigrations/types.js'
 import {withBlueprintResourceBindings} from '../../../util/withBlueprintResourceBindings.js'
+import {pinnedVersions} from './packages.js'
+import {mismatchedStudioPackages} from './studioCopies.js'
 
 const debug = subdebug('codemod:studio-v7:scheduled-publishing')
 
@@ -69,6 +71,7 @@ interface ScheduledPublishingResult {
 
   /** Why the schedules couldn't be looked up, if they couldn't. */
   checkError?: string
+  configCause?: string
   /** Why the studio config couldn't be loaded, if it couldn't. */
   configError?: string
 }
@@ -231,17 +234,20 @@ export async function decideScheduledPublishing({
 
   let raw: RawWorkspace[] | undefined
   let configError: string | undefined
+  let configCause: string | undefined
   try {
     raw = await loadWorkspaces(workDir, blueprints)
   } catch (error) {
     configError = error instanceof Error ? error.message : String(error)
     debug('Could not load the studio config: %s', configError)
+    configCause = (await mismatchedStudioPackages(workDir, pinnedVersions())).join(' ') || undefined
   }
 
   // Without the config there are no workspaces to decide for: the answer applies as given
   if (!raw) {
     output.warn(`Could not load the studio config to check scheduled publishing: ${configError}`)
     const result: ScheduledPublishingResult = {
+      configCause,
       configError,
       questions: answer
         ? []

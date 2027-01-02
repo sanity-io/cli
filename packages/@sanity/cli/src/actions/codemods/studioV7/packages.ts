@@ -35,7 +35,7 @@ const DATA_PATH = path.resolve(
 )
 
 /** Versions the studio needs on v7, rather than whatever `latest` points at. */
-function pinnedVersions(): Readonly<Record<string, string>> {
+export function pinnedVersions(): Readonly<Record<string, string>> {
   const data: Pick<StudioV7Data, 'packages'> = JSON.parse(readFileSync(DATA_PATH, 'utf8'))
   return data.packages.pinned
 }

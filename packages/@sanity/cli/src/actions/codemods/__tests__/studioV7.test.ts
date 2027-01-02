@@ -716,6 +716,37 @@ describe('scheduled publishing per workspace', () => {
       expect(options).toEqual({scheduledPublishing: 'all'})
     })
 
+    test('names installed packages whose major differs from sanity as the likely cause', async () => {
+      const workDir = project({'package.json': '{}'})
+      for (const [name, version] of [
+        ['sanity', '7.1.0'],
+        ['@sanity/vision', '6.28.2'],
+      ] as const) {
+        mkdirSync(path.join(workDir, 'node_modules', name), {recursive: true})
+        writeFileSync(
+          path.join(workDir, 'node_modules', name, 'package.json'),
+          JSON.stringify({name, version}),
+        )
+      }
+
+      const {options, result} = await decideScheduledPublishing({
+        answers: {'scheduled-publishing': 'none'},
+        dry: true,
+        interactive: false,
+        output,
+        workDir,
+      })
+
+      expect(result.configCause).toContain('`@sanity/vision@6.28.2`')
+      expect(options).toEqual({scheduledPublishing: 'none'})
+    })
+
+    test('has no cause when nothing installed is mismatched', async () => {
+      const {result} = await decide()
+
+      expect(result.configCause).toBeUndefined()
+    })
+
     test('stops a real run that cannot ask', async () => {
       const {result, stop} = await decide()
 

@@ -2,9 +2,13 @@ import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 
-import {afterEach, beforeEach, expect, test} from 'vitest'
+import {afterEach, beforeEach, describe, expect, test} from 'vitest'
 
-import {installedStudioNotes, workspaceStudioNotes} from '../studioV7/studioCopies.js'
+import {
+  installedStudioNotes,
+  mismatchedStudioPackages,
+  workspaceStudioNotes,
+} from '../studioV7/studioCopies.js'
 
 let root: string
 
@@ -21,6 +25,9 @@ async function write(relative: string, contents: unknown) {
   await mkdir(path.dirname(file), {recursive: true})
   await writeFile(file, JSON.stringify(contents))
 }
+
+const install = (name: string, version: string) =>
+  write(`node_modules/${name}/package.json`, {name, version})
 
 test.each(['npm', 'pnpm'])(
   'finds an older Studio in a %s workspace declared in package.json',
@@ -67,4 +74,60 @@ test('finds both nested and hoisted copies reached by installed packages', async
     expect.stringContaining('`sanity@6.25.0`'),
     expect.stringContaining('`sanity@6.0.0`'),
   ])
+})
+
+describe('packages released with sanity', () => {
+  const pinned = {
+    '@sanity/types': '^7',
+    '@sanity/vision': '^7',
+    react: '^19.3.1',
+    sanity: '^7',
+  }
+  test('names an installed package whose major differs from sanity', async () => {
+    await install('sanity', '7.1.0')
+    await install('@sanity/vision', '6.28.2')
+    await install('@sanity/types', '7.1.0')
+
+    expect(await mismatchedStudioPackages(root, pinned)).toEqual([
+      'Installed `sanity@7.1.0` sits beside `@sanity/vision@6.28.2`, which is released with `sanity` and must share its major.',
+    ])
+  })
+
+  test('names each mismatched package', async () => {
+    await install('sanity', '7.1.0')
+    await install('@sanity/types', '6.28.2')
+    await install('@sanity/vision', '6.28.2')
+
+    expect(await mismatchedStudioPackages(root, pinned)).toEqual([
+      expect.stringContaining('`@sanity/types@6.28.2`'),
+      expect.stringContaining('`@sanity/vision@6.28.2`'),
+    ])
+  })
+
+  test('reports nothing when the majors match, prereleases included', async () => {
+    await install('sanity', '7.0.0-next.1')
+    await install('@sanity/vision', '7.1.0')
+
+    expect(await mismatchedStudioPackages(root, pinned)).toEqual([])
+  })
+
+  test('ignores packages that are not released with sanity', async () => {
+    await install('sanity', '7.1.0')
+    await install('react', '18.3.1')
+
+    expect(await mismatchedStudioPackages(root, pinned)).toEqual([])
+  })
+
+  test('reports nothing when sanity is not installed', async () => {
+    await install('@sanity/vision', '6.28.2')
+
+    expect(await mismatchedStudioPackages(root, pinned)).toEqual([])
+  })
+
+  test('reports nothing when the pinned versions do not include sanity', async () => {
+    await install('sanity', '7.1.0')
+    await install('@sanity/vision', '6.28.2')
+
+    expect(await mismatchedStudioPackages(root, {'@sanity/vision': '^7'})).toEqual([])
+  })
 })
