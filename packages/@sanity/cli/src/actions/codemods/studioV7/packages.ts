@@ -697,7 +697,7 @@ export async function upgradePackages(
     debug('Could not check sibling workspaces for older Studio versions: %o', error)
   }
   const checkInstall = async () =>
-    dry ? notes : [...notes, ...(await installedStudioNotes(workDir))]
+    dry ? notes : [...notes, ...(await installedStudioNotes(workDir, pinned.sanity))]
   if (plan.prod.length === 0 && plan.dev.length === 0 && !catalog.changed) return checkInstall()
 
   const {chosen} = await getPackageManagerChoice(workDir, {interactive: false})

@@ -28,13 +28,10 @@ async function readManifest(file: string): Promise<PackageManifest | undefined> 
   }
 }
 
-export async function workspaceStudioNotes(
-  workDir: string,
-  studioRange: string,
-  catalogs: Catalogs | undefined,
-): Promise<string[]> {
+/** The manifests of every workspace, and of the workspace root, in the monorepo `workDir` is in. */
+async function workspaceManifests(workDir: string): Promise<{files: string[]; root: string}> {
   const {root, type} = await detectWorkspace(workDir)
-  if (type === 'standalone') return []
+  if (type === 'standalone') return {files: [], root}
   const rootFile = path.join(root, 'package.json')
   const manifest = await readManifest(rootFile)
   const workspaces = manifest?.workspaces
@@ -57,9 +54,18 @@ export async function workspaceStudioNotes(
     (patterns ?? []).map((pattern) => path.posix.join(pattern, 'package.json')),
     {absolute: true, cwd: root, followSymbolicLinks: false, ignore: ['**/node_modules/**']},
   )
-  const manifests = new Set([rootFile, ...siblings.toSorted().map((file) => path.normalize(file))])
+  const files = new Set([rootFile, ...siblings.toSorted().map((file) => path.normalize(file))])
+  return {files: [...files], root}
+}
+
+export async function workspaceStudioNotes(
+  workDir: string,
+  studioRange: string,
+  catalogs: Catalogs | undefined,
+): Promise<string[]> {
+  const {files, root} = await workspaceManifests(workDir)
   const notes = await Promise.all(
-    [...manifests].flatMap((file) =>
+    files.flatMap((file) =>
       path.relative(workDir, path.dirname(file)) === ''
         ? []
         : [
@@ -104,14 +110,31 @@ export async function installedPackageDir(name: string, from: string): Promise<s
   }
 }
 
-/** Check copies the project can actually resolve, including hoisted peers and nested dependencies. */
-export async function installedStudioNotes(workDir: string): Promise<string[]> {
+const peerKey = (manifest?: PackageManifest) =>
+  JSON.stringify([manifest?.name, manifest?.version, manifest?.peerDependencies?.sanity])
+
+/**
+ * Check what the project can actually resolve, including hoisted peers and nested dependencies, for
+ * older Studio copies and for packages whose `sanity` peer range excludes `studioRange`. A lockfile
+ * can keep such a package after the upgrade, when only another package's peers ask for it.
+ */
+export async function installedStudioNotes(workDir: string, studioRange = '^7'): Promise<string[]> {
   const rootFile = path.join(workDir, 'package.json')
   const project = await readManifest(rootFile)
   if (!project) return []
 
+  // `workspaceStudioNotes` already says to update these. Not compared by path, as package managers
+  // can install a copy of a workspace, or another build or version of it
+  const manifests = await workspaceManifests(workDir)
+    .then(({files}) => Promise.all(files.map((file) => readManifest(file))))
+    .catch(() => [])
+  const workspaces = new Set(manifests.map((manifest) => peerKey(manifest)))
   const visited = new Set<string>([workDir])
   const copies = new Map<string, string>()
+  const direct = new Set<string | undefined>([workDir])
+  const declared = new Set<string>()
+  const outdated = new Map<string, {dirs: string[]; peer: string}>()
+  const neededBy = new Map<string, Set<string>>()
   const queue = [workDir]
   while (queue.length > 0) {
     const next = await Promise.all(
@@ -123,13 +146,36 @@ export async function installedStudioNotes(workDir: string): Promise<string[]> {
         if (manifest.name === 'sanity' && version && lt(version, '7.0.0-0')) {
           copies.set(dir, version)
         }
+        const peer = manifest.peerDependencies?.sanity
+        const installedAs = [manifest.name, manifest.version].filter(Boolean).join('@')
+        // Not for packages the project declares: `heldPackageNote` covers those the upgrade holds back
+        if (direct.has(dir)) declared.add(installedAs)
+        else if (
+          peer &&
+          !workspaces.has(peerKey(manifest)) &&
+          validRange(peer) &&
+          !intersects(peer, studioRange, {includePrerelease: true})
+        ) {
+          const dirs = outdated.get(installedAs)?.dirs ?? []
+          outdated.set(installedAs, {dirs: [...dirs, dir], peer})
+        }
         const dependencies = {
           ...(dir === workDir ? manifest.devDependencies : {}),
           ...manifest.dependencies,
           ...manifest.optionalDependencies,
           ...manifest.peerDependencies,
         }
-        return Promise.all(Object.keys(dependencies).map((name) => installedPackageDir(name, dir)))
+        const installed = await Promise.all(
+          Object.keys(dependencies).map((name) => installedPackageDir(name, dir)),
+        )
+        for (const found of installed) {
+          if (dir === workDir) direct.add(found)
+          else if (found) {
+            const name = manifest.name ?? projectPath(workDir, dir)
+            neededBy.set(found, (neededBy.get(found) ?? new Set()).add(name))
+          }
+        }
+        return installed
       }),
     )
     for (const dir of next.flat()) {
@@ -139,10 +185,21 @@ export async function installedStudioNotes(workDir: string): Promise<string[]> {
     }
   }
 
-  return [...copies]
+  const copyNotes = [...copies]
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(
       ([dir, version]) =>
         `Installed \`sanity@${version}\` at \`${projectPath(workDir, dir)}\` is still reachable. Check which dependency or workspace uses it and align its Sanity version before shipping.`,
     )
+  const peerNotes = [...outdated]
+    .filter(([installedAs]) => !declared.has(installedAs))
+    .toSorted(([a], [b]) => a.localeCompare(b))
+    .map(([installedAs, {dirs, peer}]) => {
+      const parents = [...new Set(dirs.flatMap((dir) => [...(neededBy.get(dir) ?? [])]))]
+        .toSorted((a, b) => a.localeCompare(b))
+        .map((name) => `\`${name}\``)
+        .join(', ')
+      return `Studio v7 blocker: the installed \`${installedAs}\` requires \`sanity@${peer}\` as a peer. It's installed for ${parents}, and the codemod only upgrades packages listed in \`package.json\`. If it's a peer dependency there, add a version that supports Studio v7 to \`package.json\`: updating the lockfile alone can keep the old one. If it isn't, or no version supports Studio v7, upgrade or replace ${parents}.`
+    })
+  return [...copyNotes, ...peerNotes]
 }
