@@ -3,6 +3,7 @@ import {type ImageFile} from '@sanity/cli-core/images'
 import {RawRequestOptions} from '@sanity/client'
 
 export const ORGANIZATIONS_API_VERSION = 'v2025-05-14'
+export const ORGANIZATION_PERMISSIONS_API_VERSION = 'v2025-07-11'
 
 // The logo routes are only on vX while they are experimental.
 const ORGANIZATION_LOGO_API_VERSION = 'vX'
@@ -48,14 +49,6 @@ export interface OrganizationWithGrant {
   organization: ProjectOrganization
 }
 
-interface OrganizationGrant {
-  grants: {name: string}[]
-}
-
-interface OrganizationGrantsResponse {
-  [key: string]: OrganizationGrant[]
-}
-
 type OrganizationRequestQuery = RawRequestOptions['query']
 
 /**
@@ -95,19 +88,23 @@ export async function createOrganization(
 }
 
 /**
- * Get organization grants for a specific organization
+ * Check whether the current user has a permission in an organization
  */
-export async function getOrganizationGrants(
+export async function hasOrganizationPermission(
   organizationId: string,
-): Promise<OrganizationGrantsResponse> {
+  permission: string,
+): Promise<boolean> {
   const client = await getGlobalCliClient({
-    apiVersion: ORGANIZATIONS_API_VERSION,
+    apiVersion: ORGANIZATION_PERMISSIONS_API_VERSION,
     requireUser: true,
   })
 
-  return client.request<OrganizationGrantsResponse>({
-    url: `/organizations/${organizationId}/grants`,
+  const response = await client.request<{data?: Record<string, boolean>}>({
+    query: {permissions: permission},
+    url: `/access/organization/${organizationId}/user-permissions/me/check`,
   })
+
+  return response.data?.[permission] === true
 }
 
 /**

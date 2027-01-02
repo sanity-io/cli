@@ -6,7 +6,10 @@ import {afterEach, describe, expect, test, vi} from 'vitest'
 
 import {bootstrapTemplate} from '../../../actions/init/bootstrapTemplate.js'
 import {PROJECT_FEATURES_API_VERSION} from '../../../services/getProjectFeatures.js'
-import {ORGANIZATIONS_API_VERSION} from '../../../services/organizations.js'
+import {
+  ORGANIZATION_PERMISSIONS_API_VERSION,
+  ORGANIZATIONS_API_VERSION,
+} from '../../../services/organizations.js'
 import {CREATE_PROJECT_API_VERSION, PROJECTS_API_VERSION} from '../../../services/projects.js'
 import {InitCommand} from '../../init.js'
 
@@ -27,26 +30,28 @@ vi.mock('../../../util/detectFramework.js', () => ({
 
 vi.mock('@sanity/cli-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@sanity/cli-core')>()
-  const globalTestClient = createTestClient({
-    apiVersion: 'v2025-05-14',
-    token: 'test-token',
-  })
-
   return {
     ...actual,
-    getGlobalCliClient: vi.fn().mockResolvedValue({
-      projects: {
-        list: mocks.listProjects,
-      },
-      request: globalTestClient.request,
-      users: {
-        getById: vi.fn().mockResolvedValue({
-          email: 'test@example.com',
-          id: 'user-123',
-          name: 'Test User',
-          provider: 'saml-123',
-        }),
-      } as never,
+    getGlobalCliClient: vi.fn().mockImplementation(async (options) => {
+      const client = createTestClient({
+        apiVersion: options.apiVersion,
+        token: 'test-token',
+      })
+
+      return {
+        projects: {
+          list: mocks.listProjects,
+        },
+        request: client.request,
+        users: {
+          getById: vi.fn().mockResolvedValue({
+            email: 'test@example.com',
+            id: 'user-123',
+            name: 'Test User',
+            provider: 'saml-123',
+          }) as never,
+        },
+      }
     }),
     getProjectCliClient: vi.fn().mockImplementation(async (options) => {
       const client = createTestClient({
@@ -336,14 +341,11 @@ describe('#init: get project details', () => {
     ])
 
     mockApi({
-      apiVersion: ORGANIZATIONS_API_VERSION,
-      uri: '/organizations/org-123/grants',
+      apiVersion: ORGANIZATION_PERMISSIONS_API_VERSION,
+      query: {permissions: 'sanity.organization.projects.attach'},
+      uri: '/access/organization/org-123/user-permissions/me/check',
     }).reply(200, {
-      'sanity.organization.projects': [
-        {
-          grants: [{name: 'attach'}],
-        },
-      ],
+      data: {'sanity.organization.projects.attach': true},
     })
 
     mocks.input.mockResolvedValueOnce('My First Project')
@@ -471,14 +473,11 @@ describe('#init: get project details', () => {
     ])
 
     mockApi({
-      apiVersion: ORGANIZATIONS_API_VERSION,
-      uri: '/organizations/org-123/grants',
+      apiVersion: ORGANIZATION_PERMISSIONS_API_VERSION,
+      query: {permissions: 'sanity.organization.projects.attach'},
+      uri: '/access/organization/org-123/user-permissions/me/check',
     }).reply(200, {
-      'sanity.organization.projects': [
-        {
-          grants: [{name: 'attach'}],
-        },
-      ],
+      data: {'sanity.organization.projects.attach': true},
     })
 
     mocks.search.mockResolvedValueOnce('new')
@@ -595,9 +594,12 @@ describe('#init: get project details', () => {
     }).reply(200, [{id: 'org-123', name: 'Test Organization', slug: 'test-organization'}])
 
     mockApi({
-      apiVersion: ORGANIZATIONS_API_VERSION,
-      uri: '/organizations/org-123/grants',
-    }).reply(200, {'sanity.organization.projects': [{grants: [{name: 'attach'}]}]})
+      apiVersion: ORGANIZATION_PERMISSIONS_API_VERSION,
+      query: {permissions: 'sanity.organization.projects.attach'},
+      uri: '/access/organization/org-123/user-permissions/me/check',
+    }).reply(200, {
+      data: {'sanity.organization.projects.attach': true},
+    })
 
     mocks.search.mockResolvedValueOnce('new')
     mocks.input.mockResolvedValueOnce('New Project')
