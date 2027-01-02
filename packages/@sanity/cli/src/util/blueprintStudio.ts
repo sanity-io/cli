@@ -1,7 +1,7 @@
 import {dirname, resolve} from 'node:path'
 
 import {type BlueprintStudioResource} from '@sanity/blueprints'
-import {readBlueprint} from '@sanity/blueprints/resolve'
+import {loadBlueprintFile} from '@sanity/blueprints/resolve'
 import {importModule, subdebug} from '@sanity/cli-core'
 
 import {findCheckoutBlueprintFile} from './checkoutBlueprint.js'
@@ -24,8 +24,8 @@ export type NamedBlueprintStudioLookup<Studio = BlueprintStudioResource> =
   | {blueprintPath: string; status: 'ambiguous'}
 
 /**
- * Loads the nearest blueprint file above `workDir`, no higher than the git root, and finds the
- * `defineStudio` with the requested name or whose `root` is `workDir`.
+ * Loads the nearest Blueprint file within the checkout or project and finds the `defineStudio`
+ * with the requested name or whose `root` is `workDir`.
  *
  * @internal
  */
@@ -44,20 +44,20 @@ export async function findBlueprintStudio(
   name?: string,
   envMode?: string,
 ): Promise<NamedBlueprintStudioLookup> {
-  const blueprintPath = findCheckoutBlueprintFile(workDir)
-  if (!blueprintPath) return {status: 'missing'}
+  const file = findCheckoutBlueprintFile(workDir)
+  if (!file) return {status: 'missing'}
 
+  const {path: blueprintPath, realPath} = file
   let resources: unknown[]
   try {
-    const read = () =>
-      readBlueprint({
-        env: null,
-        loader: (path) => importModule(path),
-        path: blueprintPath,
-      })
-    ;({resources} = await (envMode
-      ? withProjectEnv(envMode, dirname(blueprintPath), read)
-      : read()))
+    const load = () => loadBlueprintFile(blueprintPath, {loader: () => importModule(realPath)})
+    const {blueprint} = await (envMode
+      ? withProjectEnv(envMode, dirname(blueprintPath), load)
+      : load())
+    resources = blueprint.resources ?? []
+    if (!Array.isArray(resources)) {
+      throw new TypeError(`Invalid blueprint in ${blueprintPath}: \`resources\` must be an array`)
+    }
   } catch (error) {
     debug('Could not load %s: %s', blueprintPath, error)
     return {

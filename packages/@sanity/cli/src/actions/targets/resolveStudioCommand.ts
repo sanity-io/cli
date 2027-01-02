@@ -51,7 +51,7 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
   checkBlueprintsMode(blueprints)
 
   const cwd = process.cwd()
-  const blueprintPath = findCheckoutBlueprintFile(cwd)
+  const blueprintPath = findCheckoutBlueprintFile(cwd)?.path
   if (!blueprintPath) throw missingBlueprint()
   const blueprintDirectory = dirname(blueprintPath)
   const lookup = await findStudioRoot(cwd, blueprintPath, studioName, envMode)
@@ -64,7 +64,7 @@ export async function resolveStudioCommand(options: StudioCommandOptions) {
     )
   }
 
-  if (findCheckoutBlueprintFile(workDir) !== blueprintPath) {
+  if (findCheckoutBlueprintFile(workDir, blueprintDirectory)?.path !== blueprintPath) {
     throw new CLIError(
       `The root of "${studioName}" is outside the scope of ${blueprintPath}. Set its \`root\` to a Studio in this Blueprint.`,
       {exit: exitCodes.USAGE_ERROR},

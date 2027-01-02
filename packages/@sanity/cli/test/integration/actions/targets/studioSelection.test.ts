@@ -90,13 +90,18 @@ function select(studioName?: string, warn = vi.fn()) {
 }
 
 test.each([
-  {link: 'conflicting', strategy: 'name'},
-  {link: 'conflicting', strategy: 'folder'},
-  {link: 'matching', strategy: 'folder'},
-  {link: 'absent', strategy: 'name'},
+  {link: 'conflicting', repository: 'Git', strategy: 'name'},
+  {link: 'conflicting', repository: 'Git', strategy: 'folder'},
+  {link: 'matching', repository: 'Git', strategy: 'folder'},
+  {link: 'absent', repository: 'Git', strategy: 'name'},
+  {link: 'conflicting', repository: 'Git-less', strategy: 'name'},
 ])(
-  'uses Blueprint settings and bindings selected by $strategy with a $link Studio link',
-  async ({link, strategy}) => {
+  'uses Blueprint settings and bindings selected by $strategy in a $repository workspace with a $link Studio link',
+  async ({link, repository, strategy}) => {
+    if (repository === 'Git-less') {
+      await rm(join(blueprintDirectory, '.git'), {recursive: true})
+      await writeFile(join(studioDir, 'package.json'), '{}')
+    }
     if (link === 'absent') {
       await rm(join(studioDir, localLinkPath))
     } else if (link === 'matching') {

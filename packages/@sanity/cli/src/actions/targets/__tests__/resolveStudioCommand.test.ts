@@ -141,7 +141,8 @@ test('reports a Studio root without a Studio config', async () => {
   })
 })
 
-test('reports a Studio root in another Blueprint', async () => {
+test.each([true, false])('reports a Studio root in another Blueprint (Git: %s)', async (git) => {
+  if (!git) await rm(join(repo, '.git'), {recursive: true})
   const studio = join(repo, 'apps', 'blog')
   await mkdir(studio, {recursive: true})
   await Promise.all([

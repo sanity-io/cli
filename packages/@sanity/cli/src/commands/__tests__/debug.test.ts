@@ -22,7 +22,11 @@ const {hasBlueprintConfig, inspectCheckoutBlueprint} = vi.hoisted(() => ({
   hasBlueprintConfig: vi.fn(),
   inspectCheckoutBlueprint: vi.fn(),
 }))
-vi.mock('../../util/checkoutBlueprint.js', () => ({hasBlueprintConfig, inspectCheckoutBlueprint}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({
+  hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject: vi.fn().mockReturnValue(false),
+  inspectCheckoutBlueprint,
+}))
 
 // Mock fs/promises for findCliConfigFile
 vi.mock('node:fs/promises', async (importOriginal) => {

@@ -11,7 +11,11 @@ const {getCheckoutBlueprint, hasBlueprintConfig} = vi.hoisted(() => ({
   getCheckoutBlueprint: vi.fn(),
   hasBlueprintConfig: vi.fn(),
 }))
-vi.mock('../../util/checkoutBlueprint.js', () => ({getCheckoutBlueprint, hasBlueprintConfig}))
+vi.mock('../../util/checkoutBlueprint.js', () => ({
+  getCheckoutBlueprint,
+  hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject: vi.fn().mockReturnValue(false),
+}))
 
 vi.mock('@sanity/cli-core', async () => {
   const actual = await vi.importActual<typeof import('@sanity/cli-core')>('@sanity/cli-core')

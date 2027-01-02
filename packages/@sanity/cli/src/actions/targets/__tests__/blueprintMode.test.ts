@@ -18,18 +18,21 @@ const {
   findBlueprintStudio,
   findCheckoutBlueprintFile,
   hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject,
   tryFindStudioConfigPath,
   usesResourceDiscovery,
 } = vi.hoisted(() => ({
   findBlueprintStudio: vi.fn(),
   findCheckoutBlueprintFile: vi.fn(),
   hasBlueprintConfig: vi.fn(),
+  hasBlueprintConfigOutsideProject: vi.fn(),
   tryFindStudioConfigPath: vi.fn(),
   usesResourceDiscovery: vi.fn(),
 }))
 vi.mock('../../../util/checkoutBlueprint.js', () => ({
   findCheckoutBlueprintFile,
   hasBlueprintConfig,
+  hasBlueprintConfigOutsideProject,
 }))
 vi.mock('../../../util/blueprintStudio.js', () => ({findBlueprintStudio}))
 vi.mock('../../../server/resourceBindings.js', () => ({usesResourceDiscovery}))
@@ -281,6 +284,7 @@ describe('resolveStudioCommandConfig', () => {
   beforeEach(() => {
     warn.mockReset()
     hasBlueprintConfig.mockReset().mockReturnValue(true)
+    hasBlueprintConfigOutsideProject.mockReset().mockReturnValue(false)
     tryFindStudioConfigPath.mockReset().mockResolvedValue('/repo/studio/sanity.config.ts')
     findBlueprintStudio.mockReset().mockResolvedValue({
       blueprintPath: '/repo/sanity.blueprint.ts',
@@ -288,6 +292,23 @@ describe('resolveStudioCommandConfig', () => {
       studio: STUDIO,
     })
     usesResourceDiscovery.mockReset().mockResolvedValue(false)
+  })
+
+  test('warns when explicitly requested Blueprint mode falls back outside a Blueprint', async () => {
+    hasBlueprintConfig.mockReturnValue(false)
+
+    await expect(
+      resolveStudioCommandConfig({
+        blueprints: true,
+        loadCliConfig: async () => ({}),
+        warn,
+        workDir: '/repo/studio',
+      }),
+    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'Running in Classic mode. Blueprints mode requires a Blueprint in the Studio project or its enclosing Git checkout.',
+    )
+    expect(findBlueprintStudio).not.toHaveBeenCalled()
   })
 
   test('uses Blueprints mode and the defineStudio settings without sanity.cli for a declared studio', async () => {
@@ -384,6 +405,25 @@ describe('resolveStudioCommandConfig', () => {
     )
   })
 
+  test('explains that Blueprints mode requires a Studio when an app has a parent Blueprint', async () => {
+    hasBlueprintConfig.mockReturnValue(false)
+    hasBlueprintConfigOutsideProject.mockReturnValue(true)
+    tryFindStudioConfigPath.mockResolvedValue(undefined)
+
+    await expect(
+      resolveStudioCommandConfig({
+        blueprints: true,
+        loadCliConfig: () => Promise.resolve({}),
+        warn,
+        workDir: '/repo/app',
+      }),
+    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/Studio.*`sanity\.config\.\*`.*Classic mode/),
+    )
+    expect(usesResourceDiscovery).not.toHaveBeenCalled()
+  })
+
   test('loads sanity.cli outside a Blueprint without scanning for discovery', async () => {
     hasBlueprintConfig.mockReturnValue(false)
     const cliConfig = {api: {projectId: 'abc123'}}
@@ -397,6 +437,67 @@ describe('resolveStudioCommandConfig', () => {
       }),
     ).resolves.toStrictEqual({cliConfig, mode: 'classic'})
     expect(usesResourceDiscovery).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  test.each([undefined, true])(
+    'warns about a parent Blueprint outside the project with blueprints set to %s',
+    async (blueprints) => {
+      hasBlueprintConfig.mockReturnValue(false)
+      hasBlueprintConfigOutsideProject.mockReturnValue(true)
+      const cliConfig = {api: {projectId: 'abc123'}}
+
+      await expect(
+        resolveStudioCommandConfig({
+          blueprints,
+          loadCliConfig: () => Promise.resolve(cliConfig),
+          warn,
+          workDir: '/repo/studio',
+        }),
+      ).resolves.toStrictEqual({cliConfig, mode: 'classic'})
+      expect(warn).toHaveBeenCalledWith(
+        'Running in Classic mode. A parent Blueprint is outside this project. Include the Git checkout to use Blueprints mode.',
+      )
+      expect(findBlueprintStudio).not.toHaveBeenCalled()
+    },
+  )
+
+  test.each([undefined, true, false])(
+    'stops before loading a Studio that needs an excluded Blueprint with blueprints set to %s',
+    async (blueprints) => {
+      hasBlueprintConfig.mockReturnValue(false)
+      hasBlueprintConfigOutsideProject.mockReturnValue(true)
+      usesResourceDiscovery.mockResolvedValue(true)
+      const loadCliConfig = vi.fn()
+
+      await expect(
+        resolveStudioCommandConfig({blueprints, loadCliConfig, warn, workDir: '/repo/studio'}),
+      ).rejects.toThrow(
+        expect.objectContaining({
+          message:
+            'This project uses `@sanity/blueprints/discovery`, which only works with its Blueprint. Include the Git checkout to use Blueprints mode.',
+          oclif: {exit: exitCodes.USAGE_ERROR},
+        }),
+      )
+      expect(loadCliConfig).not.toHaveBeenCalled()
+      expect(findBlueprintStudio).not.toHaveBeenCalled()
+      expect(warn).not.toHaveBeenCalled()
+    },
+  )
+
+  test('skips the parent Blueprint warning when the Studio opted out', async () => {
+    hasBlueprintConfig.mockReturnValue(false)
+    hasBlueprintConfigOutsideProject.mockReturnValue(true)
+
+    await expect(
+      resolveStudioCommandConfig({
+        blueprints: false,
+        loadCliConfig: () => Promise.resolve({}),
+        warn,
+        workDir: '/repo/studio',
+      }),
+    ).resolves.toStrictEqual({cliConfig: {}, mode: 'classic'})
+    expect(warn).not.toHaveBeenCalled()
   })
 
   test('stops a studio that uses discovery with --no-blueprints before loading sanity.cli', async () => {
